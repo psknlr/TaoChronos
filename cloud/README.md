@@ -12,15 +12,23 @@ Pyodide：打开即可提问，引文可在全部古籍中核对。全量语料�
                    │     └─ 服务绑定 ──▶ Worker taochronos-corpus（cloud/corpus，无公网地址）
                    │                     └─ Durable Object「main」──▶ 容器：python -m taochronos.chat.cloud serve
                    │                          （全量语料 + 索引 + 预热缓存；闲置 15 分钟休眠，来请求时再启动）
-                   └─ /api/store/…（带令牌把全量语料分片上传到 Workers KV，供部署时构建镜像）
-模型调用照旧：浏览器 ──▶ chat-api.impf.ai（relay/，道乃久默认服务）或访客自己的 API
+                   ├─ /api/store/…（带令牌把全量语料分片上传到 Workers KV，供部署时构建镜像）
+                   ├─ /auth/*、/account/*（登录）── 服务绑定 ──▶ Worker taochronos-console（控制台的账户：同一批人、验证码、密码、通行密钥）
+                   └─ /api/me/…（已登录的人自己的对话与设置）──▶ Durable Object「UserData」（每人一个）
+模型调用照旧：浏览器 ──▶ chat-api.impf.ai（relay/，道乃久默认服务，凭控制台签发的通行证）或访客自己的 API
 ```
+
+**须登录**（[ADR 0040](../docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)，`site/wrangler.toml` 的 `ACCOUNTS`）：
+部署时账户里有控制台 Worker，`site/deploy.sh` 就绑定它（`CONSOLE`）；此后 `/api/*` 只回答已登录的人（向控制台核对会话，每个实例
+缓存一分钟；没有会话答 401 `sign_in`，控制台问不到答 503），`/api/me/…` 存放每个人自己的对话与设置（较新者为准，删除留墓碑 180 天，
+每条至多 8 MiB、每人 256 MiB）。没有控制台、或 `ACCOUNTS = "off"` 时，网站与以前一样，人人可用。启用前须在 Turnstile 小组件的
+主机名里加上 `chat.impf.ai`（[docs/platform.md](../docs/platform.md) 第 12 部分）。
 
 ## 各部分
 
 | 部分 | 作用 |
 |---|---|
-| `site/`（Worker `taochronos-site`） | 以 Workers Static Assets 提供网页：只有网页（`/`、`/attribution`）和 `/api/*` 先经过 Worker（`run_worker_first`；http→https（301）、HSTS、`nosniff`、`Permissions-Policy`、内容安全策略：执行的一份与只报告的一份，见 security/README.md），其余文件由 Cloudflare 直接提供（免费、不计次数；安全头见 `site/_headers`）；只放行 `GET /api/info`、`/api/catalog`、`/api/passage`、`/api/research/<job>`、`/api/session/<id>` 与 `POST /api/call`、`/api/research`、`/api/research/<job>/cancel`、`/api/research/<job>/resume`，只转发路径、查询与请求体（不转发 Cookie、IP 等），每位访客每分钟调用 120 次、读取 600 次（`[[ratelimits]]`，按 Cloudflare 节点计）；`taochronos serve` 的模型代理（`/api/llm`）不开放。**哨兵**（[`security/`](../security/README.md)）看网页、API 与找不到的路径：扫描器路径的地址被拒绝 API 一天，不是网页发出的 API 调用被打分、达到标记线的连同地址记下（`/api/security/*`，由 chat-logs 工作流取回到 `data/security-logs/`）；`SENTINEL = "enforce"` 时超过阻断分数的地址被拒绝 API 六小时。**统计**：浏览器打开的网页按天、国家与省份计数（访客按日去重，不记地址），只给站长：`GET /api/stats` 只认收集令牌 `LOG_EXPORT_TOKEN`、不带 CORS 头，没有哪一页显示它（见 [docs/web.md](../docs/web.md)「使用统计」） |
+| `site/`（Worker `taochronos-site`） | 以 Workers Static Assets 提供网页：只有网页（`/`、`/attribution`）、`/api/*` 与登录（`/auth/*`、`/account/*`）先经过 Worker（`run_worker_first`；http→https（301）、HSTS、`nosniff`、`Permissions-Policy`、内容安全策略：执行的一份与只报告的一份，见 security/README.md），其余文件由 Cloudflare 直接提供（免费、不计次数；安全头见 `site/_headers`）；只放行 `GET /api/info`、`/api/catalog`、`/api/passage`、`/api/research/<job>`、`/api/session/<id>` 与 `POST /api/call`、`/api/research`、`/api/research/<job>/cancel`、`/api/research/<job>/resume`，只转发路径、查询与请求体（不转发 Cookie、IP 等），每位访客每分钟调用 120 次、读取 600 次（`[[ratelimits]]`，按 Cloudflare 节点计）；`taochronos serve` 的模型代理（`/api/llm`）不开放。**哨兵**（[`security/`](../security/README.md)）看网页、API 与找不到的路径：扫描器路径的地址被拒绝 API 一天，不是网页发出的 API 调用被打分、达到标记线的连同地址记下（`/api/security/*`，由 chat-logs 工作流取回到 `data/security-logs/`）；`SENTINEL = "enforce"` 时超过阻断分数的地址被拒绝 API 六小时。**统计**：浏览器打开的网页按天、国家与省份计数（访客按日去重，不记地址），只给站长：`GET /api/stats` 只认收集令牌 `LOG_EXPORT_TOKEN`、不带 CORS 头，没有哪一页显示它（见 [docs/web.md](../docs/web.md)「使用统计」） |
 | `corpus/`（Worker `taochronos-corpus`） | Durable Object 按需启动容器（`standard-1`：1/2 vCPU、4 GiB、8 GB 磁盘），带着它为容器生成的令牌转发请求；`/api/info` 与工具目录按部署版本缓存在 Durable Object 里，容器休眠时也能立刻回答，同时唤醒容器——模型第一次调用工具时它已就绪。容器已在运行时，调用直接转发，不再每次都“启动并等待端口”（那会对容器多发一次探测请求、多写一次状态；[ADR 0032](../docs/adr/0032-a-turn-that-waits-says-so-and-waits-less.md)）；容器休眠、出错或答非所问后，下一次调用重新启动并等待 |
 | `corpus/Dockerfile` | 以仓库根目录为上下文构建：安装 taochronos，放入主目录（profiles、domains、catalog…），解压并校验 `store.json` 指定的全量语料，用本版代码的规范化器建全文索引，预热各工具首次使用时才构建的缓存（句读模型、引书网络、配伍、学派、全部医案集逐诊解析的结果等）。容器每次都从镜像启动，所以这些都在构建时做好；容器启动后另在后台载入医案缓存，医案工具的第一次调用无需等待 |
 | `store.json` | 部署所用的全量语料：sha256、分片（每片 24 MiB，即一个 KV 值）、书数/段数/字数、各来源、排除的来源。`taochronos web store` 生成 |
