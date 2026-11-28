@@ -916,7 +916,7 @@ fn a_password_is_set_or_changed_on_a_proof_and_the_other_sessions_end() {
     w.advance(11 * MIN);
     let next = crate::password::hash("another long passphrase here", &w.e);
     assert_eq!(reason(w.id().password_set(&token, &next, false, w.now())), "fresh");
-    let state = w.id().password_state(&token, w.now()).unwrap();
+    let state = w.id().password_state(&token, true, w.now()).unwrap();
     assert!(crate::password::verify(PASSPHRASE, state["phc"].as_str().unwrap()));
     let changed = w.id().password_set(&token, &next, true, w.now()).unwrap();
     assert_eq!(changed["first"].as_bool(), Some(false));
@@ -972,4 +972,94 @@ fn a_registration_takes_an_argon2id_string_only() {
     );
     // the grant still stands: nothing was written
     assert!(w.id().complete_with(&grant, &b, None, "", None, &here(), w.now()).is_ok());
+}
+
+#[test]
+fn a_password_proves_no_mailbox_so_it_neither_takes_a_first_passkey_nor_moves_the_account() {
+    let w = World::new(&[]);
+    let (b, _, _) = w.registered_with("mailbox@example.org", PASSPHRASE);
+    let Verified::Session(s) = w.password_signin("mailbox@example.org", PASSPHRASE, &b).unwrap() else { panic!() };
+    // signed in by the password alone: whoever knows it is not thereby the mailbox's owner — no first passkey (which
+    // would ask the owner's own code sign-in for a recovery code they never saw), no move to another address
+    assert_eq!(w.id().whoami(&s.token, w.now()).unwrap()["fresh"], false);
+    assert_eq!(reason(w.id().add_options(&s.token, w.now())), "fresh");
+    assert_eq!(
+        reason(w.id().start_email_change(&s.token, "thief@example.org", &b, "198.51.100.1", "en", w.now())),
+        "fresh"
+    );
+    // nor a new password without the current one; with it, yes
+    let next = crate::password::hash("another long passphrase here", &w.e);
+    assert_eq!(reason(w.id().password_set(&s.token, &next, false, w.now())), "fresh");
+    assert!(w.id().password_set(&s.token, &next, true, w.now()).is_ok());
+    // signed in by the mailbox, the same person may do each
+    let f = w.start("signin", "mailbox@example.org", &b).unwrap();
+    w.drain();
+    let Verified::Session(m) =
+        w.id().verify(&flow(&f), &b, &w.code_to("mailbox@example.org").unwrap(), None, &here(), w.now()).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(w.id().whoami(&m.token, w.now()).unwrap()["fresh"], true);
+    assert!(w.id().add_options(&m.token, w.now()).is_ok());
+}
+
+#[test]
+fn password_attempts_are_counted_as_they_begin_so_many_at_once_pass_no_limit() {
+    let w = World::new(&[("PASSWORD_FAILURES_PER_HOUR", "3")]);
+    let (b, _, token) = w.registered_with("race@example.org", PASSPHRASE);
+    // three attempts begun at once, none yet finished: the fourth is refused before any hash is checked
+    let begun: Vec<Json> =
+        (0..3).map(|_| w.id().password_check("race@example.org", &b, "203.0.113.9", w.now()).unwrap()).collect();
+    assert_eq!(reason(w.id().password_check("race@example.org", &b, "198.51.100.7", w.now())), "attempts");
+    // and the current password before a change is one of them: refused too
+    assert_eq!(reason(w.id().password_state(&token, true, w.now())), "attempts");
+    // wrong ones finished: counted once each, not again
+    for c in &begun[..2] {
+        match w.id().password_finish(c["attempt"].as_str().unwrap(), &b, false, None, &here(), w.now()) {
+            Err(Fail::No(why)) => assert_eq!((why.reason, why.left), ("password", Some(0))),
+            other => panic!("{other:?}"),
+        }
+    }
+    // a right one, begun before the limit, still opens the account — and clears the count
+    assert!(matches!(
+        w.id().password_finish(begun[2]["attempt"].as_str().unwrap(), &b, true, None, &here(), w.now()).unwrap(),
+        Verified::Session(_)
+    ));
+    assert!(w.id().password_check("race@example.org", &b, "203.0.113.9", w.now()).is_ok());
+    // checking the current password counts it as it is asked for; a change made with it right clears the count
+    let w = World::new(&[("PASSWORD_FAILURES_PER_HOUR", "2")]);
+    let (_, _, token) = w.registered_with("state@example.org", PASSPHRASE);
+    w.id().password_state(&token, true, w.now()).unwrap();
+    w.id().password_state(&token, true, w.now()).unwrap();
+    assert_eq!(reason(w.id().password_state(&token, true, w.now())), "attempts");
+    let w = World::new(&[("PASSWORD_FAILURES_PER_HOUR", "2")]);
+    let (_, _, token) = w.registered_with("cleared@example.org", PASSPHRASE);
+    w.id().password_state(&token, true, w.now()).unwrap();
+    let next = crate::password::hash("another long passphrase here", &w.e);
+    w.id().password_set(&token, &next, true, w.now()).unwrap();
+    w.id().password_state(&token, true, w.now()).unwrap();
+    assert!(w.id().password_state(&token, true, w.now()).is_ok(), "the change cleared the count");
+}
+
+#[test]
+fn a_registrations_grant_is_looked_at_before_a_password_is_hashed() {
+    let w = World::new(&[]);
+    let b = w.binding();
+    let s = w.start("register", "grant@example.org", &b).unwrap();
+    w.drain();
+    let Verified::Enroll(grant) =
+        w.id().verify(&flow(&s), &b, &w.code_to("grant@example.org").unwrap(), None, &here(), w.now()).unwrap()
+    else {
+        panic!()
+    };
+    // the address it was given for, from the browser it was given to; nothing changed by asking
+    assert_eq!(
+        w.id().grant_address(&grant, &b, w.now()).unwrap()["address"].as_str().map(str::to_lowercase).as_deref(),
+        Some("grant@example.org")
+    );
+    assert_eq!(reason(w.id().grant_address(&grant, &w.binding(), w.now())), "grant");
+    assert_eq!(reason(w.id().grant_address("not a grant", &b, w.now())), "grant");
+    assert!(w.id().complete_with(&grant, &b, None, "", None, &here(), w.now()).is_ok());
+    // used: no longer
+    assert_eq!(reason(w.id().grant_address(&grant, &b, w.now())), "grant");
 }

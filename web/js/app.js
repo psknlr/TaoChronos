@@ -2491,10 +2491,19 @@ function signInAgain() {
   if (account.state === "none" || signingIn) return;
   signingIn = (async () => {
     const was = account.me?.user;
-    if ((await acct.probe()) !== "in") await showSignIn({ note: T("登录已失效，请重新登录。") });
+    // still this person (a pass that had ended, asked for again): nothing else to do
+    if ((await acct.probe()) === "in" && account.me?.user === was) {
+      acct.relayPass();
+      sync.schedule(0);
+      return;
+    }
+    // signed out, or the session is now someone else's: nothing more goes between this browser's copy and any account
+    // until it is known whose the session is — a person signing in on the screen below is not mixed with the one before
+    sync.end();
+    if (account.state !== "in") await showSignIn({ note: T("登录已失效，请重新登录。") });
     if (account.me?.user !== was) return location.reload();
+    beginSync();
     acct.relayPass();
-    sync.schedule(0);
   })().finally(() => { signingIn = null; });
 }
 
@@ -2513,12 +2522,16 @@ function beginSync() {
     applySettings: (theirs) => {
       const next = { ...S.settings };
       for (const k of sync.SYNCED_SETTINGS) if (theirs[k] !== undefined) next[k] = theirs[k];
-      // an endpoint's own headers (a key among them, perhaps) are this browser's: kept from what it had
+      // an endpoint set by hand: its headers and secret fields are this browser's, kept while it points where it did;
+      // one whose address changed elsewhere (or is new here) gets none of them, and this browser's key for it is
+      // forgotten — it was for the old address, and is never sent to the new one
       if (Array.isArray(theirs.customProviders)) {
-        next.customProviders = theirs.customProviders.filter((p) => p && typeof p === "object" && typeof p.id === "string").map((p) => {
-          const here = (S.settings.customProviders || []).find((q) => q.id === p.id);
-          return here?.headers ? { ...p, headers: here.headers } : { ...p };
-        });
+        const { list, cleared } = sync.mergeEndpoints(S.settings.customProviders || [], theirs.customProviders);
+        next.customProviders = list;
+        next.keys = { ...next.keys };
+        const forgotten = cleared.filter((id) => next.keys[id]);
+        for (const id of cleared) delete next.keys[id];
+        if (forgotten.length) toast(T("有自定义 API 的地址在别处改过了：这个浏览器为它保存的 API Key 已清除，请重新填写。"), "", 8000);
       }
       if (!allProviders(next).some((p) => p.id === next.provider)) next.provider = allProviders(next).find((p) => !p.relay)?.id || RELAY_ID;
       S.settings = next;

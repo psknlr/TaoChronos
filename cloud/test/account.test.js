@@ -46,7 +46,7 @@ function consoleWorker({ down = false } = {}) {
 }
 
 /** The site with the console bound (or not), the corpus a plain object, each person's data a core of their own. */
-function site({ consoleBound = true, down = false, accounts, limits } = {}) {
+function site({ consoleBound = true, down = false, accounts, limits, limit } = {}) {
   const corpus = [];
   const console_ = consoleWorker({ down });
   const env = {
@@ -60,6 +60,7 @@ function site({ consoleBound = true, down = false, accounts, limits } = {}) {
   const deps = {
     now: () => t,
     sessions: new Map(),
+    ...(limit ? { limit } : {}),
     userData: (user) => {
       if (!stores.has(user)) stores.set(user, new UserDataCore(sqlStore(), limits || DATA_LIMITS));
       return stores.get(user);
@@ -69,7 +70,10 @@ function site({ consoleBound = true, down = false, accounts, limits } = {}) {
   return { call, console: console_, corpus, stores, deps, advance: (ms) => { t += ms; } };
 }
 
-const as = (token, extra = {}) => ({ headers: { ...PAGE_FETCH, Cookie: `__Host-tcs=${token}; __Host-tcv=visitor`, ...extra } });
+// the page names the person whose data it asks for (web/js/sync.js): the session's own, here
+const NAMED = new Map([[TOKEN_A, ALICE], [TOKEN_B, BOB]]);
+const as = (token, extra = {}) => ({ headers: { ...PAGE_FETCH, Cookie: `__Host-tcs=${token}; __Host-tcv=visitor`,
+  ...(NAMED.has(token) ? { "X-Tao-User": NAMED.get(token) } : {}), ...extra } });
 
 test("signing in is the console's: the page's own request passed on with what it needs, and the account's cookies alone back", async () => {
   const s = site();
@@ -212,11 +216,13 @@ test("what a person's data may be: a conversation of its own id, a time not far 
   assert.equal((await put(s, TOKEN_A, "c_2", conversation("c_2", "b".repeat(600), T0))).status, 200);
   assert.equal((await put(s, TOKEN_A, "c_3", conversation("c_3", "c".repeat(600), T0))).status, 507);
   // settings: kept without anything that is a key
-  const settings = { provider: "impf", temperature: 0.3, keys: { openai: "sk-secret" }, serverToken: "tok", customProviders: [{ id: "x", headers: { "X-Key": "k" } }] };
+  const settings = { provider: "impf", temperature: 0.3, keys: { openai: "sk-secret" }, serverToken: "tok",
+    customProviders: [{ id: "x", headers: { "X-Key": "k" }, extra_body: { api_key: "secret-in-body", options: { accessToken: "secret-too", top_k: 2 }, max_tokens: 9 } }] };
   const sr = await s.call("/api/me/settings", { method: "PUT", body: JSON.stringify({ updated: T0, settings }), ...as(TOKEN_A, { "Content-Type": "application/json" }) });
   assert.equal(sr.status, 200);
   const kept = await (await s.call("/api/me/settings", as(TOKEN_A))).json();
-  assert.deepEqual(kept, { updated: T0, settings: { provider: "impf", temperature: 0.3, customProviders: [{ id: "x" }] } });
+  assert.deepEqual(kept, { updated: T0, settings: { provider: "impf", temperature: 0.3,
+    customProviders: [{ id: "x", extra_body: { options: { top_k: 2 }, max_tokens: 9 } }] } });
   assert.doesNotMatch(JSON.stringify(kept), /secret|tok"|X-Key/);
   assert.deepEqual(cleanSettings({ apiKey: "k", token: "t", a: 1 }), { a: 1 });
 });
@@ -253,4 +259,34 @@ test("the site's configuration: sign-in paths reach the Worker, the person's obj
   assert.match(reported, /frame-src https:\/\/challenges\.cloudflare\.com/);
   const deploy = readFileSync(new URL("../site/deploy.sh", import.meta.url), "utf-8");
   assert.match(deploy, /binding = \\"CONSOLE\\"|binding = "CONSOLE"/);
+});
+
+test("a person's data answers only the person the page names: a session that is now another's is refused (409), never mixed", async () => {
+  const s = site();
+  assert.equal((await put(s, TOKEN_A, "c_one", conversation("c_one", "Alice's", T0 + 1000))).status, 200);
+  // the page still holds Alice's copy; the browser's session is now Bob's (signed in again as someone else)
+  const mixed = await s.call("/api/me/conversations/c_one", { method: "PUT",
+    body: JSON.stringify({ updated: T0 + 2000, conversation: conversation("c_one", "Alice's, sent with Bob's session", T0 + 2000) }),
+    headers: { ...PAGE_FETCH, Cookie: `__Host-tcs=${TOKEN_B}`, "X-Tao-User": ALICE, "Content-Type": "application/json" } });
+  assert.equal(mixed.status, 409);
+  assert.deepEqual(await mixed.json(), { error: "user", sign_in: true });
+  const read = await s.call("/api/me/sync", { headers: { ...PAGE_FETCH, Cookie: `__Host-tcs=${TOKEN_B}`, "X-Tao-User": ALICE } });
+  assert.equal(read.status, 409, "nor is Bob's read into Alice's page");
+  assert.equal((await s.call("/api/me/sync", { headers: { ...PAGE_FETCH, Cookie: `__Host-tcs=${TOKEN_A}` } })).status, 409, "a page that names nobody");
+  // neither account took anything of the other's
+  assert.deepEqual((await (await s.call("/api/me/sync", as(TOKEN_B))).json()).items, []);
+  assert.equal((await (await s.call("/api/me/conversations/c_one", as(TOKEN_A))).json()).conversation.title, "Alice's");
+  // the list of changes is read, never deleted through
+  assert.equal((await s.call(`/api/me/sync?updated=${T0 + 5000}`, { method: "DELETE", ...as(TOKEN_A) })).status, 405);
+  assert.equal((await s.call("/api/me/conversations/c_one", as(TOKEN_A))).status, 200);
+});
+
+test("an address's limit is counted before the console is asked whose a session is", async () => {
+  const s = site({ limit: async () => false });
+  const asked = s.console.seen.length;
+  const r = await s.call("/api/info", as("C".repeat(43)));
+  assert.equal(r.status, 429);
+  assert.equal(s.console.seen.length, asked, "a made-up session costs the console nothing once the address is over its limit");
+  const fine = site({ limit: async () => true });
+  assert.equal((await fine.call("/api/info", as(TOKEN_A))).status, 200);
 });

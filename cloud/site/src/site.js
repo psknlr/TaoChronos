@@ -403,6 +403,9 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     if (deps.limit && !(await deps.limit(isGet ? "read" : "call", who))) return json({ error: "请求太频繁，请稍候再试", rate_limited: true }, 429, { ...cors, "Retry-After": "60" });
     const user = await person(request, env, deps);
     if (user instanceof Response) return withCors(user, cors);
+    // the page says whose data it means: a browser whose session has become another person's (signed in again as
+    // someone else in another tab, or on the sign-in screen) is refused, and never mixes the two people's data
+    if (request.headers.get("X-Tao-User") !== user) return json({ error: "user", sign_in: true }, 409, cors);
     return personsData(request, url, deps.userData(user), cors, deps.now ? deps.now() : Date.now());
   }
   if (!(isGet && GETS.test(url.pathname)) && !(request.method === "POST" && POSTS.test(url.pathname))) {
@@ -416,14 +419,15 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     L.mark = { type: isGet ? "api_read" : route === "api-research" ? "research_started" : "api_call", route: keptPath(url.pathname),
       visitor: (await L.identify()).visitor, sum: isGet };
   }
-  // the corpus is a signed-in person's, where the site has accounts
-  if (accountsOn(env)) {
-    const user = await person(request, env, deps);
-    if (user instanceof Response) return withCors(user, cors);
-  }
+  // the address's limit first — a request with no session, or a made-up one, is counted before the console is asked
+  // anything — then the corpus is a signed-in person's, where the site has accounts
   if (deps.limit && !(await deps.limit(isGet ? "read" : "call", who))) {
     if (s) note(s, route, 429);
     return json({ error: "请求太频繁，请稍候再试", rate_limited: true }, 429, { ...cors, "Retry-After": "60" });
+  }
+  if (accountsOn(env)) {
+    const user = await person(request, env, deps);
+    if (user instanceof Response) return withCors(user, cors);
   }
   if (s) {
     // every API call is seen by the sentinel: an address it refuses gets nothing from the corpus, and one over its

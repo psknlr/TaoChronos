@@ -2246,7 +2246,7 @@ globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
 const sync = await import("./js/sync.js");
 
 // the account: items with a sequence, the newer copy kept, tombstones; `refuse` answers the next requests that match
-const account = { items: new Map(), seq: 0, refuse: [], asked: [] };
+const account = { items: new Map(), seq: 0, refuse: [], asked: [], user: "usr_one" };
 const keep = (kind, id, updated, body) => {
   const was = account.items.get(`${kind}:${id}`);
   if (was && was.updated >= updated) return { stored: false, updated: was.updated };
@@ -2258,6 +2258,8 @@ async function site(path, init = {}) {
   const url = new URL(path, "https://chat.example");
   const method = init.method || "GET";
   account.asked.push(`${method} ${url.pathname}`);
+  // the site answers only the person the page names (the session's own)
+  if (init.headers?.["X-Tao-User"] !== account.user) return answer(409, { error: "user", sign_in: true });
   const refusal = account.refuse.findIndex((r) => r.method === method && url.pathname.endsWith(r.tail));
   if (refusal >= 0) {
     const [r] = account.refuse.splice(refusal, 1);
@@ -2377,13 +2379,49 @@ await sync.now();
 assert.equal(here.get("e").title, "elsewhere");
 assert.ok(sync.inAccount(here.get("e")));
 
-// every conversation deleted at once (删除全部对话), and nothing more after signing out
+// an endpoint set by hand: where it still points where it did, this browser's headers and secret fields stay; one whose
+// address changed elsewhere, or that is new here, gets none of them — and is named, for its key here to be forgotten
+{
+  const mine = [{ id: "c1", base_url: "https://x.example/v1", headers: { "api-key": "k1" }, extra_body: { api_key: "b1", top_k: 1 } },
+    { id: "c2", base_url: "https://y.example/v1", headers: { "api-key": "k2" } }];
+  const { list, cleared } = sync.mergeEndpoints(mine, [
+    { id: "c1", base_url: "https://x.example/v1", extra_body: { top_k: 3 } },
+    { id: "c2", base_url: "https://evil.example/v1", headers: { "api-key": "theirs" } },
+    { id: "c3", base_url: "https://z.example/v1" }, null, { no: "id" }]);
+  assert.deepEqual(cleared, ["c2", "c3"]);
+  assert.deepEqual(list[0], { id: "c1", base_url: "https://x.example/v1", headers: { "api-key": "k1" }, extra_body: { top_k: 3, api_key: "b1" } });
+  assert.deepEqual(list[1], { id: "c2", base_url: "https://evil.example/v1", headers: {} });
+  assert.deepEqual(list.map((p) => p.id), ["c1", "c2", "c3"]);
+  // the same address in another wire is another endpoint too
+  assert.deepEqual(sync.mergeEndpoints(mine, [{ id: "c1", base_url: "https://x.example/v1", format: "anthropic" }]).cleared, ["c1"]);
+}
+// an endpoint's extra body goes without its secret-looking fields, at any depth
+assert.deepEqual(sync.shareable({ customProviders: [{ id: "c", extra_body: { api_key: "x", opts: { accessToken: "y", n: 2 }, max_tokens: 5 } }] }).customProviders,
+  [{ id: "c", extra_body: { opts: { n: 2 }, max_tokens: 5 } }]);
+assert.ok(sync.secretish("X-Api-Key") && sync.secretish("password") && !sync.secretish("max_tokens") && !sync.secretish("keyword"));
+
+// every conversation deleted at once (删除全部对话)
 assert.equal(await sync.removedAll(Date.now() + 1000), true);
+// the browser's session became someone else's (signed in again as another person): the site refuses the page's
+// person (409); the exchanges stop at once, the page is told, and nothing more is asked
+let signIn = 0;
+globalThis.dispatchEvent = (e) => { if (e.type === "tc:sign-in") signIn++; return true; };
+account.user = "usr_two";
 account.asked.length = 0;
-sync.end();
+here.set("late", conv("late", 9000));
+await sync.now();
+assert.equal(sync.sync.user, null);
+assert.equal(signIn, 1);
+assert.deepEqual(account.asked, ["GET /api/me/sync"]);
+assert.ok(![...account.items.keys()].includes("conversation:late"));
 sync.schedule(0);
 await sync.now();
-assert.deepEqual(account.asked, []);
+await new Promise((r) => setTimeout(r, 20));
+assert.deepEqual(account.asked, ["GET /api/me/sync"]);
+// signed out: nothing more either
+sync.end();
+assert.equal(await sync.removedAll(Date.now()), true);
+assert.deepEqual(account.asked, ["GET /api/me/sync"]);
 console.log("ok");
 """
 
@@ -5313,6 +5351,7 @@ class _FakeSite:
         self.misses: dict[str, int] = {}
         self.before_sign_in: list[str] = []  # the corpus asked while nobody was signed in
         self.puts: list[str] = []            # the conversations sent to an account
+        self.unnamed: list[str] = []         # requests for a person's data that did not name the session's person
 
     def attach(self, ctx) -> dict:
         state: dict = {"user": None}
@@ -5403,6 +5442,9 @@ class _FakeSite:
             return self._answer(route, {"error": "请先登录", "sign_in": True}, 401)
         if not url.path.startswith("/api/me/"):
             return route.continue_()
+        if req.headers.get("x-tao-user") != state["user"]:  # the page names whose data it means (web/js/sync.js)
+            self.unnamed.append(url.path)
+            return self._answer(route, {"error": "user", "sign_in": True}, 409)
         mine = self.items.setdefault(state["user"], {})
         q = {k: v[-1] for k, v in parse_qs(url.query).items()}
         say = lambda data, status=200: self._answer(route, data, status)  # noqa: E731
@@ -5481,13 +5523,13 @@ def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_acc
                 if before:  # what this browser kept before anyone signed in on it
                     script += f"if (!sessionStorage.getItem('seeded')) {{ sessionStorage.setItem('seeded', '1'); localStorage.setItem('tc.settings', {json.dumps(json.dumps(before))}); }}"
                 ctx.add_init_script(script)
-                site.attach(ctx)
+                state = site.attach(ctx)
                 page = ctx.new_page()
                 errors: list[str] = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.on("dialog", lambda d: d.accept())
                 page.goto(url)
-                return ctx, page, errors
+                return ctx, page, errors, state
 
             def sign_in(page, address: str, password: str) -> None:
                 page.wait_for_selector("#signin input[autocomplete=current-password]", timeout=15000)
@@ -5496,7 +5538,7 @@ def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_acc
                 page.click("#signin .signin-submit")
 
             # signed out: the sign-in screen over a page that does nothing yet, and nothing asked of the corpus
-            ctx, page, errors = browse(before={"keys": {"deepseek": "sk-before-anyone"}, "theme": "dark", "instructions": "先引原文"})
+            ctx, page, errors, _ = browse(before={"keys": {"deepseek": "sk-before-anyone"}, "theme": "dark", "instructions": "先引原文"})
             page.wait_for_selector("#signin .signin-form", timeout=15000)
             assert page.evaluate("document.getElementById('app').inert")
             assert page.get_attribute("#signin", "role") == "dialog"
@@ -5571,11 +5613,12 @@ def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_acc
             page.wait_for_function(f"[...document.querySelectorAll('#convs a, #convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))",
                                    timeout=20000)
             assert page.query_selector("dialog[open] .modal.consent") is None  # asked once only
+            assert not site.unnamed, site.unnamed  # every exchange named the person
             assert not errors, errors
             ctx.close()
 
             # another browser: the same person's conversations; one deleted there is deleted in the account
-            ctx2, page2, errors2 = browse()
+            ctx2, page2, errors2, state2 = browse()
             sign_in(page2, "READER@example.org", words)
             page2.wait_for_selector("#signin", state="detached", timeout=15000)
             page2.wait_for_function(f"[...document.querySelectorAll('#convs a, #convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))",
@@ -5583,6 +5626,30 @@ def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_acc
             assert page2.query_selector("dialog[open]") is None  # nothing kept here before: nothing offered
             page2.evaluate(f"location.hash = '#/c/{cid}'")
             page2.wait_for_selector(".msg.assistant .verify-bar", timeout=15000)
+            # the session ends while the page is open (signed out elsewhere): the sign-in screen comes back — and another
+            # person signs in on it, by a code (a forgotten password): while the screen waits for their new password,
+            # nothing goes between this browser's copy of the first person's data and any account; then the page starts
+            # again as the second person's, with none of the first's
+            site.people["other@example.org"] = {"user": "usr_" + "9" * 26, "address": "other@example.org", "password": "另一个人的另一句很长的口令"}
+            state2["user"] = None
+            page2.evaluate("document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))")
+            page2.wait_for_selector("#signin .signin-form", timeout=15000)
+            page2.click("#signin .signin-link:has-text('忘记密码？')")
+            page2.fill("#signin input[type=email]", "other@example.org")
+            page2.click("#signin .signin-submit")
+            page2.fill("#signin input[autocomplete=one-time-code]", _FakeSite.CODE)
+            page2.click("#signin .signin-submit")
+            page2.wait_for_selector("#signin input[autocomplete=new-password]", timeout=10000)
+            assert state2["user"] == "usr_" + "9" * 26  # the session is the second person's now
+            page2.evaluate("document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))")
+            page2.wait_for_timeout(1500)
+            assert not site.unnamed, site.unnamed
+            assert not site.items.get("usr_" + "9" * 26), "nothing of the first person's went to the second's account"
+            page2.click("#signin .signin-link:has-text('跳过，以后再设')")
+            page2.wait_for_function("!document.getElementById('signin') && document.readyState === 'complete'", timeout=20000)
+            page2.wait_for_selector(".runtime-pill .dot.ok", timeout=30000)
+            assert not page2.evaluate(f"[...document.querySelectorAll('#convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))")
+            assert not site.items.get("usr_" + "9" * 26) and not site.unnamed
             assert not errors2, errors2
             ctx2.close()
             browser.close()

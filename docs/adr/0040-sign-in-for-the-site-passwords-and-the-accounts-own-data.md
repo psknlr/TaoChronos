@@ -34,7 +34,8 @@ As the repository stood:
    `Sec-Fetch-*`, `User-Agent`, `Accept-Language`, `CF-Connecting-IP`, `CF-IPCountry`), of its cookies only the
    session's and the browser binding's (`__Host-tcs`, `__Host-tcb`), and back only those cookies, `Content-Type` and
    `Retry-After`.  The session is then a host-only cookie **of chat.impf.ai** that the console's Worker issued and
-   checks: the same people, codes, passwords, passkeys, limits and mails, never a second copy.
+   checks: the same people, codes, passwords, passkeys, limits and mails, never a second copy.  (The console sees the
+   reader's own address, `CF-Connecting-IP`, for its limits.)
 2. **The console accepts both origins** (`CONSOLE_ORIGIN = "https://console.impf.ai,https://chat.impf.ai"`): its own
    origin check, its WebAuthn origins, and Turnstile's hostname (the token's hostname must be the request's).  The
    Turnstile widget must list `chat.impf.ai` among its hostnames before the site is deployed with sign-in — a dashboard
@@ -42,7 +43,8 @@ As the repository stood:
 3. **Where the site has the console bound (and `ACCOUNTS` is not `off`), the corpus answers a signed-in person only**:
    `/api/*` asks the console `GET /auth/me` with the request's session (an answer kept a minute per instance, a
    sign-out or a password change forgetting it), and answers `401 {sign_in: true}` without one, `503 {accounts:
-   "unavailable"}` when the console cannot be asked (the site's failure, not a person signed out).  Without the
+   "unavailable"}` when the console cannot be asked (the site's failure, not a person signed out).  The address's own
+   limit is counted first: a made-up session costs the console nothing once its address is over it.  Without the
    binding the site is as it was — a copy of it elsewhere, `taochronos serve`.
 
 ### Passwords
@@ -56,13 +58,21 @@ As the repository stood:
 5. **Argon2id** (RFC 9106; OWASP's m = 19 MiB, t = 2, p = 1) in PHC string form, hashed and checked **in the console's
    Worker**, never in the `Identity` object (one global object must not spend its CPU on hashes).  The object keeps
    the hash and counts: ten wrong passwords an address an hour; thirty tries a network (an IPv4 address, an IPv6 /64)
-   and a hundred and fifty a wider one (its /24, its /48) an hour, before any hash is computed.  An address with no password is checked against a decoy hash
+   and a hundred and fifty a wider one (its /24, its /48) an hour, before any hash is computed.  **An attempt is
+   counted as it begins**, as a wrong one, and the count cleared by a right one: the object answers one request at a
+   time, so attempts sent all at once cannot pass the limit together (the current password typed before a change is
+   counted the same way).  A registration's password is hashed only after its grant is known to be good, and checked
+   against the grant's own address.  An address with no password is checked against a decoy hash
    of the same cost, and answered as a wrong password: the answer says nothing of who has an account.  A hash of older
    parameters is replaced at the next sign-in.
 6. **A passkey still guards what it guarded**: an account with a passkey that signs in with a password (or a code) is
    asked for a recovery code, as after a code; changing or removing its password needs a passkey's touch.  Without a
-   passkey, a change needs the current password, or a session signed in within ten minutes.  A change ends the other
-   sessions and the owner is told by mail (`password_changed`, `password_removed`).
+   passkey, a change needs the current password, or a session signed in by the mailbox within ten minutes.  A change
+   ends the other sessions and the owner is told by mail (`password_changed`, `password_removed`).
+   **A password proves no mailbox**: a session it opens is not "fresh", so it can neither give a passkey-less account
+   its first passkey (which would then ask the owner's own code sign-in for a recovery code they never saw) nor move
+   the account to another address, nor set a password without the current one.  Whoever learns a password can use the
+   account, but cannot take it from the person whose mailbox it is; those steps ask for a code first.
 
 ### The relay counts a person
 
@@ -83,12 +93,19 @@ As the repository stood:
    browser's clock decides what is new.  Of two copies **the newer wins** (`updated`); an older one is refused and
    told what is kept.  At most 8 MiB a conversation, 256 MiB and 5000 items a person, 64 KiB of settings; values
    cut in pieces under SQLite's limit, never between a character's two halves.  `DELETE /api/me/conversations` is
-   every conversation at once (删除全部对话).
+   every conversation at once (删除全部对话).  **Every request names the person it is for** (`X-Tao-User`): a browser
+   whose session has become someone else's — signed in again as another person, in another tab or on the sign-in
+   screen — is refused (`409 {error: "user"}`), and the page stops every exchange with the account until it knows whose
+   the session is; two people's data are never mixed.  A change made here is newer than the copy it changed, whatever
+   this device's clock says.
 9. **What never goes to the account**: a conversation that touches the person's own data (我的资料) or their health,
    and a diet conversation — the page has always kept those to the browser (ADR 0022, ADR 0029); one that comes to
-   touch them is taken out of the account.  **No key**: the model keys stay in the browser, a custom endpoint's headers
-   are not sent, and the site drops anything in the settings that looks like a key.  The provider chosen is the
-   device's (its keys are), the rest of the choices follow the person.
+   touch them is taken out of the account.  **No key**: the model keys stay in the browser; an endpoint set by hand is
+   sent without its headers or the secret-looking fields of its extra body (`api_key`, `accessToken`, …), and the site
+   drops anything that looks like a key besides.  An endpoint whose address the account has changed (or that is new to
+   this browser) gets none of this browser's headers, and **this browser's key for it is forgotten** — it was for the
+   old address, and is never sent to the new one; the page says so.  The provider chosen is the device's (its keys
+   are), the rest of the choices follow the person.
 10. **The browser keeps each person apart**: a database of their own (`taochronos-u-<user>`), their settings and keys
     under their own name (`tc.settings.<user>`).  What a browser kept before anyone signed in on it (`taochronos`,
     `tc.settings`) is offered, once, to each person who signs in there, and moved into the first one's who takes it —
@@ -102,8 +119,9 @@ As the repository stood:
     in with the address and the password, or by a code, or with a passkey; register with the address, its code and a
     password; a forgotten password by a code and then a new one; a recovery code where a passkey guards the account.
     Where `/auth/me` is anything else (a static host's 404, `taochronos serve`), there are no accounts and the page is
-    what it was.  A session that ends while the page is open (401 from the site or the relay) brings the screen back;
-    the same person carries on where they were, another starts the page again as theirs.
+    what it was.  A session that ends while the page is open (401 from the site or the relay) stops the exchanges with
+    the account and brings the screen back; the same person carries on where they were, another starts the page again
+    as theirs.
 12. **Settings → 账户**: who is signed in, when the account was last brought level, how many conversations stay in the
     browser alone, the password (set, changed — the current one asked for), the console for passkeys and recovery
     codes, signing out.  The console page has the same password steps (registration, sign-in, the security page).
@@ -120,3 +138,7 @@ As the repository stood:
   the person's own data or health.  docs/web.md and the page's data notices say so.
 * The Turnstile widget needs `chat.impf.ai` among its hostnames before this is deployed; otherwise every sign-in on the
   site is refused (`turnstile`).
+* An independent security review of the change (2026-11-28) found five things, all fixed before release and tested:
+  a password session counted as a proof of the mailbox; password attempts sent at once passing the per-address
+  limit; an endpoint's new address receiving this browser's key; a session switched to another person while the page
+  was open mixing two people's data; and unauthenticated requests reaching the console before any limit.

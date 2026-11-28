@@ -10,9 +10,11 @@
 //   * a conversation that touches the person's own data (我的资料) or their health, or a diet conversation: the page
 //     has always kept those to this browser alone, and still does — one that comes to touch them is taken out of the
 //     account, so that its copy there goes;
-//   * the model keys, the server's token, a custom provider's headers: settings are sent without them, and the site
-//     drops what looks like a key besides.
-// Too large a conversation (the account takes 8 MiB each) stays here and is said to.
+//   * the model keys, the server's token, a custom provider's headers and the secret-looking fields of its extra body:
+//     settings are sent without them, and the site drops what looks like a key besides.  An endpoint set by hand whose
+//     address the account changed (mergeEndpoints) loses this browser's key and headers for it: they were for the old one.
+// Too large a conversation (the account takes 8 MiB each) stays here and is said to.  Each exchange names the person it
+// is for (X-Tao-User): a session that has become someone else's is refused by the site (409), and the exchanges stop.
 
 /** @typedef {{ id: string, updated: number, ephemeral?: boolean, [k: string]: any }} Conversation */
 /** @typedef {{ cursor: number, sent: Record<string, number>, settingsAt: number, big: Record<string, number>, sig: string }} Kept
@@ -25,7 +27,53 @@
 export const SYNCED_SETTINGS = ["models", "temperature", "maxTokens", "thinking", "toolMode", "maxSteps", "resultChars", "contextTokens",
   "instructions", "theme", "verifyQuotes", "customProviders"];
 
-/** The settings as they are sent: the synced fields alone, and no custom provider's headers or key.
+// the words of a field's name that say it may hold a secret (cloud/site/src/account.js has the same)
+const SECRET_WORDS = new Set(["key", "apikey", "token", "secret", "auth", "authorization", "bearer", "password", "passwd", "pwd",
+  "credential", "credentials", "cookie", "session", "signature"]);
+
+/** May a field of this name hold a secret (api_key, apiKey, X-Api-Key, access_token…; not max_tokens)?  @param {string} name */
+export function secretish(name) {
+  const words = String(name).replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return words.some((w) => SECRET_WORDS.has(w)) || /(api|access|secret|private)key/i.test(String(name));
+}
+
+/** A value without its secret-looking fields, at any depth.  @param {any} v @returns {any} */
+export function withoutSecrets(v, depth = 0) {
+  if (Array.isArray(v)) return depth > 8 ? [] : v.map((x) => withoutSecrets(x, depth + 1));
+  if (!v || typeof v !== "object") return v;
+  if (depth > 8) return {};
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (!secretish(k)) out[k] = withoutSecrets(x, depth + 1);
+  return out;
+}
+
+/** The secret-looking fields of a value, at any depth (what withoutSecrets took away).  @param {any} v @returns {any} */
+function secretsOf(v, depth = 0) {
+  if (!v || typeof v !== "object" || Array.isArray(v) || depth > 8) return undefined;
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (secretish(k)) out[k] = x;
+    else {
+      const inner = secretsOf(x, depth + 1);
+      if (inner !== undefined) out[k] = inner;
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** `base` with `extra` laid over it, object into object.  @param {any} base @param {any} extra @returns {any} */
+function overlay(base, extra) {
+  if (!extra || typeof extra !== "object" || Array.isArray(extra)) return base;
+  /** @type {Record<string, any>} */
+  const out = base && typeof base === "object" && !Array.isArray(base) ? { ...base } : {};
+  for (const [k, x] of Object.entries(extra)) out[k] = x && typeof x === "object" && !Array.isArray(x) ? overlay(out[k], x) : x;
+  return out;
+}
+
+/** The settings as they are sent: the synced fields alone; of an endpoint set by hand, neither its headers nor its key
+ * nor the secret-looking fields of its extra body.
  * @param {Record<string, any>} settings */
 export function shareable(settings) {
   /** @type {Record<string, any>} */
@@ -35,10 +83,36 @@ export function shareable(settings) {
     out.customProviders = out.customProviders.map((/** @type {any} */ p) => {
       if (!p || typeof p !== "object") return p;
       const { headers: _h, apiKey: _k, key: _key, ...rest } = p;
+      if (rest.extra_body !== undefined) rest.extra_body = withoutSecrets(rest.extra_body);
       return rest;
     });
   }
   return out;
+}
+
+/** Where an endpoint set by hand sends what it is given: its address and its wire.  @param {any} p */
+const target = (p) => JSON.stringify([String(p?.base_url || "").trim(), Boolean(p?.full_url), String(p?.format || "openai")]);
+
+/**
+ * The endpoints set by hand as the account has them, with what only this browser keeps of each put back — its headers,
+ * the secret-looking fields of its extra body — where it still points where it did.  `cleared`: the endpoints whose
+ * address the account changed (or that are new here): this browser's key for each is for the old address, and is to be
+ * forgotten, never sent to the new one.
+ * @param {any[]} local @param {any[]} incoming @returns {{ list: any[], cleared: string[] }}
+ */
+export function mergeEndpoints(local, incoming) {
+  /** @type {string[]} */
+  const cleared = [];
+  const list = incoming.filter((p) => p && typeof p === "object" && typeof p.id === "string").map((p) => {
+    const here = (local || []).find((q) => q && q.id === p.id);
+    if (!here || target(here) !== target(p)) {
+      cleared.push(p.id);
+      const { headers: _h, apiKey: _k, key: _key, ...rest } = p;
+      return { ...rest, headers: {} };
+    }
+    return { ...p, headers: here.headers || {}, extra_body: overlay(p.extra_body, secretsOf(here.extra_body)) };
+  });
+  return { list, cleared };
 }
 
 /**
@@ -73,6 +147,7 @@ let running = null;
 let again = false;
 /** when the site asked to be left alone until (429: its Retry-After) */
 let wait = 0;
+let listening = false;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let soon = null;
 /** @type {ReturnType<typeof setInterval> | null} */
@@ -91,16 +166,29 @@ function load() {
 }
 
 function save() {
-  try { localStorage.setItem(KEY(/** @type {string} */ (sync.user)), JSON.stringify(kept)); } catch { /* storage full: compared again next time */ }
+  if (!sync.user) return; // stopped meanwhile: what this exchange read is read again next time
+  try { localStorage.setItem(KEY(sync.user), JSON.stringify(kept)); } catch { /* storage full: compared again next time */ }
 }
 
-/** @param {string} method @param {string} path @param {any} [body] */
+/** A request to the person's data in their account, naming the person it is for: none once the exchanges have stopped
+ * (an exchange under way when they did goes no further).
+ * @param {string} method @param {string} path @param {any} [body] */
 async function ask(method, path, body) {
+  const user = sync.user;
   const f = hooks?.fetch || fetch;
+  if (!user) return { status: 0, ok: false, data: {} };
   try {
-    const res = await f(path, { method, credentials: "same-origin", cache: "no-store",
-      headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    /** @type {Record<string, string>} */
+    const headers = { "X-Tao-User": user };
+    if (body) headers["Content-Type"] = "application/json";
+    const res = await f(path, { method, credentials: "same-origin", cache: "no-store", headers, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
+    // the session is now someone else's (signed in again as another person): nothing more is exchanged for this one
+    if (res.status === 409 && data?.error === "user") {
+      end();
+      window.dispatchEvent(new CustomEvent("tc:sign-in"));
+      return { status: 409, ok: false, data };
+    }
     if (res.status === 401) window.dispatchEvent(new CustomEvent("tc:sign-in"));
     if (res.status === 429) wait = Date.now() + 1000 * Math.min(Math.max(Number(res.headers.get("Retry-After")) || 60, 5), 600);
     return { status: res.status, ok: res.ok, data };
@@ -119,19 +207,21 @@ export function begin(user, h) {
   sync.user = user;
   hooks = h;
   load();
-  if (!every) {
-    every = setInterval(() => schedule(0), 5 * 60_000);
+  every ||= setInterval(() => schedule(0), 5 * 60_000);
+  if (!listening) {
+    listening = true;
     addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") schedule(0); });
     addEventListener("online", () => schedule(0));
   }
   return run();
 }
 
-/** Stop (signed out): nothing more is sent or fetched. */
+/** Stop (signed out, or the session is no longer this person's): nothing more is sent or fetched. */
 export function end() {
   if (every) clearInterval(every);
   every = null;
   if (soon) clearTimeout(soon);
+  soon = null;
   sync.user = null;
   hooks = null;
 }

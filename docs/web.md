@@ -446,8 +446,13 @@ that no script reads, and the page asks its own origin (`web/js/account.js`).
   newer wins; a deletion is a tombstone the other browsers follow; 删除全部对话 deletes them everywhere.  A conversation
   of more than 8 MiB stays in the browser (said once); an account holds 256 MiB.
 * **Never in the account**: the model keys (the provider chosen is the device's, since its keys are), a custom
-  endpoint's headers, and every conversation that touches the person's own data (我的资料) or health, or is a diet
-  conversation — one that comes to touch them is taken out of the account.  我的资料 itself stays where it always was.
+  endpoint's headers and the secret-looking fields of its extra body, and every conversation that touches the person's
+  own data (我的资料) or health, or is a diet conversation — one that comes to touch them is taken out of the account.
+  我的资料 itself stays where it always was.  An endpoint whose address was changed in another browser loses this
+  browser's key and headers for it (they were for the old address), and the page says so.
+* **Whose data**: every exchange names the person (`X-Tao-User`); a session that has become someone else's is refused
+  (409) and the page stops exchanging until it is signed in again — as the same person it carries on, as another it
+  starts again as theirs.
 * **One browser, several people**: each person's conversations in a database of their own (`taochronos-u-<user>`), their
   settings and keys under their own name (`tc.settings.<user>`).  What the browser kept before anyone signed in is
   offered, once, to each person who signs in, and moved into the first one's who takes it.

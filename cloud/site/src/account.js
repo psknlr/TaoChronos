@@ -143,12 +143,37 @@ export async function signedIn(request, env, deps = {}) {
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
-/** Settings as they are kept: what the page sent, less anything that is a key (a model's, a server's token, a header). */
+// the words of a field's name that say it may hold a secret (web/js/sync.js has the same)
+const SECRET_WORDS = new Set(["key", "apikey", "token", "secret", "auth", "authorization", "bearer", "password", "passwd", "pwd",
+  "credential", "credentials", "cookie", "session", "signature"]);
+
+/** May a field of this name hold a secret (api_key, apiKey, X-Api-Key, access_token…; not max_tokens)? */
+export function secretish(name) {
+  const words = String(name).replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return words.some((w) => SECRET_WORDS.has(w)) || /(api|access|secret|private)key/i.test(String(name));
+}
+
+/** A value without its secret-looking fields, at any depth.  @param {any} v */
+export function withoutSecrets(v, depth = 0) {
+  if (Array.isArray(v)) return depth > 8 ? [] : v.map((x) => withoutSecrets(x, depth + 1));
+  if (!v || typeof v !== "object") return v;
+  if (depth > 8) return {};
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (!secretish(k)) out[k] = withoutSecrets(x, depth + 1);
+  return out;
+}
+
+/** Settings as they are kept: what the page sent, less anything that is a key (a model's, a server's token, a header,
+ * a secret-looking field of an endpoint's extra body). */
 export function cleanSettings(s) {
   if (!s || typeof s !== "object" || Array.isArray(s)) return null;
   const out = { ...s };
   for (const k of ["keys", "serverToken", "apiKey", "token"]) delete out[k];
-  if (Array.isArray(out.customProviders)) out.customProviders = out.customProviders.map((p) => (p && typeof p === "object" ? { ...p, headers: undefined, apiKey: undefined, key: undefined } : p));
+  if (Array.isArray(out.customProviders)) {
+    out.customProviders = out.customProviders.map((p) => (p && typeof p === "object"
+      ? { ...p, headers: undefined, apiKey: undefined, key: undefined, extra_body: p.extra_body === undefined ? undefined : withoutSecrets(p.extra_body) }
+      : p));
+  }
   return out;
 }
 
@@ -165,7 +190,8 @@ export async function me(request, url, store, cors, now, limits = DATA_LIMITS) {
   if (!m) return json({ error: `no such endpoint ${request.method} ${url.pathname}` }, 404, cors);
   const [, sync, settings, id] = m;
   const method = request.method;
-  if (sync && method === "GET") {
+  if (sync) {
+    if (method !== "GET") return json({ error: `no such endpoint ${method} ${url.pathname}` }, 405, cors);
     const since = Number(url.searchParams.get("since") || "0");
     return json(await store.list(Number.isFinite(since) && since > 0 ? since : 0), 200, cors);
   }

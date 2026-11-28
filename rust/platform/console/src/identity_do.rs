@@ -170,8 +170,8 @@ fn run(core: &Core, op: &str, b: &Json, t: i64) -> std::result::Result<Json, Fai
                 t,
             )
             .map(verified),
-        "password_state" => core.password_state(s(b, "token"), t),
-        "password_missed" => core.password_missed(s(b, "token"), t).map(|_| json!({})),
+        "password_state" => core.password_state(s(b, "token"), b.get("checking") == Some(&Json::Bool(true)), t),
+        "grant_address" => core.grant_address(s(b, "grant"), s(b, "binding"), t),
         "password_set" => {
             core.password_set(s(b, "token"), s(b, "password"), b.get("current") == Some(&Json::Bool(true)), t)
         }

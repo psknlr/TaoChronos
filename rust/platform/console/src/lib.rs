@@ -394,13 +394,18 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             answer(200, &json!({ "publicKey": v }), &[])
         }
         (true, "/auth/register/complete") => {
-            // a password, if one is chosen: its rules (against the address the page registers), the breached check,
-            // its hash — here, before the identity object is asked
+            // a password, if one is chosen: its own rules first; then the grant, still good from this browser, says
+            // which address it is for (no hash is spent on a grant that is not); the rules against that address, the
+            // breached check, its hash — here, before the identity object is asked to make the account
             let typed = s("password");
             let phc = if typed.is_empty() {
                 None
             } else {
-                if let Err(why) = acceptable(&typed, &s("email")).await {
+                if let Err(why) = password::rule(&typed, "") {
+                    return refused(400, why);
+                }
+                let g = go!("grant_address", json!({ "grant": s("grant"), "binding": binding }));
+                if let Err(why) = acceptable(&typed, g["address"].as_str().unwrap_or("")).await {
                     return refused(400, why);
                 }
                 Some(password::hash(&typed, &JsEntropy))
@@ -508,20 +513,25 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         }
         (true, "/account/recovery/renew") => answer(200, &go!("renew_recovery", json!({ "token": token })), &[]),
         (true, "/account/password" | "/account/password/remove") => {
-            // the current password, if typed, checked here against the account's (a wrong one counted as a sign-in's)
-            let state = go!("password_state", json!({ "token": token }));
+            // the new password's own rules first: a refusal for them costs no attempt.  Then the current password, if
+            // typed, checked here against the account's — counted by the identity object as a sign-in's attempt is, as
+            // it is asked for (a change made with it right clears the count)
+            let removing = path.ends_with("/remove");
+            let typed = s("password");
+            if !removing && let Err(why) = password::rule(&typed, "") {
+                return refused(400, why);
+            }
             let current = s("current");
+            let state = go!("password_state", json!({ "token": token, "checking": !current.is_empty() }));
             let current_right = !current.is_empty()
                 && current.chars().count() <= password::MOST
                 && state["phc"].as_str().is_some_and(|p| password::verify(&current, p));
             if !current.is_empty() && !current_right {
-                let _ = ask(env, "password_missed", json!({ "token": token })).await;
                 return refused(400, "current");
             }
-            if path.ends_with("/remove") {
+            if removing {
                 return answer(200, &go!("password_remove", json!({ "token": token, "current": current_right })), &[]);
             }
-            let typed = s("password");
             if let Err(why) = acceptable(&typed, state["address"].as_str().unwrap_or("")).await {
                 return refused(400, why);
             }
