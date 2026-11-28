@@ -40,7 +40,8 @@ const WORDS = {
   password_characters: () => T("密码里不能有控制字符。"),
   password_address: () => T("密码不能是邮箱地址。"),
   password_breached: () => T("这个密码出现在公开泄露的密码里，请换一个。"),
-  fresh: () => T("为了账户安全，请先用邮箱验证码重新登录，再设置密码。"),
+  current: () => T("当前密码不对。"),
+  fresh: () => T("为了账户安全，请输入当前密码；还没有密码的，请先退出并用邮箱验证码重新登录，十分钟内即可设置。"),
   stepup: () => T("这个账户有通行密钥：请在控制台 console.impf.ai 用通行密钥确认后修改密码。"),
   no_passkey: () => T("请先重新登录。"),
   passkey_unknown: () => T("这个通行密钥不属于任何账户。"),
@@ -103,7 +104,7 @@ export function showSignIn(opts = {}) {
     /** One step's screen: its title, what it asks, its links. @param {string} title @param {...any} parts */
     function screen(title, ...parts) {
       replace(card,
-        h("div.signin-brand", h("span.signin-mark", "道"), h("span", T("道乃久 · 中医古籍研究"))),
+        h("div.signin-brand", h("img", { src: "assets/logo.svg", alt: "" }), h("span.name", "道乃久", h("small", "TaoChronos · IMPF-AI"))),
         h("h1#signin-title.signin-title", title),
         ...parts,
         status,
@@ -282,7 +283,7 @@ export function showSignIn(opts = {}) {
     // ---------------------------------------------------------------- the second step of an account a passkey guards
     /** @param {string} grant @param {boolean} reset */
     function recovery(grant, reset) {
-      const input = field(T("恢复码"), { type: "text", autocomplete: "off", maxlength: 40, spellcheck: false });
+      const input = field(T("恢复码"), { type: "text", autocomplete: "off", maxlength: 40, spellcheck: "false", autocapitalize: "off" });
       screen(T("输入一个恢复码"),
         h("p.signin-lead", T("这个账户有通行密钥保护：用密码或验证码登录时，还需要一个恢复码（每个只能用一次）。也可以返回，直接用通行密钥登录。")),
         form(T("登录"), async () => {

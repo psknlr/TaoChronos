@@ -1,6 +1,7 @@
 # ADR 0011 — A web client: the conversation in the browser, the harness as its tools, every quotation checked
 
-**Status:** accepted
+**Status:** accepted · amended by [ADR 0040](0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md) (where the site has accounts, the page asks its reader to sign in;
+the conversations kept in their account as well as in the browser)
 
 ## Context
 

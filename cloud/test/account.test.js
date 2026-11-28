@@ -178,6 +178,22 @@ test("a person's conversations: kept in their own object, the newest of each win
   r = await s.call("/api/me/sync", as(TOKEN_B));
   assert.deepEqual((await r.json()).items, []);
   assert.equal((await s.call("/api/me/conversations/c_two", as(TOKEN_B))).status, 404);
+  // every conversation at once (删除全部对话): a tombstone each — but for one changed elsewhere after the deletion's time;
+  // the settings stay, and another person's things are not touched
+  await put(s, TOKEN_B, "c_bee", conversation("c_bee", "B's", T0 + 1000));
+  r = await s.call("/api/me/settings", { method: "PUT", ...as(TOKEN_A, { "Content-Type": "application/json" }),
+    body: JSON.stringify({ updated: T0 + 1000, settings: { theme: "dark" } }) });
+  assert.equal(r.status, 200);
+  r = await s.call(`/api/me/conversations?updated=${T0 + 3500}`, { method: "DELETE", ...as(TOKEN_A) });
+  assert.deepEqual(await r.json(), { removed: 1, updated: T0 + 3500 });
+  r = await s.call("/api/me/sync", as(TOKEN_A));
+  const after = Object.fromEntries((await r.json()).items.map((i) => [i.id, i.deleted]));
+  assert.deepEqual(after, { c_one: false, c_two: true, settings: false });
+  assert.equal((await s.call("/api/me/conversations/c_bee", as(TOKEN_B))).status, 200);
+  for (const bad of ["", "?updated=0", `?updated=${T0 + 10 * 86_400_000}`]) {
+    assert.equal((await s.call(`/api/me/conversations${bad}`, { method: "DELETE", ...as(TOKEN_A) })).status, 400, bad);
+  }
+  assert.equal((await s.call("/api/me/conversations", { method: "PUT", ...as(TOKEN_A) })).status, 405);
 });
 
 test("what a person's data may be: a conversation of its own id, a time not far ahead, within the sizes; settings without keys", async () => {

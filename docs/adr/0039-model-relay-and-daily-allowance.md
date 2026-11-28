@@ -1,6 +1,7 @@
 # ADR 0039 — A model's chat through the developer API, and five calls a day for each registered person
 
-**Status:** accepted · 2026-11-28 · amends [ADR 0038](0038-accounts-keys-and-credits.md) (what an execution costs: a
+**Status:** accepted · 2026-11-28 · amended by [ADR 0040](0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md) (the site's relay counts a signed-in person by a pass the
+console signs) · amends [ADR 0038](0038-accounts-keys-and-credits.md) (what an execution costs: a
 registered person's daily allowance; who an API key belongs to; the organisation's object at schema 2)
 
 ## Context

@@ -594,6 +594,13 @@ Claude 经官方 SDK 调用（自适应思考、服务端拒答回退）。本�
 用户可上传自己的资料请道乃久分析（[我的资料](docs/mydata.md)、[ADR 0022](docs/adr/0022-the-users-own-data.md)）：资料读取时即脱敏，
 不发送到网站的服务器，涉及资料的对话不发送记录。
 
+**登录与云端保存**（[ADR 0040](docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)）：`chat.impf.ai` 须登录后使用，
+账户与开发者控制台 `console.impf.ai` 是同一个——邮箱验证码注册，可设置密码（至少 15 个字符，Argon2id 存储，拒绝公开泄露过的密码，
+按邮箱与网络限制错误次数），也可用验证码或通行密钥登录；网站把 `/auth/*` 转给控制台，会话是本站自己的 HttpOnly Cookie。
+登录后，对话与（不含 API Key 的）设置保存在账户中，换浏览器登录也能接着用（各条以较新者为准，删除会同步）；涉及“我的资料”或健康的
+对话、饮食对话仍只留在本浏览器。同一浏览器上不同的人各有自己的对话库与设置；退出时可一并删除本浏览器中的副本。
+默认服务按账户而不是网络地址计数：每次调用带控制台签发的十分钟通行证（Ed25519）。
+
 **开发者接口与账户控制台**（[ADR 0038](docs/adr/0038-accounts-keys-and-credits.md)、[ADR 0039](docs/adr/0039-model-relay-and-daily-allowance.md)；以 Rust 编写的
 Cloudflare Worker，`rust/platform/`）：`api.impf.ai` 以 API 密钥提供兼容 OpenAI Chat Completions 的模型对话
 （`POST /v1/chat/completions`，模型 Tao-R1，经不设路由的私有模型网关转发，可流式输出）、全量语料的证据检索

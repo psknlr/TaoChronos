@@ -110,6 +110,10 @@ export class UserData extends DurableObject {
   remove(kind, id, updated) {
     return this.core.remove(kind, id, updated);
   }
+
+  removeAll(kind, updated) {
+    return this.core.removeAll(kind, updated);
+  }
 }
 
 const local = new Map(); // this instance's memory of its readers between round trips to the object (site.js: consult)

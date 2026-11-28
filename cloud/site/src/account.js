@@ -22,7 +22,7 @@
 
 /** The console's paths the page may use: its sign-in and the person's account — not its page, not /console/. */
 export const ACCOUNT_PATH = /^\/(?:auth\/[a-z][a-z/-]{0,60}|account(?:\/[a-z][a-z/-]{0,60})?)$/;
-const ME = /^\/api\/me\/(?:(sync)|(settings)|conversations\/([A-Za-z0-9_-]{1,80}))$/;
+const ME = /^\/api\/me\/(?:(sync)|(settings)|conversations(?:\/([A-Za-z0-9_-]{1,80}))?)$/;
 const SESSION = "__Host-tcs";
 const KEPT_COOKIES = new Set([SESSION, "__Host-tcb"]);
 const FORWARD = ["Content-Type", "Accept", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "User-Agent", "Accept-Language"];
@@ -171,6 +171,13 @@ export async function me(request, url, store, cors, now, limits = DATA_LIMITS) {
   }
   const kind = settings ? "settings" : "conversation";
   const key = settings ? "settings" : id;
+  if (!settings && !id) {
+    // every conversation at once (删除全部对话): a tombstone each, followed by the person's other browsers
+    if (method !== "DELETE") return json({ error: `no such endpoint ${method} ${url.pathname}` }, 405, cors);
+    const updated = Number(url.searchParams.get("updated"));
+    if (!Number.isSafeInteger(updated) || updated <= 0 || updated > now + DAY) return json({ error: "updated" }, 400, cors);
+    return json(await store.removeAll(kind, updated), 200, cors);
+  }
   if (method === "GET") {
     const got = await store.get(kind, key);
     if (!got) return json({ error: "not_found" }, 404, cors);
@@ -305,6 +312,13 @@ export class UserDataCore {
     this.sql.exec("INSERT INTO items (kind, id, updated, deleted, size, parts, seq) VALUES (?, ?, ?, 1, 0, 0, ?) "
       + "ON CONFLICT(kind, id) DO UPDATE SET updated = excluded.updated, deleted = 1, size = 0, parts = 0, seq = excluded.seq", kind, id, updated, seq);
     return { stored: true, updated };
+  }
+
+  /** Every item of a kind deleted that was last changed before `updated` (a later change, made elsewhere since, stays). */
+  removeAll(kind, updated) {
+    const ids = this.sql.exec("SELECT id FROM items WHERE kind = ? AND deleted = 0 AND updated < ?", kind, updated).toArray().map((r) => String(r.id));
+    for (const id of ids) this.remove(kind, id, updated);
+    return { removed: ids.length, updated };
   }
 
   /** Tombstones past their time. */

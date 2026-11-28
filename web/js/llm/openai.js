@@ -185,8 +185,14 @@ async function send({ provider, route, url, target, headers, body, onEvent, mark
   if (mark) Object.assign(mark, askedOf(resp.headers));
   if (!resp.ok) {
     const text = await until(resp.text(), w.signal).catch(() => "");
-    const message = errorMessage(resp.status, text);
     const kind = errorKind(text);
+    if (provider.relay && resp.status === 401 && kind === "sign_in") {
+      // the default service does not know this person: their pass ended, or their session did.  The page asks for the
+      // next pass (account.js), and signs them in again if it must; the round is asked again with it
+      globalThis.dispatchEvent?.(new CustomEvent("tc:relay-sign-in"));
+      throw new ProviderError(T("默认服务需要登录：登录已失效，请重新登录后再问一次"), { status: 401, kind, retryable: true });
+    }
+    const message = errorMessage(resp.status, text);
     throw new ProviderError(provider.relay ? publicError(message) : message, {
       status: resp.status, body: provider.relay ? "" : text, kind, retryAfter: retryAfter(resp.headers),
       retryable: (resp.status === 429 || resp.status >= 500) && !FINAL.has(kind) });

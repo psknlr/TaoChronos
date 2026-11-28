@@ -25,6 +25,12 @@
 | `GET /v1/sponsors`、`POST /v1/sponsors/delete` | 发布方查看赞助（密钥只显示首尾几位）、`?reveal=编号` 解密一把、删除一条；需 `Authorization: Bearer SPONSOR_SECRET`（`python3 relay/collect.py sponsors`） |
 | `GET /v1/stats?days=N` | 提问与模型调用次数（按天、国家与省份）：只给站长——只认收集令牌 `LOG_EXPORT_TOKEN`、不带 CORS 头，任何网页都读不到；activity 工作流读它（docs/web.md「使用统计」） |
 
+**须登录**（`ACCOUNTS = "required"`，且部署时绑定了控制台 Worker `CONSOLE`；[ADR 0040](../docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)）：
+`/v1/chat/completions`、`/v1/logs`、`/v1/feedback`、`/v1/sponsor` 必须带 `X-Tao-Account`——控制台为已登录的人签发的十分钟通行证
+（Ed25519，`tp1.<用户>.<到期>.<签名>`）；中转用控制台的公钥（`GET /auth/pass-key`，缓存五分钟）核对，不问会话、不读 Cookie。没有或无效时
+答 401 `sign_in`，网页随即请对方重新登录；控制台的公钥取不到时答 503。此时每个人的免费额度**按账户**计数（账户 + 日期的哈希），
+不论从哪个网络提问。`ACCOUNTS = "off"`，或没有绑定控制台时，照旧按地址计数：
+
 访客按“IP + 日期”的哈希计数，IP 本身不保存；记录里没有 IP。一个问题通常要调用模型几次（每轮工具调用一次）。模型回复末尾报告的
 用量（输入 + 输出 token）也计入该访客当天与全体当天的额度（`TOKENS_PER_DAY`、`TOTAL_TOKENS_PER_DAY`）：用完即拒绝下一次调用。
 

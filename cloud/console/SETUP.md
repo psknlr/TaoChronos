@@ -16,21 +16,24 @@ once `API_ADMIN_TOKEN_SHA256` is set and the console once `ACCOUNT_SECRET` is, w
    `AUTH_MAILS_PER_DAY` below it (Part 4).
 3. **The console:** the secret `ACCOUNT_SECRET`, 32 characters or more; then the mail test, which creates nothing
    (Part 5).
-4. **Turnstile:** a widget for `console.impf.ai`, region *Rest of World*; the variable `TURNSTILE_SITE_KEY` and the
-   secret `TURNSTILE_SECRET` (Part 6).
+4. **Turnstile:** a widget for `console.impf.ai` and `chat.impf.ai` (the research assistant signs its readers in through
+   the console: Part 12), region *Rest of World*; the variable `TURNSTILE_SITE_KEY` and the secret `TURNSTILE_SECRET`
+   (Part 6).
 5. **Registration:** `CONSOLE_REGISTRATION` = `open` — kept closed without Turnstile — and `CONSOLE_TRIAL_CREDITS` if a
    new organisation is given a trial (Part 7).
 
 ## What a person can do there
 
-Register with a code sent to their address; make a passkey (or not: the mailbox then opens the account, and the page
-says so); keep ten recovery codes; sign in with the passkey alone, or with a code and — when a passkey guards the
-account — a recovery code; see and end their sessions; change their address (a code to the new one, a notice to the
+Register with a code sent to their address; set a password (or not), make a passkey (or not: the mailbox then opens the
+account, and the page says so); keep ten recovery codes; sign in with the passkey alone, or with the password or a code
+and — when a passkey guards the account — a recovery code; set, change or remove the password (the current one asked
+for, or a passkey's touch where a passkey guards the account); see and end their sessions; change their address (a code to the new one, a notice to the
 old; an address that already has an account is sent a notice instead, and the page answers alike either way); add and
 remove passkeys; make test keys, and live keys after a passkey's touch — each key theirs, its calls among their own
 five a day; see what is left of today's five and their latest requests, their organisation's credits and usage by
-day, and their account id (the security page), for the owner to name them by.  What is kept of them: ADR 0038,
-*Consequences*, and ADR 0039.
+day, and their account id (the security page), for the owner to name them by.  The same account signs them in on
+the research assistant, chat.impf.ai, which keeps their conversations in it ([ADR 0040](../../docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)).
+What is kept of them: ADR 0038, *Consequences*, ADR 0039 and ADR 0040.
 
 ## Checking it here
 

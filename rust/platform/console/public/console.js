@@ -47,6 +47,19 @@ const T = {
     e_credits: "额度不足。", e_passkey: "通行密钥验证失败（{r}）。", e_cancelled: "已取消。", e_other: "出错了（{r}）。",
     e_account: "这个账户更改邮箱的次数太多，请稍后再试。", e_scope: "请至少选择一项权限。", e_role: "你在这个组织里没有这个权限。",
     e_limit: "月度上限须是整数。", e_expires: "有效期须是 1 到 3650 天。",
+    password: "密码", or_password: "或用邮箱和密码", by_code: "用邮箱验证码登录（忘记密码时也用它）",
+    set_password: "设置密码", password_optional: "密码（可选）", password_again: "再输入一次密码",
+    password_why: "至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。设置后，在控制台和研究助手（chat.impf.ai）都可以用邮箱和密码登录。",
+    password_count: "{n} / 至少 15 个字符", password_state: "已设置，{when} 修改", password_none: "还没有密码：现在用邮箱验证码或通行密钥登录。",
+    password_guarded: "这个账户有通行密钥：用密码登录后还需一个恢复码；修改密码需用通行密钥确认。",
+    current_password: "当前密码", new_password: "新密码", change_password: "修改密码", remove_password: "删除密码",
+    password_saved: "密码已保存。其他设备上的登录已退出，并已发邮件告知你。", password_removed_ok: "密码已删除：以后用邮箱验证码或通行密钥登录。",
+    ev_password_set: "设置密码", ev_password_changed: "修改密码", ev_password_removed: "删除密码",
+    e_password: "邮箱或密码不对，还可以试 {left} 次。", e_password_short: "密码至少 15 个字符：一句好记的话就很好。", e_password_long: "密码最多 128 个字符。",
+    e_password_repeated: "密码不能只是同一个字符重复。", e_password_characters: "密码里不能有控制字符。", e_password_address: "密码不能是邮箱地址。",
+    e_password_breached: "这个密码出现在公开泄露的密码里，请换一个。", e_current: "当前密码不对。", e_mismatch: "两次输入的密码不一样。",
+    e_password_attempts: "密码错误的次数太多：一小时内不能用密码登录，请改用邮箱验证码。",
+    e_password_fresh: "请输入当前密码；还没有密码的，请先退出并用邮箱验证码重新登录，十分钟内即可设置。",
   },
   en: {
     brand: "TaoChronos · Console", signout: "Sign out", foot: "TaoChronos · IMPF-AI", chat: "Research assistant",
@@ -90,6 +103,21 @@ const T = {
     e_credits: "Not enough credits.", e_passkey: "The passkey was not accepted ({r}).", e_cancelled: "Cancelled.", e_other: "Something went wrong ({r}).",
     e_account: "Too many address changes for this account: try later.", e_scope: "Choose at least one scope.", e_role: "Your role in this organisation does not allow this.",
     e_limit: "A monthly limit is a whole number.", e_expires: "Expiry is 1 to 3650 days.",
+    password: "Password", or_password: "or with your email and password", by_code: "Sign in with an email code (also if you forgot your password)",
+    set_password: "Set a password", password_optional: "Password (optional)", password_again: "Type the password again",
+    password_why: "At least 15 characters; a sentence you can remember works well, in any script. Do not reuse one from elsewhere. With it you can sign in with your email and password, here and on the research assistant (chat.impf.ai).",
+    password_count: "{n} / at least 15 characters", password_state: "Set; changed {when}", password_none: "No password yet: you sign in with an email code or a passkey.",
+    password_guarded: "This account has a passkey: a password sign-in also asks for a recovery code, and changing the password needs your passkey.",
+    current_password: "Current password", new_password: "New password", change_password: "Change password", remove_password: "Remove password",
+    password_saved: "Password saved. Your other devices were signed out, and an email told you so.", password_removed_ok: "Password removed: sign in with an email code or a passkey from now on.",
+    ev_password_set: "Password set", ev_password_changed: "Password changed", ev_password_removed: "Password removed",
+    e_password: "Wrong email or password; {left} attempts left.", e_password_short: "A password needs at least 15 characters: a sentence you can remember works well.",
+    e_password_long: "A password can have at most 128 characters.", e_password_repeated: "A password cannot be one character repeated.",
+    e_password_characters: "A password cannot contain control characters.", e_password_address: "A password cannot be your email address.",
+    e_password_breached: "This password appears in publicly leaked passwords: please choose another.", e_current: "The current password is wrong.",
+    e_mismatch: "The two passwords do not match.",
+    e_password_attempts: "Too many wrong passwords: password sign-in is paused for an hour. Sign in with an email code instead.",
+    e_password_fresh: "Enter your current password. If you have none yet, sign out and sign in again with an email code: you can then set one within ten minutes.",
   },
 };
 
@@ -217,6 +245,31 @@ async function widget(box, action) {
   return () => ts.getResponse(id) || "";
 }
 
+// ------------------------------------------------------------------ passwords
+/** A password as it is sent: Unicode's compatibility form (NFKC), so that what one keyboard types another types too. */
+const normal = (p) => String(p || "").normalize("NFKC");
+
+/** A new password's two fields, its count and its rules: `value()` is "" when none was typed, null when the two are not
+ * a password (said in `out`). */
+function newPassword(idPrefix, out, optional) {
+  const first = h("input", { type: "password", id: `${idPrefix}-1`, autocomplete: "new-password", maxlength: 128 });
+  const again = h("input", { type: "password", id: `${idPrefix}-2`, autocomplete: "new-password", maxlength: 128 });
+  const count = h("span", { class: "small muted" });
+  const tick = () => { count.textContent = t("password_count", { n: [...normal(first.value)].length }); };
+  first.addEventListener("input", tick);
+  tick();
+  const value = () => {
+    const a = normal(first.value), b = normal(again.value);
+    if (optional && !a && !b) return "";
+    if (a !== b) { out.replaceChildren(msg("error", t("e_mismatch"))); return null; }
+    if ([...a].length < 15) { out.replaceChildren(msg("error", t("e_password_short"))); return null; }
+    return a;
+  };
+  const rows = [h("label", { for: `${idPrefix}-1` }, optional ? t("password_optional") : t("new_password")), first, count,
+    h("label", { for: `${idPrefix}-2` }, t("password_again")), again, h("p", { class: "muted small" }, t("password_why"))];
+  return { rows, value, clear: () => { first.value = again.value = ""; tick(); } };
+}
+
 // ------------------------------------------------------------------ signed out
 function signedOut(tab = "signin", note = null) {
   setWho(null);
@@ -237,8 +290,39 @@ function signedOut(tab = "signin", note = null) {
     } }, t("passkey_signin")), out, h("div", { class: "or" }, t("or_email")));
   }
   if (tab === "register" && config.registration !== "open") body.append(msg("warn", t("closed")));
-  else body.append(emailForm(tab === "register" ? "register" : "signin"));
+  else if (tab === "register") body.append(emailForm("register"));
+  else {
+    // the address and the password; or a code to the address (a forgotten password too)
+    const codeBox = h("div");
+    body.append(passwordForm(), codeBox, h("button", { type: "button", class: "link", onclick: (e) => {
+      e.currentTarget.remove();
+      codeBox.replaceChildren(h("div", { class: "or" }, t("or_email")), emailForm("signin"));
+    } }, t("by_code")));
+  }
   show(h("section", { class: "card narrow" }, tabs, note, body));
+}
+
+function passwordForm() {
+  const email = h("input", { type: "email", id: "pw-email", autocomplete: "username", required: true, inputmode: "email" });
+  const password = h("input", { type: "password", id: "pw", autocomplete: "current-password", required: true, maxlength: 512 });
+  const box = h("div");
+  const out = h("div");
+  let token = () => "";
+  widget(box, "password").then((get) => { token = get; });
+  const form = h("form", { class: "stack", onsubmit: async (e) => {
+    e.preventDefault();
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    const r = await api("POST", "/auth/password/signin", { email: email.value, password: normal(password.value), turnstile: token() });
+    button.disabled = false;
+    // a token is good once: the widget gives the next try a new one
+    if (config.turnstile && window.turnstile) try { window.turnstile.reset(box); } catch { /* not rendered */ }
+    if (!r.ok) return out.replaceChildren(msg("error", r.error === "attempts" ? t("e_password_attempts") : errorText(r)));
+    if (r.next === "second") return second(r.grant);
+    boot();
+  } }, h("div", { class: "or" }, t("or_password")), h("label", { for: "pw-email" }, t("email")), email,
+  h("label", { for: "pw" }, t("password")), password, box, h("button", { type: "submit", class: "primary wide" }, t("signin")), out);
+  return form;
 }
 
 function emailForm(purpose) {
@@ -284,7 +368,7 @@ function codeForm(purpose, flow, email, resendAt, onDone = null) {
     if (!r.ok) return out.replaceChildren(msg("error", errorText(r)));
     clearInterval(timer);
     if (onDone) return onDone(r);
-    if (r.next === "enroll") return enroll(r.grant);
+    if (r.next === "enroll") return enroll(r.grant, email);
     if (r.next === "second") return second(r.grant);
     boot();
   } }, msg("ok", t("code_sent", { email })), h("label", { for: "code" }, t("code")), input,
@@ -294,23 +378,30 @@ function codeForm(purpose, flow, email, resendAt, onDone = null) {
   input.focus();
 }
 
-function enroll(grant) {
+function enroll(grant, email) {
   const out = h("div");
+  // a password too, if one is typed: checked here, then by the console (its rules, the leaked ones) as the account is made
+  const pw = newPassword("new-password", out, true);
   const make = async () => {
+    const password = pw.value();
+    if (password === null) return;
     const o = await api("POST", "/auth/register/options", { grant });
     if (!o.ok) return out.replaceChildren(msg("error", errorText(o)));
     let credential;
     try { credential = await createPasskey(o.publicKey); } catch { return out.replaceChildren(msg("error", t("e_cancelled"))); }
-    const r = await api("POST", "/auth/register/complete", { grant, credential, name: deviceName() });
+    const r = await api("POST", "/auth/register/complete", { grant, credential, name: deviceName(), email, password });
     if (!r.ok) return out.replaceChildren(msg("error", errorText(r)));
     recoveryCodes(r.recovery, boot);
   };
   const skip = async () => {
-    const r = await api("POST", "/auth/register/complete", { grant, credential: null });
+    const password = pw.value();
+    if (password === null) return;
+    const r = await api("POST", "/auth/register/complete", { grant, credential: null, email, password });
     if (!r.ok) return out.replaceChildren(msg("error", errorText(r)));
     boot();
   };
   show(h("section", { class: "card narrow stack" }, h("h2", {}, t("make_passkey")), h("p", { class: "muted" }, t("passkey_why")),
+    ...pw.rows,
     passkeysWork() ? h("button", { type: "button", class: "primary wide", onclick: make }, t("make_passkey")) : msg("warn", t("unsupported")),
     h("button", { type: "button", class: "wide", onclick: skip }, t("skip_passkey")), out));
 }
@@ -502,6 +593,32 @@ async function security(panel, me) {
     if (!r.ok) return out.replaceChildren(msg("error", errorText(r)));
     codeForm("email_change", r.flow, email.value.trim(), r.resend, async () => dashboard(await api("GET", "/account"), "security"));
   } }, h("label", { for: "new-email" }, t("new_email")), email, box, h("button", { type: "submit" }, t("change_email")));
+  // the password: set, changed or removed — the current one asked for when there is one (a fresh session need not)
+  const pwOut = h("div");
+  const hasPassword = Boolean(me.password?.set);
+  const current = h("input", { type: "password", id: "current-password", autocomplete: "current-password", maxlength: 512 });
+  const pw = newPassword("account-password", pwOut, false);
+  const passwordStep = (path, body) => withTouch(() => api("POST", path, body));
+  const said = (r) => (r.error === "fresh" ? t("e_password_fresh") : r.error === "attempts" ? t("e_password_attempts") : errorText(r));
+  const pwForm = h("form", { class: "stack", onsubmit: async (e) => {
+    e.preventDefault();
+    const password = pw.value();
+    if (password === null) return;
+    const r = await passwordStep("/account/password", { password, current: normal(current.value) });
+    if (!r.ok) return pwOut.replaceChildren(msg("error", said(r)));
+    pw.clear();
+    current.value = "";
+    const fresh = await api("GET", "/account");
+    await dashboard(fresh, "security");
+    document.getElementById("password-out")?.replaceChildren(msg("ok", t("password_saved")));
+  } }, hasPassword ? [h("label", { for: "current-password" }, t("current_password")), current] : null, ...pw.rows,
+  h("div", { class: "row" }, h("button", { type: "submit", class: "primary" }, hasPassword ? t("change_password") : t("set_password")),
+    hasPassword ? h("button", { type: "button", class: "danger", onclick: async () => {
+      const r = await passwordStep("/account/password/remove", { current: normal(current.value) });
+      if (!r.ok) return pwOut.replaceChildren(msg("error", said(r)));
+      await dashboard(await api("GET", "/account"), "security");
+      document.getElementById("password-out")?.replaceChildren(msg("ok", t("password_removed_ok")));
+    } }, t("remove_password")) : null), h("div", { id: "password-out" }, pwOut));
   const events = await api("GET", "/account/events");
   panel.append(
     h("section", { class: "card" }, h("h2", {}, t("passkeys")), h("p", { class: "muted small", id: "account-id" }, t("account_id", { id: me.user.id })),
@@ -518,6 +635,9 @@ async function security(panel, me) {
         await api("POST", "/account/sessions/end-others", {});
         dashboard(await api("GET", "/account"), "security");
       } }, t("end_others")) : null),
+    h("section", { class: "card" }, h("h2", {}, t("password")),
+      h("p", { class: "muted small" }, hasPassword ? t("password_state", { when: when(me.password.changed) }) : t("password_none")),
+      me.passkeys.length ? h("p", { class: "muted small" }, t("password_guarded")) : null, pwForm),
     h("section", { class: "card" }, h("h2", {}, t("change_email")), h("p", { class: "muted small" }, me.user.address), emailForm),
     h("section", { class: "card" }, h("h2", {}, t("events")), h("table", {}, h("tbody", {}, (events.ok ? events.events || [] : [])
       .map((e) => h("tr", {}, h("td", { class: "small" }, when(e.ts)), h("td", {}, t(`ev_${e.kind}`))))))));

@@ -1,6 +1,7 @@
 # ADR 0022 — The user's own data (我的资料)
 
-**Status:** accepted · 2026-10-11
+**Status:** accepted · 2026-10-11 · amended by [ADR 0040](0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md) (still never in the account; a conversation that touches
+the data stays in the browser; signing out can delete this browser's copy)
 
 ## Context
 

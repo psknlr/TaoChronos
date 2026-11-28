@@ -692,6 +692,16 @@ sources' licences) are not published with the site: they reach it through the se
 for 道乃久 to analyse ([your own data](docs/mydata.md), [ADR 0022](docs/adr/0022-the-users-own-data.md)): it is made
 anonymous as it is read, never sent to the site's servers, and a conversation touching it is never recorded.
 
+**Sign-in and the account's own data** ([ADR 0040](docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)):
+`chat.impf.ai` is for signed-in people, with the same account as the developer console `console.impf.ai` — registered
+with an emailed code, signed in with a password (15 characters or more, kept as Argon2id, a leaked one refused, wrong
+ones limited per address and per network), a code or a passkey; the site passes `/auth/*` to the console, and the
+session is the site's own HttpOnly cookie.  Signed in, a person's conversations and settings (never their API keys) are
+kept in their account, so they carry on in another browser — the newer copy of each wins, a deletion follows — while a
+conversation about their own data or health, or a diet conversation, stays in the browser.  People who share a browser
+each have their own conversations and settings there; signing out can delete this browser's copy.  The default service
+counts each account rather than each network address: every call carries a ten-minute pass the console signs (Ed25519).
+
 **Developer API and account console** ([ADR 0038](docs/adr/0038-accounts-keys-and-credits.md),
 [ADR 0039](docs/adr/0039-model-relay-and-daily-allowance.md); Cloudflare Workers written in Rust, `rust/platform/`):
 `api.impf.ai` serves an OpenAI-compatible model chat (`POST /v1/chat/completions`, the model Tao-R1, through a private

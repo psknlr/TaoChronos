@@ -5121,3 +5121,300 @@ def test_the_page_in_sixteen_languages(tmp_path):
             browser.close()
     finally:
         srv.shutdown()
+
+
+class _FakeSite:
+    """The site's Worker and the console's accounts behind it, as the page sees them on chat.impf.ai (cloud/site/src/
+    account.js; the console's /auth/* and /account/*): registration with a code and a password, sign-in with either, the
+    session per browser (``attach``: one browser's routes), the pass for the relay, the corpus for signed-in people only,
+    and each person's own data (/api/me/…: newest wins, tombstones, a cursor)."""
+
+    CODE = "246810"
+
+    def __init__(self, relay) -> None:
+        self.relay = relay
+        self.people: dict[str, dict] = {}  # address → {user, address, password}
+        self.flows: dict[str, dict] = {}
+        self.grants: dict[str, str] = {}
+        self.items: dict[str, dict] = {}   # user → {(kind, id): {updated, deleted, body, seq}}
+        self.seq = 0
+        self.misses: dict[str, int] = {}
+        self.before_sign_in: list[str] = []  # the corpus asked while nobody was signed in
+        self.puts: list[str] = []            # the conversations sent to an account
+
+    def attach(self, ctx) -> dict:
+        state: dict = {"user": None}
+        ctx.route("**/auth/**", lambda route, req: self._auth(route, req, state))
+        ctx.route("**/account/**", lambda route, req: self._auth(route, req, state))
+        ctx.route("**/api/**", lambda route, req: self._api(route, req, state))
+        return state
+
+    @staticmethod
+    def _answer(route, data, status: int = 200) -> None:
+        route.fulfill(status=status, content_type="application/json", body=json.dumps(data, ensure_ascii=False))
+
+    def person(self, user: str) -> dict:
+        return next(p for p in self.people.values() if p["user"] == user)
+
+    def _auth(self, route, req, state: dict) -> None:
+        from urllib.parse import urlsplit
+
+        path = urlsplit(req.url).path
+        body = json.loads(req.post_data or "{}") if req.method == "POST" else {}
+        now = int(time.time() * 1000)
+        say = lambda data, status=200: self._answer(route, data, status)  # noqa: E731
+        if path == "/auth/config":
+            return say({"registration": "open", "turnstile": None, "rp_id": "127.0.0.1", "password": {"least": 15, "most": 128}})
+        if path == "/auth/me":
+            if not state["user"]:
+                return say({"error": "session"}, 401)
+            p = self.person(state["user"])
+            return say({"user": p["user"], "address": p["address"], "locale": "zh", "password": bool(p["password"]), "passkeys": 0,
+                        "method": "password", "strong": False, "fresh": True})
+        if path in ("/auth/register/start", "/auth/signin/start"):
+            flow = f"flw_{len(self.flows)}"
+            self.flows[flow] = {"purpose": path.split("/")[2], "email": body["email"].strip().lower()}
+            return say({"flow": flow, "expires": now + 600000, "resend": now + 60000})
+        if path == "/auth/flow/verify":
+            f = self.flows.get(body.get("flow"))
+            if not f or body.get("code", "").replace(" ", "") != self.CODE or (f["purpose"] == "signin" and f["email"] not in self.people):
+                return say({"error": "code", "left": 4}, 400)
+            if f["purpose"] == "register":
+                grant = f"grt_{len(self.grants)}"
+                self.grants[grant] = f["email"]
+                return say({"next": "enroll", "grant": grant})
+            state["user"] = self.people[f["email"]]["user"]
+            return say({"next": "session"})
+        if path == "/auth/register/complete":
+            email = self.grants.pop(body.get("grant"), None)
+            if not email:
+                return say({"error": "grant"}, 400)
+            if len(body.get("password", "")) < 15:
+                return say({"error": "password_short"}, 400)
+            user = "usr_" + f"{len(self.people) + 1:026d}"
+            self.people[email] = {"user": user, "address": email, "password": body["password"]}
+            state["user"] = user
+            return say({"recovery": ["ABCD-EFGH-IJKL"], "trial": None})
+        if path == "/auth/password/signin":
+            email = body.get("email", "").strip().lower()
+            p = self.people.get(email)
+            if not p or p["password"] != body.get("password"):
+                self.misses[email] = self.misses.get(email, 0) + 1
+                return say({"error": "password", "left": 10 - self.misses[email]}, 400)
+            state["user"] = p["user"]
+            return say({"next": "session"})
+        if path == "/auth/pass":
+            if not state["user"]:
+                return say({"error": "session"}, 401)
+            until = now // 1000 + 600
+            token = f"tp1.{state['user']}.{until}.{'A' * 86}"
+            self.relay.passes.add(token)
+            return say({"pass": token, "expires": until, "seconds": 600})
+        if path == "/auth/signout":
+            state["user"] = None
+            return say({})
+        if path == "/account/password":
+            if not state["user"]:
+                return say({"error": "session"}, 401)
+            if len(body.get("password", "")) < 15:
+                return say({"error": "password_short"}, 400)
+            self.person(state["user"])["password"] = body["password"]
+            return say({"changed": True})
+        return say({"error": "not found"}, 404)
+
+    def _api(self, route, req, state: dict) -> None:
+        from urllib.parse import parse_qs, urlsplit
+
+        url = urlsplit(req.url)
+        if not state["user"]:
+            self.before_sign_in.append(url.path)
+            return self._answer(route, {"error": "请先登录", "sign_in": True}, 401)
+        if not url.path.startswith("/api/me/"):
+            return route.continue_()
+        mine = self.items.setdefault(state["user"], {})
+        q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        say = lambda data, status=200: self._answer(route, data, status)  # noqa: E731
+
+        def keep(kind: str, key: str, updated: int, body: str | None) -> dict:
+            was = mine.get((kind, key))
+            if was and was["updated"] >= updated:
+                return {"stored": False, "updated": was["updated"]}
+            self.seq += 1
+            mine[(kind, key)] = {"updated": updated, "deleted": body is None, "body": body, "seq": self.seq}
+            return {"stored": True, "updated": updated}
+
+        if url.path == "/api/me/sync":
+            since = int(q.get("since", "0") or 0)
+            rows = sorted(((k, v) for k, v in mine.items() if v["seq"] > since), key=lambda kv: kv[1]["seq"])
+            return say({"items": [{"kind": k[0], "id": k[1], "updated": v["updated"], "deleted": v["deleted"], "seq": v["seq"]} for k, v in rows],
+                        "cursor": max([since] + [v["seq"] for _, v in rows]), "more": False})
+        kind, key = ("settings", "settings") if url.path == "/api/me/settings" else ("conversation", url.path.rsplit("/", 1)[-1])
+        if req.method == "GET":
+            it = mine.get((kind, key))
+            if not it or it["deleted"]:
+                return say({"error": "not_found"}, 404)
+            return route.fulfill(status=200, content_type="application/json",
+                                 body=f'{{"updated":{it["updated"]},"{kind}":{it["body"]}}}')
+        if req.method == "PUT":
+            sent = json.loads(req.post_data or "{}")
+            if kind == "conversation":
+                self.puts.append(key)
+            return say(keep(kind, key, int(sent["updated"]), json.dumps(sent[kind], ensure_ascii=False)))
+        if req.method == "DELETE" and url.path == "/api/me/conversations":
+            gone = [k for k, v in mine.items() if k[0] == "conversation" and not v["deleted"]]
+            for k in gone:
+                keep(k[0], k[1], int(q["updated"]), None)
+            return say({"removed": len(gone)})
+        if req.method == "DELETE":
+            return say(keep(kind, key, int(q["updated"]), None))
+        return say({"error": "method"}, 405)
+
+
+def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_account(tmp_path):
+    """Where the site has accounts (chat.impf.ai): the page asks its reader to sign in before anything else — the corpus
+    and the default service answer nobody else —; registration takes the address, its code and a password; the person's
+    questions carry their pass to the relay; their conversations go to their account and come back, in another browser
+    or after they signed out with this browser's copy deleted; what this browser kept before anyone signed in is
+    offered, once, and moved into the person's own; the conversations that touch their own data never leave it."""
+    exe = _chromium()
+    if exe is None:
+        pytest.skip("playwright is not installed")
+    from playwright.sync_api import Error, sync_playwright
+
+    from taochronos.chat import ChatRuntime
+    from taochronos.chat.server import ChatServer
+    from web_mock import MockProvider, MockRelay
+
+    mock = MockProvider().start()
+    relay = MockRelay(mock.base_url, accounts=True).start()
+    web = tmp_path / "web"
+    _published(web, relay.url)
+    rt = ChatRuntime.create("full-discovery", kind="server", ephemeral=True, data_dir=tmp_path / "data")
+    srv = ChatServer(("127.0.0.1", 0), rt, web_root=web, home=ROOT)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    site = _FakeSite(relay)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    consent = {"v": 1, "logs": False, "at": "2026-09-28T00:00:00Z"}
+    words = "桂枝汤与麻黄汤的区别在于有汗无汗"  # a password: a sentence one remembers
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(**({"executable_path": exe} if exe else {}))
+            except Error as exc:
+                pytest.skip(f"no Chromium for Playwright: {exc}")
+
+            def browse(before: dict | None = None):
+                ctx = browser.new_context(viewport={"width": 1280, "height": 860}, locale="zh-CN")
+                script = f"localStorage.setItem('tc.consent', {json.dumps(json.dumps(consent))});"
+                if before:  # what this browser kept before anyone signed in on it
+                    script += f"if (!sessionStorage.getItem('seeded')) {{ sessionStorage.setItem('seeded', '1'); localStorage.setItem('tc.settings', {json.dumps(json.dumps(before))}); }}"
+                ctx.add_init_script(script)
+                site.attach(ctx)
+                page = ctx.new_page()
+                errors: list[str] = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.on("dialog", lambda d: d.accept())
+                page.goto(url)
+                return ctx, page, errors
+
+            def sign_in(page, address: str, password: str) -> None:
+                page.wait_for_selector("#signin input[autocomplete=current-password]", timeout=15000)
+                page.fill("#signin input[type=email]", address)
+                page.fill("#signin input[autocomplete=current-password]", password)
+                page.click("#signin .signin-submit")
+
+            # signed out: the sign-in screen over a page that does nothing yet, and nothing asked of the corpus
+            ctx, page, errors = browse(before={"keys": {"deepseek": "sk-before-anyone"}, "theme": "dark", "instructions": "先引原文"})
+            page.wait_for_selector("#signin .signin-form", timeout=15000)
+            assert page.evaluate("document.getElementById('app').inert")
+            assert page.get_attribute("#signin", "role") == "dialog"
+            assert not site.before_sign_in, site.before_sign_in
+            # registration: the address, its code, then a password — too short a one is refused before it is sent
+            page.click("#signin [role=tab]:has-text('注册')")
+            page.fill("#signin input[type=email]", "Reader@Example.org")
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin input[autocomplete=one-time-code]", timeout=10000)
+            assert "reader@example.org" in page.inner_text("#signin .signin-lead").lower()
+            page.fill("#signin input[autocomplete=one-time-code]", "000000")
+            page.click("#signin .signin-submit")
+            page.wait_for_function("document.querySelector('#signin .signin-status.error')?.textContent.includes('验证码不对')")
+            page.fill("#signin input[autocomplete=one-time-code]", _FakeSite.CODE)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin input[autocomplete=new-password]", timeout=10000)
+            fields = page.locator("#signin input[autocomplete=new-password]")
+            fields.nth(0).fill("太短的密码")
+            fields.nth(1).fill("太短的密码")
+            page.click("#signin .signin-submit")
+            page.wait_for_function("document.querySelector('#signin .signin-status.error')?.textContent.includes('至少 15 个字符')")
+            assert not site.people
+            fields.nth(0).fill(words)
+            fields.nth(1).fill(words)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin", state="detached", timeout=15000)
+            user = site.people["reader@example.org"]["user"]
+            assert site.people["reader@example.org"]["password"] == words
+            # what this browser kept before: offered, and moved into the person's own (out of the browser's)
+            page.wait_for_selector("dialog[open] .modal.consent", timeout=15000)
+            assert "模型设置（含 API Key）" in page.inner_text("dialog[open] .modal.consent")
+            page.click("dialog[open] .btn:not(.secondary)")
+            page.wait_for_function(f"JSON.parse(localStorage.getItem('tc.settings.{user}') || '{{}}').keys?.deepseek === 'sk-before-anyone'")
+            assert page.evaluate("localStorage.getItem('tc.settings')") is None
+            page.wait_for_function("document.documentElement.dataset.theme === 'dark'")
+            page.wait_for_selector(".runtime-pill .dot.ok", timeout=30000)
+            assert not page.evaluate("document.getElementById('app').inert")
+            # a question on the default service: the person's pass goes with it
+            page.fill("#input", "桂枝汤主治什么？请给出原文。")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".msg.assistant .verify-bar", timeout=60000)
+            assert relay.chat and all(c["headers"].get("X-Tao-Account") in relay.passes for c in relay.chat)
+            assert not relay.refused
+            title = page.inner_text("#conv-title")
+            # kept in the account, a few seconds after the turn — the settings too, without the key
+            # (waited for in Playwright's own calls: the routes above answer only while one runs)
+            end = time.time() + 20
+            while time.time() < end and not any(k[0] == "conversation" for k in site.items.get(user, {})):
+                page.wait_for_timeout(200)
+            kept = site.items[user]
+            [(_, cid)] = [k for k in kept if k[0] == "conversation"]
+            assert "桂枝汤" in json.loads(kept[("conversation", cid)]["body"])["messages"][0]["text"]
+            end = time.time() + 10
+            while time.time() < end and ("settings", "settings") not in kept:
+                page.wait_for_timeout(200)
+            settings = json.loads(kept[("settings", "settings")]["body"])
+            assert settings["instructions"] == "先引原文" and "keys" not in settings and "sk-before-anyone" not in json.dumps(settings)
+            # 设置 → 账户: who, the password, and signing out with this browser's copy deleted
+            page.click("#settings-btn")
+            page.click("nav.settings-nav button:has-text('账户')")
+            assert "reader@example.org" in page.inner_text(".settings-pane").lower()
+            page.check(".settings-pane input[type=checkbox]")
+            page.click(".settings-pane .btn:has-text('退出登录')")
+            page.wait_for_selector("#signin .signin-form", timeout=15000)
+            assert page.evaluate(f"localStorage.getItem('tc.settings.{user}')") is None
+            # signed in again, with the password: a wrong one is counted; the right one brings the conversation back
+            sign_in(page, "reader@example.org", "不是这个密码不是这个密码")
+            page.wait_for_function("document.querySelector('#signin .signin-status.error')?.textContent.includes('还可以再试 9 次')")
+            page.fill("#signin input[autocomplete=current-password]", words)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin", state="detached", timeout=15000)
+            page.wait_for_function(f"[...document.querySelectorAll('#convs a, #convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))",
+                                   timeout=20000)
+            assert page.query_selector("dialog[open] .modal.consent") is None  # asked once only
+            assert not errors, errors
+            ctx.close()
+
+            # another browser: the same person's conversations; one deleted there is deleted in the account
+            ctx2, page2, errors2 = browse()
+            sign_in(page2, "READER@example.org", words)
+            page2.wait_for_selector("#signin", state="detached", timeout=15000)
+            page2.wait_for_function(f"[...document.querySelectorAll('#convs a, #convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))",
+                                    timeout=20000)
+            assert page2.query_selector("dialog[open]") is None  # nothing kept here before: nothing offered
+            page2.evaluate(f"location.hash = '#/c/{cid}'")
+            page2.wait_for_selector(".msg.assistant .verify-bar", timeout=15000)
+            assert not errors2, errors2
+            ctx2.close()
+            browser.close()
+    finally:
+        srv.shutdown()
+        relay.shutdown()
+        mock.shutdown()

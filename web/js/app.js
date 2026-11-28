@@ -9,8 +9,8 @@ import { extractCitations, renderMarkdown } from "./markdown.js";
 import { scrub } from "./redact.js";
 import { AGENT, MODEL as ASSISTANT, PUBLISHER, PUBLISHER_EN } from "./brand.js";
 import { FIXED_ID, fixedReply, touchesIdentity } from "./fixed.js";
-import { activeProvider, allProviders, loadProviders, loadSettings, modelLabel, publicConversation, RELAY_ID, relayQuestions, saveSettings, setRelay }
-  from "./providers.js";
+import { activeProvider, allProviders, BROWSER_SETTINGS, loadProviders, loadSettings, modelLabel, onSettingsSaved, publicConversation, RELAY_ID,
+  relayQuestions, saveSettings, setRelay, settingsKey, useSettingsOf } from "./providers.js";
 import { ACCEPT, brief, cacheList, cachedList, DATA_NOTICE, isMine, MAX_BYTES, noticeSeen, personal, setNoticeSeen, sizeLabel }
   from "./mydata.js";
 import { consent, feedbackRecord, NOTICE, REASONS, setConsent, timings } from "./records.js";
@@ -22,6 +22,10 @@ import { BrowserRuntime, probeServer, researchText, sameOriginServer, ServerRunt
 import { LIMITS, pageClock } from "./limits.js";
 import { pause, pausedNow, pauseText } from "./pause.js";
 import * as store from "./store.js";
+import * as acct from "./account.js";
+import { account } from "./account.js";
+import * as sync from "./sync.js";
+import { said, showSignIn } from "./view/signin.js";
 import {
   $, bare, clip, copyText, dateGroup, debounce, download, downloadBlob, fmtMs, h, icon, moveBar, passageLabel, progressBar, replace, returnedText, sleep,
   storage, throttleFrame, toast, truncate, uid, withFound, yearLabel,
@@ -457,6 +461,7 @@ const persistNow = async (conv) => {
   if (!conv) return;
   try {
     await store.putConversation(conv);
+    sync.schedule(); // to the signed-in person's account, a few seconds later (sync.js; nothing where nobody signs in)
   } catch (err) {
     toast(T`保存失败：${err.message}`, "err");
   }
@@ -501,6 +506,7 @@ async function deleteConversation(conv) {
   if (!confirm(T`删除对话「${truncate(conv.title, 30)}」？此操作不可撤销。`)) return;
   if (S.running?.convId === conv.id) stop();
   await store.deleteConversation(conv.id);
+  sync.removed(conv.id); // and in the account, where the person's other browsers follow
   S.list = S.list.filter((c) => c !== conv);
   if (S.conv === conv) newChat(); else renderSidebar();
 }
@@ -576,6 +582,12 @@ async function runAssistant(conv, msg, { resume = null } = {}) {
     // own health or data (telemetry.js)
     const named = Boolean(S.relay?.activity?.turn) || Number(relayQuestions()[provider.model]) > 0;
     provider.headers = { ...(provider.headers || {}), ...telemetry.turnHeaders(msg.id, { named, unnamed: unnamed(conv) }) };
+    // where the site has accounts, the service is a signed-in person's: their pass, as it is at each round of the turn
+    // (a long turn outlives one: account.js asks for the next in time)
+    if (account.state === "in") {
+      await acct.relayPass();
+      Object.defineProperty(provider.headers, "X-Tao-Account", { enumerable: true, configurable: true, get: () => acct.passNow() || "" });
+    }
   }
   msg.provider = provider.id;
   const started = Date.now();
@@ -1893,6 +1905,9 @@ async function checkRelay(timeouts) {
     } catch { j = null; /* down, not deployed yet, or the link too slow this time */ }
     clearTimeout(timer);
   }
+  // a relay that serves signed-in people only, seen from a page where nobody signs in (a copy of the site elsewhere):
+  // not this page's to use — its visitors use their own keys
+  if (j?.ok && j.accounts === "required" && account.state !== "in") j = null;
   if (j?.ok) {
     Object.assign(S.relay, { ok: true, model: j.model, models: j.models, default: j.default, logs: Boolean(j.logs), feedback: Boolean(j.feedback),
       sponsor: Boolean(j.sponsor), limits: j.limits, maxOutput: Number(j.max_output_tokens) || null,
@@ -1981,7 +1996,10 @@ async function recordTurn(conv, msg, diag = null) {
       body = JSON.stringify(record);
     }
     // text/plain: a simple request, no preflight (the relay reads the body as JSON whatever its type)
-    const res = await fetch(`${S.relay.url}/v1/logs`, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body, keepalive: true });
+    const headers = { "Content-Type": "text/plain;charset=UTF-8", ...(await acct.relayHeaders()) };
+    const res = await fetch(`${S.relay.url}/v1/logs`, { method: "POST", headers, body, keepalive: true })
+      // a browser that will not send a kept-alive request needing a preflight (the pass's header): sent as a plain one
+      .catch(() => fetch(`${S.relay.url}/v1/logs`, { method: "POST", headers, body }));
     // its record holds the question and answer: a feedback on it need not carry them (a conversation deleted meanwhile
     // is not written back)
     if (res.ok && !msg.recorded && S.list.includes(conv)) {
@@ -2086,7 +2104,7 @@ async function sendFeedback(record) {
   }
   try {
     // text/plain: a simple request, no preflight, as the records
-    const res = await fetch(`${S.relay.url}/v1/feedback`, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body });
+    const res = await fetch(`${S.relay.url}/v1/feedback`, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8", ...(await acct.relayHeaders()) }, body });
     if (res.ok) return { ok: true };
     return { ok: false, message: res.status === 429 ? T("提交太频繁，请稍后再试") : T`反馈未能提交（${res.status}），请稍后再试` };
   } catch {
@@ -2165,7 +2183,7 @@ const settingsCtx = {
     if (!S.relay?.ok || !S.relay.sponsor) return { ok: false, message: T("赞助通道尚未开启") };
     try {
       // text/plain: a simple request, no preflight, as the records and the feedback
-      const res = await fetch(`${S.relay.url}/v1/sponsor`, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      const res = await fetch(`${S.relay.url}/v1/sponsor`, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8", ...(await acct.relayHeaders()) },
         body: JSON.stringify({ v: 1, ...gift }), cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
       if (res.ok) return { ok: true };
       let said = "";
@@ -2215,9 +2233,52 @@ const settingsCtx = {
     }
   },
   exportMarkdown,
+  // the signed-in person, where the site has accounts (设置 → 账户): who, their password, their data in the account,
+  // signing out
+  account: {
+    me: () => (account.state === "in" ? account.me : null),
+    sync: () => ({ ...sync.sync }),
+    async syncNow() {
+      await sync.now();
+      return { ...sync.sync };
+    },
+    counts: () => {
+      const kept = S.list.filter((c) => !c.ephemeral);
+      return { all: kept.length, here: kept.filter((c) => unnamed(c)).length, big: kept.filter((c) => sync.tooLarge(c)).length };
+    },
+    /** A password set or changed: {ok}, or {ok: false, message, current} (current: the current password is asked for). */
+    async setPassword(password, current) {
+      const r = await acct.setPassword(password, current);
+      if (r.ok) {
+        await acct.probe();
+        return { ok: true };
+      }
+      return { ok: false, message: said(r), current: r.error === "fresh" || r.error === "current" };
+    },
+    /** Signed out — and, asked for, this browser's copy of the person's conversations, settings and 我的资料 deleted. */
+    async signOut(drop) {
+      const user = account.me?.user;
+      stop();
+      sync.end();
+      await acct.signOut();
+      if (drop && user) {
+        if (S.data.list.length) await dataRuntime().clearData().catch(() => {});
+        await store.dropDatabase(store.personsDatabase(user));
+        storage.remove(settingsKey(user));
+        storage.remove(`tc.sync.${user}`);
+      }
+      location.reload();
+    },
+  },
   async clearAll() {
-    if (!confirm(T("删除本浏览器中的全部对话？此操作不可撤销。"))) return;
+    const signed = account.state === "in";
+    if (!confirm(signed ? T("删除全部对话？本浏览器和你账户中的对话都会删除，你在其他浏览器上也看不到它们了。此操作不可撤销。")
+      : T("删除本浏览器中的全部对话？此操作不可撤销。"))) return;
     stop();
+    if (signed && !(await sync.removedAll(Date.now()))) {
+      toast(T("账户中的对话暂时无法删除，请稍后再试：本浏览器中的对话没有删除"), "err", 6000);
+      return;
+    }
     await store.clearConversations();
     S.list = [];
     el.settings.close();
@@ -2368,13 +2429,16 @@ function takeToken() {
 }
 
 async function main() {
-  takeToken();
-  switchRuntime(); // at once: Python and the corpus load in the worker while the page sets itself up
   if (document.documentElement.classList.contains("pre-collapsed")) el.app.classList.add("sidebar-collapsed");
   translatePage();
   PLACEHOLDER = el.input.placeholder; // the page's own, in its language: a diet conversation shows its own
   DISCLAIMER = el.disclaimer?.firstChild?.textContent || "";
   applyTheme();
+  // where the site has accounts, the page is a signed-in person's: who they are, before anything of theirs is read or
+  // the site's server asked (it answers nobody else)
+  await signInFirst();
+  takeToken();
+  switchRuntime(); // Python and the corpus load in the worker while the page sets itself up
   wireChrome();
   await loadProviders();
   await loadRelay(); // site.json only; the relay's health is checked meanwhile
@@ -2395,8 +2459,158 @@ async function main() {
   S.conv = m ? S.list.find((c) => c.id === m[1]) || null : null;
   renderAll();
   scrollToBottom(false);
-  if (!(await store.persistent())) toast(T("此浏览器无法保存对话（隐私模式？）：关闭页面后对话将丢失"), "", 5000);
+  if (account.state === "in") {
+    beginSync();
+    offerBrowsersOwn().catch(() => {});
+  } else if (!(await store.persistent())) toast(T("此浏览器无法保存对话（隐私模式？）：关闭页面后对话将丢失"), "", 5000);
   el.input.focus();
+}
+
+// ------------------------------------------------------------------ the signed-in person (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)
+/** Who reads the page, where the site has accounts: signed out, the sign-in screen until they have signed in.  From then
+ * on the page keeps this person's own: their conversations in a database of their own in this browser (and in their
+ * account, sync.js), their settings and keys under their own name — the next person to sign in here finds neither. */
+async function signInFirst() {
+  const state = await acct.probe();
+  if (state === "none") return;
+  if (state === "out") await showSignIn({ note: account.trouble ? said({ ok: false, status: 503, error: "unavailable" }) : "" });
+  const user = account.me.user;
+  store.useDatabase(store.personsDatabase(user));
+  useSettingsOf(user);
+  S.settings = loadSettings();
+  applyTheme();
+  addEventListener("tc:sign-in", signInAgain);
+}
+
+let signingIn = null;
+/** The site or the relay no longer knows this person (their session ended, or was ended elsewhere): signed in again —
+ * the same person carries on where they were; another starts the page again as theirs. */
+function signInAgain() {
+  if (account.state === "none" || signingIn) return;
+  signingIn = (async () => {
+    const was = account.me?.user;
+    if ((await acct.probe()) !== "in") await showSignIn({ note: T("登录已失效，请重新登录。") });
+    if (account.me?.user !== was) return location.reload();
+    acct.relayPass();
+    sync.schedule(0);
+  })().finally(() => { signingIn = null; });
+}
+
+/** This person's conversations and settings, kept in their account as well as here, from now on (sync.js). */
+function beginSync() {
+  const user = account.me.user;
+  onSettingsSaved((settings) => sync.settingsChanged(settings));
+  sync.begin(user, {
+    store,
+    // what the page has always kept to this browser alone: a conversation that touches the person's own data or health,
+    // and a diet conversation
+    localOnly: (c) => unnamed(c) || Boolean(c.ephemeral),
+    busy: (c) => S.running?.convId === c.id,
+    settings: () => S.settings,
+    ownSettings: () => storage.get(settingsKey(user), null) !== null,
+    applySettings: (theirs) => {
+      const next = { ...S.settings };
+      for (const k of sync.SYNCED_SETTINGS) if (theirs[k] !== undefined) next[k] = theirs[k];
+      // an endpoint's own headers (a key among them, perhaps) are this browser's: kept from what it had
+      if (Array.isArray(theirs.customProviders)) {
+        next.customProviders = theirs.customProviders.filter((p) => p && typeof p === "object" && typeof p.id === "string").map((p) => {
+          const here = (S.settings.customProviders || []).find((q) => q.id === p.id);
+          return here?.headers ? { ...p, headers: here.headers } : { ...p };
+        });
+      }
+      if (!allProviders(next).some((p) => p.id === next.provider)) next.provider = allProviders(next).find((p) => !p.relay)?.id || RELAY_ID;
+      S.settings = next;
+      saveSettings(next, { quiet: true });
+      applyTheme();
+      renderAll();
+    },
+    changed: (changed, deleted) => {
+      let shown = false;
+      for (const c of changed) {
+        // the conversation a turn runs in, or one being edited, is left as it is here: written again when it is done,
+        // it is the newer
+        if (S.running?.convId === c.id || (S.conv?.id === c.id && S.ui.editing)) continue;
+        publicConversation(c);
+        const i = S.list.findIndex((x) => x.id === c.id);
+        if (i >= 0) S.list[i] = c;
+        else S.list.push(c);
+        if (S.conv?.id === c.id) {
+          S.conv = c;
+          shown = true;
+        }
+      }
+      for (const id of deleted) {
+        if (S.running?.convId === id) continue;
+        S.list = S.list.filter((x) => x.id !== id);
+        if (S.conv?.id === id) {
+          S.conv = null;
+          history.replaceState(null, "", location.pathname + location.search);
+          shown = true;
+        }
+      }
+      S.list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updated - a.updated);
+      if (shown) renderAll();
+      else renderSidebar();
+    },
+    told: (what) => toast(what === "quota" ? T("账户的存储空间已满：新的对话只保存在本浏览器。删除一些旧对话后会再同步。")
+      : T("有对话太大（超过 8 MB），只保存在本浏览器，没有同步到账户。"), "", 6000),
+  }).catch(() => {});
+}
+
+/** What this browser kept before anyone signed in on it — its conversations, its settings and keys: offered once to each
+ * person who signs in here, and moved, if they take it, into their own (and out of the browser's: the next person does
+ * not find it). */
+async function offerBrowsersOwn() {
+  const user = account.me.user;
+  const asked = `tc.browsers-own.${user}`;
+  if (storage.get(asked, null)) return;
+  const convs = (await store.readDatabase(store.BROWSER_DB)).filter((c) => c?.id && Array.isArray(c.messages) && !c.ephemeral);
+  const kept = storage.get(BROWSER_SETTINGS, null);
+  const settings = kept && typeof kept === "object" && Object.keys(kept).length ? kept : null;
+  if (!convs.length && !settings) return;
+  const take = await askBrowsersOwn(convs.length, Boolean(settings));
+  storage.set(asked, take ? "moved" : "left");
+  if (!take) return;
+  for (const c of convs) {
+    const mine = await store.getConversation(c.id);
+    if (!mine || Number(mine.updated) < Number(c.updated)) {
+      publicConversation(c);
+      await store.putConversation(c);
+    }
+  }
+  if (settings) {
+    // the browser's settings where this person has set none here; their keys added to theirs either way
+    const theirs = storage.get(settingsKey(user), null);
+    const was = loadSettings(settings);
+    S.settings = theirs ? { ...S.settings, keys: { ...was.keys, ...S.settings.keys }, baseUrls: { ...was.baseUrls, ...S.settings.baseUrls } } : was;
+    saveSettings(S.settings);
+    storage.remove(BROWSER_SETTINGS);
+  }
+  if (convs.length) await store.dropDatabase(store.BROWSER_DB);
+  S.list = await store.listConversations().catch(() => S.list);
+  applyTheme();
+  renderAll();
+  sync.schedule(0);
+  toast(T`已移入你的账户：${convs.length} 个对话${settings ? T("和设置") : ""}`);
+}
+
+/** Ask whether to move what this browser kept before sign-in: true to move it. */
+function askBrowsersOwn(n, settings) {
+  return new Promise((resolve) => {
+    const dlg = document.body.appendChild(h("dialog", { "aria-label": T("登录前的对话") }));
+    const done = (take) => { dlg.close(); dlg.remove(); resolve(take); };
+    dlg.oncancel = (e) => { e.preventDefault(); done(false); };
+    dlg.replaceChildren(h("div.modal.consent", { role: "document" },
+      h("div.modal-head", h("h2", T("这个浏览器里有登录前的对话"))),
+      h("div.consent-body",
+        h("p", n ? T`这个浏览器里有登录前留下的 ${n} 个对话${settings ? T("，以及模型设置（含 API Key）") : ""}。` : T("这个浏览器里有登录前留下的模型设置（含 API Key）。")),
+        h("p", T`移入你的账户（${account.me.address}）后，它们归你所有，并同步到你的账户（涉及你自己的资料或健康的对话、饮食对话仍只留在本浏览器）；之后在这个浏览器登录的其他人看不到它们。`),
+        h("p.muted", T("如果它们不是你的，请选“不是我的”：它们会留在这个浏览器里，不会移入你的账户。"))),
+      h("div.modal-foot",
+        h("button.btn.secondary", { type: "button", on: { click: () => done(false) } }, T("不是我的")),
+        h("button.btn", { type: "button", on: { click: () => done(true) } }, T("移入我的账户")))));
+    dlg.showModal();
+  });
 }
 
 main().catch((err) => {

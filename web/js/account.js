@@ -25,6 +25,8 @@ export const account = {
   me: null,
   /** @type {Config | null} */
   config: null,
+  /** the last look could not reach the account service */
+  trouble: false,
 };
 
 /** A request to this origin's sign-in API: its JSON, with `ok` and `status`; a network failure is {status: 0}.
@@ -44,8 +46,15 @@ export async function api(method, path, body) {
 }
 
 /** Who is signed in here, if anyone, and whether this site has accounts at all: sets `account` and returns its state.
- * A server that does not answer is no reason to think the person signed out: tried again a few times, then "out". */
+ * An answer that is not the console's (no such path, the host's own page for it, another server's refusal) means no
+ * accounts here; a server that does not answer is no reason to think the person signed out — asked again a few times,
+ * then "out", with `trouble` (the sign-in screen says the service is unavailable). */
 export async function probe() {
+  account.trouble = false;
+  if (!/^https?:$/.test(location.protocol)) {
+    account.state = "none";
+    return account.state;
+  }
   for (let i = 0; i < 3; i++) {
     const r = await api("GET", "/auth/me");
     if (r.ok && /^usr_/.test(String(r.user || ""))) {
@@ -53,20 +62,21 @@ export async function probe() {
       account.me = /** @type {Me} */ (/** @type {unknown} */ (r));
       return account.state;
     }
-    if (r.status === 401) {
+    if (r.status === 401 && (r.error === "session" || r.sign_in)) {
       account.state = "out";
       account.me = null;
+      pass = null;
       return account.state;
     }
-    // no such path (404, or the host's own page for it): no accounts here
-    if (r.status === 404 || r.status === 405 || (r.status === 200 && !r.user)) {
+    if (r.status !== 0 && r.status !== 429 && r.status < 500) {
       account.state = "none";
       return account.state;
     }
-    if (r.status === 0 && i === 2) break;
-    await new Promise((resolve) => setTimeout(resolve, 1000 * (i + 1)));
+    if (i < 2) await new Promise((resolve) => setTimeout(resolve, 1000 * (i + 1)));
   }
   account.state = "out";
+  account.me = null;
+  account.trouble = true;
   return account.state;
 }
 
@@ -176,7 +186,8 @@ export async function widget(box, action, lang) {
 }
 
 // ------------------------------------------------------------------ the relay's pass
-/** @type {{ pass: string, expires: number } | null} */
+/** @type {{ pass: string, until: number } | null}  until: by this browser's clock (the pass's own life from when it came,
+ * so that a clock set wrong here does not make an ended pass look good) */
 let pass = null;
 /** @type {Promise<string | null> | null} */
 let asking = null;
@@ -185,24 +196,44 @@ let asking = null;
  * minutes before it ends.  null: no accounts here, or signed out. */
 export async function relayPass() {
   if (account.state !== "in") return null;
-  if (pass && pass.expires * 1000 - Date.now() > 120_000) return pass.pass;
+  if (pass && pass.until - Date.now() > 120_000) return pass.pass;
   asking ||= (async () => {
+    const asked = Date.now();
     const r = await api("POST", "/auth/pass", {});
     if (r.ok && typeof r.pass === "string") {
-      pass = { pass: r.pass, expires: Number(r.expires) || 0 };
+      const life = Math.min(Number(r.seconds) || 600, 3600) * 1000;
+      pass = { pass: r.pass, until: asked + life - 10_000 };
       return pass.pass;
     }
     if (r.status === 401) {
       account.state = "out";
+      pass = null;
       window.dispatchEvent(new CustomEvent("tc:sign-in"));
     }
-    return null;
+    return pass && pass.until > Date.now() ? pass.pass : null;
   })().finally(() => { asking = null; });
   return asking;
+}
+
+/** The pass as it is now, for a call made in the middle of a turn (each round of a long one): the next one is asked for
+ * in the background when this one has two minutes left.  null: none, or the one there was has ended. */
+export function passNow() {
+  if (account.state !== "in" || !pass) return null;
+  if (pass.until - Date.now() < 120_000) relayPass();
+  return pass.until > Date.now() ? pass.pass : null;
 }
 
 /** The headers a call to the relay carries for this person (none where nobody signs in). */
 export async function relayHeaders() {
   const p = await relayPass();
   return p ? { "X-Tao-Account": p } : {};
+}
+
+/** The relay said it does not know this person (its pass ended early, or the session did): the pass is forgotten and
+ * asked for again — which signs the person in again if the session is gone (tc:sign-in). */
+if (typeof window !== "undefined") {
+  window.addEventListener("tc:relay-sign-in", () => {
+    pass = null;
+    relayPass();
+  });
 }
