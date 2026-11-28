@@ -26,6 +26,10 @@ sha2 = { version = "0.11.2", default-features = false }
 hmac = { version = "0.13.0", default-features = false }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 ed25519-dalek = { version = "3.0.0", default-features = false }
+# passwords (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): Argon2id, and SHA-1 for the
+# breached-password range query (its first five hexadecimal digits are all that leave)
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
+sha1 = { version = "0.11.0", default-features = false }
 num-bigint = { version = "0.5.1", default-features = false }
 worker = "0.9.0"
 wasm-bindgen = "0.2.130"
@@ -39,3 +43,17 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = "debuginfo"  # (not true: wasm-bindgen reads the module's target_features section, which a full strip removes)
+
+# a password's hash is the one place the Workers spend their time computing: Argon2id and its BLAKE2b at full speed
+[profile.release.package.argon2]
+opt-level = 3
+
+[profile.release.package.blake2]
+opt-level = 3
+
+# and in the tests, which hash a few passwords each
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

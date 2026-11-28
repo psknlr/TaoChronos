@@ -61,7 +61,7 @@ jobs:
           pip install --require-hashes -r requirements/build.txt -r requirements/runtime.txt && pip install --no-deps --no-build-isolation -e .
           python -m taochronos.chat.d1 fixture cloud/.d1-fixture
       - name: The site's Worker (and its D1 backup) and the corpus Worker (cloud/)
-        run: REQUIRE_D1_FIXTURE=1 node --test cloud/test/site.test.js cloud/test/corpus.test.js cloud/test/backup.test.js
+        run: REQUIRE_D1_FIXTURE=1 node --test cloud/test/site.test.js cloud/test/account.test.js cloud/test/corpus.test.js cloud/test/backup.test.js
 
   # TaoCore (rust/, docs/adr/0036-taocore.md): the kernel's own checks, under the compiler rust/rust-toolchain.toml pins
   # (rustup reads it in rust/ and below only); and the browser's module, committed, is what its source builds

@@ -4,6 +4,6 @@
   "type": "module",
   "description": "道乃久 on Cloudflare: the site's Worker (site/) and the full corpus's server (corpus/); see README.md",
   "scripts": {
-    "test": "node --test test/site.test.js test/corpus.test.js"
+    "test": "node --test test/site.test.js test/account.test.js test/corpus.test.js"
   }
 }

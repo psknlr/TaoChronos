@@ -5,23 +5,34 @@
 //! every request that changes something must come from this origin (`Origin`, and `Sec-Fetch-Site` where the browser
 //! sends it) as JSON, so that no other site's page can make a browser send one.
 //!
-//!   /auth/…      registering and signing in: email codes, passkeys, recovery codes, a passkey's touch (a step-up)
-//!   /account/…   the person's own: passkeys, recovery codes, sessions, address, security events
+//!   /auth/…      registering and signing in: email codes, passwords, passkeys, recovery codes, a passkey's touch (a
+//!                step-up); who a session is (`/auth/me`); a signed pass for the website's model relay (`/auth/pass`,
+//!                its public key at `/auth/pass-key`)
+//!   /account/…   the person's own: password, passkeys, recovery codes, sessions, address, security events
 //!   /console/…   their organisation's: keys (a live key needs a touch), projects, usage — through the API Worker's
 //!                `Account` object (bound by script_name), after the identity object said the person is a member
 //!
-//! Turnstile, when its secret is set, stands before every flow that sends mail; its token is checked with Cloudflare
-//! and kept once (its own reuse check is eventually consistent).
+//! Turnstile, when its secret is set, stands before every flow that sends mail, and before a password sign-in; its token
+//! is checked with Cloudflare and kept once (its own reuse check is eventually consistent).
+//!
+//! The same API serves the website's sign-in (chat.impf.ai, docs/adr/0040-sign-in-for-the-site-passwords-and-the-
+//! accounts-own-data.md): the site's Worker passes `/auth/…` and `/account/…` on through a service binding, with the
+//! browser's own origin, cookies and address; `CONSOLE_ORIGIN` lists both origins, and a session's cookie is the origin's
+//! own (`__Host-`).  A password's hash (Argon2id) is made and checked here, never in the identity object.
 
 mod identity_do;
 
 pub use identity_do::Identity;
 
+use std::time::Duration;
+
+use futures_util::future::{Either, select};
 use serde_json::{Value as Json, json};
-use tao_edge::{body as read_body, call, json as answer, now, secret, var};
-use tao_platform::crypto::{is_secret, new_secret};
+use tao_edge::{JsEntropy, body as read_body, call, json as answer, now, secret, var};
+use tao_platform::crypto::{Keyring, is_secret, new_secret};
 use tao_platform::identity::{IdentityConfig, ip_key, locale};
-use worker::{Context, Env, Fetch, Headers, Method, Request, RequestInit, Response, Result, Stub, event};
+use tao_platform::{pass, password};
+use worker::{Context, Delay, Env, Fetch, Headers, Method, Request, RequestInit, Response, Result, Stub, event};
 
 const PAGE: &str = include_str!("../public/index.html");
 const SCRIPT: &str = include_str!("../public/console.js");
@@ -30,6 +41,8 @@ const LOGO: &str = include_str!("../public/logo.svg");
 
 const SESSION: &str = "__Host-tcs";
 const BINDING: &str = "__Host-tcb";
+/// A pass's life, in seconds: the page asks for the next one before it ends.
+const PASS_SECONDS: i64 = 600;
 
 fn cookie(req: &Request, name: &str) -> Option<String> {
     let header = req.headers().get("Cookie").ok().flatten()?;
@@ -175,6 +188,48 @@ async fn ask(env: &Env, op: &str, b: Json) -> std::result::Result<Json, Result<R
     }
 }
 
+/// Is this password one already breached?  Pwned Passwords' range query — the first five hexadecimal digits of its
+/// SHA-1 leave, nothing else — asked with padding (the answer's size says nothing).  A query that does not answer in
+/// three seconds lets the password through (its rules and its hash still stand), and says so in the log.
+async fn breached(typed: &str) -> bool {
+    let (prefix, suffix) = password::range(typed);
+    let headers = Headers::new();
+    let _ = headers.set("Add-Padding", "true");
+    let _ = headers.set("User-Agent", "taochronos-console");
+    let mut init = RequestInit::new();
+    init.with_method(Method::Get).with_headers(headers);
+    let Ok(r) = Request::new_with_init(&format!("https://api.pwnedpasswords.com/range/{prefix}"), &init) else {
+        return false;
+    };
+    let asked = Box::pin(async move {
+        let mut res = Fetch::Request(r).send().await?;
+        if res.status_code() != 200 {
+            return Err(worker::Error::RustError(format!("status {}", res.status_code())));
+        }
+        res.text().await
+    });
+    match select(asked, Box::pin(Delay::from(Duration::from_secs(3)))).await {
+        Either::Left((Ok(text), _)) => password::breached(&text, &suffix),
+        _ => {
+            worker::console_log!("console: the breached-password check did not answer: let through");
+            false
+        }
+    }
+}
+
+/// A new password, as typed: its rules (`password::rule`, against the account's address), then the breached check.
+async fn acceptable(typed: &str, address: &str) -> std::result::Result<(), &'static str> {
+    password::rule(typed, address)?;
+    if breached(typed).await {
+        return Err("password_breached");
+    }
+    Ok(())
+}
+
+fn keyring(env: &Env) -> Option<Keyring> {
+    secret(env, "ACCOUNT_SECRET").and_then(|s| Keyring::new(&s))
+}
+
 /// Cloudflare Turnstile, when it is on — its site key and its secret both set, exactly when the page shows its widget
 /// (a secret left stored after the site key was taken away must not refuse every flow the page can no longer pass):
 /// the token valid, for this host and this action — and seen once.
@@ -229,8 +284,19 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             return answer(
                 200,
                 &json!({ "registration": if cfg.registration_open { "open" } else { "off" },
-                "turnstile": if turnstile_on { var(env, "TURNSTILE_SITE_KEY") } else { None }, "rp_id": cfg.rp_id }),
+                "turnstile": if turnstile_on { var(env, "TURNSTILE_SITE_KEY") } else { None }, "rp_id": cfg.rp_id,
+                "password": { "least": password::LEAST, "most": password::MOST } }),
                 &[],
+            );
+        }
+        // the key a pass is checked with (the relay asks it through a service binding): public
+        (Method::Get, "/auth/pass-key") => {
+            let Some(keys) = keyring(env) else { return refused(503, "unconfigured") };
+            let (key, id) = pass::public_key(&keys);
+            return answer(
+                200,
+                &json!({ "alg": "Ed25519", "key": key, "id": id, "version": pass::VERSION }),
+                &[("Cache-Control", "public, max-age=300".to_string())],
             );
         }
         _ => {}
@@ -328,13 +394,52 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             answer(200, &json!({ "publicKey": v }), &[])
         }
         (true, "/auth/register/complete") => {
+            // a password, if one is chosen: its rules (against the address the page registers), the breached check,
+            // its hash — here, before the identity object is asked
+            let typed = s("password");
+            let phc = if typed.is_empty() {
+                None
+            } else {
+                if let Err(why) = acceptable(&typed, &s("email")).await {
+                    return refused(400, why);
+                }
+                Some(password::hash(&typed, &JsEntropy))
+            };
             let v = go!(
                 "complete",
                 json!({ "grant": s("grant"), "binding": binding, "credential": body.get("credential"), "name": s("name"),
-                "device": device(&req), "place": place(&req) })
+                "password": phc, "device": device(&req), "place": place(&req) })
             );
             provision(env, &v["user"], &json!([{ "org": v["org"], "name": v["org_name"], "trial": v["trial"] }])).await;
             answer(200, &json!({ "recovery": v["recovery"], "trial": v["trial"] }), &with_session(&v, None))
+        }
+        (true, "/auth/password/signin") => {
+            if !turnstile(env, &req, &s("turnstile"), "password").await {
+                return refused(403, "turnstile");
+            }
+            let typed = s("password");
+            if typed.is_empty() || typed.chars().count() > password::MOST {
+                return refused(400, "password");
+            }
+            // the hash to check against (the account's, or a decoy of the same cost), checked here, the finding told
+            let c = go!("password_check", json!({ "email": s("email"), "binding": binding, "ip": address(&req) }));
+            let phc = c["phc"].as_str().unwrap_or(password::DECOY);
+            let right = password::verify(&typed, phc);
+            let rehash = (right && password::stale(phc)).then(|| password::hash(&typed, &JsEntropy));
+            let v = go!(
+                "password_finish",
+                json!({ "attempt": c["attempt"], "binding": binding, "right": right, "rehash": rehash,
+                "device": device(&req), "place": place(&req) })
+            );
+            answer(200, &strip(v.clone()), &with_session(&v, new_binding))
+        }
+        (false, "/auth/me") => answer(200, &go!("whoami", json!({ "token": token })), &[]),
+        (true, "/auth/pass") => {
+            let me = go!("whoami", json!({ "token": token }));
+            let Some(keys) = keyring(env) else { return refused(503, "unconfigured") };
+            let user = me["user"].as_str().unwrap_or("");
+            let until = now() / 1000 + PASS_SECONDS;
+            answer(200, &json!({ "pass": pass::issue(&keys, user, until), "expires": until }), &[])
         }
         (true, "/auth/passkey/options") => {
             let v = go!("signin_options", json!({}));
@@ -398,6 +503,27 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             answer(200, &go!("rename", json!({ "token": token, "id": s("id"), "name": s("name") })), &[])
         }
         (true, "/account/recovery/renew") => answer(200, &go!("renew_recovery", json!({ "token": token })), &[]),
+        (true, "/account/password" | "/account/password/remove") => {
+            // the current password, if typed, checked here against the account's (a wrong one counted as a sign-in's)
+            let state = go!("password_state", json!({ "token": token }));
+            let current = s("current");
+            let current_right = !current.is_empty()
+                && current.chars().count() <= password::MOST
+                && state["phc"].as_str().is_some_and(|p| password::verify(&current, p));
+            if !current.is_empty() && !current_right {
+                let _ = ask(env, "password_missed", json!({ "token": token })).await;
+                return refused(400, "current");
+            }
+            if path.ends_with("/remove") {
+                return answer(200, &go!("password_remove", json!({ "token": token, "current": current_right })), &[]);
+            }
+            let typed = s("password");
+            if let Err(why) = acceptable(&typed, state["address"].as_str().unwrap_or("")).await {
+                return refused(400, why);
+            }
+            let phc = password::hash(&typed, &JsEntropy);
+            answer(200, &go!("password_set", json!({ "token": token, "password": phc, "current": current_right })), &[])
+        }
         (true, "/account/email/start") => {
             if !turnstile(env, &req, &s("turnstile"), "email_change").await {
                 return refused(403, "turnstile");

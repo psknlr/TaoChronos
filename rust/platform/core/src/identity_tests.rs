@@ -777,3 +777,199 @@ fn the_ceremonies_are_cleaned_by_an_index_and_names_keep_no_invisible_characters
     assert_eq!(clean_name("\u{2066}\u{2069}"), "passkey");
     assert_eq!(clean_name("Phone"), "Phone");
 }
+
+// ------------------------------------------------------------------ passwords (docs/adr/0040-sign-in-for-the-site-…)
+impl World {
+    /// An address registered with a password, its hash made as the console Worker makes it: (binding, user, token)
+    fn registered_with(&self, address: &str, password: &str) -> (String, String, String) {
+        let b = self.binding();
+        let s = self.start("register", address, &b).unwrap();
+        self.drain();
+        let Verified::Enroll(grant) =
+            self.id().verify(&flow(&s), &b, &self.code_to(address).unwrap(), None, &here(), self.now()).unwrap()
+        else {
+            panic!("not enrolled")
+        };
+        let phc = crate::password::hash(password, &self.e);
+        let done = self.id().complete_with(&grant, &b, None, "", Some(&phc), &here(), self.now()).unwrap();
+        (b, done["user"].as_str().unwrap().into(), done["token"].as_str().unwrap().into())
+    }
+
+    /// A password sign-in as the console Worker makes it: the hash asked for, the password checked here, the finding
+    /// told.
+    fn password_signin(&self, address: &str, password: &str, b: &str) -> Res<Verified> {
+        let c = self.id().password_check(address, b, "203.0.113.9", self.now())?;
+        let right = crate::password::verify(password, c["phc"].as_str().unwrap());
+        self.id().password_finish(c["attempt"].as_str().unwrap(), b, right, None, &here(), self.now())
+    }
+}
+
+const PASSPHRASE: &str = "a long and memorable passphrase";
+
+#[test]
+fn a_password_opens_an_account_no_passkey_guards_and_a_wrong_one_counts_against_its_address() {
+    let w = World::new(&[]);
+    let (b, user, token) = w.registered_with("pw@example.org", PASSPHRASE);
+    let me = w.id().whoami(&token, w.now()).unwrap();
+    assert_eq!((me["user"].as_str(), me["password"].as_bool()), (Some(user.as_str()), Some(true)));
+    assert!(!format!("{:?}", w.db.rows("SELECT * FROM passwords", &[]).unwrap()).contains(PASSPHRASE));
+    // right: a session, opened by the password
+    let Verified::Session(s) = w.password_signin("pw@example.org", PASSPHRASE, &b).unwrap() else { panic!() };
+    assert_eq!(w.id().whoami(&s.token, w.now()).unwrap()["method"], "password");
+    // wrong, and an address with no account: refused alike, the attempts left told alike
+    match (
+        w.password_signin("pw@example.org", "not the passphrase at all", &b),
+        w.password_signin("x@example.org", "x", &b),
+    ) {
+        (Err(Fail::No(a)), Err(Fail::No(c))) => {
+            assert_eq!((a.reason, a.left, c.reason, c.left), ("password", Some(9), "password", Some(9)))
+        }
+        other => panic!("{other:?}"),
+    }
+    // an address whose account has no password: the decoy hash, and the same refusal
+    let (b2, ..) = w.registered("nopw@example.org");
+    let c = w.id().password_check("nopw@example.org", &b2, "203.0.113.9", w.now()).unwrap();
+    assert_eq!(c["phc"].as_str(), Some(crate::password::DECOY));
+    assert_eq!(
+        reason(w.id().password_finish(c["attempt"].as_str().unwrap(), &b2, true, None, &here(), w.now())),
+        "password"
+    );
+    // an attempt is the browser's that began it, and used once
+    let c = w.id().password_check("pw@example.org", &b, "203.0.113.9", w.now()).unwrap();
+    let attempt = c["attempt"].as_str().unwrap();
+    assert_eq!(reason(w.id().password_finish(attempt, &w.binding(), true, None, &here(), w.now())), "attempt");
+    assert!(w.id().password_finish(attempt, &b, true, None, &here(), w.now()).is_ok());
+    assert_eq!(reason(w.id().password_finish(attempt, &b, true, None, &here(), w.now())), "attempt");
+    // ten wrong in an hour: the address's password sign-ins stop for the hour — its codes still open it
+    for _ in 0..10 {
+        assert_eq!(reason(w.password_signin("pw@example.org", "wrong wrong wrong wrong", &b)), "password");
+    }
+    assert_eq!(reason(w.password_signin("pw@example.org", PASSPHRASE, &b)), "attempts");
+    assert!(w.start("signin", "pw@example.org", &b).is_ok());
+    w.advance(HOUR + 1);
+    assert!(matches!(w.password_signin("pw@example.org", PASSPHRASE, &b).unwrap(), Verified::Session(_)));
+    // a stale hash is made again, at today's cost, by the Worker that had the password in hand
+    let c = w.id().password_check("pw@example.org", &b, "203.0.113.9", w.now()).unwrap();
+    let again = crate::password::hash(PASSPHRASE, &w.e);
+    assert!(w.id().password_finish(c["attempt"].as_str().unwrap(), &b, true, Some(&again), &here(), w.now()).is_ok());
+    assert_eq!(w.db.rows("SELECT phc FROM passwords WHERE user_id = ?", args![&user]).unwrap()[0].text("phc"), again);
+}
+
+#[test]
+fn one_network_tries_passwords_only_so_often() {
+    let w = World::new(&[("PASSWORD_TRIES_PER_NETWORK_HOUR", "3")]);
+    let b = w.binding();
+    for _ in 0..3 {
+        assert_eq!(reason(w.password_signin("someone@example.org", "a guess, a guess, a guess", &b)), "password");
+    }
+    assert_eq!(reason(w.password_signin("other@example.org", "a guess, a guess, a guess", &b)), "network");
+    // another network is its own
+    let c = w.id().password_check("other@example.org", &b, "198.51.100.4", w.now());
+    assert!(c.is_ok());
+}
+
+#[test]
+fn an_account_a_passkey_guards_is_not_opened_by_its_password_alone() {
+    let w = World::new(&[]);
+    let (b, _, token) = w.registered_with("guarded@example.org", PASSPHRASE);
+    // a passkey added within the minutes after registering
+    let opts = w.id().add_options(&token, w.now()).unwrap();
+    let mut a = Authenticator::new(ES256, &w.e);
+    a.user = crate::codec::from_b64url(opts["user"]["id"].as_str().unwrap()).unwrap();
+    let added = w
+        .id()
+        .add(&token, &a.create(opts["challenge"].as_str().unwrap(), &Twist::default()), "Phone", w.now())
+        .unwrap();
+    let recovery: Vec<String> = serde_json::from_value(added["recovery"].clone()).unwrap_or_default();
+    let recovery = if recovery.is_empty() { w.id().renew_recovery(&token, w.now()).unwrap() } else { recovery };
+    // the right password asks for a second step: a recovery code, as an email sign-in does
+    let Verified::Second(grant) = w.password_signin("guarded@example.org", PASSPHRASE, &b).unwrap() else {
+        panic!("a password alone opened an account a passkey guards")
+    };
+    let done = w.id().second(&grant, &b, &recovery[0], &here(), w.now()).unwrap();
+    assert!(done["token"].as_str().is_some());
+}
+
+#[test]
+fn a_password_is_set_or_changed_on_a_proof_and_the_other_sessions_end() {
+    let w = World::new(&[]);
+    let (b, user, _, token) = w.registered("change@example.org");
+    let elsewhere = {
+        let s = w.start("signin", "change@example.org", &b).unwrap();
+        w.drain();
+        let Verified::Session(s) =
+            w.id().verify(&flow(&s), &b, &w.code_to("change@example.org").unwrap(), None, &here(), w.now()).unwrap()
+        else {
+            panic!()
+        };
+        s.token
+    };
+    // a first password, within the minutes after a sign-in by the mailbox
+    let phc = crate::password::hash(PASSPHRASE, &w.e);
+    let set = w.id().password_set(&token, &phc, false, w.now()).unwrap();
+    assert_eq!((set["first"].as_bool(), set["ended"].as_i64()), (Some(true), Some(1)));
+    assert!(w.id().current(&elsewhere, w.now()).unwrap().is_none(), "the other session ended");
+    assert!(w.id().current(&token, w.now()).unwrap().is_some(), "this one kept");
+    w.drain();
+    assert!(w.last_to("change@example.org").unwrap().subject.contains("password"));
+    // later: a change needs the current password typed again (the Worker checks it) — or a new sign-in
+    w.advance(11 * MIN);
+    let next = crate::password::hash("another long passphrase here", &w.e);
+    assert_eq!(reason(w.id().password_set(&token, &next, false, w.now())), "fresh");
+    let state = w.id().password_state(&token, w.now()).unwrap();
+    assert!(crate::password::verify(PASSPHRASE, state["phc"].as_str().unwrap()));
+    let changed = w.id().password_set(&token, &next, true, w.now()).unwrap();
+    assert_eq!(changed["first"].as_bool(), Some(false));
+    // what is no Argon2id string is no password
+    assert_eq!(reason(w.id().password_set(&token, "plain text", true, w.now())), "password");
+    // removed, on the same proof; then the password signs nothing in
+    assert_eq!(reason(w.id().password_remove(&token, false, w.now())), "fresh");
+    assert_eq!(w.id().password_remove(&token, true, w.now()).unwrap()["removed"], true);
+    assert_eq!(reason(w.password_signin("change@example.org", "another long passphrase here", &b)), "password");
+    let kinds: Vec<String> =
+        w.db.rows("SELECT kind FROM events WHERE user_id = ? ORDER BY id", args![&user])
+            .unwrap()
+            .iter()
+            .map(|r| r.text("kind"))
+            .collect();
+    assert!(
+        kinds.ends_with(&["password_set".into(), "password_changed".into(), "password_removed".into()]),
+        "{kinds:?}"
+    );
+}
+
+#[test]
+fn an_account_passkeys_guard_changes_its_password_only_after_a_touch() {
+    let w = World::new(&[]);
+    let (_, _, token) = w.registered_with("touch@example.org", PASSPHRASE);
+    let opts = w.id().add_options(&token, w.now()).unwrap();
+    let mut a = Authenticator::new(ES256, &w.e);
+    a.user = crate::codec::from_b64url(opts["user"]["id"].as_str().unwrap()).unwrap();
+    w.id().add(&token, &a.create(opts["challenge"].as_str().unwrap(), &Twist::default()), "Phone", w.now()).unwrap();
+    w.advance(6 * MIN);
+    let next = crate::password::hash("another long passphrase here", &w.e);
+    // the current password is not enough where a passkey guards the account
+    assert_eq!(reason(w.id().password_set(&token, &next, true, w.now())), "stepup");
+    let so = w.id().stepup_options(&token, w.now()).unwrap();
+    let strong = w.id().stepup(&token, &a.get(so["challenge"].as_str().unwrap(), &Twist::default()), w.now()).unwrap();
+    assert!(w.id().password_set(&strong, &next, false, w.now()).is_ok());
+}
+
+#[test]
+fn a_registration_takes_an_argon2id_string_only() {
+    let w = World::new(&[]);
+    let b = w.binding();
+    let s = w.start("register", "plain@example.org", &b).unwrap();
+    w.drain();
+    let Verified::Enroll(grant) =
+        w.id().verify(&flow(&s), &b, &w.code_to("plain@example.org").unwrap(), None, &here(), w.now()).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(
+        reason(w.id().complete_with(&grant, &b, None, "", Some("hunter2hunter2hunter2"), &here(), w.now())),
+        "password"
+    );
+    // the grant still stands: nothing was written
+    assert!(w.id().complete_with(&grant, &b, None, "", None, &here(), w.now()).is_ok());
+}

@@ -23,6 +23,14 @@
 //   GET  /api/activity/health, archive  whole — the owner's, for the repository's workflows (Bearer LOG_EXPORT_TOKEN):
 //                                       security/ledger.js, security/ledger-d1.js
 //   GET  /api/stats                     the daily counts by place (security/usage.js), the owner's likewise
+//   /auth/…, /account/…                 signing in and the person's account: passed on to the console Worker (CONSOLE),
+//                                       whose accounts these are (./account.js)
+//   GET  /api/me/sync, GET|PUT /api/me/settings, GET|PUT|DELETE /api/me/conversations/<id>   a signed-in person's own
+//                                       data: their conversations and settings, in an object of their own (UserData)
+//
+// With the console bound (and ACCOUNTS not "off"), the corpus and the person's data are for a signed-in person only:
+// a request without a session is answered 401 {sign_in: true}, and the page signs its reader in (./account.js;
+// docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md).
 //
 // Nothing else reaches the corpus: not the model proxy of `taochronos serve` (the page talks to its models itself, or to
 // the relay), not its static files.  API calls are limited per visitor (the rate-limit bindings).  The sentinel
@@ -48,6 +56,7 @@ import { ensure, forget, serveLedgerStats } from "../../../security/ledger-d1.js
 import { assess, bearerOk, fingerprint, ipKey, isHoneypot, keptPath, ledFrom, logLine, readText, sentinelConfig, serveSecurity, WatchCore } from "../../../security/sentinel.js";
 import { place, serveStats, usageConfig, usageDay } from "../../../security/usage.js";
 import { clearCookie, identify, ledgerConfig, OFF, passFor, setCookie } from "../../../security/visitor.js";
+import { ACCOUNT_PATH, accountsOn, me as personsData, proxy as accountProxy, signedIn } from "./account.js";
 import { answer as backupAnswer, ready as backupReady } from "./backup/api.js";
 
 export const DEFAULTS = {
@@ -67,10 +76,11 @@ export const DEFAULTS = {
   // research runs started per visitor per day: the corpus runs one at a time, a minute or two each, and holds only so
   // many waiting (src/taochronos/chat/jobs.py) — an address that could start thousands would keep everyone else out
   API_RESEARCH_PER_DAY: "100",
-  // what the page never uses (the clipboard it does: copying an answer stays allowed)
+  // what the page never uses (the clipboard it does: copying an answer stays allowed); a passkey it does — signing in
+  // with one, on this origin only
   PERMISSIONS_POLICY: "accelerometer=(), autoplay=(), camera=(), display-capture=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), "
-    + "magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), "
-    + "xr-spatial-tracking=(), browsing-topics=()",
+    + "magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-create=(self), publickey-credentials-get=(self), "
+    + "screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=(), browsing-topics=()",
 };
 
 const GETS = /^\/api\/(?:info|catalog|passage|research\/[A-Za-z0-9_.:-]{1,100}|session\/[A-Za-z0-9_.:-]{1,100})$/;
@@ -139,6 +149,9 @@ export async function handle(request, env, deps = {}) {
       // whom another site's page sent here: note)
       note(s, "honeypot", 404);
       response = new Response("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    } else if (ACCOUNT_PATH.test(url.pathname)) {
+      // signing in, and the person's account: the console's (its own checks: the origin, the fetch's site, its limits)
+      response = await accountProxy(request, env, url, deps);
     } else if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       response = await api(request, env, cfg, deps, url, s, from, L);
     } else {
@@ -384,6 +397,14 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
       offset: ucfg.offset });
   }
   const isGet = request.method === "GET" || request.method === "HEAD";
+  // the person's own data: a signed-in person's, in their own object
+  if (url.pathname.startsWith("/api/me/")) {
+    if (!accountsOn(env) || !deps.userData) return json({ error: "no accounts here", accounts: false }, 404, cors);
+    if (deps.limit && !(await deps.limit(isGet ? "read" : "call", who))) return json({ error: "请求太频繁，请稍候再试", rate_limited: true }, 429, { ...cors, "Retry-After": "60" });
+    const user = await person(request, env, deps);
+    if (user instanceof Response) return withCors(user, cors);
+    return personsData(request, url, deps.userData(user), cors, deps.now ? deps.now() : Date.now());
+  }
   if (!(isGet && GETS.test(url.pathname)) && !(request.method === "POST" && POSTS.test(url.pathname))) {
     if (s) note(s, "other", 404);
     return json({ error: `no such endpoint ${request.method} ${url.pathname}` }, 404, cors);
@@ -394,6 +415,11 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
   if (L) {
     L.mark = { type: isGet ? "api_read" : route === "api-research" ? "research_started" : "api_call", route: keptPath(url.pathname),
       visitor: (await L.identify()).visitor, sum: isGet };
+  }
+  // the corpus is a signed-in person's, where the site has accounts
+  if (accountsOn(env)) {
+    const user = await person(request, env, deps);
+    if (user instanceof Response) return withCors(user, cors);
   }
   if (deps.limit && !(await deps.limit(isGet ? "read" : "call", who))) {
     if (s) note(s, route, 429);
@@ -457,6 +483,24 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
   res.headers.set("Content-Type", upstream.status >= 500 ? "application/json; charset=utf-8" : upstream.headers.get("Content-Type") || "application/json; charset=utf-8");
   for (const h of ["X-TC-Corpus", "Retry-After"]) if (upstream.headers.has(h)) res.headers.set(h, upstream.headers.get(h));
   return res;
+}
+
+/** The signed-in person a request is, or the answer that says why there is none: 401 to sign in, 503 when the console
+ * cannot be asked (the site's failure, not a person signed out). */
+async function person(request, env, deps) {
+  let user;
+  try {
+    user = await signedIn(request, env, deps);
+  } catch (err) {
+    console.error("accounts", err?.message || "Error");
+    return json({ error: "账户服务暂时无法核对登录，请稍后再试", accounts: "unavailable" }, 503, { "Retry-After": "10" });
+  }
+  return user || json({ error: "请先登录", sign_in: true }, 401);
+}
+
+function withCors(response, cors) {
+  for (const [k, v] of Object.entries(cors)) response.headers.set(k, v);
+  return response;
 }
 
 const secondsToMidnight = (now) => Math.ceil((86400000 - (now % 86400000)) / 1000);

@@ -1,12 +1,17 @@
 // @ts-check
 // Conversations live in this browser's IndexedDB (a memory map when it is unavailable, e.g. some private windows).
-// Nothing here leaves the browser.  A conversation marked `ephemeral` (a diet conversation the visitor has not chosen to
-// keep: diet/privacy.js) is never written: it lives only in the page's memory, and is gone when the page is.
+// This module sends nothing anywhere: a signed-in person's conversations are kept in their account as well by sync.js
+// (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md), and each person has a database of their
+// own here (`taochronos-u-<user>`); where nobody signs in, the browser's own (`taochronos`), as before.  A conversation
+// marked `ephemeral` (a diet conversation the visitor has not chosen to keep: diet/privacy.js) is never written: it
+// lives only in the page's memory, and is gone when the page is.
 
 /** @typedef {{ id: string, updated: number, pinned?: boolean, ephemeral?: boolean }} Conversation  what this module
  * reads of one (app.js keeps the rest) */
 
-const DB = "taochronos";
+/** The database kept before anyone signed in on this browser (and where nobody does). */
+export const BROWSER_DB = "taochronos";
+let DB = BROWSER_DB;
 const STORE = "conversations";
 /** @type {Promise<IDBDatabase | null> | null} */
 let dbPromise = null;
@@ -99,6 +104,63 @@ async function run(mode, fn) {
 const req = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 
 export const persistent = async () => Boolean(await open());
+
+/** A signed-in person's own database.  @param {string} user */
+export const personsDatabase = (user) => `taochronos-u-${user}`;
+
+/** The database conversations are kept in from now on (the connection to the one before closed, its memory map
+ * emptied).  @param {string} name */
+export function useDatabase(name) {
+  if (name === DB) return;
+  if (current) forget(current);
+  current = null;
+  dbPromise = null;
+  memory.clear();
+  DB = name;
+}
+
+/** The conversations of another database of this browser's (the one kept before sign-in), read and not kept open; none
+ * when there is no such database (one opened here only to be read is dropped again).
+ * @param {string} name @returns {Promise<Conversation[]>} */
+export function readDatabase(name) {
+  return new Promise((resolve) => {
+    let made = false;
+    let r;
+    try {
+      r = indexedDB.open(name);
+    } catch {
+      return resolve([]);
+    }
+    r.onupgradeneeded = () => { made = true; };
+    r.onerror = () => resolve([]);
+    r.onblocked = () => resolve([]);
+    r.onsuccess = () => {
+      const db = r.result;
+      const done = (/** @type {Conversation[]} */ list) => {
+        db.close();
+        if (made) indexedDB.deleteDatabase(name);
+        resolve(list);
+      };
+      if (!db.objectStoreNames.contains(STORE)) return done([]);
+      const g = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+      g.onsuccess = () => done(/** @type {Conversation[]} */ (g.result || []));
+      g.onerror = () => done([]);
+    };
+  });
+}
+
+/** A database of this browser's deleted (a person's copy, when they sign out and ask for it).  @param {string} name */
+export function dropDatabase(name) {
+  if (name === DB && current) forget(current);
+  return new Promise((resolve) => {
+    try {
+      const r = indexedDB.deleteDatabase(name);
+      r.onsuccess = r.onerror = r.onblocked = () => resolve(undefined);
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
 
 /** @returns {Promise<Conversation[]>} */
 export async function listConversations() {

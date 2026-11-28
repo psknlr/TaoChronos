@@ -1,0 +1,269 @@
+// @ts-check
+// 云端同步 — a signed-in person's conversations and settings, kept in their account as well as in this browser
+// (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md; the site's /api/me/…, cloud/site/src/
+// account.js).  This browser keeps its own copy (store.js: the person's own database) and works from it; what changes
+// here is sent, what changed elsewhere is fetched — at sign-in, when the page comes back into view, and every few
+// minutes while it is open.
+//
+// Of each conversation the newest copy wins (its `updated`); a conversation deleted anywhere is deleted everywhere (a
+// tombstone).  What is never sent:
+//   * a conversation that touches the person's own data (我的资料) or their health, or a diet conversation: the page
+//     has always kept those to this browser alone, and still does — one that comes to touch them is taken out of the
+//     account, so that its copy there goes;
+//   * the model keys, the server's token, a custom provider's headers: settings are sent without them, and the site
+//     drops what looks like a key besides.
+// Too large a conversation (the account takes 8 MiB each) stays here and is said to.
+
+/** @typedef {{ id: string, updated: number, ephemeral?: boolean, [k: string]: any }} Conversation */
+/** @typedef {{ cursor: number, sent: Record<string, number>, settingsAt: number, big: Record<string, number> }} Kept */
+
+/** The settings that follow the person from browser to browser: their choices, not this device's (its server, its
+ * runtime) nor anything secret. */
+export const SYNCED_SETTINGS = ["provider", "models", "temperature", "maxTokens", "thinking", "toolMode", "maxSteps", "resultChars", "contextTokens",
+  "instructions", "theme", "verifyQuotes", "customProviders"];
+
+/** The settings as they are sent: the synced fields alone, and no custom provider's headers or key.
+ * @param {Record<string, any>} settings */
+export function shareable(settings) {
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const k of SYNCED_SETTINGS) if (settings[k] !== undefined) out[k] = settings[k];
+  if (Array.isArray(out.customProviders)) {
+    out.customProviders = out.customProviders.map((/** @type {any} */ p) => {
+      if (!p || typeof p !== "object") return p;
+      const { headers: _h, apiKey: _k, key: _key, ...rest } = p;
+      return rest;
+    });
+  }
+  return out;
+}
+
+/**
+ * @typedef {{
+ *   store: { listConversations(): Promise<Conversation[]>, getConversation(id: string): Promise<Conversation | null | undefined>,
+ *     putConversation(c: Conversation): Promise<void>, deleteConversation(id: string): Promise<void> },
+ *   localOnly(c: Conversation): boolean,
+ *   settings(): Record<string, any>,
+ *   applySettings(s: Record<string, any>): void,
+ *   changed(changed: Conversation[], deleted: string[]): void,
+ *   told(what: string): void,
+ *   fetch?: typeof fetch,
+ * }} Hooks
+ */
+
+export const sync = {
+  /** @type {string | null} */
+  user: null,
+  /** idle, busy, quota (the account is full), offline */
+  status: "idle",
+  last: 0,
+};
+
+/** @type {Hooks | null} */
+let hooks = null;
+/** @type {Kept} */
+let kept = { cursor: 0, sent: {}, settingsAt: 0, big: {} };
+/** @type {Promise<void> | null} */
+let running = null;
+let again = false;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let soon = null;
+/** @type {ReturnType<typeof setInterval> | null} */
+let every = null;
+
+const KEY = (/** @type {string} */ user) => `tc.sync.${user}`;
+
+function load() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY(/** @type {string} */ (sync.user))) || "null");
+    if (v && typeof v === "object") kept = { cursor: Number(v.cursor) || 0, sent: v.sent || {}, settingsAt: Number(v.settingsAt) || 0, big: v.big || {} };
+  } catch { /* none kept: everything is compared */ }
+}
+
+function save() {
+  try { localStorage.setItem(KEY(/** @type {string} */ (sync.user)), JSON.stringify(kept)); } catch { /* storage full: compared again next time */ }
+}
+
+/** @param {string} method @param {string} path @param {any} [body] */
+async function ask(method, path, body) {
+  const f = hooks?.fetch || fetch;
+  try {
+    const res = await f(path, { method, credentials: "same-origin", cache: "no-store",
+      headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) window.dispatchEvent(new CustomEvent("tc:sign-in"));
+    return { status: res.status, ok: res.ok, data };
+  } catch {
+    return { status: 0, ok: false, data: {} };
+  }
+}
+
+/** Begin keeping this person's data in their account, from this browser: what is kept of the last time read, the
+ * first exchange made (its promise), and the page coming back into view and every five minutes after.
+ * @param {string} user @param {Hooks} h */
+export function begin(user, h) {
+  sync.user = user;
+  hooks = h;
+  load();
+  if (!every) {
+    every = setInterval(() => schedule(0), 5 * 60_000);
+    addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") schedule(0); });
+    addEventListener("online", () => schedule(0));
+  }
+  return run();
+}
+
+/** Stop (signed out): nothing more is sent or fetched. */
+export function end() {
+  if (every) clearInterval(every);
+  every = null;
+  if (soon) clearTimeout(soon);
+  sync.user = null;
+  hooks = null;
+}
+
+/** An exchange soon: after a change here (a turn, a rename), a few seconds later, with the others of those seconds. */
+export function schedule(ms = 3000) {
+  if (!sync.user) return;
+  if (soon) clearTimeout(soon);
+  soon = setTimeout(() => { soon = null; run(); }, ms);
+}
+
+/** One exchange, or the one running and then another. */
+function run() {
+  if (!sync.user || !hooks) return Promise.resolve();
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    sync.status = "busy";
+    try {
+      const pulled = await pull();
+      if (pulled) await push();
+      await settings();
+      sync.last = Date.now();
+      if (sync.status === "busy") sync.status = "idle";
+    } finally {
+      save();
+      running = null;
+      if (again) {
+        again = false;
+        schedule(500);
+      }
+    }
+  })();
+  return running;
+}
+
+/** What changed in the account since this browser last asked: newer copies kept here, tombstones followed. */
+async function pull() {
+  const h = /** @type {Hooks} */ (hooks);
+  /** @type {Conversation[]} */
+  const changed = [];
+  /** @type {string[]} */
+  const deleted = [];
+  for (let page = 0; page < 50; page++) {
+    const r = await ask("GET", `/api/me/sync?since=${kept.cursor}`);
+    if (!r.ok) {
+      sync.status = r.status === 0 ? "offline" : "error";
+      return false;
+    }
+    for (const it of r.data.items || []) {
+      if (it.kind === "conversation") {
+        const local = await h.store.getConversation(it.id);
+        if (it.deleted) {
+          if (local && Number(local.updated) <= it.updated && !h.localOnly(local)) {
+            await h.store.deleteConversation(it.id);
+            deleted.push(it.id);
+          }
+          delete kept.sent[it.id];
+        } else if (!local || Number(local.updated) < it.updated) {
+          const got = await ask("GET", `/api/me/conversations/${encodeURIComponent(it.id)}`);
+          const c = got.ok ? got.data.conversation : null;
+          if (c && c.id === it.id && Array.isArray(c.messages)) {
+            await h.store.putConversation(c);
+            kept.sent[it.id] = Number(c.updated);
+            changed.push(c);
+          }
+        } else if (Number(local.updated) === it.updated) {
+          kept.sent[it.id] = it.updated;
+        }
+      }
+    }
+    kept.cursor = Math.max(kept.cursor, Number(r.data.cursor) || 0);
+    if (!r.data.more) break;
+  }
+  if (changed.length || deleted.length) h.changed(changed, deleted);
+  return true;
+}
+
+/** What changed here since it was last sent: sent; what may not be in the account, taken out of it. */
+async function push() {
+  const h = /** @type {Hooks} */ (hooks);
+  for (const c of await h.store.listConversations()) {
+    if (c.ephemeral) continue;
+    if (h.localOnly(c)) {
+      if (kept.sent[c.id] !== undefined) {
+        const r = await ask("DELETE", `/api/me/conversations/${encodeURIComponent(c.id)}?updated=${Date.now()}`);
+        if (r.ok) delete kept.sent[c.id];
+      }
+      continue;
+    }
+    if (kept.sent[c.id] === Number(c.updated) || kept.big[c.id] === Number(c.updated)) continue;
+    const r = await ask("PUT", `/api/me/conversations/${encodeURIComponent(c.id)}`, { updated: Number(c.updated), conversation: c });
+    if (r.ok) {
+      kept.sent[c.id] = Number(r.data.updated) >= Number(c.updated) ? Number(c.updated) : Number(r.data.updated);
+      delete kept.big[c.id];
+    } else if (r.status === 413) {
+      kept.big[c.id] = Number(c.updated);
+      h.told("too_large");
+    } else if (r.status === 507) {
+      sync.status = "quota";
+      h.told("quota");
+      return;
+    } else {
+      sync.status = r.status === 0 ? "offline" : "error";
+      return;
+    }
+  }
+}
+
+/** The settings: the account's when they are newer than this browser's last change, else this browser's sent. */
+async function settings() {
+  const h = /** @type {Hooks} */ (hooks);
+  const r = await ask("GET", "/api/me/settings");
+  const theirs = r.ok ? Number(r.data.updated) || 0 : 0;
+  if (r.ok && theirs > kept.settingsAt && r.data.settings) {
+    h.applySettings(r.data.settings);
+    kept.settingsAt = theirs;
+    return;
+  }
+  if ((r.ok || r.status === 404) && kept.settingsAt > theirs) {
+    await ask("PUT", "/api/me/settings", { updated: kept.settingsAt, settings: shareable(h.settings()) });
+  }
+}
+
+/** The settings changed here: sent soon. */
+export function settingsChanged() {
+  if (!sync.user) return;
+  kept.settingsAt = Date.now();
+  save();
+  schedule(1500);
+}
+
+/** A conversation deleted here: deleted in the account (a tombstone the person's other browsers follow).
+ * @param {string} id */
+export async function removed(id) {
+  if (!sync.user) return;
+  delete kept.big[id];
+  if (kept.sent[id] === undefined) return save();
+  const r = await ask("DELETE", `/api/me/conversations/${encodeURIComponent(id)}?updated=${Date.now()}`);
+  if (r.ok) delete kept.sent[id];
+  save();
+}
+
+/** Is this conversation in the account (sent, as it is now)?  @param {Conversation} c */
+export const inAccount = (c) => kept.sent[c.id] === Number(c.updated);
+/** Was it too large for the account?  @param {Conversation} c */
+export const tooLarge = (c) => kept.big[c.id] === Number(c.updated);

@@ -41,7 +41,7 @@ const TOKEN = "export-token-0123456789abcdef";
 const PAGE = "https://chat.impf.ai";
 
 /** The relay with its stores in memory.  `cf`: what the edge would say of every request (request.cf). */
-function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0), cf, burst, gateFails = false, egress, routes } = {}) {
+function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0), cf, burst, gateFails = false, egress, routes, passKey } = {}) {
   const limiter = new LimiterCore(sqlStore());
   const watch = new WatchCore(sqlStore());
   const book = new LogBookCore(sqlStore());
@@ -89,6 +89,7 @@ function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0)
     ...(egress ? { egress: async (location, url, init) => { egress.push(location); return deps.fetch(url, init, location); } } : {}),
     ...(routes ? { routes } : {}), // what the instance remembers of the places between calls
     pause: async (ms) => { pauses.push(ms); }, // between two asks of the upstream: noted, not waited for
+    ...(passKey !== undefined ? { passKey } : {}), // the console's public key, which checks a person's pass
     now,
   };
   const call = (path, init = {}) => {
@@ -1792,3 +1793,92 @@ test("the ledger does not depend on the sentinel: with the sentinel off a questi
   assert.deepEqual([q.event_type, q.visitor_id, q.country, q.region, q.browser_family, q.traffic_class, q.risk_score], ["question_submitted", visitorOf(9), "CN", "GD", "Chrome", "human", 0]);
   assert.equal(r.watch.summary(T1).visitors, 0); // the sentinel kept nothing
 }));
+
+// ------------------------------------------------------------------ sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)
+const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
+const PERSON = "usr_" + "a".repeat(26);
+const OTHER = "usr_" + "b".repeat(26);
+
+/** A key pair as the console's, and passes it signs as rust/platform/core/src/pass.rs does. */
+async function console_() {
+  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const pass = async (user, until) => {
+    const sig = await crypto.subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(`taochronos-account-pass/v1|${user}|${until}`));
+    return `tp1.${user}.${until}.${b64url(new Uint8Array(sig))}`;
+  };
+  return { key: pair.publicKey, pass };
+}
+
+const ASK = (headers = {}) => ({ method: "POST", headers: { Origin: PAGE, "Content-Type": "application/json", ...headers },
+  body: JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }) });
+
+test("with sign-in required, a chat is a signed-in person's: a pass the console signed, in its time", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 8, 28, 12, 0, 0);
+  const r = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now });
+  const until = Math.floor(now() / 1000) + 600;
+  const health = await (await r.call("/v1/health")).json();
+  assert.equal(health.accounts, true);
+  const pre = await r.call("/v1/chat/completions", { method: "OPTIONS", headers: { Origin: PAGE, "Access-Control-Request-Headers": "x-tao-account" } });
+  assert.match(pre.headers.get("Access-Control-Allow-Headers"), /X-Tao-Account/);
+  const none = await r.call("/v1/chat/completions", ASK());
+  assert.equal(none.status, 401);
+  assert.equal((await none.json()).error.type, "sign_in");
+  assert.equal(r.calls.length, 0, "the model is not asked");
+  for (const bad of [await c.pass(PERSON, Math.floor(now() / 1000) - 1), (await c.pass(PERSON, until)).replace(PERSON, OTHER), "tp1.x.1.y", "anything"]) {
+    assert.equal((await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": bad }))).status, 401, bad);
+  }
+  const other = await console_(); // a pass another key signed
+  assert.equal((await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": await other.pass(PERSON, until) }))).status, 401);
+  const ok = await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": await c.pass(PERSON, until) }));
+  assert.equal(ok.status, 200);
+  await ok.text();
+  assert.equal(r.calls.length, 1);
+  // a record, feedback and a sponsorship are a signed-in person's too; health and the beacon are not
+  for (const path of ["/v1/logs", "/v1/feedback", "/v1/sponsor"]) {
+    assert.equal((await r.call(path, { method: "POST", headers: { Origin: PAGE, "Content-Type": "text/plain" }, body: "{}" })).status, 401, path);
+  }
+});
+
+test("the console's key that cannot be had is the relay's failure (503); without the console bound, sign-in is off", async () => {
+  const c = await console_();
+  const until = Math.floor(Date.UTC(2026, 8, 28, 12, 0, 0) / 1000) + 600;
+  const keyless = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => null });
+  const res = await keyless.call("/v1/chat/completions", ASK({ "X-Tao-Account": await c.pass(PERSON, until) }));
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error.type, "accounts_unavailable");
+  const unbound = relay({ env: { ACCOUNTS: "required" } });
+  assert.equal((await (await unbound.call("/v1/health")).json()).accounts, false);
+  const open = await unbound.call("/v1/chat/completions", ASK());
+  assert.equal(open.status, 200);
+  await open.text();
+});
+
+test("a signed-in person is counted as one wherever they call from, and two people behind one address as two", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 8, 28, 12, 0, 0);
+  const until = Math.floor(now() / 1000) + 600;
+  const r = relay({ env: { ACCOUNTS: "required", CONSOLE: {}, PER_DAY: "2", PER_MINUTE: "100" }, passKey: async () => c.key, now });
+  const from = async (user, ip) => {
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": await c.pass(user, until), "CF-Connecting-IP": ip }));
+    await res.text();
+    return res.status;
+  };
+  assert.equal(await from(PERSON, "203.0.113.1"), 200);
+  assert.equal(await from(PERSON, "198.51.100.7"), 200); // another network, the same person: their day
+  assert.equal(await from(PERSON, "192.0.2.44"), 429);
+  assert.equal(await from(OTHER, "203.0.113.1"), 200); // the same address, another person: a day of their own
+});
+
+test("the pass the console's Rust signs is the one this relay reads (one vector, both sides)", async () => {
+  // rust/platform/core/src/pass.rs: vector::PUBLIC and vector::PASS, from a keyring of a fixed secret
+  const PUBLIC = "HWwyTcV5NnUmcUpxREha_CXtryeIcw2nNhTH4Y4tRzw";
+  const PASS = "tp1.usr_abcdefghjkmnpqrstvwxyz0123.1795900000.D3RNRt5JPJZIO4oH1h-GAPMuVUNz9cH-HxVUAAwAGcpA_1csL4PQlXIpEht5Jd9vuGk-Z1hbmSigmZ61PGYWDg";
+  const key = await crypto.subtle.importKey("raw", Buffer.from(PUBLIC, "base64url"), { name: "Ed25519" }, false, ["verify"]);
+  const before = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => key, now: () => 1_795_899_000_000 });
+  const ok = await before.call("/v1/chat/completions", ASK({ "X-Tao-Account": PASS }));
+  assert.equal(ok.status, 200);
+  await ok.text();
+  const after = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => key, now: () => 1_795_900_000_000 });
+  assert.equal((await after.call("/v1/chat/completions", ASK({ "X-Tao-Account": PASS }))).status, 401, "its time passed");
+});

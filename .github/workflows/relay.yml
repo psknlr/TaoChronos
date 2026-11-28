@@ -92,6 +92,16 @@ jobs:
           bash ../security/bind-archive.sh wrangler.deploy.toml
           # the activity ledger's registry, when the owner switched the ledger on (security/bind-ledger.sh)
           bash ../security/bind-ledger.sh wrangler.deploy.toml
+          # the accounts (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): the console Worker,
+          # when the account has it — its public key checks a signed-in person's pass (ACCOUNTS = required); without it,
+          # the relay serves by address as before
+          if curl -A "taochronos-deploy/1" -fsS -o /dev/null -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+               "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/taochronos-console/settings" 2>/dev/null; then
+            printf '\n[[services]]\nbinding = "CONSOLE"\nservice = "taochronos-console"\n' >> wrangler.deploy.toml
+            echo "the accounts: taochronos-console (sign-in required)"
+          else
+            echo "::warning::the console Worker is not deployed: the relay serves by address, without sign-in (docs/platform.md)"
+          fi
           npx --no -- wrangler deploy --config wrangler.deploy.toml
           printf '%s' "$MINIMAX_API_KEY" | tr -d '[:space:]' | npx --no -- wrangler secret put MINIMAX_API_KEY --config wrangler.deploy.toml
           printf '%s' "$LOG_EXPORT_TOKEN" | tr -d '[:space:]' | npx --no -- wrangler secret put LOG_EXPORT_TOKEN --config wrangler.deploy.toml

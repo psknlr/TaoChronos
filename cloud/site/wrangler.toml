@@ -22,11 +22,16 @@ custom_domain = true
 [assets]
 directory = "../../_site"
 binding = "ASSETS"
-# (a page's .html address is redirected to the address without it: both are listed)
-run_worker_first = ["/", "/index.html", "/about", "/about.html", "/attribution", "/attribution.html", "/api/*"]
+# (a page's .html address is redirected to the address without it: both are listed).  /auth/… and /account/… are the
+# console's sign-in, passed on to it (src/account.js)
+run_worker_first = ["/", "/index.html", "/about", "/about.html", "/attribution", "/attribution.html", "/api/*", "/auth/*", "/account", "/account/*"]
 
 [vars]
 ALLOWED_ORIGINS = "https://chat.impf.ai"
+# sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): with the console Worker bound
+# (CONSOLE: deploy.sh binds it when the account has it), the corpus and a person's own data are for a signed-in person
+# only — required; off: nobody signs in, the site is what it was.  The relay asks for the same (relay/wrangler.toml)
+ACCOUNTS = "required"
 HSTS_MAX_AGE = "86400"
 # the sentinel (security/README.md): observe — every API call scored and, flagged, recorded with its address, never
 # refused; enforce — an address over the block score is refused the API for six hours; off — nothing recorded
@@ -72,9 +77,10 @@ ACTIVITY_TURN_DAYS = "7"
 # CSP_REPORT_ONLY is the whole policy, reported only: styles, fonts, media and frames are where extensions and in-app
 # browsers add their own (a dark mode's or a translator's <style>, an icon font, a bridge's <iframe>), and refusing those
 # would cost the visitor the extension, not protect the page.  The in-browser runtime's workers get their own policy in
-# _headers (a worker's policy is the one on its own file)
-CSP = "script-src 'self' 'sha256-8cHKOAsMjSAfwzaoDvyOuFfoKbHgnKmcCuF/FxBYBS4=' https://cdn.jsdelivr.net/npm/ https://static.cloudflareinsights.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; report-uri /api/security/csp; report-to csp"
-CSP_REPORT_ONLY = "default-src 'self'; script-src 'self' 'sha256-8cHKOAsMjSAfwzaoDvyOuFfoKbHgnKmcCuF/FxBYBS4=' https://cdn.jsdelivr.net/npm/ https://static.cloudflareinsights.com; style-src 'self' 'sha256-1C7/enbOHhE8E1GjWRJl/R1Z7ZQQu6fsIIlo1IC0R+E=' 'sha256-aPcvRsfwJr+7rNkTbydiD4Z2JolUcX881HfhUtux9n0='; style-src-attr 'unsafe-hashes' 'sha256-qFn50HMKisaTPwbV1pKoe3olf1lYhv+m32EWXEn8+S4='; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; report-uri /api/security/csp; report-to csp"
+# _headers (a worker's policy is the one on its own file).  Turnstile (challenges.cloudflare.com: its script, and the
+# frame of its widget) stands before the steps of signing in that send mail or try a password, as on the console
+CSP = "script-src 'self' 'sha256-8cHKOAsMjSAfwzaoDvyOuFfoKbHgnKmcCuF/FxBYBS4=' https://cdn.jsdelivr.net/npm/ https://static.cloudflareinsights.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; report-uri /api/security/csp; report-to csp"
+CSP_REPORT_ONLY = "default-src 'self'; script-src 'self' 'sha256-8cHKOAsMjSAfwzaoDvyOuFfoKbHgnKmcCuF/FxBYBS4=' https://cdn.jsdelivr.net/npm/ https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'sha256-1C7/enbOHhE8E1GjWRJl/R1Z7ZQQu6fsIIlo1IC0R+E=' 'sha256-aPcvRsfwJr+7rNkTbydiD4Z2JolUcX881HfhUtux9n0='; style-src-attr 'unsafe-hashes' 'sha256-qFn50HMKisaTPwbV1pKoe3olf1lYhv+m32EWXEn8+S4='; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; report-uri /api/security/csp; report-to csp"
 # sha256 of the token that may upload the full corpus store (`taochronos web upload`).  Empty: uploads are off.  To
 # upload a new store, register a new token's sha256 in the repository variable STORE_TOKEN_SHA256 for as long as the
 # upload takes (cloud/README.md); the token itself is kept nowhere here.
@@ -89,6 +95,16 @@ class_name = "Watch"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Watch"]
+
+# a signed-in person's own data: their conversations and settings, one object a person (src/account.js).  Never renamed:
+# a new class would be every person's data left behind
+[[durable_objects.bindings]]
+name = "USER_DATA"
+class_name = "UserData"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["UserData"]
 
 # per visitor and Cloudflare location, per minute: tool calls and research runs; reads (info, catalogs, passages, polls)
 [[ratelimits]]

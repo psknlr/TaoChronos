@@ -128,6 +128,11 @@ SPONSOR = "on"
 SPONSOR_PER_DAY = "5"
 SPONSOR_KEEP = "1000"
 ALLOWED_ORIGINS = "https://chat.impf.ai,https://psknlr.github.io"
+# sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): required — a chat, a record,
+# feedback and a sponsorship need a signed-in person's pass (X-Tao-Account, which the site gives its signed-in reader),
+# checked with the console's public key, and the limits above are per person; off — as before, per address.  Required
+# takes the console Worker bound (CONSOLE: .github/workflows/relay.yml binds it when the account has it): without it, off
+ACCOUNTS = "required"
 
 # per visitor and Cloudflare location, over ten seconds: the first gate on a model call or a record, before the counters
 # in the Durable Object are asked (cheap and local; approximate — the Durable Object keeps the exact per-day counts)

@@ -10,6 +10,7 @@ import { LedgerCore, LedgerDrainer } from "../../../security/ledger.js";
 import { WatchCore } from "../../../security/sentinel.js";
 import { UsageCore, usageConfig } from "../../../security/usage.js";
 import { ledgerConfig } from "../../../security/visitor.js";
+import { UserDataCore } from "./account.js";
 import { handle } from "./site.js";
 
 export class Watch extends DurableObject {
@@ -84,7 +85,35 @@ export class Watch extends DurableObject {
   }
 }
 
+/** A signed-in person's own data: their conversations and settings (./account.js), one object a person, named
+ * `user-data:<user>`.  Its methods are the core's, each one synchronous step. */
+export class UserData extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.core = new UserDataCore(ctx.storage.sql);
+  }
+
+  list(since) {
+    return this.core.list(since);
+  }
+
+  get(kind, id) {
+    return this.core.get(kind, id);
+  }
+
+  put(kind, id, body, updated) {
+    const out = this.core.put(kind, id, body, updated);
+    if (out.stored) this.core.prune(Date.now());
+    return out;
+  }
+
+  remove(kind, id, updated) {
+    return this.core.remove(kind, id, updated);
+  }
+}
+
 const local = new Map(); // this instance's memory of its readers between round trips to the object (site.js: consult)
+const sessions = new Map(); // the sessions this instance asked the console about, for a minute (./account.js: signedIn)
 const usage = { counts: new Map(), visitors: new Map(), pending: false }; // the pages opened, until they go to the object (site.js: tally)
 const ledger = { events: [], sums: new Map(), pending: false, lost: 0 }; // the ledger's events, until they go to the object (site.js: record)
 
@@ -95,6 +124,9 @@ export default {
       local,
       usage,
       ledger,
+      sessions,
+      // a signed-in person's own data (wrangler.toml: USER_DATA); without the binding, none is kept
+      userData: env.USER_DATA ? (user) => env.USER_DATA.get(env.USER_DATA.idFromName(`user-data:${user}`)) : null,
       // per visitor and Cloudflare location, over a minute (wrangler.toml: [[ratelimits]]); without the binding, no limit
       limit: async (kind, key) => {
         const binding = kind === "call" ? env.CALL_LIMIT : env.READ_LIMIT;
