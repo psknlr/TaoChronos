@@ -2232,6 +2232,178 @@ def test_the_page_tells_its_own_use_in_counts_and_only_where_it_may_under_node(t
     assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr[-2000:]
 
 
+# a signed-in person's data kept in their account (web/js/sync.js), against a stand-in for the site's /api/me/…
+NODE_SYNC = r"""
+import assert from "node:assert/strict";
+// the browser's globals sync.js reads
+const kept = new Map();
+globalThis.window = globalThis;
+globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+globalThis.document = { visibilityState: "visible" };
+globalThis.addEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
+const sync = await import("./js/sync.js");
+
+// the account: items with a sequence, the newer copy kept, tombstones; `refuse` answers the next requests that match
+const account = { items: new Map(), seq: 0, refuse: [], asked: [] };
+const keep = (kind, id, updated, body) => {
+  const was = account.items.get(`${kind}:${id}`);
+  if (was && was.updated >= updated) return { stored: false, updated: was.updated };
+  account.items.set(`${kind}:${id}`, { kind, id, updated, deleted: body === null, body, seq: ++account.seq });
+  return { stored: true, updated };
+};
+const answer = (status, data, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...headers } });
+async function site(path, init = {}) {
+  const url = new URL(path, "https://chat.example");
+  const method = init.method || "GET";
+  account.asked.push(`${method} ${url.pathname}`);
+  const refusal = account.refuse.findIndex((r) => r.method === method && url.pathname.endsWith(r.tail));
+  if (refusal >= 0) {
+    const [r] = account.refuse.splice(refusal, 1);
+    return answer(r.status, { error: "refused" }, r.status === 429 ? { "Retry-After": "7" } : {});
+  }
+  if (url.pathname === "/api/me/sync") {
+    const since = Number(url.searchParams.get("since"));
+    const items = [...account.items.values()].filter((i) => i.seq > since).sort((a, b) => a.seq - b.seq);
+    return answer(200, { items: items.map(({ body, ...i }) => i), cursor: Math.max(since, ...items.map((i) => i.seq)), more: false });
+  }
+  const [kind, id] = url.pathname === "/api/me/settings" ? ["settings", "settings"] : ["conversation", decodeURIComponent(url.pathname.split("/").pop())];
+  if (method === "GET") {
+    const it = account.items.get(`${kind}:${id}`);
+    return it && !it.deleted ? answer(200, { updated: it.updated, [kind]: JSON.parse(it.body) }) : answer(404, { error: "not_found" });
+  }
+  if (method === "PUT") {
+    const v = JSON.parse(init.body);
+    if (JSON.stringify(v[kind]).length > 4000) return answer(413, { error: "too_large" });
+    // another browser's newer copy, arriving between this browser's look and its sending
+    if (account.race?.id === id) { keep(kind, id, account.race.updated, JSON.stringify(account.race.copy)); account.race = null; }
+    return answer(200, keep(kind, id, v.updated, JSON.stringify(v[kind])));
+  }
+  return answer(200, keep(kind, id, Number(url.searchParams.get("updated")), null));
+}
+
+// this browser: its conversations, what the page was told
+const here = new Map();
+const store = {
+  listConversations: async () => [...here.values()].map((c) => structuredClone(c)),
+  getConversation: async (id) => (here.has(id) ? structuredClone(here.get(id)) : null),
+  putConversation: async (c) => { here.set(c.id, structuredClone(c)); },
+  deleteConversation: async (id) => { here.delete(id); },
+};
+const conv = (id, updated, extra = {}) => ({ id, updated, title: id, messages: [{ role: "user", text: id }], ...extra });
+let settings = { theme: "dark", instructions: "先引原文", keys: { deepseek: "sk-secret" }, provider: "deepseek",
+  customProviders: [{ id: "c1", base_url: "https://x.example/v1", headers: { "api-key": "secret" } }] };
+let own = true;
+const told = [];
+const changes = [];
+const hooks = {
+  store, fetch: site,
+  localOnly: (c) => Boolean(c.health),
+  busy: (c) => c.id === "running",
+  settings: () => settings,
+  ownSettings: () => own,
+  applySettings: (s) => { settings = { ...settings, ...s }; },
+  changed: (c, d) => changes.push([c.map((x) => x.id), d]),
+  told: (what) => told.push(what),
+};
+
+// what the settings send: the person's choices, never a key, nor an endpoint's headers, nor the provider (the device's)
+const shared = sync.shareable(settings);
+assert.deepEqual(Object.keys(shared).sort(), ["customProviders", "instructions", "theme"]);
+assert.deepEqual(shared.customProviders, [{ id: "c1", base_url: "https://x.example/v1" }]);
+assert.ok(!JSON.stringify(shared).includes("secret"));
+
+// the first exchange: this browser's conversations sent — but the one that touches the person's health, the one a turn
+// still runs in, and the one too large for the account (said, and kept here); the settings, the account having none
+here.set("a", conv("a", 1000));
+here.set("health", conv("health", 1000, { health: true }));
+here.set("running", conv("running", 1000));
+here.set("big", conv("big", 1000, { messages: [{ role: "user", text: "x".repeat(5000) }] }));
+await sync.begin("usr_one", hooks);
+assert.deepEqual([...account.items.keys()].sort(), ["conversation:a", "settings:settings"]);
+assert.ok(sync.inAccount(here.get("a")) && !sync.inAccount(here.get("health")) && sync.tooLarge(here.get("big")));
+assert.deepEqual(told, ["too_large"]);
+assert.ok(!account.items.get("settings:settings").body.includes("sk-secret"));
+assert.equal(sync.sync.status, "idle");
+
+// another browser's changes: the newer copies fetched — one fetch refused (asked too often): the exchange stops before
+// it, the cursor stays there, and the next exchange fetches it; nothing was lost
+keep("conversation", "b", 2000, JSON.stringify(conv("b", 2000)));
+keep("conversation", "c", 2001, JSON.stringify(conv("c", 2001)));
+keep("conversation", "d", 2002, JSON.stringify(conv("d", 2002)));
+account.refuse.push({ method: "GET", tail: "/conversations/c", status: 429 });
+await sync.now();
+assert.equal(sync.sync.status, "limited");
+assert.ok(here.has("b") && !here.has("c") && !here.has("d"));
+await sync.now();
+assert.ok(here.has("c") && here.has("d"), [...here.keys()]);
+assert.equal(sync.sync.status, "idle");
+assert.deepEqual(changes.map(([c]) => c), [["b"], ["c", "d"]]);
+
+// a conversation that comes to touch the person's health is taken out of the account; one deleted elsewhere is
+// deleted here, unless this browser's copy is newer
+here.set("a", conv("a", 3000, { health: true }));
+keep("conversation", "b", 3001, null);
+keep("conversation", "c", 1, null);   // an older deletion than this browser's copy (2001): it stays and is sent again
+await sync.now();
+assert.ok(account.items.get("conversation:a").deleted && here.has("a"));
+assert.ok(!here.has("b") && here.has("c"));
+assert.equal(account.items.get("conversation:c").deleted, false);
+
+// the settings: the account's newer ones taken; a change here of what the account keeps sent; one of the device's own
+// (its server, its keys) sends nothing
+keep("settings", "settings", Date.now() + 60_000, JSON.stringify({ theme: "light", instructions: "简明" }));
+await sync.now();
+assert.equal(settings.theme, "light");
+assert.equal(settings.keys.deepseek, "sk-secret");   // the device's own, untouched
+const before = account.items.get("settings:settings").seq;
+settings = { ...settings, keys: { deepseek: "sk-other" } };
+sync.settingsChanged(settings);
+await sync.now();
+assert.equal(account.items.get("settings:settings").seq, before);
+settings = { ...settings, instructions: "先引原文，再作解释" };
+await new Promise((r) => setTimeout(r, 5));
+sync.settingsChanged(settings);
+await sync.now();
+assert.ok(account.items.get("settings:settings").body.includes("再作解释"));
+
+// sent while the account took a newer copy from elsewhere: not taken as sent; the next exchange fetches that copy
+here.set("e", conv("e", 5000));
+account.race = { id: "e", updated: 6000, copy: conv("e", 6000, { title: "elsewhere" }) };
+await sync.now();
+assert.ok(!sync.inAccount(here.get("e")) && here.get("e").title === "e");
+await sync.now();
+assert.equal(here.get("e").title, "elsewhere");
+assert.ok(sync.inAccount(here.get("e")));
+
+// every conversation deleted at once (删除全部对话), and nothing more after signing out
+assert.equal(await sync.removedAll(Date.now() + 1000), true);
+account.asked.length = 0;
+sync.end();
+sync.schedule(0);
+await sync.now();
+assert.deepEqual(account.asked, []);
+console.log("ok");
+"""
+
+
+def test_a_persons_conversations_are_kept_in_their_account_under_node(tmp_path):
+    """sync.js: this browser's conversations sent to the person's account and the account's changes fetched — newest
+    wins, deletions followed; never a conversation that touches their health or own data, one a turn still runs in,
+    or one too large (said once); an exchange cut short (asked too often) goes on from where it stopped, losing nothing;
+    the settings without keys or an endpoint's headers, the account's newer ones taken, a change of the device's own
+    sending nothing."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    shutil.copytree(ROOT / "web" / "js", tmp_path / "js")
+    (tmp_path / "package.json").write_text('{"type": "module"}')
+    (tmp_path / "t.mjs").write_text(NODE_SYNC, encoding="utf-8")
+    run = subprocess.run([node, "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr[-2000:]
+
+
 # a worker's global as a module worker has it while its imports are evaluated: messages arrive, a handler may be set
 NODE_INBOX = r"""
 import assert from "node:assert/strict";

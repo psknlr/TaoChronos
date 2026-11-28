@@ -439,7 +439,11 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             let Some(keys) = keyring(env) else { return refused(503, "unconfigured") };
             let user = me["user"].as_str().unwrap_or("");
             let until = now() / 1000 + PASS_SECONDS;
-            answer(200, &json!({ "pass": pass::issue(&keys, user, until), "expires": until, "seconds": PASS_SECONDS }), &[])
+            answer(
+                200,
+                &json!({ "pass": pass::issue(&keys, user, until), "expires": until, "seconds": PASS_SECONDS }),
+                &[],
+            )
         }
         (true, "/auth/passkey/options") => {
             let v = go!("signin_options", json!({}));

@@ -59,7 +59,7 @@ export function shareable(settings) {
 export const sync = {
   /** @type {string | null} */
   user: null,
-  /** idle, busy, quota (the account is full), offline */
+  /** idle, busy, quota (the account is full), limited (asked too often: tried again when the site says), offline, error */
   status: "idle",
   last: 0,
 };
@@ -71,6 +71,8 @@ let kept = { cursor: 0, sent: {}, settingsAt: 0, big: {}, sig: "" };
 /** @type {Promise<void> | null} */
 let running = null;
 let again = false;
+/** when the site asked to be left alone until (429: its Retry-After) */
+let wait = 0;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let soon = null;
 /** @type {ReturnType<typeof setInterval> | null} */
@@ -100,11 +102,15 @@ async function ask(method, path, body) {
       headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) window.dispatchEvent(new CustomEvent("tc:sign-in"));
+    if (res.status === 429) wait = Date.now() + 1000 * Math.min(Math.max(Number(res.headers.get("Retry-After")) || 60, 5), 600);
     return { status: res.status, ok: res.ok, data };
   } catch {
     return { status: 0, ok: false, data: {} };
   }
 }
+
+/** A failed exchange's state: the site asked to wait (429), the network is down, or something else. @param {number} status */
+const failed = (status) => (status === 429 ? "limited" : status === 0 ? "offline" : "error");
 
 /** Begin keeping this person's data in their account, from this browser: what is kept of the last time read, the
  * first exchange made (its promise), and the page coming back into view and every five minutes after.
@@ -155,7 +161,9 @@ function run() {
     } finally {
       save();
       running = null;
-      if (again) {
+      // asked too often (the first exchange of a browser with many conversations): the rest when the site says
+      if (sync.status === "limited") schedule(Math.max(wait - Date.now(), 1000));
+      else if (again) {
         again = false;
         schedule(500);
       }
@@ -174,7 +182,8 @@ async function pull() {
   for (let page = 0; page < 50; page++) {
     const r = await ask("GET", `/api/me/sync?since=${kept.cursor}`);
     if (!r.ok) {
-      sync.status = r.status === 0 ? "offline" : "error";
+      sync.status = failed(r.status);
+      if (changed.length || deleted.length) h.changed(changed, deleted);
       return false;
     }
     for (const it of r.data.items || []) {
@@ -188,6 +197,13 @@ async function pull() {
           delete kept.sent[it.id];
         } else if (!local || Number(local.updated) < it.updated) {
           const got = await ask("GET", `/api/me/conversations/${encodeURIComponent(it.id)}`);
+          // not fetched (asked too often, the network): read from here again next time — the cursor stays before it.
+          // Gone meanwhile (404): its tombstone comes later in the list
+          if (!got.ok && got.status !== 404) {
+            sync.status = failed(got.status);
+            if (changed.length || deleted.length) h.changed(changed, deleted);
+            return false;
+          }
           const c = got.ok ? got.data.conversation : null;
           if (c && c.id === it.id && Array.isArray(c.messages)) {
             await h.store.putConversation(c);
@@ -198,6 +214,8 @@ async function pull() {
           kept.sent[it.id] = it.updated;
         }
       }
+      // read up to here: an exchange cut short goes on from the next
+      if (Number(it.seq) > kept.cursor) kept.cursor = Number(it.seq);
     }
     kept.cursor = Math.max(kept.cursor, Number(r.data.cursor) || 0);
     if (!r.data.more) break;
@@ -222,7 +240,10 @@ async function push() {
     if (kept.sent[c.id] === Number(c.updated) || kept.big[c.id] === Number(c.updated) || h.busy?.(c)) continue;
     const r = await ask("PUT", `/api/me/conversations/${encodeURIComponent(c.id)}`, { updated: Number(c.updated), conversation: c });
     if (r.ok) {
-      kept.sent[c.id] = Number(r.data.updated) >= Number(c.updated) ? Number(c.updated) : Number(r.data.updated);
+      // the account had a newer copy (changed elsewhere since this browser last looked): not this one's — the next
+      // exchange fetches it
+      if (r.data.stored === false && Number(r.data.updated) > Number(c.updated)) delete kept.sent[c.id];
+      else kept.sent[c.id] = Number(c.updated);
       delete kept.big[c.id];
     } else if (r.status === 413) {
       kept.big[c.id] = Number(c.updated);
@@ -232,7 +253,7 @@ async function push() {
       h.told("quota");
       return;
     } else {
-      sync.status = r.status === 0 ? "offline" : "error";
+      sync.status = failed(r.status);
       return;
     }
   }
@@ -265,7 +286,8 @@ const signature = (s) => JSON.stringify(shareable(s));
 /** The settings changed here: sent soon — when what changed is what the account keeps.  @param {Record<string, any>} now */
 export function settingsChanged(now) {
   if (!sync.user || signature(now) === kept.sig) return;
-  kept.settingsAt = Date.now();
+  // newer than the account's copy this browser last had, whatever its clock says (another's, ahead of it, made that one)
+  kept.settingsAt = Math.max(Date.now(), kept.settingsAt + 1);
   save();
   schedule(1500);
 }

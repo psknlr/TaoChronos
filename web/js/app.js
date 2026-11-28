@@ -469,7 +469,9 @@ const persistNow = async (conv) => {
 const persistSoon = debounce((conv) => persistNow(conv), 600);
 
 function touch(conv) {
-  conv.updated = Date.now();
+  // newer than the copy it changes, whatever this device's clock says (another's, ahead of it, made that copy): of two
+  // copies the account keeps the newer (sync.js)
+  conv.updated = Math.max(Date.now(), Number(conv.updated || 0) + 1);
   if (!S.list.includes(conv)) S.list.unshift(conv);
 }
 

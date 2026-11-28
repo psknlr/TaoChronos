@@ -153,9 +153,12 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   check("its owner is told by mail", /password/i.test((await mailFor("zhang.min@example.org", seen, (t) => /password/i.test(t) && /chang/i.test(t))) || ""));
   check("the security events say so", /Password changed/.test(await other.textContent("main")) && /Password set/.test(await other.textContent("main")));
   await theirs.close();
-  // signed in by the mailbox: a passkey guards the account, so a recovery code completes it
+  // signed in by the mailbox (the sign-in tab's code form, under its password form): a passkey guards the account, so
+  // a recovery code completes it
   await page.click("#signout");
   await page.waitForSelector("text=Sign in with a passkey");
+  check("signed out, the sign-in tab asks for the address and the password first", await page.isVisible("#pw") && !(await page.isVisible("#email")));
+  await page.getByRole("button", { name: /Sign in with an email code/ }).click();
   await page.fill("#email", "li.wei@example.org");
   await page.getByRole("button", { name: "Send code" }).click();
   await page.waitForSelector("#code");
