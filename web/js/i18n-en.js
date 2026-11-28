@@ -1482,7 +1482,7 @@ export default {
   "在道乃久开发者控制台管理，同一个账户：": "Managed on the TaoChronos developer console, with the same account: ",
   "退出": "Sign out",
   "同时删除本浏览器中我的对话副本、设置和“我的资料”（公用电脑上建议勾选）": "Also delete my copy of the conversations, my settings and My Data from this browser (recommended on a shared computer)",
-  "对话保存在本浏览器，并同步到你的账户（见“账户”）。": "Conversations are kept in this browser and synced to your account (see Account).",
+  "对话保存在本浏览器，并同步到你的账户（见“账户”）。": "Conversations are kept in this browser and synced to your account (see Account). ",
   "删除全部对话？本浏览器和你账户中的对话都会删除，你在其他浏览器上也看不到它们了。此操作不可撤销。": "Delete all conversations? They are deleted from this browser and from your account, so your other browsers will not show them either. This cannot be undone.",
   "账户中的对话暂时无法删除，请稍后再试：本浏览器中的对话没有删除": "The conversations in your account cannot be deleted right now. Please try again later; nothing was deleted in this browser.",
   "账户的存储空间已满：新的对话只保存在本浏览器。删除一些旧对话后会再同步。": "Your account's storage is full: new conversations are kept in this browser only. Delete some old ones and syncing resumes.",
@@ -1500,4 +1500,5 @@ export default {
   "移入我的账户": "Move into my account",
   "登录已失效：请重新登录后再试": "Your sign-in has ended: please sign in again and retry",
   "默认服务需要登录：登录已失效，请重新登录后再问一次": "The default service needs you signed in: your sign-in has ended. Please sign in again and ask once more.",
+  "有自定义 API 的地址在别处改过了：这个浏览器为它保存的 API Key 已清除，请重新填写。": "A custom API's address was changed elsewhere: the API key this browser kept for it was cleared. Please enter it again.",
 };
