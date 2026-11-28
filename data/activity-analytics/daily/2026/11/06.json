@@ -28,6 +28,13 @@
     "study.commentaries": 1,
     "study.formula": 1
    }
+  },
+  "usage": {
+   "asker_days": 11,
+   "model_calls_default_service": 80,
+   "page_views": 50,
+   "questions_default_service": 57,
+   "visitor_days": 35
   }
  },
  "complete": true,

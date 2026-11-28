@@ -29,6 +29,13 @@
     "study.formula": 2,
     "study.term": 5
    }
+  },
+  "usage": {
+   "asker_days": 33,
+   "model_calls_default_service": 254,
+   "page_views": 119,
+   "questions_default_service": 215,
+   "visitor_days": 72
   }
  },
  "complete": true,

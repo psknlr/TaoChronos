@@ -89,6 +89,17 @@
     "taochronos_session": 79,
     "validation.verify_quote": 117
    }
+  },
+  "usage": {
+   "asker_days": 650,
+   "model_calls_default_service": 6785,
+   "page_views": 2733,
+   "questions_default_service": 1348,
+   "visitor_days": 1706
+  },
+  "visitors": {
+   "at_least": 203,
+   "at_most": 1706
   }
  },
  "complete": true,

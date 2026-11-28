@@ -1,0 +1,49 @@
+{
+ "backfill": {
+  "records": {
+   "by_model": {
+    "MiniMax-M3": 4
+   },
+   "by_provider": {
+    "impf": 4
+   },
+   "by_status": {
+    "done": 4
+   },
+   "model_calls": 26,
+   "questions": 4,
+   "tokens_in": 1104145,
+   "tokens_out": 53560,
+   "tool_calls": 73,
+   "tools": {
+    "classics.get_passage": 28,
+    "classics.search": 28,
+    "modern.safety": 1,
+    "study.commentaries": 3,
+    "study.compare": 3,
+    "study.family": 2,
+    "study.formula": 2,
+    "study.network": 3,
+    "study.term": 1,
+    "study.usage": 1,
+    "taochronos_catalog": 1
+   }
+  },
+  "usage": {
+   "asker_days": 3,
+   "model_calls_default_service": 36,
+   "page_views": 39,
+   "questions_default_service": 6,
+   "visitor_days": 22
+  }
+ },
+ "complete": true,
+ "kind": "daily",
+ "ledger": null,
+ "period": {
+  "from": "2026-11-28",
+  "label": "2026-11-28",
+  "to": "2026-11-28"
+ },
+ "v": 1
+}

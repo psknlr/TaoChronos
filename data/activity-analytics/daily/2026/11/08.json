@@ -33,6 +33,13 @@
     "study.protocol": 1,
     "study.usage": 1
    }
+  },
+  "usage": {
+   "asker_days": 20,
+   "model_calls_default_service": 190,
+   "page_views": 60,
+   "questions_default_service": 107,
+   "visitor_days": 41
   }
  },
  "complete": true,

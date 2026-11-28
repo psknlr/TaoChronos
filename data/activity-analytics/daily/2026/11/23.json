@@ -42,6 +42,13 @@
     "taochronos_catalog": 6,
     "validation.verify_quote": 6
    }
+  },
+  "usage": {
+   "asker_days": 12,
+   "model_calls_default_service": 278,
+   "page_views": 48,
+   "questions_default_service": 61,
+   "visitor_days": 35
   }
  },
  "complete": true,

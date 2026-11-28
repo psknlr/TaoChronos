@@ -36,6 +36,13 @@
     "taochronos_research": 6,
     "taochronos_session": 4
    }
+  },
+  "usage": {
+   "asker_days": 13,
+   "model_calls_default_service": 131,
+   "page_views": 89,
+   "questions_default_service": 39,
+   "visitor_days": 51
   }
  },
  "complete": true,

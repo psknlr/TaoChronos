@@ -30,6 +30,13 @@
     "study.term": 1,
     "validation.verify_quote": 3
    }
+  },
+  "usage": {
+   "asker_days": 12,
+   "model_calls_default_service": 136,
+   "page_views": 88,
+   "questions_default_service": 23,
+   "visitor_days": 52
   }
  },
  "complete": true,

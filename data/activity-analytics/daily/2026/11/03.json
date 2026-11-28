@@ -44,6 +44,13 @@
     "taochronos_call": 3,
     "taochronos_catalog": 16
    }
+  },
+  "usage": {
+   "asker_days": 7,
+   "model_calls_default_service": 138,
+   "page_views": 68,
+   "questions_default_service": 11,
+   "visitor_days": 34
   }
  },
  "complete": true,
