@@ -84,7 +84,6 @@ export function showSignIn(opts = {}) {
     document.body.append(root);
     const app = document.getElementById("app");
     if (app) app.inert = true;
-    let ts = { token: () => "", reset: () => {} };
 
     const finish = async () => {
       await acct.probe();
@@ -114,11 +113,15 @@ export function showSignIn(opts = {}) {
       card.querySelector("input")?.focus();
     }
 
-    /** A Turnstile widget for `action`, under the form (when the site has Turnstile). @param {string} action */
+    /** A Turnstile widget for `action`, under its form (when the site has Turnstile): its box, what reads its token
+     * (empty until it has one), and what resets it for the next try (a token is good once).  Each form has its own: one
+     * that comes late cannot answer for another step.  @param {string} action */
     function guard(action) {
       const box = h("div.signin-turnstile");
-      acct.widget(box, action, LANG).then((w) => { ts = w; });
-      return box;
+      /** @type {{ token: () => string, reset: () => void } | null} */
+      let w = null;
+      acct.widget(box, action, LANG).then((got) => { w = got; });
+      return { box, token: () => (w ? w.token() : ""), reset: () => w?.reset() };
     }
 
     /** A form whose button is busy while its step runs. @param {string} label @param {(form: HTMLFormElement) => Promise<void>} go @param {...any} rows */
@@ -149,6 +152,7 @@ export function showSignIn(opts = {}) {
     function signIn() {
       const email = field(T("邮箱"), { type: "email", autocomplete: "username", value: remembered, maxlength: 254 });
       const password = field(T("密码"), { type: "password", autocomplete: "current-password", maxlength: 512 });
+      const ts = guard("password");
       screen(T("登录道乃久"), tabs("signin"),
         form(T("登录"), async () => {
           remembered = email.input.value.trim();
@@ -157,7 +161,7 @@ export function showSignIn(opts = {}) {
           if (r.ok && r.next === "second") return recovery(String(r.grant), false);
           if (r.ok) return finish();
           show(said(r), "error");
-        }, email.row, password.row, guard("password")),
+        }, email.row, password.row, ts.box),
         h("div.signin-links",
           link(T("用邮箱验证码登录"), () => { remembered = email.input.value.trim(); byCode(false); }),
           link(T("忘记密码？"), () => { remembered = email.input.value.trim(); byCode(true); }),
@@ -173,6 +177,7 @@ export function showSignIn(opts = {}) {
     /** @param {boolean} reset */
     function byCode(reset) {
       const email = field(T("邮箱"), { type: "email", autocomplete: "username", value: remembered, maxlength: 254 });
+      const ts = guard("signin");
       screen(reset ? T("重设密码") : T("用验证码登录"),
         h("p.signin-lead", reset ? T("我们会给你的邮箱发一个验证码；确认后即可设置新密码。") : T("我们会给你的邮箱发一个验证码。")),
         form(T("发送验证码"), async () => {
@@ -181,7 +186,7 @@ export function showSignIn(opts = {}) {
           ts.reset();
           if (!r.ok) return show(said(r), "error");
           code("signin", String(r.flow), reset, Number(r.resend) || 0);
-        }, email.row, guard("signin")),
+        }, email.row, ts.box),
         h("div.signin-links", link(T("返回登录"), signIn)));
     }
 
@@ -191,6 +196,7 @@ export function showSignIn(opts = {}) {
         return screen(T("注册"), tabs("register"), h("p.signin-lead", T("暂未开放注册。已有账户可以直接登录。")));
       }
       const email = field(T("邮箱"), { type: "email", autocomplete: "email", value: remembered, maxlength: 254 });
+      const ts = guard("register");
       screen(T("注册道乃久账户"), tabs("register"),
         h("p.signin-lead", T("先确认邮箱，再设置密码。")),
         form(T("发送验证码"), async () => {
@@ -199,7 +205,7 @@ export function showSignIn(opts = {}) {
           ts.reset();
           if (!r.ok) return show(said(r), "error");
           code("register", String(r.flow), false, Number(r.resend) || 0);
-        }, email.row, guard("register")));
+        }, email.row, ts.box));
     }
 
     // ---------------------------------------------------------------- the code
