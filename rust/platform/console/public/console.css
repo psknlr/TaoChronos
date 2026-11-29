@@ -36,7 +36,7 @@ main { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .stack > * + * { margin-top: 12px; }
 label { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 4px; }
-input[type=email], input[type=text], select {
+input[type=email], input[type=text], input[type=password], select {
   width: 100%; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface-2); color: var(--ink); font: inherit;
 }
 input.code { font-family: var(--font-mono); font-size: 22px; letter-spacing: 6px; text-align: center; }

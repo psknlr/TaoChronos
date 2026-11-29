@@ -323,7 +323,7 @@ function signedOut(tab = "signin", note = null) {
       const v = await api("POST", "/auth/passkey/verify", { credential });
       if (!v.ok) return out.replaceChildren(msg("error", errorText(v)));
       boot();
-    } }, t("passkey_signin")), out, h("div", { class: "or" }, t("or_email")));
+    } }, t("passkey_signin")), out, h("div", { class: "or" }, t("or_password")));
   }
   if (tab === "register" && config.registration !== "open") body.append(msg("warn", t("closed")));
   else if (tab === "register") body.append(emailForm("register"));
@@ -356,7 +356,7 @@ function passwordForm() {
     if (!r.ok) return out.replaceChildren(msg("error", r.error === "attempts" ? t("e_password_attempts") : errorText(r)));
     if (r.next === "second") return second(r.grant);
     boot();
-  } }, h("div", { class: "or" }, t("or_password")), h("label", { for: "pw-email" }, t("email")), email,
+  } }, h("label", { for: "pw-email" }, t("email")), email,
   h("label", { for: "pw" }, t("password")), password, box, h("button", { type: "submit", class: "primary wide" }, t("signin")), out);
   return form;
 }
