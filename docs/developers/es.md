@@ -257,6 +257,8 @@ Cada persona registrada tiene una única cuota diaria, compartida por las conver
 
 La cuota se reinicia a las **00:00 UTC** (las 08:00 en Singapur). `GET /v1/limits` indica tu nivel.
 
+Estos son los valores por defecto. Los administradores del servicio pueden cambiar los dos valores de un nivel o dar a una cuenta valores propios en lugar de los de su nivel: `GET /v1` indica los valores vigentes de cada nivel, y `GET /v1/limits`, los tuyos (`own`, cuando tu cuenta tiene valores propios).
+
 - **Contabilizado:** una solicitud admitida y enviada al servicio, tanto si responde como si falla, agota el tiempo o te vas antes de que termine; y cualquier solicitud que pueda haberse ejecutado (una conexión que se cortó durante su ejecución, una herramienta que falló mientras se ejecutaba).
 - **No contabilizado:** una solicitud rechazada antes de ejecutarse (por su cuerpo, su permiso o un límite); una repetición respondida con la respuesta anterior (`Idempotency-Key`); una solicitud que el servicio dice haber rechazado sin ejecutarla: la respuesta dice entonces `nothing was counted`.
 
@@ -280,6 +282,8 @@ X-Tao-Quota-Reset: 1795910400
 | en curso por persona | 1 (super VIP: 4) | `429 user_concurrency` |
 | llamadas por persona y día | 5 (super VIP: 1000) | `429 daily_quota_exceeded` |
 | cuerpo de una solicitud | 64 KiB | `413 too_large` |
+
+Los dos límites por persona de la tabla son los valores por defecto: `GET /v1/limits` indica los tuyos.
 
 Cada `429` incluye `Retry-After`, en segundos.
 
