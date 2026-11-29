@@ -179,6 +179,9 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   check("signed in with the email and the password", (await other.textContent("#who")) === "zhang.min@example.org");
   await other.getByRole("tab", { name: "Admin" }).click();
   await other.waitForSelector("#admin-find");
+  const steps = (await other.textContent("#admin-actions")) || "";
+  check("the administrators' record keeps each step, with who took it", /granted credits/.test(steps) && /stopped a person's calls/.test(steps)
+    && /let a person's calls run again/.test(steps) && /zhang\.min@example\.org/.test(steps), steps.slice(0, 300));
   await other.fill("#admin-q", "li.wei@example.org");
   await other.getByRole("button", { name: "Find", exact: true }).click();
   await other.waitForSelector("#admin-suspend");

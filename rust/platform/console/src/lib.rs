@@ -108,7 +108,7 @@ fn place(req: &Request) -> String {
     req.headers().get("CF-IPCountry").ok().flatten().filter(|c| c.len() == 2).unwrap_or_default()
 }
 
-fn address(req: &Request) -> String {
+pub(crate) fn address(req: &Request) -> String {
     ip_key(&req.headers().get("CF-Connecting-IP").ok().flatten().unwrap_or_else(|| "unknown".into()))
 }
 
@@ -265,7 +265,9 @@ async fn turnstile(env: &Env, req: &Request, token: &str, action: &str) -> bool 
 }
 
 #[event(fetch)]
-async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
+async fn fetch(req: Request, env: Env, ctx: Context) -> Result<Response> {
+    // the secrets' administrators and super VIPs: their tiers given once an instance, after the answer (roles.rs)
+    roles::sync_soon(&ctx, &env);
     match route(req, &env).await {
         Ok(r) => Ok(r),
         Err(e) => {
@@ -370,9 +372,8 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         };
     }
     let post = req.method() == Method::Post;
-    // the secrets' administrators and super VIPs: their tiers given once an instance (roles.rs)
+    // the secrets' administrators and super VIPs (roles.rs)
     let roles = roles::Roles::read(env);
-    roles::sync_once(env, &roles).await;
     match (post, path.as_str()) {
         (true, "/auth/register/start" | "/auth/signin/start") => {
             let purpose = if path.contains("register") { "register" } else { "signin" };

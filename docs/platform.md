@@ -956,8 +956,10 @@ its tier at once — a super VIP who only calls the API, and never opens the con
 
 A change in the Admin tab — stopping a person's calls, granting credits, the model pilot, revoking a key — asks for a
 passkey's touch (the session is strong for five minutes after one).  An administrator without a passkey must have
-signed in with an **email code** in the last ten minutes: a password alone is not enough.  Each change is kept among
-the administrator's own security events.  Reading needs only a session.  Give administrators a passkey.
+signed in with an **email code** in the last ten minutes: a password alone is not enough.  Each change is written,
+before it is taken, to the administrators' own record — append-only, shown to every administrator at the foot of the
+Admin tab's first card, with who took each step — and among the administrator's security events; a change that cannot
+be recorded is not made.  Reading needs only a session, and is limited per address.  Give administrators a passkey.
 
 ### 13.5 Changing or removing someone
 

@@ -218,8 +218,12 @@ const SCHEMA: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS passwords (user_id TEXT PRIMARY KEY, phc TEXT NOT NULL, created INTEGER NOT NULL, changed INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS password_attempts (digest TEXT PRIMARY KEY, email_key TEXT NOT NULL, user_id TEXT, browser TEXT NOT NULL,
       expires INTEGER NOT NULL)",
-    // the tier the console gave a person's allowance from its secrets' lists (ADR 0042): a row a super VIP, none standard
-    "CREATE TABLE IF NOT EXISTS tiers (user_id TEXT PRIMARY KEY, tier TEXT NOT NULL, applied INTEGER NOT NULL)",
+    // the tier the console gave a person's allowance from its secrets' lists (ADR 0042): a row a super VIP (applied NULL
+    // while it is being given), none standard; and every administrator's step, kept apart from anyone's events and never
+    // pruned (an administrator cannot push their own steps out of it)
+    "CREATE TABLE IF NOT EXISTS tiers (user_id TEXT PRIMARY KEY, tier TEXT NOT NULL, applied INTEGER)",
+    "CREATE TABLE IF NOT EXISTS admin_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, admin TEXT NOT NULL,
+      action TEXT NOT NULL, detail TEXT NOT NULL)",
 ];
 
 /// The mail a flow sends, by purpose and by whether its address can be given a code.
@@ -455,14 +459,15 @@ impl<'a> Identity<'a> {
     // The console's secrets name its administrators and its super VIPs by address (their keys, normalised by the Worker).
     // The Worker decides who is which; these are its questions and its record — no session asks them.
 
-    /// The tier the console last gave a person's allowance: `standard` when it gave none.  A tier the owner's token gave
-    /// by a person's id is not the console's, and is not known here.
+    /// The tier the console last gave a person's allowance: `standard` when it gave none, `pending` while it is giving one
+    /// (planned again until it is given).  A tier the owner's token gave by a person's id is not the console's, and is
+    /// not known here.
     pub fn tier_applied(&self, user_id: &str) -> Result<String, SqlError> {
-        Ok(self
-            .sql
-            .row("SELECT tier FROM tiers WHERE user_id = ?", args![user_id])?
-            .map(|r| r.text("tier"))
-            .unwrap_or_else(|| "standard".into()))
+        Ok(match self.sql.row("SELECT tier, applied FROM tiers WHERE user_id = ?", args![user_id])? {
+            Some(r) if r.opt_int("applied").is_none() => "pending".into(),
+            Some(r) => r.text("tier"),
+            None => "standard".into(),
+        })
     }
 
     /// What the lists change: each account they name whose allowance the console has not made a super VIP's (an
@@ -475,11 +480,14 @@ impl<'a> Identity<'a> {
                 wanted.insert(u.text("user_id"), "super_vip");
             }
         }
+        // a tier being given (applied NULL) is planned again: it may not have reached the allowance
         let given: BTreeMap<String, String> = self
             .sql
-            .rows("SELECT user_id, tier FROM tiers", &[])?
+            .rows("SELECT user_id, tier, applied FROM tiers", &[])?
             .iter()
-            .map(|r| (r.text("user_id"), r.text("tier")))
+            .map(|r| {
+                (r.text("user_id"), if r.opt_int("applied").is_some() { r.text("tier") } else { "pending".into() })
+            })
             .collect();
         let mut plan = Vec::new();
         for (user, tier) in &wanted {
@@ -493,18 +501,29 @@ impl<'a> Identity<'a> {
         Ok(json!({ "plan": plan }))
     }
 
-    /// A tier the Worker gave a person's allowance, kept as the console's (standard is the absence of one), and told to
-    /// the person among their account's events.
-    pub fn roles_applied(&self, user_id: &str, tier: &str, now: i64) -> Result<(), SqlError> {
-        if tier == "super_vip" {
-            self.sql.run(
-                "INSERT INTO tiers (user_id, tier, applied) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET tier = excluded.tier, applied = excluded.applied",
-                args![user_id, tier, now],
-            )?;
-        } else {
-            self.sql.run("DELETE FROM tiers WHERE user_id = ?", args![user_id])?;
+    /// A tier the Worker gives a person's allowance, kept as the console's in two steps: `begin`, before it is given — a
+    /// super VIP's kept as being given, so that one the allowance holds is never unknown here — and then done: a super
+    /// VIP's kept as given, the standard tier's by the record's going (the absence of one).  Told to the person among
+    /// their account's events when done.
+    pub fn roles_applied(&self, user_id: &str, tier: &str, begin: bool, now: i64) -> Result<(), SqlError> {
+        match (tier, begin) {
+            ("super_vip", true) => self.sql.run(
+                "INSERT INTO tiers (user_id, tier, applied) VALUES (?, ?, NULL) ON CONFLICT(user_id) DO UPDATE SET tier = excluded.tier, applied = NULL",
+                args![user_id, tier],
+            ),
+            (_, true) => Ok(()),
+            ("super_vip", false) => {
+                self.sql.run(
+                    "INSERT INTO tiers (user_id, tier, applied) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET tier = excluded.tier, applied = excluded.applied",
+                    args![user_id, tier, now],
+                )?;
+                self.event(user_id, "tier", json!({ "tier": tier }), now)
+            }
+            (_, false) => {
+                self.sql.run("DELETE FROM tiers WHERE user_id = ?", args![user_id])?;
+                self.event(user_id, "tier", json!({ "tier": "standard" }), now)
+            }
         }
-        self.event(user_id, "tier", json!({ "tier": tier }), now)
     }
 
     /// The administrators' view: how many accounts, how many new this week, and each address the lists name — with its
@@ -522,19 +541,34 @@ impl<'a> Identity<'a> {
                 });
             }
         }
-        Ok(json!({ "accounts": accounts, "new_7d": week, "listed": listed }))
+        // the administrators' latest steps, whoever took them
+        let actions: Vec<Json> = self
+            .sql
+            .rows(
+                "SELECT a.ts, a.admin, a.action, a.detail, u.address FROM admin_actions a LEFT JOIN users u ON u.user_id = a.admin
+                 ORDER BY a.id DESC LIMIT 50",
+                &[],
+            )?
+            .iter()
+            .map(|r| json!({ "ts": r.int("ts"), "admin": r.text("admin"), "address": r.opt_text("address"), "action": r.text("action"),
+                "detail": serde_json::from_str::<Json>(&r.text("detail")).unwrap_or(json!({})) }))
+            .collect();
+        Ok(json!({ "accounts": accounts, "new_7d": week, "listed": listed, "actions": actions }))
     }
 
     /// One account as an administrator sees it, found by its id (`usr_…`) or its address: never a secret of it.
     pub fn admin_person(&self, q: &str, now: i64) -> Result<Json, SqlError> {
         let q = q.trim();
-        let row = if q.starts_with("usr_") {
-            self.sql.row("SELECT * FROM users WHERE user_id = ?", args![q])?
-        } else {
+        // an address has an @ (and may begin usr_); anything else is an account's id, or nobody's
+        let row = if q.contains('@') {
             match normalize(q) {
                 Some(e) => self.sql.row("SELECT * FROM users WHERE email_key = ?", args![e.key])?,
                 None => None,
             }
+        } else if crate::accounts::is_user_id(q) {
+            self.sql.row("SELECT * FROM users WHERE user_id = ?", args![q])?
+        } else {
+            None
         };
         let Some(u) = row else { return Ok(json!({ "found": false })) };
         let uid = u.text("user_id");
@@ -560,11 +594,17 @@ impl<'a> Identity<'a> {
         }))
     }
 
-    /// An administrator's step, kept among their own account's events.
+    /// An administrator's step, kept before it is taken: in the administrators' own record, which nothing prunes, and
+    /// among their account's events.
     pub fn admin_log(&self, admin: &str, action: &str, detail: &Json, now: i64) -> Result<(), SqlError> {
-        let mut d = if detail.is_object() { detail.clone() } else { json!({}) };
-        d["action"] = json!(action);
-        self.event(admin, "admin", d, now)
+        let d = if detail.is_object() { detail.clone() } else { json!({}) };
+        self.sql.run(
+            "INSERT INTO admin_actions (ts, admin, action, detail) VALUES (?, ?, ?, ?)",
+            args![now, admin, action, d.to_string()],
+        )?;
+        let mut e = d;
+        e["action"] = json!(action);
+        self.event(admin, "admin", e, now)
     }
 
     // ---------------------------------------------------------------- flows

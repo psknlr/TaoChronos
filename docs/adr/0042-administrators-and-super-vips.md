@@ -36,8 +36,12 @@ the console's identity object knows their addresses.
      each instance of the Worker starts (`roles_plan`, then `roles_applied` for what was given — what failed is planned
      again).  The platform workflow's last step asks the console once, so that the sync runs right after a deploy: a
      super VIP who only calls the API is given the tier without opening the console.
-   A tier the owner's token gave by a person's id (`POST /admin/users/{user}/tier`, new here) is not the console's and
-   is left alone, unless the lists name, or named, the person.
+   A super VIP's tier is recorded as being given before the allowance is told, and as given after; the standard tier's
+   record goes only once the allowance has it — so that no tier the allowance holds is ever one the console's record
+   does not know (a record left half-way is planned again).  The sync runs after the answer (the runtime's
+   `waitUntil`), at most 25 accounts at a time, and a failure waits a minute: no request waits for it.  A tier the
+   owner's token gave by a person's id (`POST /admin/users/{user}/tier`, new here) is not the console's and is left
+   alone, unless the lists name, or named, the person.
 4. **Administrators** are super VIPs, and the console shows them an **Admin** tab (`/console/admin/…`, refused 403
    `admin` to anyone else): the number of accounts and of new ones this week; each listed address, its account and the
    tier given; an account found by its address or id (never a secret of it: no key, password hash or code), with its
@@ -46,8 +50,12 @@ the console's identity object knows their addresses.
    reference of their own each time), the model pilot (`model_access`), revoking a key.
 5. **A change needs a strong session**: a passkey's touch within `STEPUP_MINUTES`, or — for an administrator without a
    passkey — a sign-in by an email code within `FRESH_MINUTES`; a password alone never suffices (ADR 0040: a password
-   proves no mailbox).  Each change is kept among the administrator's own account's events (`admin`, with what and on
-   whom), and a person's tier change among theirs (`tier`).
+   proves no mailbox).  **Each change is kept before it is taken** in the administrators' own record (the identity
+   object's `admin_actions`: append-only, never pruned, shown to every administrator in the Admin tab, with who took
+   the step), and a step that cannot be kept is not taken (503 `audit`); one that then fails is kept as failed.  It is
+   kept among the administrator's account's events too (`admin`), and a person's tier change among theirs (`tier`).
+   Reading — the accounts, a person, an organisation — needs a session, and is limited per address as the console's
+   changes are.
 6. **The owner's token stays** the way in without the console, and gains `POST /admin/users/{user}/tier`.
 
 ## Consequences
@@ -60,6 +68,18 @@ the console's identity object knows their addresses.
 * A super VIP's allowance is still an allowance: it is counted, concurrency-bounded and suspended like anyone's.
 * The developers' guide on the website (https://chat.impf.ai/developers) explains the tiers to the people who call the
   API.
+
+## Review
+
+An independent review of the change (2026-11-29) found no way for a person not listed to reach the Admin tab or its
+endpoints, no change without the strong session, no CSRF (the console's same-origin and JSON checks), no secret shown,
+and no unsafe rendering; and six things to tighten, all done before release: the administrators' steps were kept only
+among their own capped events (now the append-only record, written first); a tier given and not recorded could stay
+(now recorded first, item 3); the sync ran inside visitors' requests and retried at each one (now after the answer,
+in batches, with a pause after a failure); an account's id was checked loosely and an address beginning `usr_` was read
+as an id (now the API's own check, and an address is what has an `@`); a grant clicked twice could add twice (now the
+page names each grant once, the button waits for the answer, and "granted" is said only when it added); reading was
+not limited (now it is, per address).
 
 ## Tests
 

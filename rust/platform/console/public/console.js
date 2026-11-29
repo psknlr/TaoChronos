@@ -72,7 +72,7 @@ const T = {
     admin_orgs: "所属组织", admin_view: "查看", admin_org_title: "组织 · {name}", admin_grant: "发放额度", admin_grant_amount: "数量", admin_grant_note: "备注（可选）",
     admin_granted: "已发放 {n}。", admin_models: "模型试点", admin_models_state_on: "这个组织在试点名单中。", admin_models_state_off: "这个组织不在试点名单中。",
     admin_models_on: "加入试点", admin_models_off: "移出试点", admin_models_note: "只在 API 的 MODEL_API 为 pilot 时起作用；为 on 时，所有带 chat:completions 权限的密钥都能用模型。",
-    admin_members: "成员", admin_done: "已完成。", act_suspend: "停止了某人的调用", act_restore: "恢复了某人的调用", act_credits: "发放了额度", act_models: "更改了模型试点",
+    admin_members: "成员", admin_actions: "管理操作记录", admin_done: "已完成。", act_suspend: "停止了某人的调用", act_restore: "恢复了某人的调用", act_credits: "发放了额度", act_models: "更改了模型试点",
     act_revoke_key: "撤销了一个密钥", ev_tier: "调用额度的等级改为：{tier}", ev_admin: "管理操作：{action}", e_admin: "只有控制台的管理员可以这样做。", e_user: "这不是一个账户编号。",
     e_amount: "数量应是 1 到 10,000,000 之间的整数。",
   },
@@ -150,7 +150,7 @@ const T = {
     admin_models_state_on: "This organisation is in the pilot.", admin_models_state_off: "This organisation is not in the pilot.",
     admin_models_on: "Add to the pilot", admin_models_off: "Take out of the pilot",
     admin_models_note: "This matters only while the API's MODEL_API is pilot; with on, every key with chat:completions may use the models.",
-    admin_members: "Members", admin_done: "Done.", act_suspend: "stopped a person's calls", act_restore: "let a person's calls run again",
+    admin_members: "Members", admin_actions: "Administrators' steps", admin_done: "Done.", act_suspend: "stopped a person's calls", act_restore: "let a person's calls run again",
     act_credits: "granted credits", act_models: "changed the model pilot", act_revoke_key: "revoked a key",
     ev_tier: "Your allowance's tier is now: {tier}", ev_admin: "Administrator's step: {action}",
     e_admin: "Only the console's administrators may do this.", e_user: "That is not an account ID.",
@@ -789,10 +789,20 @@ async function admin(panel) {
         h("div", { class: "stat" }, t("held"), h("b", {}, String(g.credits.held))),
         h("div", { class: "stat" }, t("status"), h("b", {}, g.org.status))),
       h("h3", {}, t("admin_grant")),
-      h("form", { class: "row", onsubmit: (e) => {
+      h("form", { class: "row", onsubmit: async (e) => {
         e.preventDefault();
+        const button = e.target.querySelector("button[type=submit]");
         const n = Number(amount.value);
-        act(out, "/console/admin/org/credits", { org: orgId, credits: n, note: note.value.trim() }, () => showOrg(orgId, t("admin_granted", { n })));
+        // one name for this grant, kept across a passkey's touch and a second click: it adds once
+        const reference = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+        button.disabled = true;
+        try {
+          const r = await withTouch(() => api("POST", "/console/admin/org/credits", { org: orgId, credits: n, note: note.value.trim(), reference }));
+          if (!r.ok) return out.replaceChildren(msg("error", errorText(r)));
+          await showOrg(orgId, r.added ? t("admin_granted", { n }) : t("admin_done"));
+        } finally {
+          button.disabled = false;
+        }
       } }, amount, note, h("button", { type: "submit", class: "primary" }, t("admin_grant"))),
       h("h3", {}, t("admin_models")), h("p", { class: "small" }, t(access ? "admin_models_state_on" : "admin_models_state_off")),
       h("p", { class: "muted small" }, t("admin_models_note")),
@@ -823,7 +833,12 @@ async function admin(panel) {
         h("tbody", {}, o.listed.map((l) => h("tr", {},
           h("td", {}, t(l.role === "admin" ? "role_admin" : "role_super_vip")), h("td", {}, l.address),
           h("td", {}, l.user ? h("button", { type: "button", class: "link", onclick: () => find(l.user) }, h("code", {}, l.user)) : h("span", { class: "muted" }, t("no_account"))),
-          h("td", {}, l.user ? tierName(l.tier) : "—")))))) : null),
+          h("td", {}, l.user ? tierName(l.tier) : "—")))))) : null,
+      o.ok && o.actions?.length ? h("div", {}, h("h3", {}, t("admin_actions")), h("div", { class: "scroll" }, h("table", { id: "admin-actions" },
+        h("tbody", {}, o.actions.map((a) => h("tr", {}, h("td", { class: "small" }, when(a.ts)), h("td", { class: "small" }, a.address || a.admin),
+          h("td", {}, t(`act_${a.action}`) + (a.detail?.failed ? ` · ${t("failed")}` : "")),
+          h("td", { class: "small" }, h("code", {}, [a.detail?.user, a.detail?.org, a.detail?.key, a.detail?.credits].filter((x) => x !== undefined && x !== null).join(" · ")))))))))
+        : null),
     h("section", { class: "card" }, h("h2", {}, t("admin_find")),
       h("form", { class: "row", id: "admin-find", onsubmit: (e) => { e.preventDefault(); find(input.value.trim()); } }, input,
         h("button", { type: "submit", class: "primary" }, t("admin_find_btn"))),

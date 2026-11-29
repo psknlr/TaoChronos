@@ -1104,8 +1104,14 @@ fn the_lists_roles_planned_applied_and_taken_back_and_an_administrator_finds_an_
     assert_eq!(planned, want);
     assert_eq!(w.id().whoami(&ann_token, w.now()).unwrap()["tier"], "standard");
     // given: nothing more to plan, and the person told among their events
+    // begun, not done (the allowance not yet told, or the record of it lost): the account reads as pending and is
+    // planned again
+    w.id().roles_applied(&ann, "super_vip", true, w.now()).unwrap();
+    assert_eq!(w.id().whoami(&ann_token, w.now()).unwrap()["tier"], "pending");
+    assert_eq!(w.id().roles_plan(&admins, &vips).unwrap()["plan"].as_array().unwrap().len(), 2);
     for (user, tier) in &planned {
-        w.id().roles_applied(user, tier, w.now()).unwrap();
+        w.id().roles_applied(user, tier, true, w.now()).unwrap();
+        w.id().roles_applied(user, tier, false, w.now()).unwrap();
     }
     assert_eq!(w.id().roles_plan(&admins, &vips).unwrap()["plan"], json!([]));
     assert_eq!(w.id().whoami(&ann_token, w.now()).unwrap()["tier"], "super_vip");
@@ -1113,9 +1119,14 @@ fn the_lists_roles_planned_applied_and_taken_back_and_an_administrator_finds_an_
     // bob taken off the lists: planned back to standard, and no longer the console's once applied
     let plan = w.id().roles_plan(&admins, &[]).unwrap();
     assert_eq!(plan["plan"], json!([{ "user": bob, "tier": "standard" }]));
-    w.id().roles_applied(&bob, "standard", w.now()).unwrap();
+    w.id().roles_applied(&bob, "standard", true, w.now()).unwrap(); // a standard tier's begin keeps nothing
+    w.id().roles_applied(&bob, "standard", false, w.now()).unwrap();
     assert_eq!(w.id().tier_applied(&bob).unwrap(), "standard");
     assert_eq!(w.id().roles_plan(&admins, &[]).unwrap()["plan"], json!([]));
+    // a super VIP's tier begun for someone the lists then stop naming is planned back to standard, never left behind
+    w.id().roles_applied(&bob, "super_vip", true, w.now()).unwrap();
+    assert_eq!(w.id().roles_plan(&admins, &[]).unwrap()["plan"], json!([{ "user": bob, "tier": "standard" }]));
+    w.id().roles_applied(&bob, "standard", false, w.now()).unwrap();
     // the administrators' view: the accounts, the listed addresses with theirs (and one without), and one account
     let o = w.id().admin_overview(&admins, &vips, w.now()).unwrap();
     assert_eq!((o["accounts"].as_i64(), o["new_7d"].as_i64()), (Some(2), Some(2)));
@@ -1136,6 +1147,7 @@ fn the_lists_roles_planned_applied_and_taken_back_and_an_administrator_finds_an_
     }
     assert_eq!(w.id().admin_person("nobody@example.org", w.now()).unwrap(), json!({ "found": false }));
     assert_eq!(w.id().admin_person("not an address", w.now()).unwrap(), json!({ "found": false }));
+    assert_eq!(w.id().admin_person("usr_notanid", w.now()).unwrap(), json!({ "found": false }));
     // an administrator's step, kept with their own events
     w.id().admin_log(&ann, "suspend", &json!({ "user": bob }), w.now()).unwrap();
     let e = &w.id().events(&ann_token, w.now()).unwrap()[0];
@@ -1143,4 +1155,17 @@ fn the_lists_roles_planned_applied_and_taken_back_and_an_administrator_finds_an_
         (e["kind"].as_str(), e["detail"]["action"].as_str(), e["detail"]["user"].as_str()),
         (Some("admin"), Some("suspend"), Some(bob.as_str()))
     );
+    // and in the administrators' own record, which every administrator sees, whoever took the step
+    let o = w.id().admin_overview(&admins, &vips, w.now()).unwrap();
+    assert_eq!(
+        (
+            o["actions"][0]["action"].as_str(),
+            o["actions"][0]["address"].as_str(),
+            o["actions"][0]["detail"]["user"].as_str()
+        ),
+        (Some("suspend"), Some("ann@example.org"), Some(bob.as_str()))
+    );
+    // an address may begin usr_: found as the address it is
+    let (_, odd, _, _) = w.registered("usr_li@example.org");
+    assert_eq!(w.id().admin_person("usr_li@example.org", w.now()).unwrap()["user"]["id"], json!(odd));
 }

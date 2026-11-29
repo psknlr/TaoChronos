@@ -229,8 +229,8 @@ fn run(core: &Core, op: &str, b: &Json, t: i64) -> std::result::Result<Json, Fai
         "roles_applied" => {
             for a in b.get("applied").and_then(Json::as_array).into_iter().flatten() {
                 let (user, tier) = (s(a, "user"), s(a, "tier"));
-                if user.starts_with("usr_") && matches!(tier, "standard" | "super_vip") {
-                    core.roles_applied(user, tier, t)?;
+                if tao_platform::accounts::is_user_id(user) && matches!(tier, "standard" | "super_vip") {
+                    core.roles_applied(user, tier, a.get("begin") == Some(&Json::Bool(true)), t)?;
                 }
             }
             Ok(json!({}))
