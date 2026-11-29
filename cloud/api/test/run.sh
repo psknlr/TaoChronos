@@ -33,7 +33,8 @@ s = s.replace('main = "../../rust/platform/api/build/worker/shim.mjs"', f'main =
 s = re.sub(r'\[\[routes\]\]\npattern = "api\.impf\.ai"\ncustom_domain = true\n', "", s)
 for a, b in [('ADMIN_TOKEN_SHA256 = ""', f'ADMIN_TOKEN_SHA256 = "{sys.argv[2]}"'), ('CORPUS_TIMEOUT_SECONDS = "60"', 'CORPUS_TIMEOUT_SECONDS = "5"'),
              ('MODEL_FIRST_EVENT_TIMEOUT_SECONDS = "30"', 'MODEL_FIRST_EVENT_TIMEOUT_SECONDS = "5"'),
-             ('MODEL_IDLE_TIMEOUT_SECONDS = "30"', 'MODEL_IDLE_TIMEOUT_SECONDS = "5"'), ('MODEL_TOTAL_TIMEOUT_SECONDS = "180"', 'MODEL_TOTAL_TIMEOUT_SECONDS = "20"')]:
+             ('MODEL_IDLE_TIMEOUT_SECONDS = "30"', 'MODEL_IDLE_TIMEOUT_SECONDS = "5"'), ('MODEL_TOTAL_TIMEOUT_SECONDS = "180"', 'MODEL_TOTAL_TIMEOUT_SECONDS = "20"'),
+             ('TIERS_REFRESH_SECONDS = "60"', 'TIERS_REFRESH_SECONDS = "0"')]:
     assert a in s, a
     s = s.replace(a, b)
 s += '\n[[services]]\nbinding = "CORPUS"\nservice = "taochronos-corpus"\n'

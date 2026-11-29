@@ -164,6 +164,45 @@ s, r, _ = ask("GET", "/v1", key=None)
 check("the service says both tiers and where its guide is", r["daily_allowance"]["tiers"]["super_vip"] == {"limit": 1000, "concurrency": 4}
       and r["documentation"] == "https://chat.impf.ai/developers", r)
 
+# ------------------------------------------------------------------ the tiers' allowances set, and a person's own (ADR 0044)
+DEPLOYED = {"standard": {"limit": 5, "concurrency": 1}, "super_vip": {"limit": 1000, "concurrency": 4}}
+s, r, _ = ask("GET", "/admin/allowances", key=TOKEN)
+check("the tiers' allowances: the deploy's, set by nobody", s == 200 and r["tiers"] == DEPLOYED and r["deployed"] == DEPLOYED and r["set"] is None, (s, r))
+MINE = {"standard": {"limit": 8, "concurrency": 2}, "super_vip": {"limit": 2000, "concurrency": 6}}
+s, r, _ = ask("POST", "/admin/allowances", MINE, key=TOKEN)
+check("the owner sets both tiers' allowances", s == 200 and r["tiers"] == MINE and r["deployed"] == DEPLOYED and r["set"]["by"] == "owner", (s, r))
+s, r, h = ask("POST", "/v1/citations/verify", {"quote": "x"}, key=K1)
+check("a standard person spent at six goes on under the tier's eight", s == 200 and h.get("X-Tao-Quota-Limit") == "8" and remaining(h) == 1, (s, r, h))
+s, r, _ = ask("GET", "/v1/limits", key=K1)
+q = r["data"]["user_quota"]
+check("limits say the tier's numbers, and no own", (q["tier"], q["limit"], q["concurrency"], q["own"]) == ("standard", 8, 2, None), q)
+s, r, _ = ask("GET", "/v1")
+check("the service says the tiers in force", r["daily_allowance"]["tiers"] == MINE and r["daily_allowance"]["limit"] == 8, r)
+for bad in ({"standard": {"limit": -1, "concurrency": 1}, "super_vip": MINE["super_vip"]}, {"standard": MINE["standard"]},
+            {"standard": {"limit": 8, "concurrency": 101}, "super_vip": MINE["super_vip"]}, {"standard": {"limit": "8", "concurrency": 2}, "super_vip": MINE["super_vip"]}):
+    s, r, _ = ask("POST", "/admin/allowances", bad, key=TOKEN)
+    check(f"tiers' allowances out of bounds or missing are refused: {json.dumps(bad)[:60]}", s == 400 and r["error"]["code"] == "allowance", (s, r))
+s, r, _ = ask("POST", f"/admin/users/{USER1}/allowance", {"limit": 9}, key=TOKEN)
+check("a person's own day: nine, at once still the tier's two", s == 200 and (r["limit"], r["concurrency"], r["own"]) == (9, 2, {"limit": 9, "concurrency": None}), (s, r))
+s, r, h = ask("POST", "/v1/citations/verify", {"quote": "x"}, key=K1)
+check("their own number counts: one left of nine", s == 200 and h.get("X-Tao-Quota-Limit") == "9" and remaining(h) == 1, (s, r, h))
+for bad in ({"limit": 2.5}, {"concurrency": 0}, {"limit": 1000001}, {"limit": "9"}):
+    s, r, _ = ask("POST", f"/admin/users/{USER1}/allowance", bad, key=TOKEN)
+    check(f"a person's own numbers out of bounds are refused: {json.dumps(bad)}", s == 400 and r["error"]["code"] == "allowance", (s, r))
+for bad in ({}, {"limits": 9}):
+    s, r, _ = ask("POST", f"/admin/users/{USER1}/allowance", bad, key=TOKEN)
+    check(f"a request that names neither number is refused: {json.dumps(bad)}", s == 400 and r["error"]["code"] == "allowance", (s, r))
+s, r, _ = ask("GET", "/v1/limits", key=K1)
+check("and takes nothing away: their own nine stands", r["data"]["user_quota"]["own"] == {"limit": 9, "concurrency": None}, r)
+s, r, _ = ask("POST", "/admin/users/@tiers/allowance", {"limit": 9}, key=TOKEN)
+check("the tiers' object is nobody's to set", s == 404 and r["error"]["code"] == "user", (s, r))
+s, r, _ = ask("POST", f"/admin/users/{USER1}/allowance", {"limit": None, "concurrency": None}, key=TOKEN)
+check("their own taken back: the tier's eight, spent", s == 200 and (r["limit"], r["remaining"], r["own"]) == (8, 0, None), (s, r))
+s, r, _ = ask("POST", "/admin/allowances/deployed", {}, key=TOKEN)
+check("the deploy's tiers again", s == 200 and r["tiers"] == DEPLOYED and r["set"] is None, (s, r))
+s, r, _ = ask("GET", "/v1/limits", key=K1)
+check("and a person follows them at once here (TIERS_REFRESH_SECONDS 0)", r["data"]["user_quota"]["limit"] == 5, r)
+
 # ------------------------------------------------------------------ another person: scopes, the provider's refusals and silences
 s, org_c, _ = ask("POST", "/admin/orgs", {"name": "Third lab", "owner": USER2}, key=TOKEN)
 oc = org_c["org"]["id"]

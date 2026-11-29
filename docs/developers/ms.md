@@ -257,6 +257,8 @@ Setiap orang yang berdaftar mempunyai satu kuota harian, yang dikongsi oleh semb
 
 Kuota diperbaharui pada **00:00 UTC** (08:00 waktu Singapura). `GET /v1/limits` memberitahu peringkat anda.
 
+Ini ialah nilai lalai. Pentadbir perkhidmatan boleh mengubah dua nilai sesuatu peringkat, atau memberi sesuatu akaun nilai tersendiri sebagai ganti nilai peringkatnya: `GET /v1` memberitahu nilai setiap peringkat yang sedang berkuat kuasa, dan `GET /v1/limits` memberitahu nilai anda (`own`, apabila akaun anda mempunyai nilai tersendiri).
+
 - **Dikira:** permintaan yang diterima dan dihantar kepada perkhidmatan, sama ada ia menjawab, gagal, kehabisan masa atau anda pergi sebelum ia tamat; dan sebarang permintaan yang mungkin telah berjalan (sambungan yang terputus semasa ia berjalan, alat yang gagal semasa dijalankan).
 - **Tidak dikira:** permintaan yang ditolak sebelum berjalan (kerana kandungannya, skopnya atau sesuatu had); ulangan yang dijawab dengan jawapan terdahulu (`Idempotency-Key`); permintaan yang dinyatakan oleh perkhidmatan sebagai ditolak tanpa dijalankan — jawapannya kemudian menyatakan `nothing was counted`.
 
@@ -280,6 +282,8 @@ X-Tao-Quota-Reset: 1795910400
 | sedang berjalan setiap orang | 1 (super VIP: 4) | `429 user_concurrency` |
 | panggilan setiap orang sehari | 5 (super VIP: 1,000) | `429 daily_quota_exceeded` |
 | kandungan permintaan | 64 KiB | `413 too_large` |
+
+Dua nilai setiap orang dalam jadual di atas ialah nilai lalai: `GET /v1/limits` memberitahu nilai anda.
 
 Setiap `429` membawa `Retry-After`, dalam saat.
 
@@ -322,7 +326,7 @@ Sama ada sesuatu kegagalan dikira dinyatakan dalam mesejnya (`nothing was counte
 
 ## Penggunaan, had dan rekod
 
-- `GET /v1/limits`: kunci anda, kadarnya, apa yang sedang berjalan, cara panggilan dibayar, dan kuota anda (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: kunci anda, kadarnya, apa yang sedang berjalan, cara panggilan dibayar, dan kuota anda (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (skop `usage:read`): panggilan, panggilan yang dikira, kegagalan, penolakan dan token bagi projek kunci anda, mengikut hari, produk dan persekitaran. Kedua-dua tarikh secara lalai ialah hari ini, dalam UTC.
 - `GET /v1/requests/{id}` (skop `usage:read`): rekod satu permintaan — produk, model, hasil (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), sama ada ia dikira dan tokennya — selama tujuh hari, untuk kunci pemiliknya dalam organisasinya.
 - `GET /v1`, tanpa kunci: penerangan perkhidmatan — produknya, model, peringkat kuota dan alamat panduan ini.

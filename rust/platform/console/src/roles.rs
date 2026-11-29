@@ -11,12 +11,14 @@
 //!   given it too, and one the lists no longer name is given the standard tier back.  The identity object keeps which
 //!   tiers the console gave (a tier the owner's token gave by a person's id is the owner's, and left alone).
 //! * **An administrator** is a super VIP, and may also, here: see the accounts and find one (by its address or id); see
-//!   a person's allowance and latest requests, stop their executions or let them go on; see an organisation; grant it
-//!   credits, let it at the models or not, revoke one of its keys.  What changes something needs a passkey's touch
-//!   within the last minutes (an administrator without a passkey: a sign-in by an email code within ten), and is kept
-//!   before it is taken in the administrators' own record — which nothing prunes, and which every administrator sees —
-//!   as well as among the administrator's account's events; a step that cannot be kept is not taken.  Their reading is
-//!   limited per address as the console's changes are.  Nobody's secret is shown: no key, password or code.
+//!   a person's allowance and latest requests, stop their executions or let them go on; set each tier's allowance (a
+//!   day's executions and at once) in place of the deploy's, or a person's own in place of their tier's (ADR 0044); see
+//!   an organisation; grant it credits, let it at the models or not, revoke one of its keys.  What changes something
+//!   needs a passkey's touch within the last minutes (an administrator without a passkey: a sign-in by an email code
+//!   within ten), and is kept before it is taken in the administrators' own record — which nothing prunes, and which
+//!   every administrator sees — as well as among the administrator's account's events; a step that cannot be kept is
+//!   not taken.  Their reading is limited per address as the console's changes are.  Nobody's secret is shown: no key,
+//!   password or code.
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
@@ -24,6 +26,7 @@ use serde_json::{Value as Json, json};
 use tao_edge::{call, json as answer, now, secret, var};
 use tao_platform::accounts::is_user_id;
 use tao_platform::email::normalize;
+use tao_platform::quota::{Own, TIERS_OBJECT, Tiers};
 use worker::wasm_bindgen::JsValue;
 use worker::{Context, Env, Method, Request, Response, Result};
 
@@ -83,6 +86,11 @@ fn org_stub(env: &Env, org: &str) -> Result<worker::Stub> {
 
 fn quota(env: &Env, user: &str) -> Result<worker::Stub> {
     env.durable_object("USER_QUOTA")?.id_from_name(&format!("user-quota:{user}"))?.get_stub()
+}
+
+/// The tiers' allowances' one object (the API Worker's: tao_platform::quota::TIERS_OBJECT).
+fn tiers_object(env: &Env) -> Result<worker::Stub> {
+    env.durable_object("USER_QUOTA")?.id_from_name(TIERS_OBJECT)?.get_stub()
 }
 
 /// A tier given to a person's allowance object, and kept by the identity object as the console's: a super VIP's kept as
@@ -234,7 +242,7 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
         }
     }
     // a step kept before it is taken: none is taken that the administrators' record does not hold; one that then
-    // fails is kept as failed too
+    // fails is kept as failed too (the object it is asked of is reached first: a step that cannot be asked is not kept)
     let log = |action: &'static str, detail: Json| {
         let admin_id = admin_id.clone();
         async move {
@@ -252,10 +260,17 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
     let ok = |res: &Result<(u16, Json)>| matches!(res, Ok((200, v)) if v.get("refused").is_none());
     match (post, path) {
         (false, "/console/admin/overview") => {
-            let Some(o) = identity(env, "admin_overview", json!({ "admins": roles.admins, "vips": roles.vips })).await
+            let Some(mut o) =
+                identity(env, "admin_overview", json!({ "admins": roles.admins, "vips": roles.vips })).await
             else {
                 return refused(503, "unavailable");
             };
+            // the tiers' allowances in force, the deploy's, and who set them
+            if let Ok(stub) = tiers_object(env)
+                && let Ok((200, v)) = call(&stub, "tiers", &json!({})).await
+            {
+                o["allowances"] = v;
+            }
             answer(200, &o, &[])
         }
         (false, "/console/admin/person") => {
@@ -287,12 +302,62 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
                 return refused(400, "user");
             }
             let (op, action) = if path.ends_with("/suspend") { ("suspend", "suspend") } else { ("restore", "restore") };
+            let stub = quota(env, &user)?;
             if !log(action, json!({ "user": user })).await {
                 return refused(503, "audit");
             }
-            let res = call(&quota(env, &user)?, op, &json!({ "by": format!("admin:{admin_id}") })).await;
+            let res = call(&stub, op, &json!({ "by": format!("admin:{admin_id}") })).await;
             if !ok(&res) {
                 failed(action, json!({ "user": user })).await;
+            }
+            relay(res)
+        }
+        // each tier's allowance in place of the deploy's, both tiers at once; or the deploy's again
+        (true, "/console/admin/allowances") => {
+            let tiers = if body.get("deployed") == Some(&Json::Bool(true)) {
+                None
+            } else {
+                match Tiers::read(body) {
+                    Some(t) => Some(t),
+                    None => return refused(400, "allowance"),
+                }
+            };
+            let detail = tiers.map_or_else(|| json!({ "deployed": true }), |t| t.to_json());
+            let stub = tiers_object(env)?;
+            if !log("allowance_tiers", detail.clone()).await {
+                return refused(503, "audit");
+            }
+            let res = call(
+                &stub,
+                "set_tiers",
+                &json!({ "tiers": tiers.map(|t| t.to_json()), "by": format!("admin:{admin_id}") }),
+            )
+            .await;
+            if !ok(&res) {
+                failed("allowance_tiers", detail).await;
+            }
+            relay(res)
+        }
+        // a person's own allowance: each number in place of their tier's, or null for the tier's
+        (true, "/console/admin/person/allowance") => {
+            let user = s("user");
+            if !is_user_id(&user) {
+                return refused(400, "user");
+            }
+            let Some(own) = Own::read(body) else { return refused(400, "allowance") };
+            let detail = json!({ "user": user, "limit": own.limit, "concurrency": own.concurrency });
+            let stub = quota(env, &user)?;
+            if !log("allowance_person", detail.clone()).await {
+                return refused(503, "audit");
+            }
+            let res = call(
+                &stub,
+                "set_allowance",
+                &json!({ "limit": own.limit, "concurrency": own.concurrency, "by": format!("admin:{admin_id}") }),
+            )
+            .await;
+            if !ok(&res) {
+                failed("allowance_person", detail).await;
             }
             relay(res)
         }
@@ -314,11 +379,12 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
             }
             let note: String = s("note").chars().take(200).collect();
             let detail = json!({ "org": org, "credits": credits, "reference": reference });
+            let stub = org_stub(env, &org)?;
             if !log("credits", detail.clone()).await {
                 return refused(503, "audit");
             }
             let res = call(
-                &org_stub(env, &org)?,
+                &stub,
                 "credit",
                 &json!({ "kind": "grant", "credits": credits, "reference": format!("admin:{admin_id}:{reference}"),
                     "note": if note.is_empty() { "admin grant".to_string() } else { note } }),
@@ -335,10 +401,11 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
                 return refused(400, "org");
             }
             let on = body.get("access") == Some(&Json::Bool(true));
+            let stub = org_stub(env, &org)?;
             if !log("models", json!({ "org": org, "access": on })).await {
                 return refused(503, "audit");
             }
-            let res = call(&org_stub(env, &org)?, "set_model_access", &json!({ "on": on })).await;
+            let res = call(&stub, "set_model_access", &json!({ "on": on })).await;
             if !ok(&res) {
                 failed("models", json!({ "org": org, "access": on })).await;
             }
@@ -349,10 +416,11 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
             if !is_org(&org) || key.is_empty() || key.len() > 64 {
                 return refused(400, "key");
             }
+            let stub = org_stub(env, &org)?;
             if !log("revoke_key", json!({ "org": org, "key": key })).await {
                 return refused(503, "audit");
             }
-            let res = call(&org_stub(env, &org)?, "revoke_key", &json!({ "key": key, "touched": true })).await;
+            let res = call(&stub, "revoke_key", &json!({ "key": key, "touched": true })).await;
             if !ok(&res) {
                 failed("revoke_key", json!({ "org": org, "key": key })).await;
             }

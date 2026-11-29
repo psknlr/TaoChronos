@@ -74,6 +74,11 @@ td.num, th.num { text-align: end; font-variant-numeric: tabular-nums; }
 .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
 .scroll { overflow-x: auto; }
 @media (max-width: 560px) { .hide-narrow { display: none; } }
+/* a narrow screen: the header's parts wrap, and the signed-in address has a line of its own */
+@media (max-width: 560px) { .top { flex-wrap: wrap; row-gap: 4px; } .top .who { order: 1; flex-basis: 100%; } }
+/* the Admin tab's numbers (a day, at once): as the other fields, as wide as a number needs */
+input[type=number] { width: 7.5em; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface-2); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+#admin-tiers td.muted { min-width: 9em; }
 /* the page's language (console.js): its menu in the header, Japanese, Korean and Traditional Chinese in their own glyph
    forms, and what is typed or copied as it is — an address, a code, a key — left to right on a page that reads right to left */
 .top select.lang { width: auto; padding: 4px 8px; font-size: 13px; background: transparent; border-color: var(--line); }

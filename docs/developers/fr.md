@@ -257,6 +257,8 @@ Chaque personne inscrite dispose d'un seul quota quotidien, partagé entre les c
 
 Le quota est réinitialisé à **0 h UTC** (8 h à Singapour). `GET /v1/limits` indique votre niveau.
 
+Ce sont les valeurs par défaut. Les administrateurs du service peuvent modifier les deux valeurs d'un niveau, ou attribuer à un compte des valeurs propres à la place de celles de son niveau : `GET /v1` indique les valeurs en vigueur de chaque niveau, et `GET /v1/limits` les vôtres (`own`, lorsque votre compte a des valeurs propres).
+
 - **Décompté :** une requête admise et transmise au service, qu'elle obtienne une réponse, échoue ou dépasse le délai, ou que vous partiez avant sa fin ; et toute requête qui a pu s'exécuter (une connexion coupée pendant son exécution, un outil en échec pendant qu'elle tournait).
 - **Non décompté :** une requête refusée avant de s'exécuter (à cause de son corps, de son autorisation ou d'une limite) ; une répétition servie avec la réponse précédente (`Idempotency-Key`) ; une requête que le service déclare avoir refusée sans l'exécuter — la réponse indique alors `nothing was counted`.
 
@@ -280,6 +282,8 @@ X-Tao-Quota-Reset: 1795910400
 | en cours par personne | 1 (super VIP : 4) | `429 user_concurrency` |
 | appels par personne et par jour | 5 (super VIP : 1000) | `429 daily_quota_exceeded` |
 | corps d'une requête | 64 Kio | `413 too_large` |
+
+Les deux limites par personne du tableau sont des valeurs par défaut : `GET /v1/limits` indique les vôtres.
 
 Chaque `429` comporte `Retry-After`, en secondes.
 
@@ -322,7 +326,7 @@ Le message d'un échec indique s'il a été décompté (`nothing was counted` ou
 
 ## Utilisation, limites et historique
 
-- `GET /v1/limits` : votre clé, son débit, ce qui est en cours, le mode de paiement des appels, et votre quota (`user_quota` : `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits` : votre clé, son débit, ce qui est en cours, le mode de paiement des appels, et votre quota (`user_quota` : `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (autorisation `usage:read`) : les appels du projet de votre clé, les appels décomptés, les échecs, les refus et les tokens, par jour, produit et environnement. Les deux dates valent aujourd'hui par défaut, en UTC.
 - `GET /v1/requests/{id}` (autorisation `usage:read`) : l'enregistrement d'une requête — son produit, son modèle, son résultat (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), si elle a été décomptée et ses tokens —, conservé sept jours et accessible aux clés de son propriétaire dans son organisation.
 - `GET /v1`, sans clé : la description du service — ses produits, ses modèles, les niveaux du quota et l'adresse de ce guide.

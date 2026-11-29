@@ -2,7 +2,8 @@
 
 **Status:** accepted · 2026-11-29 · amends [ADR 0039](0039-model-relay-and-daily-allowance.md) (a person's daily
 allowance has a tier) and [ADR 0038](0038-accounts-keys-and-credits.md) (the console has administrators beside the
-owner's token)
+owner's token); amended by [ADR 0044](0044-administrators-set-the-allowances.md) (the tiers' numbers, and a
+person's own, set by an administrator)
 
 ## Context
 

@@ -35,6 +35,9 @@ import re, sys
 s = open(sys.argv[1], encoding="utf-8").read()
 s = s.replace('main = "../../rust/platform/api/build/worker/shim.mjs"', f'main = "{sys.argv[2]}/../../rust/platform/api/build/worker/shim.mjs"')
 s = re.sub(r'\[\[routes\]\]\npattern = "api\.impf\.ai"\ncustom_domain = true\n', "", s)
+# the tiers' allowances an administrator sets, followed at once (the page's checks ask right after)
+assert 'TIERS_REFRESH_SECONDS = "60"' in s
+s = s.replace('TIERS_REFRESH_SECONDS = "60"', 'TIERS_REFRESH_SECONDS = "0"')
 print(s + '\n[[services]]\nbinding = "CORPUS"\nservice = "taochronos-corpus"\n')
 PY
 cp "$api/test/corpus.js" "$api/test/corpus.toml" "$work/"

@@ -273,6 +273,8 @@ of their keys, projects, organisations or models the calls come through:
 
 The allowance renews at **00:00 UTC** (08:00 in Singapore). `GET /v1/limits` tells your tier.
 
+These are the defaults. The service's administrators may change a tier's two numbers, or give an account numbers of its own in place of its tier's: `GET /v1` tells each tier's numbers in force, and `GET /v1/limits` tells yours (`own`, when your account has numbers of its own).
+
 - **Counted:** a request admitted and sent to the service, whether it answers, fails, runs out of time or you leave before its end; and any request that may have run (a connection that failed under it, a tool that failed while it ran).
 - **Not counted:** a request refused before it runs (its body, its scope, a limit); a repeat answered from before (`Idempotency-Key`); a request the service says it refused without running it — the answer then says `nothing was counted`.
 
@@ -297,6 +299,8 @@ X-Tao-Quota-Reset: 1795910400
 | in flight per person | 1 (super VIP: 4) | `429 user_concurrency` |
 | calls per person a day | 5 (super VIP: 1,000) | `429 daily_quota_exceeded` |
 | a request's body | 64 KiB | `413 too_large` |
+
+The two numbers per person above are the defaults: `GET /v1/limits` tells yours.
 
 Every `429` carries `Retry-After`, in seconds.
 
@@ -342,7 +346,7 @@ Every answer carries `X-Request-Id`: log it, and quote it when you write to us.
 
 ## Usage, limits and records
 
-- `GET /v1/limits`: your key, its rate, what is in flight, how calls are paid, and your allowance (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: your key, its rate, what is in flight, how calls are paid, and your allowance (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (scope `usage:read`): your key's project's calls, counted calls, failures, refusals and tokens by day, product and environment. Both days default to today, in UTC.
 - `GET /v1/requests/{id}` (scope `usage:read`): one request's record — its product, model, outcome (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), whether it was counted and its tokens — for seven days, to its owner's keys of its organisation.
 - `GET /v1`, with no key: the service's description — its products, models, the allowance's tiers and this guide's address.

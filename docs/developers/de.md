@@ -257,6 +257,8 @@ Jede registrierte Person hat ein Tageskontingent, das sich Chat, Belegsuche und 
 
 Das Kontingent wird um **00:00 UTC** (08:00 Uhr in Singapur) erneuert. `GET /v1/limits` nennt Ihre Stufe.
 
+Das sind die Standardwerte. Die Administratoren des Dienstes können die beiden Werte einer Stufe ändern oder einem Konto eigene Werte anstelle derer seiner Stufe zuweisen: `GET /v1` nennt die geltenden Werte jeder Stufe, `GET /v1/limits` die für Sie geltenden (`own`, wenn Ihr Konto eigene Werte hat).
+
 - **Angerechnet:** eine Anfrage, die angenommen und an den Dienst gesendet wurde, ob sie beantwortet wird, fehlschlägt, in eine Zeitüberschreitung läuft oder Sie vor ihrem Ende gehen; und jede Anfrage, die gelaufen sein könnte (eine Verbindung, die währenddessen abbrach, ein Tool, das während der Ausführung fehlschlug).
 - **Nicht angerechnet:** eine Anfrage, die vor ihrer Ausführung abgelehnt wird (wegen ihres Bodys, ihrer Berechtigung oder eines Limits); eine Wiederholung, die mit der früheren Antwort beantwortet wird (`Idempotency-Key`); eine Anfrage, die der Dienst nach eigener Angabe abgelehnt hat, ohne sie auszuführen – die Antwort sagt dann `nothing was counted`.
 
@@ -280,6 +282,8 @@ X-Tao-Quota-Reset: 1795910400
 | gleichzeitig laufend pro Person | 1 (Super-VIP: 4) | `429 user_concurrency` |
 | Aufrufe pro Person und Tag | 5 (Super-VIP: 1.000) | `429 daily_quota_exceeded` |
 | Body einer Anfrage | 64 KiB | `413 too_large` |
+
+Die beiden obigen Limits pro Person sind Standardwerte: `GET /v1/limits` nennt die für Sie geltenden.
 
 Jede Antwort mit `429` enthält `Retry-After` in Sekunden.
 
@@ -322,7 +326,7 @@ Ob ein Fehlschlag angerechnet wurde, steht in seiner Meldung (`nothing was count
 
 ## Nutzung, Limits und Protokolle
 
-- `GET /v1/limits`: Ihr Schlüssel, seine Rate, was gerade läuft, wie Aufrufe bezahlt werden, und Ihr Kontingent (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: Ihr Schlüssel, seine Rate, was gerade läuft, wie Aufrufe bezahlt werden, und Ihr Kontingent (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (Berechtigung `usage:read`): Aufrufe, angerechnete Aufrufe, Fehlschläge, Ablehnungen und Tokens des Projekts Ihres Schlüssels, nach Tag, Produkt und Umgebung. Beide Tage sind standardmäßig heute, in UTC.
 - `GET /v1/requests/{id}` (Berechtigung `usage:read`): der Datensatz einer Anfrage – Produkt, Modell, Ergebnis (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), ob sie angerechnet wurde, und ihre Tokens –, sieben Tage lang, abrufbar mit den Schlüsseln ihres Inhabers in ihrer Organisation.
 - `GET /v1`, ohne Schlüssel: die Beschreibung des Dienstes – seine Produkte, Modelle, die Stufen des Kontingents und die Adresse dieses Handbuchs.

@@ -275,6 +275,8 @@ lệnh gọi đi qua khóa, dự án, tổ chức hay mô hình nào của họ:
 
 Hạn mức được đặt lại lúc **00:00 UTC** (08:00 giờ Singapore). `GET /v1/limits` cho biết hạng của bạn.
 
+Đây là các giá trị mặc định. Quản trị viên của dịch vụ có thể thay đổi hai giá trị của một hạng, hoặc đặt cho một tài khoản các giá trị riêng thay cho giá trị của hạng: `GET /v1` cho biết giá trị đang áp dụng của từng hạng, còn `GET /v1/limits` cho biết giá trị của bạn (`own`, khi tài khoản của bạn có giá trị riêng).
+
 - **Được tính:** yêu cầu đã được chấp nhận và gửi đến dịch vụ, dù nó trả lời, thất bại, hết thời gian, hay bạn rời đi trước khi nó kết thúc; và mọi yêu cầu có thể đã chạy (kết nối bị lỗi khi yêu cầu đang chạy, công cụ thất bại trong lúc chạy).
 - **Không được tính:** yêu cầu bị từ chối trước khi chạy (do phần thân, phạm vi quyền hay một giới hạn); yêu cầu lặp lại được trả lời bằng câu trả lời trước đó (`Idempotency-Key`); yêu cầu mà dịch vụ cho biết đã từ chối mà không chạy — khi đó câu trả lời ghi `nothing was counted`.
 
@@ -299,6 +301,8 @@ X-Tao-Quota-Reset: 1795910400
 | đang chạy đồng thời mỗi người | 1 (Siêu VIP: 4) | `429 user_concurrency` |
 | lượt gọi mỗi người mỗi ngày | 5 (Siêu VIP: 1.000) | `429 daily_quota_exceeded` |
 | phần thân của một yêu cầu | 64 KiB | `413 too_large` |
+
+Hai giá trị cho mỗi người trong bảng trên là giá trị mặc định: `GET /v1/limits` cho biết giá trị của bạn.
 
 Mọi `429` đều kèm `Retry-After`, tính bằng giây.
 
@@ -345,7 +349,7 @@ với chúng tôi.
 
 ## Mức sử dụng, giới hạn và bản ghi
 
-- `GET /v1/limits`: khóa của bạn, tốc độ gọi của khóa, các lệnh gọi đang chạy, cách trả phí cho lệnh gọi, và hạn mức của bạn (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: khóa của bạn, tốc độ gọi của khóa, các lệnh gọi đang chạy, cách trả phí cho lệnh gọi, và hạn mức của bạn (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (phạm vi quyền `usage:read`): số lượt gọi, lượt gọi được tính, lỗi, lượt bị từ chối và token của dự án chứa khóa, theo ngày, sản phẩm và môi trường. Cả hai ngày đều mặc định là hôm nay, theo UTC.
 - `GET /v1/requests/{id}` (phạm vi quyền `usage:read`): bản ghi của một yêu cầu, gồm sản phẩm, mô hình, kết quả (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), có được tính hay không và số token; được lưu trong bảy ngày, dành cho các khóa của chủ sở hữu yêu cầu trong tổ chức đó.
 - `GET /v1`, không cần khóa: mô tả dịch vụ, gồm các sản phẩm, mô hình, các hạng hạn mức và địa chỉ của hướng dẫn này.

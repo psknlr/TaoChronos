@@ -33,7 +33,8 @@ pub struct QuotaConfig {
     pub daily_limit: i64,
     /// executions of theirs in flight at once
     pub concurrency: i64,
-    /// the same two for a person the console names a super VIP (its secrets' lists, ADR 0042)
+    /// the same two for a person the console names a super VIP (its secrets' lists, ADR 0042).  These four are the
+    /// deploy's: the tiers' allowances an administrator sets take their place (`Tiers`, ADR 0044)
     pub vip_daily_limit: i64,
     pub vip_concurrency: i64,
     /// how long an `Idempotency-Key` names its request (and its kept response is replayed)
@@ -122,6 +123,142 @@ impl Tier {
     }
 }
 
+/// The one object of the persons' class (the API Worker's `UserQuota`) that holds no person — no person's id begins
+/// with `@` — but the tiers' allowances an administrator set: the API's and the console's Workers ask it by this name.
+pub const TIERS_OBJECT: &str = "user-quota:@tiers";
+
+/// The most an administrator may set (ADR 0044): executions a UTC day, and in flight at once.
+pub const MOST_DAILY: i64 = 1_000_000;
+pub const MOST_AT_ONCE: i64 = 100;
+
+/// A tier's allowance, or the numbers in force for a person: executions a UTC day, and theirs in flight at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Allowance {
+    pub limit: i64,
+    pub concurrency: i64,
+}
+
+impl Allowance {
+    /// Within what an administrator may set: a day 0–1,000,000 (none: the person runs nothing), at once 1–100.
+    pub fn checked(limit: i64, concurrency: i64) -> Option<Allowance> {
+        ((0..=MOST_DAILY).contains(&limit) && (1..=MOST_AT_ONCE).contains(&concurrency))
+            .then_some(Allowance { limit, concurrency })
+    }
+
+    fn read(v: &Json) -> Option<Allowance> {
+        Allowance::checked(v.get("limit")?.as_i64()?, v.get("concurrency")?.as_i64()?)
+    }
+
+    pub fn to_json(self) -> Json {
+        json!({ "limit": self.limit, "concurrency": self.concurrency })
+    }
+}
+
+/// The two tiers' allowances: the deploy's (the API Worker's variables), or those an administrator set, kept in one
+/// object that every person's reads (the API's `user-quota:@tiers`; ADR 0044).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tiers {
+    pub standard: Allowance,
+    pub super_vip: Allowance,
+}
+
+impl Tiers {
+    /// The deploy's.
+    pub fn of(cfg: &QuotaConfig) -> Tiers {
+        Tiers {
+            standard: Allowance { limit: cfg.daily_limit, concurrency: cfg.concurrency },
+            super_vip: Allowance { limit: cfg.vip_daily_limit, concurrency: cfg.vip_concurrency },
+        }
+    }
+
+    pub fn get(&self, tier: Tier) -> Allowance {
+        match tier {
+            Tier::Standard => self.standard,
+            Tier::SuperVip => self.super_vip,
+        }
+    }
+
+    /// `{standard: {limit, concurrency}, super_vip: {…}}`, both tiers within the bounds: anything else is none.
+    pub fn read(v: &Json) -> Option<Tiers> {
+        Some(Tiers { standard: Allowance::read(v.get("standard")?)?, super_vip: Allowance::read(v.get("super_vip")?)? })
+    }
+
+    pub fn to_json(&self) -> Json {
+        json!({ "standard": self.standard.to_json(), "super_vip": self.super_vip.to_json() })
+    }
+}
+
+/// A person's own allowance, an administrator's: each number set takes the place of their tier's, whatever the tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Own {
+    pub limit: Option<i64>,
+    pub concurrency: Option<i64>,
+}
+
+impl Own {
+    pub fn is_none(&self) -> bool {
+        self.limit.is_none() && self.concurrency.is_none()
+    }
+
+    /// An object's `limit` and `concurrency`: each a whole number within the bounds, or null or absent (the tier's) —
+    /// one of the two named at least, so that a request that says neither (no body, a body unread, a misspelt name)
+    /// takes nobody's numbers away.  Anything else — a fraction, a number out of bounds, a string — is none.
+    pub fn read(v: &Json) -> Option<Own> {
+        let part = |k: &str, least: i64, most: i64| match v.get(k) {
+            None | Some(Json::Null) => Some(None),
+            Some(n) => n.as_i64().filter(|n| (least..=most).contains(n)).map(Some),
+        };
+        if v.get("limit").is_none() && v.get("concurrency").is_none() {
+            return None;
+        }
+        Some(Own { limit: part("limit", 0, MOST_DAILY)?, concurrency: part("concurrency", 1, MOST_AT_ONCE)? })
+    }
+
+    /// The numbers in force: this person's own where they have them, the tier's otherwise.
+    pub fn over(&self, tier: Allowance) -> Allowance {
+        Allowance { limit: self.limit.unwrap_or(tier.limit), concurrency: self.concurrency.unwrap_or(tier.concurrency) }
+    }
+
+    pub fn to_json(&self) -> Json {
+        if self.is_none() { Json::Null } else { json!({ "limit": self.limit, "concurrency": self.concurrency }) }
+    }
+}
+
+/// A person's object's reading of the tiers' allowances (ADR 0044): what it goes by, and from when that reading counts
+/// — when it was asked for, or, after a failed asking, a time set back so that the next asking waits a while.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TiersReading {
+    pub tiers: Tiers,
+    pub at: i64,
+}
+
+/// Whether the reading kept may be gone by without asking the tiers' object again.
+pub fn tiers_fresh(kept: Option<TiersReading>, now: i64, refresh_ms: i64) -> bool {
+    kept.is_some_and(|k| now - k.at < refresh_ms)
+}
+
+/// The reading to go by and keep once the tiers' object was asked at `asked`: what it answered (`read`), counted from
+/// when it was asked — an answer that was on its way while an administrator changed the numbers is not kept past its
+/// time; or, when it did not answer, what was read before (`kept`), else what this person's object stored (`seen`), else
+/// the deploy's, asked for again only `retry_ms` later.
+pub fn tiers_after(
+    kept: Option<TiersReading>,
+    read: Option<Tiers>,
+    seen: Option<Tiers>,
+    deployed: Tiers,
+    asked: i64,
+    refresh_ms: i64,
+    retry_ms: i64,
+) -> TiersReading {
+    match read {
+        Some(tiers) => TiersReading { tiers, at: asked },
+        None => TiersReading {
+            tiers: kept.map(|k| k.tiers).or(seen).unwrap_or(deployed),
+            at: asked - refresh_ms + retry_ms,
+        },
+    }
+}
+
 /// The day's allowance as a caller is told it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuotaState {
@@ -129,6 +266,8 @@ pub struct QuotaState {
     pub limit: i64,
     /// executions of the person's in flight at once, at most
     pub concurrency: i64,
+    /// the numbers an administrator set for this person alone, which `limit` and `concurrency` already are
+    pub own: Own,
     pub used: i64,
     pub in_flight: i64,
     pub remaining: i64,
@@ -139,8 +278,8 @@ pub struct QuotaState {
 impl QuotaState {
     pub fn to_json(&self) -> Json {
         json!({
-            "tier": self.tier.as_str(), "limit": self.limit, "concurrency": self.concurrency, "used": self.used,
-            "in_flight": self.in_flight, "remaining": self.remaining,
+            "tier": self.tier.as_str(), "limit": self.limit, "concurrency": self.concurrency, "own": self.own.to_json(),
+            "used": self.used, "in_flight": self.in_flight, "remaining": self.remaining,
             "timezone": "UTC", "reset_at": format!("{}T00:00:00Z", day(self.reset_ms)), "reset": self.reset_ms / 1000,
         })
     }
@@ -173,6 +312,8 @@ pub struct Completion<'a> {
 pub struct QuotaCore<'a> {
     sql: &'a dyn Sql,
     pub cfg: &'a QuotaConfig,
+    /// the tiers' allowances in force: the deploy's, unless an administrator's were read (`with_tiers`)
+    pub tiers: Tiers,
 }
 
 fn midnight_after(now: i64) -> i64 {
@@ -188,7 +329,12 @@ fn retry(e: Error, seconds: i64) -> Error {
 
 impl<'a> QuotaCore<'a> {
     pub fn new(sql: &'a dyn Sql, cfg: &'a QuotaConfig) -> Self {
-        QuotaCore { sql, cfg }
+        QuotaCore { sql, cfg, tiers: Tiers::of(cfg) }
+    }
+
+    /// The tiers' allowances an administrator set, read from their object, in place of the deploy's.
+    pub fn with_tiers(self, tiers: Tiers) -> Self {
+        QuotaCore { tiers, ..self }
     }
 
     pub fn ensure(&self) -> Result<(), SqlError> {
@@ -238,17 +384,88 @@ impl<'a> QuotaCore<'a> {
         )
     }
 
-    /// A tier's daily allowance and how many of the person's executions may run at once.
-    pub fn allowance(&self, tier: Tier) -> (i64, i64) {
-        match tier {
-            Tier::Standard => (self.cfg.daily_limit, self.cfg.concurrency),
-            Tier::SuperVip => (self.cfg.vip_daily_limit, self.cfg.vip_concurrency),
+    /// A tier's daily allowance and how many of the person's executions may run at once, as the tiers in force have it.
+    pub fn allowance(&self, tier: Tier) -> Allowance {
+        self.tiers.get(tier)
+    }
+
+    fn json_meta(&self, k: &str) -> Result<Option<Json>, SqlError> {
+        Ok(self.meta(k)?.and_then(|v| serde_json::from_str(&v).ok()))
+    }
+
+    fn put_meta(&self, k: &str, v: &Json) -> Result<(), SqlError> {
+        self.sql.run(
+            "INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+            args![k, v.to_string()],
+        )
+    }
+
+    /// The person's own allowance, an administrator's (none: their tier's).
+    pub fn own(&self) -> Result<Own, SqlError> {
+        Ok(self.json_meta("own")?.and_then(|v| Own::read(&v)).unwrap_or_default())
+    }
+
+    /// The person's own allowance set, or (none) taken back: from the next admission on, as a tier's change is — what
+    /// the day has counted stays counted.  One row, with who set it and when.
+    pub fn set_own(&self, own: Own, by: &str, now: i64) -> Result<(), SqlError> {
+        self.ensure()?;
+        if own.is_none() {
+            return self.sql.run("DELETE FROM meta WHERE k = 'own'", &[]);
         }
+        self.put_meta(
+            "own",
+            &json!({ "limit": own.limit, "concurrency": own.concurrency, "by": format!("{by}@{now}") }),
+        )
+    }
+
+    /// The tiers' allowances an administrator set, with who set them and when — kept in the tiers' one object
+    /// (`user-quota:@tiers`).  None: the deploy's are in force.
+    pub fn tiers_set(&self) -> Result<Option<(Tiers, Json)>, SqlError> {
+        let Some(v) = self.json_meta("tiers")? else { return Ok(None) };
+        Ok(Tiers::read(&v).map(|t| (t, json!({ "by": v["by"], "at": v["at"] }))))
+    }
+
+    /// The tiers' allowances set, or (none) the deploy's again.  One row.
+    pub fn set_tiers(&self, tiers: Option<Tiers>, by: &str, now: i64) -> Result<(), SqlError> {
+        self.ensure()?;
+        let Some(t) = tiers else { return self.sql.run("DELETE FROM meta WHERE k = 'tiers'", &[]) };
+        let mut v = t.to_json();
+        v["by"] = json!(by);
+        v["at"] = json!(now);
+        self.put_meta("tiers", &v)
+    }
+
+    /// What the tiers' object tells: the tiers' allowances in force, the deploy's, and who set those in force (null
+    /// while the deploy's are).
+    pub fn tiers_view(&self) -> Result<Json, SqlError> {
+        self.ensure()?;
+        let deployed = Tiers::of(self.cfg);
+        let set = self.tiers_set()?;
+        Ok(json!({
+            "tiers": set.as_ref().map_or(deployed, |(t, _)| *t).to_json(),
+            "deployed": deployed.to_json(),
+            "set": set.map(|(_, who)| who),
+        }))
+    }
+
+    /// The tiers' allowances this person's object last read from the tiers' object: what it goes by when that object
+    /// cannot be asked.
+    pub fn tiers_seen(&self) -> Result<Option<Tiers>, SqlError> {
+        Ok(self.json_meta("tiers_seen")?.and_then(|v| Tiers::read(&v)))
+    }
+
+    /// The tiers' allowances read, kept when they are not those kept already (no row written when they are).
+    pub fn saw_tiers(&self, t: &Tiers) -> Result<(), SqlError> {
+        if self.tiers_seen()?.as_ref() == Some(t) {
+            return Ok(());
+        }
+        self.put_meta("tiers_seen", &t.to_json())
     }
 
     pub fn state(&self, now: i64) -> Result<QuotaState, SqlError> {
         let tier = self.tier()?;
-        let (limit, concurrency) = self.allowance(tier);
+        let own = self.own()?;
+        let Allowance { limit, concurrency } = own.over(self.allowance(tier));
         let used =
             self.sql.scalar("SELECT COUNT(*) FROM ops WHERE day = ? AND state <> 'released'", args![day(now)])?;
         let in_flight =
@@ -257,6 +474,7 @@ impl<'a> QuotaCore<'a> {
             tier,
             limit,
             concurrency,
+            own,
             used,
             in_flight,
             remaining: (limit - used).max(0),
@@ -767,5 +985,146 @@ mod tests {
             _ => None,
         });
         assert_eq!((set.vip_daily_limit, set.vip_concurrency, set.daily_limit), (250, 4, 5));
+    }
+
+    #[test]
+    fn an_administrators_tiers_take_the_deploys_place_and_a_persons_own_numbers_take_their_tiers() {
+        let c = cfg();
+        let deployed = Tiers::of(&c);
+        assert_eq!(
+            deployed,
+            Tiers {
+                standard: Allowance { limit: 5, concurrency: 1 },
+                super_vip: Allowance { limit: 1_000, concurrency: 4 }
+            }
+        );
+        // the tiers' one object: the deploy's until an administrator sets them, then theirs, then the deploy's again
+        let tiers_db = Memory::default();
+        let store = QuotaCore::new(&tiers_db, &c);
+        let v = store.tiers_view().unwrap();
+        assert_eq!(
+            (v["tiers"].clone(), v["deployed"].clone(), v["set"].clone()),
+            (deployed.to_json(), deployed.to_json(), Json::Null)
+        );
+        let mine = Tiers {
+            standard: Allowance { limit: 2, concurrency: 2 },
+            super_vip: Allowance { limit: 3_000, concurrency: 8 },
+        };
+        store.set_tiers(Some(mine), "admin:usr_a", T0).unwrap();
+        let v = store.tiers_view().unwrap();
+        assert_eq!(Tiers::read(&v["tiers"]), Some(mine));
+        assert_eq!(Tiers::read(&v["deployed"]), Some(deployed));
+        assert_eq!((v["set"]["by"].as_str(), v["set"]["at"].as_i64()), (Some("admin:usr_a"), Some(T0)));
+        store.set_tiers(None, "owner", T0 + 1).unwrap();
+        assert_eq!(store.tiers_view().unwrap()["set"], Json::Null);
+        assert_eq!(Tiers::read(&store.tiers_view().unwrap()["tiers"]), Some(deployed));
+
+        // a standard person under those tiers: two at once, two a day
+        let db = Memory::default();
+        let q = QuotaCore::new(&db, &c).with_tiers(mine);
+        assert!(
+            matches!(q.admit(&ask("req_a", None, "h"), T0).unwrap(), Admission::Admitted(s) if (s.limit, s.concurrency) == (2, 2))
+        );
+        assert!(matches!(q.admit(&ask("req_b", None, "h"), T0 + 1).unwrap(), Admission::Admitted(_)));
+        done(&q, "req_a", T0 + 2);
+        done(&q, "req_b", T0 + 2);
+        assert_eq!(code(q.admit(&ask("req_c", None, "h"), T0 + 3).unwrap_err()), "daily_quota_exceeded");
+        assert_eq!(q.limits(T0 + 3).unwrap()["own"], Json::Null);
+
+        // their own numbers: the day's limit theirs, at once still the tier's — and the day's count kept
+        q.set_own(Own { limit: Some(4), concurrency: None }, "admin:usr_a", T0 + 4).unwrap();
+        let l = q.limits(T0 + 4).unwrap();
+        assert_eq!(
+            (l["limit"].as_i64(), l["concurrency"].as_i64(), l["used"].as_i64(), l["remaining"].as_i64()),
+            (Some(4), Some(2), Some(2), Some(2))
+        );
+        assert_eq!(l["own"], json!({ "limit": 4, "concurrency": null }));
+        assert!(
+            matches!(q.admit(&ask("req_d", None, "h"), T0 + 5).unwrap(), Admission::Admitted(s) if s.remaining == 1)
+        );
+        // one at once of their own: the second waits, whatever the tier allows
+        q.set_own(Own { limit: Some(4), concurrency: Some(1) }, "admin:usr_a", T0 + 6).unwrap();
+        assert_eq!(code(q.admit(&ask("req_e", None, "h"), T0 + 7).unwrap_err()), "user_concurrency");
+        done(&q, "req_d", T0 + 8);
+        // made a super VIP, they keep their own numbers; taken back, the tier's are theirs again
+        q.set_tier(Tier::SuperVip, "console", T0 + 9).unwrap();
+        assert_eq!(q.limits(T0 + 9).unwrap()["limit"], 4);
+        q.set_own(Own::default(), "admin:usr_a", T0 + 10).unwrap();
+        let l = q.limits(T0 + 10).unwrap();
+        assert_eq!(
+            (l["limit"].as_i64(), l["concurrency"].as_i64(), l["own"].clone()),
+            (Some(3_000), Some(8), Json::Null)
+        );
+        // a limit of none of their own: they run nothing
+        q.set_own(Own { limit: Some(0), concurrency: None }, "owner", T0 + 11).unwrap();
+        assert_eq!(code(q.admit(&ask("req_f", None, "h"), T0 + 12).unwrap_err()), "daily_quota_exceeded");
+
+        // what an administrator may send: whole numbers within the bounds, each null or absent for the tier's — one of
+        // the two named at least
+        assert_eq!(Own::read(&json!({ "limit": null, "concurrency": null })), Some(Own::default()));
+        assert_eq!(Own::read(&json!({ "concurrency": 3 })), Some(Own { limit: None, concurrency: Some(3) }));
+        assert_eq!(
+            Own::read(&json!({ "limit": 1_000_000, "concurrency": null })),
+            Some(Own { limit: Some(1_000_000), concurrency: None })
+        );
+        for bad in [
+            json!({ "limit": 1_000_001 }),
+            json!({ "limit": -1 }),
+            json!({ "limit": 2.5 }),
+            json!({ "limit": "3" }),
+            json!({ "concurrency": 0 }),
+            json!({ "concurrency": 101 }),
+            json!(null),
+            json!([1, 2]),
+            json!({}),
+            json!({ "by": "owner" }),
+            json!({ "limits": 9 }),
+        ] {
+            assert_eq!(Own::read(&bad), None, "{bad}");
+        }
+        assert_eq!(Allowance::checked(0, 1), Some(Allowance { limit: 0, concurrency: 1 }));
+        assert_eq!((Allowance::checked(5, 0), Allowance::checked(1_000_001, 4)), (None, None));
+        assert_eq!(Tiers::read(&json!({ "standard": { "limit": 5, "concurrency": 1 } })), None, "both tiers");
+        assert_eq!(
+            Tiers::read(
+                &json!({ "standard": { "limit": 5, "concurrency": 1 }, "super_vip": { "limit": 10, "concurrency": 101 } })
+            ),
+            None
+        );
+
+        // what a person's object read of the tiers is kept, to go by when their object cannot be asked
+        assert_eq!(q.tiers_seen().unwrap(), None);
+        q.saw_tiers(&mine).unwrap();
+        q.saw_tiers(&mine).unwrap();
+        assert_eq!(q.tiers_seen().unwrap(), Some(mine));
+        q.saw_tiers(&deployed).unwrap();
+        assert_eq!(q.tiers_seen().unwrap(), Some(deployed));
+    }
+
+    #[test]
+    fn a_persons_object_reads_the_tiers_once_a_while_and_goes_by_what_it_has_when_their_object_is_silent() {
+        let deployed = Tiers::of(&cfg());
+        let set = Tiers { standard: Allowance { limit: 9, concurrency: 2 }, ..deployed };
+        let later = Tiers { standard: Allowance { limit: 3, concurrency: 1 }, ..deployed };
+        let (refresh, retry) = (60_000, 30_000);
+        // nothing read yet: ask
+        assert!(!tiers_fresh(None, T0, refresh));
+        // read: gone by, counted from when it was asked, for the refresh's time and no longer
+        let r = tiers_after(None, Some(set), None, deployed, T0, refresh, retry);
+        assert_eq!(r, TiersReading { tiers: set, at: T0 });
+        assert!(tiers_fresh(Some(r), T0 + refresh - 1, refresh));
+        assert!(!tiers_fresh(Some(r), T0 + refresh, refresh));
+        // read every step when the refresh is none (the tests')
+        assert!(!tiers_fresh(Some(r), T0, 0));
+        // the object silent: what was read before, asked for again after `retry`, not at once
+        let r2 = tiers_after(Some(r), None, Some(later), deployed, T0 + refresh, refresh, retry);
+        assert_eq!(r2.tiers, set, "what was read in memory before what was stored");
+        assert!(tiers_fresh(Some(r2), T0 + refresh + retry - 1, refresh));
+        assert!(!tiers_fresh(Some(r2), T0 + refresh + retry, refresh));
+        // nothing in memory (an object brought back): what it stored; nothing stored: the deploy's
+        assert_eq!(tiers_after(None, None, Some(later), deployed, T0, refresh, retry).tiers, later);
+        assert_eq!(tiers_after(None, None, None, deployed, T0, refresh, retry).tiers, deployed);
+        // an answer replaces whatever was kept
+        assert_eq!(tiers_after(Some(r2), Some(later), None, deployed, T0, refresh, retry).tiers, later);
     }
 }

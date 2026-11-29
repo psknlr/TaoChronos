@@ -9,11 +9,12 @@
 //!   GET  /v1/usage?from=&to=      this key's project's usage by day (scope usage:read)
 //!   GET  /v1/requests/{id}        a request's record: how it ended, whether it was counted
 //!   GET  /v1                      the service: its products, models and prices
-//!   …/admin/…                     the owner's: organisations, members, keys, credits, people's allowances (Bearer the
-//!                                 token whose SHA-256 is ADMIN_TOKEN_SHA256; off without it)
+//!   …/admin/…                     the owner's: organisations, members, keys, credits, people's allowances and the
+//!                                 tiers' (Bearer the token whose SHA-256 is ADMIN_TOKEN_SHA256; off without it)
 //!
 //! Every execution — chat, search, verification — goes through one admission (exec.rs): the key's organisation, then
-//! the key's owner's daily allowance, five a UTC day by default, whichever keys, projects, organisations or models it
+//! the key's owner's daily allowance, five a UTC day by default (their tier's, as an administrator may set it, or their
+//! own: docs/adr/0044-administrators-set-the-allowances.md), whichever keys, projects, organisations or models it
 //! comes through.  The edge's own rate limits (per address, per key) stand before the objects; the objects' own are
 //! exact.  No CORS: a key belongs on a server, not in a page.
 
@@ -25,6 +26,7 @@ mod user_quota;
 pub use account::Account;
 pub use user_quota::UserQuota;
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use futures_util::future::{Either, select};
@@ -35,6 +37,7 @@ use tao_platform::api::{self, Corpus};
 use tao_platform::crypto::{digest, new_id, same};
 use tao_platform::keys::{self, ParsedKey};
 use tao_platform::models;
+use tao_platform::quota::{QuotaConfig, Tiers, TiersReading, tiers_after, tiers_fresh};
 use worker::{AbortController, Context, Delay, Env, Method, Request, RequestInit, Response, Result, event};
 
 use exec::{End, Exec, Gate, account, user_quota};
@@ -95,6 +98,7 @@ fn leak_code(c: &str) -> &'static str {
         "model_access",
         "user_suspended",
         "tier",
+        "allowance",
         "idempotency_conflict",
         "request_in_progress",
         "request_outcome_unknown",
@@ -174,7 +178,7 @@ async fn route(mut req: Request, env: &Env, ctx: &Context, rid: &str) -> Result<
         );
     }
     match (method, path.as_str()) {
-        (Method::Get, "/" | "/v1" | "/v1/") => answer(200, &service(env), &[("X-Request-Id", rid.to_string())]),
+        (Method::Get, "/" | "/v1" | "/v1/") => answer(200, &service(env).await, &[("X-Request-Id", rid.to_string())]),
         (Method::Post, "/v1/chat/completions") => chat::completions(&mut req, env, ctx, rid).await,
         (Method::Get, "/v1/models") => chat::list(&req, env, rid).await,
         (Method::Post, "/v1/evidence/search") => product(&mut req, env, rid, Product::Search).await,
@@ -198,9 +202,33 @@ async fn route(mut req: Request, env: &Env, ctx: &Context, rid: &str) -> Result<
     }
 }
 
-fn service(env: &Env) -> Json {
+thread_local! {
+    /// The tiers' allowances as `GET /v1` last read them: their object is asked at most once every
+    /// TIERS_REFRESH_SECONDS for the service's description, however often it is asked for.
+    static TIERS: Cell<Option<TiersReading>> = const { Cell::new(None) };
+}
+
+/// The tiers' allowances in force, for the service's description: read from their object (an administrator's, else
+/// the deploy's), else as read before, else the deploy's (tao_platform::quota::tiers_after).
+async fn tiers_now(env: &Env) -> Tiers {
+    let refresh = user_quota::tiers_refresh_ms(env);
+    let asked = now();
+    let kept = TIERS.with(Cell::get);
+    if let Some(k) = kept
+        && tiers_fresh(kept, asked, refresh)
+    {
+        return k.tiers;
+    }
+    let read = user_quota::read_tiers(env).await;
+    let deployed = Tiers::of(&QuotaConfig::from_vars(|k| var(env, k)));
+    let reading = tiers_after(kept, read, None, deployed, asked, refresh, user_quota::TIERS_RETRY_MS);
+    TIERS.with(|c| c.set(Some(reading)));
+    reading.tiers
+}
+
+async fn service(env: &Env) -> Json {
     let cfg = tao_platform::accounts::AccountConfig::from_vars(|k| var(env, k));
-    let quota = tao_platform::quota::QuotaConfig::from_vars(|k| var(env, k));
+    let tiers = tiers_now(env).await;
     let m = chat::ModelSettings::read(env);
     let credits = |p: Product| if cfg.funding == tao_platform::accounts::Funding::Credits { cfg.price(p) } else { 0 };
     json!({
@@ -211,10 +239,8 @@ fn service(env: &Env) -> Json {
             "citations.verify": { "path": "/v1/citations/verify", "credits": credits(Product::Verify) },
         },
         "models": if m.gate == tao_platform::accounts::ModelGate::Off { json!([]) } else { json!(m.offered.iter().map(|s| s.id).collect::<Vec<_>>()) },
-        "daily_allowance": { "limit": quota.daily_limit, "concurrency": quota.concurrency, "timezone": "UTC",
-            "shared_by": ["chat.completions", "evidence.search", "citations.verify"],
-            "tiers": { "standard": { "limit": quota.daily_limit, "concurrency": quota.concurrency },
-                "super_vip": { "limit": quota.vip_daily_limit, "concurrency": quota.vip_concurrency } } },
+        "daily_allowance": { "limit": tiers.standard.limit, "concurrency": tiers.standard.concurrency, "timezone": "UTC",
+            "shared_by": ["chat.completions", "evidence.search", "citations.verify"], "tiers": tiers.to_json() },
         "funding": cfg.funding.name(),
         "price_version": cfg.price_version,
         "documentation": var(env, "DOCS_URL").unwrap_or_else(|| "https://chat.impf.ai/developers".into()),
@@ -569,6 +595,18 @@ async fn admin(req: &mut Request, env: &Env, rid: &str) -> Result<Response> {
             }
         }
     };
+    // the tiers' allowances' one object (ADR 0044)
+    let tiers = |op: &'static str, b: Json| async move {
+        let stub = user_quota::tiers_stub(env).map_err(|_| refusal(500, "internal", "internal", "no binding"))?;
+        let (status, out) = call(&stub, op, &b)
+            .await
+            .map_err(|_| refusal(503, "unavailable", "quota", "the tiers' allowances could not be asked"))?;
+        match object_refusal(&out) {
+            Some(r) => Err(r),
+            None if status == 200 => Ok(out),
+            None => Err(refusal(503, "unavailable", "quota", "the tiers' allowances failed")),
+        }
+    };
     let result = match (method, parts.as_slice()) {
         (Method::Post, ["orgs"]) => {
             let org = new_id(&JsEntropy, "org", 16);
@@ -594,6 +632,25 @@ async fn admin(req: &mut Request, env: &Env, rid: &str) -> Result<Response> {
         (Method::Post, ["users", user, "tier"]) => {
             person(user, "set_tier", json!({ "by": "owner", "tier": body["tier"] })).await
         }
+        // a person's own allowance by their id: each number in place of their tier's, null for the tier's (ADR 0044)
+        (Method::Post, ["users", user, "allowance"]) => {
+            // only what the request names: one that names neither number (no body, a body unread) is refused, not
+            // taken for "the tier's"
+            let mut b = json!({ "by": "owner" });
+            for k in ["limit", "concurrency"] {
+                if let Some(v) = body.get(k) {
+                    b[k] = v.clone();
+                }
+            }
+            person(user, "set_allowance", b).await
+        }
+        // the tiers' allowances: as they are (and the deploy's); both tiers set at once; the deploy's again
+        (Method::Get, ["allowances"]) => tiers("tiers", json!({})).await,
+        (Method::Post, ["allowances"]) => {
+            let both = json!({ "standard": body["standard"], "super_vip": body["super_vip"] });
+            tiers("set_tiers", json!({ "tiers": both, "by": "owner" })).await
+        }
+        (Method::Post, ["allowances", "deployed"]) => tiers("set_tiers", json!({ "tiers": null, "by": "owner" })).await,
         _ => Err(refusal(404, "not_found", "path", "no such endpoint")),
     };
     match result {

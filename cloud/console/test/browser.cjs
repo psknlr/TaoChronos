@@ -165,6 +165,51 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   await other.getByRole("button", { name: "Grant credits" }).click();
   await other.waitForSelector("#admin-org-out .msg.ok");
   check("an administrator grants credits: forty and ten", (await other.textContent("#admin-available")) === "50", await other.textContent("#admin-available"));
+  // the tiers' allowances (ADR 0044): the deploy's, then the administrator's, which the person follows at once here
+  // (run.sh: TIERS_REFRESH_SECONDS 0); then the person's own numbers in place of their tier's
+  const value = (sel) => other.$eval(sel, (i) => i.value);
+  check("each tier's allowance: the deploy's numbers, in force", (await value("#admin-standard-limit")) === "5" && (await value("#admin-standard-concurrency")) === "1"
+    && (await value("#admin-super_vip-limit")) === "1000" && /The deploy's numbers are in force/.test(await other.textContent("#admin-tiers-state")));
+  await other.fill("#admin-standard-limit", "7");
+  await other.fill("#admin-standard-concurrency", "2");
+  await other.click("#admin-tiers-save");
+  await other.waitForSelector("#admin-tiers-out .msg.ok");
+  check("an administrator sets the standard tier's: seven a day, two at once", /Set by usr_[0-9a-z]+/.test(await other.textContent("#admin-tiers-state"))
+    && (await value("#admin-standard-limit")) === "7", await other.textContent("#admin-tiers-state"));
+  // the account found again: the card drawn before is marked, and the one waited for is the new one
+  const findLi = async () => {
+    await other.$eval("#admin-person", (e) => { for (const c of e.children) c.setAttribute("data-stale", "1"); });
+    await other.fill("#admin-q", "li.wei@example.org");
+    await other.getByRole("button", { name: "Find", exact: true }).click();
+    await other.waitForSelector("#admin-person > :not([data-stale]) #admin-own-save");
+  };
+  await findLi();
+  check("a standard person follows the tier at once: none of seven, two at once", (await other.textContent("#admin-used")) === "0 / 7"
+    && (await other.textContent("#admin-concurrency")) === "2", [await other.textContent("#admin-used"), await other.textContent("#admin-concurrency")]);
+  await other.fill("#admin-own-limit", "12");
+  await other.click("#admin-own-save");
+  await other.waitForSelector("#admin-own-clear");
+  check("an account's own number a day: twelve, and the tier's two at once", (await other.textContent("#admin-used")) === "0 / 12"
+    && (await other.textContent("#admin-concurrency")) === "2" && (await value("#admin-own-concurrency")) === "", await other.textContent("#admin-used"));
+  const liId = /usr_[0-9a-z]{26}/.exec(await other.textContent("#admin-person"))[0];
+  // refused by the console itself, before anything is recorded or asked: its own refusal names no object's message
+  const refusedNumbers = await other.evaluate(async (user) => Promise.all([{ limit: 2.5 }, { concurrency: 0 }, { limit: 1000001 }, {}].map(async (b) => {
+    const r = await fetch("/console/admin/person/allowance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user, ...b }) });
+    const j = await r.json();
+    return `${r.status} ${j.error} ${"message" in j ? "by the object" : "by the console"}`;
+  })), liId);
+  check("numbers out of bounds, or none named, are refused by the console", refusedNumbers.every((x) => x === "400 allowance by the console"), refusedNumbers);
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await page.waitForSelector("#allowance-note");
+  check("the person sees the numbers an administrator gave their account", (await page.textContent("#allowance-used")) === "0 / 12"
+    && /An administrator set this account's own allowance: 12 a day, 2 at once/.test(await page.textContent("#allowance-note")), await page.textContent("#allowance-note"));
+  await other.click("#admin-own-clear");
+  await other.waitForFunction(() => document.querySelector("#admin-used")?.textContent === "0 / 7");
+  check("their own numbers taken back: the tier's seven", !(await other.$("#admin-own-clear")), await other.textContent("#admin-used"));
+  await other.click("#admin-tiers-deployed");
+  await other.waitForFunction(() => /The deploy's numbers are in force/.test(document.querySelector("#admin-tiers-state")?.textContent || ""));
+  await findLi();
+  check("the deploy's numbers again: none of five", (await other.textContent("#admin-used")) === "0 / 5", await other.textContent("#admin-used"));
   // signed out, signed in with the address and the password: a wrong one counted, the right one taken
   await other.click("#signout");
   await other.waitForSelector("#pw");
@@ -182,6 +227,8 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   const steps = (await other.textContent("#admin-actions")) || "";
   check("the administrators' record keeps each step, with who took it", /granted credits/.test(steps) && /stopped a person's calls/.test(steps)
     && /let a person's calls run again/.test(steps) && /zhang\.min@example\.org/.test(steps), steps.slice(0, 300));
+  check("and the allowances' steps: the tiers' numbers, and an account's own", /changed the tiers' allowances/.test(steps) && /Standard 7\/2 · Super VIP 1000\/4/.test(steps)
+    && /set an account's own allowance/.test(steps) && /usr_[0-9a-z]+ · 12\/—/.test(steps) && /Back to the deploy's numbers/.test(steps), steps.slice(0, 600));
   await other.fill("#admin-q", "li.wei@example.org");
   await other.getByRole("button", { name: "Find", exact: true }).click();
   await other.waitForSelector("#admin-suspend");

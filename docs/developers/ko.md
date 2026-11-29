@@ -270,6 +270,8 @@ for _ in range(4):
 
 할당량은 **UTC 00:00**(싱가포르 시간 08:00)에 초기화됩니다. 자신의 등급은 `GET /v1/limits`에서 확인할 수 있습니다.
 
+이 값들은 기본값입니다. 서비스 관리자는 등급의 두 값을 변경하거나, 계정에 등급의 값을 대신할 개별 값을 지정할 수 있습니다. 각 등급에 현재 적용되는 값은 `GET /v1`에서, 자신의 값은 `GET /v1/limits`에서 확인할 수 있습니다(계정에 개별 값이 있으면 `own`에 나타납니다).
+
 - **차감됨:** 승인되어 서비스로 전송된 요청은 응답했든, 실패했든, 시간이 초과되었든, 끝나기 전에 연결을 끊었든 차감됩니다. 실행되었을 수 있는 요청(실행 중 연결이 끊긴 경우, 실행 중에 도구가 실패한 경우)도 차감됩니다.
 - **차감되지 않음:** 실행 전에 거부된 요청(본문, 권한 범위, 한도 때문에), 이전 응답으로 답한 반복 요청(`Idempotency-Key`), 서비스가 실행하지 않고 거부했다고 밝힌 요청. 이 경우 응답에 `nothing was counted`라고 표시됩니다.
 
@@ -294,6 +296,8 @@ X-Tao-Quota-Reset: 1795910400
 | 사람당 동시 진행 | 1(슈퍼 VIP: 4) | `429 user_concurrency` |
 | 사람당 하루 호출 | 5(슈퍼 VIP: 1,000) | `429 daily_quota_exceeded` |
 | 요청 본문 크기 | 64 KiB | `413 too_large` |
+
+위 표에서 사람당 두 값은 기본값입니다. 자신의 값은 `GET /v1/limits`에서 확인할 수 있습니다.
 
 모든 `429` 응답에는 초 단위의 `Retry-After`가 담깁니다.
 
@@ -339,7 +343,7 @@ POST 요청에 1~255자의 표시 가능한 문자로 된 `Idempotency-Key` 헤�
 
 ## 사용량, 한도, 기록
 
-- `GET /v1/limits`: 키, 키의 호출 속도 한도, 진행 중인 호출, 호출 비용 지불 방식, 그리고 할당량(`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: 키, 키의 호출 속도 한도, 진행 중인 호출, 호출 비용 지불 방식, 그리고 할당량(`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD`(권한 범위 `usage:read`): 키가 속한 프로젝트의 호출, 차감된 호출, 실패, 거부, 토큰을 날짜, 제품, 환경별로 보여 줍니다. 두 날짜 모두 기본값은 오늘(UTC)입니다.
 - `GET /v1/requests/{id}`(권한 범위 `usage:read`): 요청 하나의 기록(제품, 모델, 결과(`succeeded`, `failed`, `cancelled`, `unknown`, `released`), 차감 여부, 토큰)입니다. 7일 동안 보관되며, 해당 조직에서 요청 소유자의 키로만 조회할 수 있습니다.
 - `GET /v1`(키 불필요): 서비스 설명(제품, 모델, 할당량 등급, 이 가이드의 주소).

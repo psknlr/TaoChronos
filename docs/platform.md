@@ -986,6 +986,41 @@ named, is given what the lists say.
 
 ### 13.7 The limits
 
-`SUPER_VIP_DAILY_LIMIT` and `SUPER_VIP_CONCURRENCY` in `cloud/api/wrangler.toml` (9.2); a change is deployed with the
-API (Part 3).  The developers' guide on the website explains the tiers to those who call the API:
-https://chat.impf.ai/developers.
+The deploy's numbers are `DAILY_REQUEST_LIMIT` and `USER_EXECUTION_CONCURRENCY` (standard), `SUPER_VIP_DAILY_LIMIT` and
+`SUPER_VIP_CONCURRENCY` (super VIP) in `cloud/api/wrangler.toml` (9.2), deployed with the API (Part 3).  An
+administrator changes them without a deploy (13.8).  The developers' guide on the website explains the tiers to those
+who call the API: https://chat.impf.ai/developers.
+
+### 13.8 Setting the numbers by hand
+
+In the console's **Admin** tab ([ADR 0044](adr/0044-administrators-set-the-allowances.md)):
+
+* **Each tier's allowance** (its own card): a day and at once, for the standard tier and the super VIP tier. **Save**
+  puts them in place of the deploy's for every account of the tier; every account follows within a minute
+  (`TIERS_REFRESH_SECONDS`). **Back to the deploy's numbers** takes them away.
+* **This account's own allowance** (on an account found with **Find an account**): a day and at once, for this account
+  alone, in place of its tier's — a box left empty keeps the tier's number. **Back to the tier's** takes them away.
+  The person sees on their overview that an administrator set them.
+
+A day is a whole number from 0 (no calls) to 1,000,000; at once, from 1 to 100.  Each key still runs at most
+`KEY_CONCURRENCY` (2) at once and each organisation `ORG_CONCURRENCY` (4).  What the day has counted stays counted.  A
+change needs the strong session of 13.4 and is kept in the administrators' record.
+
+With the owner's token instead:
+
+```bash
+curl -sS https://api.impf.ai/admin/allowances -H "Authorization: Bearer $token"
+```
+
+```bash
+curl -sS -X POST https://api.impf.ai/admin/allowances -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+  -d '{"standard": {"limit": 10, "concurrency": 1}, "super_vip": {"limit": 2000, "concurrency": 4}}'
+```
+
+```bash
+curl -sS -X POST https://api.impf.ai/admin/users/usr_…/allowance -H "Authorization: Bearer $token" \
+  -H "Content-Type: application/json" -d '{"limit": 50, "concurrency": null}'
+```
+
+`POST /admin/allowances/deployed` puts the deploy's numbers back; `{"limit": null, "concurrency": null}` takes a
+person's own away.
