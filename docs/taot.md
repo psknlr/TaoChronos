@@ -199,13 +199,40 @@ literature (古籍与现代文献 · 现代文献 · 古籍); Vancouver, APA 7, 
 that bear on its topic; and evidence verification, which cannot be turned off.  **生成科研综述** asks the site to admit
 it; the review then runs in the page, and shows its ten stages as they go:
 
-1. the question understood (R0) · 2. a protocol — the searches of each database and the criteria (R1) · 3. the
-   literature: PubMed, Europe PMC, Crossref and OpenAlex through the site's gateway, the classics through the runtime ·
-4. duplicates made one, every exclusion with its reason, the registries asked for what an aggregator alone said (R2, R3) ·
+1. the question understood (R0) · 2. a protocol — 8 to 14 searches over the databases, a broad one and narrower ones for
+   each, and the criteria (R1) · 3. the literature: PubMed, Europe PMC, Crossref, OpenAlex, Semantic Scholar and
+   ClinicalTrials.gov through the site's gateway, the classics through the runtime ·
+4. duplicates made one, every exclusion with its reason; then citation searching — the references of the included
+   records and the works citing them, through OpenAlex, screened the same way; the registries asked for what an
+   aggregator alone said (R2, R3) ·
 5. the open full texts read, and from each study what it reports — each finding in its source's own words (R4) ·
-6. themes, a timeline, the disagreements · 7. the outline of its kind of review · 8. each section from its own evidence,
-   the methods from the search log alone, the abstract · 9. an independent reading of every cited sentence and the gates
-   R5–R9, at most two rounds of revision · 10. the manuscript, its references and its records.
+6. themes that do not overlap, in an order that builds, a timeline, the disagreements · 7. the outline of its kind of
+   review, each section with its plan: the one thing it establishes, its points, how it leads on, subheadings when it is
+   long · 8. each section from its own evidence, in its place in the whole (the close of the section before, what was said
+   already), naming its figures and tables; the methods from the search log alone; the abstract · 9. an independent
+   reading of every cited sentence and the gates R5–R9, at most two rounds of revision, and one editing pass of the prose
+   · 10. the manuscript, its references and its records.
+
+**Its figures and tables** (web/js/review/figures.js), made from what the review holds and from nothing else, numbered
+in the order they stand, placed after the section that introduces them and named in its text — a sentence of its own
+names one the text does not: Figure 1, the flow of the search and the selection in PRISMA 2020's boxes (counted from the
+search log, the duplicates and every decision; captioned as an AI-assisted narrative review, not a systematic one);
+Table 1, the characteristics of the included studies (each a reference — a study a table lists is among the
+references); the included studies by year of publication and by design, drawn by the site's charts in a journal's style
+(black on white, at a journal's widths) when there are enough of them; and the classical sources a review cites.  Their
+labels and captions are in the manuscript's language (the nine).  They stand in the manuscript, in print, in Markdown
+(the drawings as SVG, a chart not drawn as its data) and in Word (Word's own three-line tables, the figures as pictures).
+
+**Its prose** (web/js/review/prose.js): an editor's reading, by rule — a sentence that says again what an earlier one
+said, the stock phrases of each language ("it is worth noting that", "在…中发挥着重要作用" …), the same opening again
+and again, a paragraph too long to follow.  What it finds, the one editing pass asks the model to mend; an edit is kept
+only if the section keeps every citation, every number, every figure it names, its subheadings and most of its length,
+its independent reading finds no more wrong in it, and the problems are fewer — else the section stands as it was.
+What is left is listed under R9 for the authors.
+
+The gateway's keys, all optional, are set on the site's Worker by its deploy when the repository holds them: the
+secrets `S2_API_KEY` (Semantic Scholar refuses most calls without one; it and ClinicalTrials.gov are searched at most
+twice a review, 25 records a search) and `NCBI_API_KEY`, the variables `NCBI_EMAIL` and `CROSSREF_MAILTO`.
 
 The workspace shows the manuscript (each section editable — an edit is verified again), the evidence (every record found,
 included or excluded and why, its verification), the search log, the gates R0–R10 and what is left to resolve; and

@@ -43,13 +43,23 @@ Return JSON: {"objective": string, "scope": string, "population": string|null, "
  * @param {number} most the candidates the review may bring back @returns {Ask} */
 export function protocol(c, q, where, most) {
   return {
-    json: true, maxTokens: 1400, system: RULES,
+    json: true, maxTokens: 2000, system: RULES,
     user: `Stage 2 — the review protocol.
 The question: ${data(q)}
-${where.modern ? `Write searches for these databases (only these): pubmed (PubMed syntax, [tiab] fields), europepmc (Europe PMC syntax), crossref (plain words),
-openalex (plain words). Each search brings back at most 50 records; all of them together at most ${most}.` : "No modern databases: the classics only."}
+${where.modern ? `Search the literature as broadly as the question allows, in these databases (only these):
+- pubmed: PubMed syntax, [tiab] fields, and MeSH terms ([mh]) where they exist;
+- europepmc: Europe PMC syntax (it holds preprints and open full texts too);
+- crossref: plain words;
+- openalex: plain words — it holds the world's journals, Chinese ones among them: when the topic concerns Chinese medicine or China, add one
+  search written in Chinese;
+- semanticscholar: plain words, a few key terms;
+- clinicaltrials: condition and intervention terms, only when the question concerns clinical interventions (it holds registered trials).
+Write 8 to 14 searches: for each database you use, one broad search of the core concepts and one or two narrower ones with their synonyms
+(at most 4 for a database; at most 2 for semanticscholar and for clinicaltrials, of at most 25 records each). Each search brings back at most 50 records; all of them together at most ${most}. The references of the included
+records and the works citing them will also be searched, after screening.` : "No modern databases: the classics only."}
 ${where.classical ? "Write searches of the classical corpus as short Chinese terms (one to four characters each)." : ""}
-Return JSON: {"databases": [string], "queries": [{"source": "pubmed"|"europepmc"|"crossref"|"openalex", "query": string, "limit": number}],
+Return JSON: {"databases": [string], "queries": [{"source": "pubmed"|"europepmc"|"crossref"|"openalex"|"semanticscholar"|"clinicaltrials", "query": string,
+ "limit": number}],
  "classical_queries": [string], "inclusion": [string], "exclusion": [string], "years": {"from": number|null, "to": number|null},
  "study_types": [string], "languages": [string]}`,
   };
@@ -71,12 +81,13 @@ Return JSON: {"decisions": [{"id": string, "include": boolean, "reason": string 
   };
 }
 
-/** Stage 5: structured extraction, from each record's own text.  @param {{ id: string, text: string }[]} batch @returns {Ask} */
-export function extract(batch) {
+/** Stage 5: structured extraction, from each record's own text.  @param {{ id: string, text: string }[]} batch @param {string} [lang] the manuscript's language, the findings' @returns {Ask} */
+export function extract(batch, lang = "en") {
   return {
     json: true, maxTokens: 200 + batch.length * 380, system: RULES,
     user: `Stage 5 — extract what each study reports, from its text below and from nothing else.
-For each finding give "quote": the exact words of the text it rests on (copied character for character, 8 to 300 characters).
+For each finding give "text": the finding in one short clause, in ${languageName(lang)}; and "quote": the exact words of the text it rests on
+(copied character for character, in the text's own language, 8 to 300 characters).
 A value the text does not state is null. Never round, convert or compute a number.
 ${batch.map((b) => `<record id="${b.id}">${b.text}</record>`).join("\n")}
 Return JSON: {"records": [{"id": string, "study_design": "randomized_controlled_trial"|"clinical_trial"|"observational"|"systematic_review"|"meta_analysis"|"review"|"case_report"|"animal"|"in_vitro"|"in_silico"|"classical_text"|"other"|null,
@@ -100,8 +111,9 @@ export function integrate(q, records) {
     json: true, maxTokens: 1400, system: RULES,
     user: `Stage 6 — integrate the evidence for: ${data(q.objective)}
 <evidence>${data(records)}</evidence>
-Group the records into 2 to 5 themes (each record in the themes it bears on), and name the disagreements between records (each a pair that
-reports conflicting findings; [] if none).
+Group the records into 2 to 5 themes that do not overlap: each record in the one theme it bears on most (in a second only where it informs that
+theme in a different way). Order the themes so that each builds on the one before (from the foundations to the applications, or as the field
+developed). Name the disagreements between records (each a pair that reports conflicting findings; [] if none).
 Return JSON: {"themes": [{"name": string (English), "evidence": [string], "summary": string}], "conflicts": [{"a": string, "b": string, "about": string}]}`,
   };
 }
@@ -109,43 +121,62 @@ Return JSON: {"themes": [{"name": string (English), "evidence": [string], "summa
 /** Stage 7: the outline — titles in the manuscript's language.  @param {any} c @param {any[]} sections @param {any[]} themes @returns {Ask} */
 export function outline(c, sections, themes) {
   return {
-    json: true, maxTokens: 1000, system: RULES,
-    user: `Stage 7 — the outline of a ${c.type.replace(/_/g, " ")} review in ${languageName(c.language)}${c.journal ? ` for ${c.journal}` : ""}.
+    json: true, maxTokens: 2400, system: RULES,
+    user: `Stage 7 — the outline of a ${c.type.replace(/_/g, " ")} review in ${languageName(c.language)}${c.journal ? ` for ${c.journal}` : ""}: a framework in which each
+section does one job, in an order a reader can follow, and nothing is said twice.
 Topic: ${data(c.topic)}
-Its sections, in this order (keep every key): ${data(sections.map((s) => ({ key: s.key, role: s.role, heading: s.heading || null, purpose: s.purpose })))}
+Its sections, in this order (keep every key): ${data(sections.map((s) => ({ key: s.key, role: s.role, heading: s.heading || null, purpose: s.purpose, words: s.words })))}
 Themes: ${data(themes.map((t) => ({ name: t.name, evidence: t.evidence })))}
-Return JSON: {"title": string (in ${languageName(c.language)}), "keywords": [string] (4 to 6), "sections": [{"key": string, "heading": string (in ${languageName(c.language)})}]}`,
+For each section give: "heading"; "focus": the one thing this section establishes, which no other section does (one sentence); "points": the 2 to 4
+points it makes, in order (short phrases); "link": how it leads on to the next section (one short phrase; "" for the last); "subheadings": for a
+section of 450 words or more, 2 or 3 subheadings that divide it in order ([] otherwise). Every text in ${languageName(c.language)}.
+Return JSON: {"title": string, "keywords": [string] (4 to 6), "sections": [{"key": string, "heading": string, "focus": string, "points": [string], "link": string,
+ "subheadings": [string]}]}`,
   };
 }
 
 /**
- * Stage 8: one section, written from its evidence.  @param {any} c @param {any} q @param {any} section
- * @param {any[]} records @param {any[]} conflicts @param {string} context @returns {Ask}
+ * Stage 8: one section, written from its evidence, in its place in the whole.  @param {any} c @param {any} q @param {any} section
+ * @param {any[]} records @param {any[]} conflicts @param {string} context
+ * @param {{ outline?: any[], said?: string[], before?: string, callouts?: string[] }} [flow] the outline, what was said before, the close of the
+ *   section before, the figures and tables to name @returns {Ask}
  */
-export function write(c, q, section, records, conflicts, context) {
+export function write(c, q, section, records, conflicts, context, flow = {}) {
   const tm = c.type === "traditional" || records.some((r) => r.type === "classical_text");
+  const plan = section.plan || {};
+  const subs = Array.isArray(plan.subheadings) ? plan.subheadings.filter(Boolean) : [];
   return {
     json: false, maxTokens: Math.min(4000, Math.round(section.words * 2.2) + 200), system: RULES,
     user: `Stage 8 — write the section "${section.heading}" (${section.purpose}) of a ${c.type.replace(/_/g, " ")} review in ${languageName(c.language)},
 about ${section.words} words, formal academic prose${c.journal ? ` as ${c.journal} publishes` : ""}.
 The review's objective: ${data(q.objective)}
+${flow.outline ? `The review's outline (each section does its own job): ${data(flow.outline)}` : ""}
+${plan.focus ? `This section establishes: ${data(plan.focus)}. Its points, in this order: ${data(plan.points || [])}.${plan.link ? ` It leads on to the next section by: ${data(plan.link)}.` : ""}` : ""}
+${flow.said?.length ? `Already said in the sections before (do not say it again; refer back to it in a clause if you need it): ${data(flow.said)}` : ""}
+${flow.before ? `The section before ends:\n<previous>${flow.before}</previous>\nOpen with a sentence that carries the reader on from it.` : ""}
+${flow.callouts?.length ? `Name these in the text, each once, where the text first turns to what they show: ${data(flow.callouts)}.` : ""}
+${subs.length ? `Divide the section under these subheadings, in this order, each on a line of its own beginning "### ": ${data(subs)}.` : ""}
 <evidence>${data(records)}</evidence>
 ${conflicts.length ? `These records disagree; discuss each disagreement, citing both sides in one sentence: ${data(conflicts)}` : ""}
 ${context ? `The author's own notes (not evidence; never cite them): ${context}` : ""}
 Cite every claim drawn from a record right after it as [ev_000001] (several as [ev_000001; ev_000002]), using only the ids above.
 State a number only as a record states it, with that record cited. Say how strong each line of evidence is (its design, its population).
 ${tm ? "Present the classical texts as historical and theoretical evidence; a modern efficacy claim needs a modern clinical study." : ""}
-Write the section's paragraphs only: no heading, no list of references.`,
+The prose: one idea to a paragraph, each opened by a sentence that states it; transitions that show how one point bears on the next; the same term
+for the same thing throughout; sentences that open in different ways; no stock phrases ("it is worth noting that", "in recent years", "plays an
+important role", and their like in ${languageName(c.language)}); nothing said twice, here or across the review.
+Write the section's paragraphs only${subs.length ? " (and its subheadings)" : ""}: no section heading, no list of references.`,
   };
 }
 
-/** Stage 8: the methods, written from the search log alone.  @param {any} c @param {any} facts @returns {Ask} */
-export function methods(c, facts) {
+/** Stage 8: the methods, written from the search log alone.  @param {any} c @param {any} facts @param {string[]} [callouts] the figures and tables to name @returns {Ask} */
+export function methods(c, facts, callouts = []) {
   return {
     json: false, maxTokens: 900, system: RULES,
     user: `Stage 8 — write the "Literature Search Methods" section of a ${c.type.replace(/_/g, " ")} review in ${languageName(c.language)}, about 250 words,
 from these facts and nothing else (every number you state must be one of them; describe it as an AI-assisted narrative search, never as a
 systematic review or a PRISMA-compliant process): ${data(facts)}
+${callouts.length ? `Name these in the text, each once: ${data(callouts)}.` : ""}
 Write paragraphs only: no heading.`,
   };
 }
@@ -184,6 +215,28 @@ For each: correct it from the records, qualify it as an unverified hypothesis, o
 The section:
 ${text}
 Return the whole revised section: paragraphs only, citations as [ev_000001].`,
+  };
+}
+
+/**
+ * Stage 9: the one editing pass of a section — the prose mended where prose.js found it wanting, its substance kept.
+ * @param {any} c @param {any} section @param {string} text @param {{ index: number, sentence: string, why: string }[]} found
+ * @param {{ before?: string, next?: string, callouts?: string[] }} [flow] @returns {Ask}
+ */
+export function polish(c, section, text, found, flow = {}) {
+  return {
+    json: false, maxTokens: Math.min(4000, Math.round(section.words * 2.2) + 200), system: RULES,
+    user: `Stage 9 — edit the section "${section.heading}" of a review in ${languageName(c.language)} as a journal's copy editor would.
+An editor found these problems: ${data(found.map((f) => ({ sentence: f.sentence, problem: f.why })))}
+Mend them: a sentence that repeats an earlier one is cut, or made to refer back in a clause; a stock phrase is replaced by what it should say, or
+dropped; openings are varied; a long paragraph is divided where its subject turns. Let the section read as one argument, its transitions plain.
+${flow.before ? `The section before ends:\n<previous>${flow.before}</previous>\nIts first sentence carries on from that.` : ""}
+${flow.next ? `It leads on to the next section, "${flow.next}".` : ""}
+Keep, exactly: every claim and what it rests on; every citation [ev_000001] with the claim it supports; every number; every name of a figure or a
+table${flow.callouts?.length ? ` (${flow.callouts.join(", ")})` : ""}; every subheading line beginning "### ". Add nothing that is not already said.
+The section:
+${text}
+Return the whole edited section: paragraphs (and subheadings) only.`,
   };
 }
 

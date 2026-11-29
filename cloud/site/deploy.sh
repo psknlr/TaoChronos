@@ -135,6 +135,15 @@ fi
 if grep -q 'binding = "ACTIVITY_DB"' wrangler.deploy.toml; then
   printf '%s' "${ACTIVITY_KEY:-}" | tr -d '[:space:]' | npx --no -- wrangler secret put ACTIVITY_KEY --config wrangler.deploy.toml
 fi
+# the literature gateway's keys (小道 · 科研综述, docs/adr/0045-review-figures-breadth-and-prose.md), each sent to its own
+# service only: S2_API_KEY (Semantic Scholar refuses most calls without one), NCBI_API_KEY and NCBI_EMAIL (PubMed's
+# E-utilities), CROSSREF_MAILTO (Crossref's polite pool) — set on the Worker when given, and left as they are when not
+for name in S2_API_KEY NCBI_API_KEY NCBI_EMAIL CROSSREF_MAILTO; do
+  if [ -n "${!name:-}" ]; then
+    printf '%s' "${!name}" | tr -d '[:space:]' | npx --no -- wrangler secret put "$name" --config wrangler.deploy.toml >/dev/null
+    echo "the literature: $name set"
+  fi
+done
 
 # ---------------------------------------------------------------- check the site over HTTPS
 # the first time, the DNS record and the certificate take a few minutes (until then the name may still lead elsewhere)

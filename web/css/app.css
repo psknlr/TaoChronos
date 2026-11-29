@@ -1133,6 +1133,18 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
 .ms-edit { width: 100%; font: inherit; line-height: 1.6; }
 .ms-refs { font-size: 13px; line-height: 1.6; padding-inline-start: 22px; }
 .ms-refs.plain { list-style: none; padding-inline-start: 0; }
+/* a review's manuscript: subheadings, figures as a journal prints them, three-line tables */
+.ms .ms-sub { font-size: 14px; margin: 14px 0 6px; font-weight: 600; }
+.ms-figure { margin: 16px 0; text-align: center; }
+.ms-figure img { max-width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.ms-figure figcaption, .ms-caption { font-size: 13px; text-align: start; margin: 6px 0 0; line-height: 1.5; }
+.ms-table-wrap { margin: 16px 0; }
+.ms-table { border-collapse: collapse; width: 100%; font-size: 12.5px; border-top: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
+.ms-table th { text-align: start; font-weight: 600; border-bottom: 1px solid currentColor; padding: 5px 8px; vertical-align: bottom; }
+.ms-table td { padding: 4px 8px; vertical-align: top; }
+#review-print .ms-figure img { border: none; max-width: 160mm; }
+#review-print .ms-table { font-size: 9.5pt; }
+#review-print .ms-figure, #review-print .ms-table-wrap { break-inside: avoid; }
 .ms-disclosure { border-top: 1px solid var(--line); padding-top: 8px; }
 .review-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .review-table th, .review-table td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }

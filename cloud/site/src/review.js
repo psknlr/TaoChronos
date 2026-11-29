@@ -9,9 +9,11 @@
 //                                           the same request again: the same review, nothing counted), or the refusal:
 //                                           429 {error: {code: "taot_review_daily_limit_exceeded", …}} with Retry-After
 //   GET    /api/me/reviews/<id>             its record
-//   POST   /api/me/reviews/<id>/literature  the literature gateway: {call_id, action: search | lookup | fulltext, …} —
-//                                           the review's budget spent first, then PubMed, Europe PMC, Crossref or
-//                                           OpenAlex asked (./literature.js), within the review's window
+//   POST   /api/me/reviews/<id>/literature  the literature gateway: {call_id, action: search | lookup | fulltext |
+//                                           citations, …} — the review's budget spent first, then PubMed, Europe PMC,
+//                                           Crossref, OpenAlex (a citation chase's too: the works its seeds cite, or
+//                                           the works citing them), Semantic Scholar or ClinicalTrials.gov asked
+//                                           (./literature.js), within the review's window
 //   POST   /api/me/reviews/<id>/spend       {call_id, input_tokens, output_tokens, revisions}: what its model spent
 //   POST   /api/me/reviews/<id>/finish      {outcome: succeeded | failed, stage, code}
 //   POST   /api/me/reviews/<id>/cancel      counted all the same
@@ -21,8 +23,9 @@
 // allowance fails closed.  The manuscript, its evidence and its drafts are never sent here: they are the page's.
 
 import {
-  checkAsk, crossrefRecords, crossrefSearchURL, crossrefWork, crossrefWorkURL, europepmcRecords, europepmcURL, fulltextSections,
-  fulltextURL, HOSTS, openalexRecords, openalexURL, pubmedAbstracts, pubmedIds, pubmedRecords, pubmedURLs,
+  checkAsk, clinicaltrialsRecords, clinicaltrialsURL, crossrefRecords, crossrefSearchURL, crossrefWork, crossrefWorkURL, DOI,
+  europepmcRecords, europepmcURL, fulltextSections, fulltextURL, HOSTS, openalexCitationsURL, openalexDoisURL, openalexIds,
+  openalexRecords, openalexURL, pubmedAbstracts, pubmedIds, pubmedRecords, pubmedURLs, semanticscholarRecords, semanticscholarSearch,
 } from "./literature.js";
 // what a review may be asked to be: the page's own rule (web/js/review/config.js), read here too
 import { canonical, checkConfig } from "../../../web/js/review/config.js";
@@ -117,12 +120,13 @@ async function capped(response, most) {
   return new TextDecoder().decode(all);
 }
 
-/** Ask one of the gateway's hosts, and no other: no redirect followed, an answer in time and within its size. */
-async function upstream(fetchFn, url, { kind = "json", most = MOST_UPSTREAM, env = {} } = {}) {
+/** Ask one of the gateway's hosts, and no other: no redirect followed, an answer in time and within its size.
+ * `headers`: a source's own (Semantic Scholar's key), never in place of the gateway's. */
+async function upstream(fetchFn, url, { kind = "json", most = MOST_UPSTREAM, env = {}, headers = {} } = {}) {
   if (!ORIGINS.has(url.origin)) throw new Error("host");
   const mailto = /^[^\s@<>"]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/i.test(String(env.CROSSREF_MAILTO || "")) ? `; mailto:${env.CROSSREF_MAILTO}` : "";
   const response = await fetchFn(url.toString(), {
-    headers: { "User-Agent": `TaoChronos-review/1 (+https://chat.impf.ai/about${mailto})`, Accept: kind === "json" ? "application/json" : "application/xml, text/xml" },
+    headers: { ...headers, "User-Agent": `TaoChronos-review/1 (+https://chat.impf.ai/about${mailto})`, Accept: kind === "json" ? "application/json" : "application/xml, text/xml" },
     redirect: "manual",
     signal: AbortSignal.timeout(UPSTREAM_MS),
     // public bibliographic metadata, the same for everyone who asks: kept at the edge a day
@@ -133,13 +137,23 @@ async function upstream(fetchFn, url, { kind = "json", most = MOST_UPSTREAM, env
   return kind === "json" ? JSON.parse(text) : text;
 }
 
-/** What a checked ask fetches: {records} for a search or a lookup, {fulltext} for a full text. */
+/** What a checked ask fetches: {records} for a search, a lookup or a citation chase, {fulltext} for a full text. */
 export async function gateway(ask, fetchFn, env, now) {
   const at = new Date(now).toISOString();
   const opts = { env };
   if (ask.action === "fulltext") {
     const xml = await upstream(fetchFn, fulltextURL(ask.pmcid), { kind: "xml", most: MOST_FULLTEXT, env });
     return { fulltext: { pmcid: ask.pmcid, retrieved_at: at, ...fulltextSections(xml) } };
+  }
+  if (ask.action === "citations") {
+    const provenance = { source: "openalex", retrieved_at: at, citations: ask.direction, ...(ask.query ? { query: ask.query } : {}) };
+    // the seeds given by DOI found first, in one request: one OpenAlex does not know is no seed
+    const dois = ask.ids.filter((x) => DOI.test(x));
+    const seeds = ask.ids.filter((x) => !DOI.test(x));
+    if (dois.length) seeds.push(...openalexIds(await upstream(fetchFn, openalexDoisURL(dois), opts)));
+    if (!seeds.length) return { records: [] };
+    const url = openalexCitationsURL({ ...ask, seeds: [...new Set(seeds)] });
+    return { records: openalexRecords(await upstream(fetchFn, url, opts), provenance).slice(0, ask.limit) };
   }
   const provenance = { source: ask.source, retrieved_at: at, ...(ask.action === "search" ? { query: ask.query } : { lookup: true }) };
   if (ask.source === "pubmed") {
@@ -154,6 +168,13 @@ export async function gateway(ask, fetchFn, env, now) {
   }
   if (ask.source === "europepmc") return { records: europepmcRecords(await upstream(fetchFn, europepmcURL(ask), opts), provenance).slice(0, ask.limit) };
   if (ask.source === "openalex") return { records: openalexRecords(await upstream(fetchFn, openalexURL(ask), opts), provenance).slice(0, ask.limit) };
+  if (ask.source === "semanticscholar") {
+    const { url, headers } = semanticscholarSearch(ask, { apiKey: env.S2_API_KEY || "" });
+    return { records: semanticscholarRecords(await upstream(fetchFn, url, { ...opts, headers }), provenance).slice(0, ask.limit) };
+  }
+  if (ask.source === "clinicaltrials") {
+    return { records: clinicaltrialsRecords(await upstream(fetchFn, clinicaltrialsURL(ask), opts), provenance).slice(0, ask.limit) };
+  }
   if (ask.source === "crossref") {
     if (ask.action === "search") return { records: crossrefRecords(await upstream(fetchFn, crossrefSearchURL(ask), opts), provenance).slice(0, ask.limit) };
     const records = [];
@@ -232,8 +253,10 @@ export async function reviews(request, url, quota, cors, deps = {}, env = {}) {
     const checked = checkAsk(body);
     if (!checked.ok) return fail(400, "taot_review_request", `the literature call: ${checked.why}`, cors);
     const ask = checked.ask;
-    // spent before anything is fetched; refused, nothing is
-    const spend = ask.action === "search" ? { tool_calls: 1, candidates: ask.limit } : ask.action === "fulltext" ? { tool_calls: 1, fulltexts: 1 } : { tool_calls: 1 };
+    // spent before anything is fetched; refused, nothing is (a citation chase is a search: its DOIs' works are found in
+    // the same call)
+    const spend = ask.action === "search" || ask.action === "citations" ? { tool_calls: 1, candidates: ask.limit }
+      : ask.action === "fulltext" ? { tool_calls: 1, fulltexts: 1 } : { tool_calls: 1 };
     const out = await askQuota(quota, "review_spend", { review_id: id, call_id: callId, ...spend });
     if (!out) return unavailable(cors);
     if (out.refused) return refusal(out.refused, null, cors);

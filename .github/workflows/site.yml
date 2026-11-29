@@ -105,6 +105,10 @@ jobs:
           ARCHIVE_BUCKET: ${{ vars.ARCHIVE_BUCKET }}
           ACTIVITY_KEY: ${{ secrets.ACTIVITY_KEY }}
           ACTIVITY_DB_NAME: ${{ vars.ACTIVITY_DB_NAME }}
+          S2_API_KEY: ${{ secrets.S2_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          NCBI_EMAIL: ${{ vars.NCBI_EMAIL }}
+          CROSSREF_MAILTO: ${{ vars.CROSSREF_MAILTO }}
         run: bash cloud/site/deploy.sh
 
   # the full corpus: built and deployed when what it is made of changed (the code, the home, the store)
@@ -254,5 +258,9 @@ jobs:
           ARCHIVE_BUCKET: ${{ vars.ARCHIVE_BUCKET }}
           ACTIVITY_KEY: ${{ secrets.ACTIVITY_KEY }}
           ACTIVITY_DB_NAME: ${{ vars.ACTIVITY_DB_NAME }}
+          S2_API_KEY: ${{ secrets.S2_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          NCBI_EMAIL: ${{ vars.NCBI_EMAIL }}
+          CROSSREF_MAILTO: ${{ vars.CROSSREF_MAILTO }}
           CORPUS_DEPLOYED: "1"
         run: bash cloud/site/deploy.sh

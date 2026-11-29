@@ -72,7 +72,8 @@ export const PASSAGES = [
 
 // ------------------------------------------------------------------ the gateway, as the site answers
 /** The literature gateway of one review: its budget and window, a call asked again told so.  `fail`: sources that fail. */
-export function gateway({ budget = { tool_calls: 100, candidates: 300, fulltexts: 30 }, windowCalls = Infinity, fail = [], sources = SOURCES } = {}) {
+export function gateway({ budget = { tool_calls: 100, candidates: 300, fulltexts: 30 }, windowCalls = Infinity, fail = [], sources = SOURCES,
+  citations = { backward: [], forward: [] } } = {}) {
   const spent = { tool_calls: 0, candidates: 0, fulltexts: 0 };
   const calls = new Map();
   const asked = [];
@@ -81,15 +82,19 @@ export function gateway({ budget = { tool_calls: 100, candidates: 300, fulltexts
     asked.push(body);
     if (calls.has(body.call_id)) return { ...structuredClone(calls.get(body.call_id)), repeat: true, spent: { ...spent } };
     if (asked.length > windowCalls) throw refuse(409, "taot_review_window_closed");
-    const need = body.action === "search" ? { tool_calls: 1, candidates: body.limit } : body.action === "fulltext" ? { tool_calls: 1, fulltexts: 1 } : { tool_calls: 1 };
+    const need = body.action === "search" || body.action === "citations" ? { tool_calls: 1, candidates: body.limit }
+      : body.action === "fulltext" ? { tool_calls: 1, fulltexts: 1 } : { tool_calls: 1 };
     for (const [k, v] of Object.entries(need)) if (spent[k] + v > budget[k]) throw refuse(429, "taot_review_budget_exhausted");
     for (const [k, v] of Object.entries(need)) spent[k] += v;
-    if (fail.includes(body.source)) throw refuse(502, "taot_review_upstream");
+    if (fail.includes(body.source) || (body.action === "citations" && fail.includes("citations"))) throw refuse(502, "taot_review_upstream");
     let out;
     if (body.action === "search") {
       const words = (body.query.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !["with", "from", "tiab"].includes(w));
       const list = (sources[body.source] || []).filter((r) => words.some((w) => `${r.title} ${r.abstract || ""}`.toLowerCase().includes(w)));
       out = { records: structuredClone(list.slice(0, body.limit)) };
+    } else if (body.action === "citations") {
+      // the references of the seeds (backward) or the works citing them (forward), as the fixture holds them
+      out = { records: structuredClone((citations[body.direction] || []).slice(0, body.limit)) };
     } else if (body.action === "lookup") {
       const want = new Set(body.ids.map(String));
       out = { records: structuredClone(PUBMED.filter((r) => want.has(r.identifiers.pmid) || want.has(r.identifiers.doi))) };
@@ -127,6 +132,13 @@ const between = (text, a, b) => {
 const jsonBetween = (text, a, b) => { const t = between(text, a, b); try { return t === null ? null : JSON.parse(t.trim()); } catch { return null; } };
 const sentencesOf = (t) => (String(t || "").replace(/(\d)\.(\d)/g, "$1\u0000$2").match(/[^.!?。！？]+[.!?。！？]/g) || [])
   .map((s) => s.replace(/\u0000/g, ".").trim());
+// what an editor writes in place of a sentence said twice: each different, claiming nothing (no number, no citation)
+const SUBJECTS = ["The designs of these studies", "The populations they examined", "The outcomes they measured", "Their methods of validation", "The settings they report",
+  "The comparators they chose", "Their periods of follow-up", "The data they drew on"];
+const PREDICATES = ["differ from one study to the next", "limit how far the findings can be compared", "deserve a closer reading than the abstracts allow",
+  "are reported with varying completeness", "shape what each finding can show"];
+let freshAt = 0;
+const fresh = () => { const k = freshAt++; return `${SUBJECTS[k % SUBJECTS.length]} ${PREDICATES[Math.floor(k / SUBJECTS.length) % PREDICATES.length]}.`; };
 // what a writer says between findings, claiming nothing: no number, no finding, no citation
 const NEUTRAL = ["These studies differ in their designs and in the populations they examined.", "The strength of each line of evidence depends on the design that produced it.",
   "Computational predictions and clinical observations answer different questions and are kept apart here.", "The sections that follow take up each line of evidence in turn.",
@@ -164,6 +176,9 @@ export function model(faults = {}) {
           { source: "europepmc", query: "machine learning traditional Chinese medicine drug discovery", limit: 40 },
           { source: "crossref", query: "network pharmacology herbal medicine", limit: 20 },
           { source: "openalex", query: "graph neural networks herb target prediction", limit: 20 },
+          // a protocol that leans on the sparing sources: more searches of them, and larger, than a review may make
+          ...(faults.manySparing ? [1, 2, 3, 4].flatMap((k) => [{ source: "semanticscholar", query: `herbal medicine machine learning ${k}`, limit: 50 },
+            { source: "clinicaltrials", query: `herbal formula trial ${k}`, limit: 40 }]) : []),
         ] : [], classical_queries: classical ? ["桂枝汤", "消渴"] : [],
         inclusion: ["studies of computational or AI methods for traditional Chinese medicine drug discovery", "clinical trials of AI-selected TCM interventions"],
         exclusion: ["not about traditional Chinese medicine", "retracted publications"], years: { from: 2000, to: 2026 }, study_types: ["any"], languages: ["en"] }));
@@ -211,7 +226,7 @@ export function model(faults = {}) {
         sections: sections.map((s) => ({ key: s.key, heading: s.heading || s.role.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) })) }));
     }
     if (u.startsWith('Stage 8 — write the "Literature Search Methods"')) {
-      const f = jsonBetween(u, "from these facts and nothing else (every number you state must be one of them; describe it as an AI-assisted narrative search, never as a\nsystematic review or a PRISMA-compliant process): ", "\nWrite paragraphs only") || {};
+      const f = jsonBetween(u, "from these facts and nothing else (every number you state must be one of them; describe it as an AI-assisted narrative search, never as a\nsystematic review or a PRISMA-compliant process): ", "\n") || {};
       return answer(`This AI-assisted narrative search covered ${(f.databases || []).join(", ") || "the classical corpus"}. The searches returned ${f.records_found} records and ${f.classical_passages_found} classical passages; after deduplication ${f.after_deduplication} records remained, ${f.excluded_at_screening} were excluded at screening, and ${f.included} were included. Open full texts were read for ${f.full_texts_read} of them.`);
     }
     if (u.startsWith("Stage 8 — write the section")) {
@@ -253,6 +268,22 @@ export function model(faults = {}) {
         const efficacy = /clinically effective|proves that/i.test(sentence);
         return { i, verdict: wrongNumber || efficacy || (words.length > 3 && held / words.length < 0.4) ? "unsupported" : "supported", reason: wrongNumber ? "a number the sources do not state" : efficacy ? "a historical text is no clinical proof" : "" };
       }) }));
+    }
+    if (u.startsWith("Stage 9 — edit the section")) {
+      // the copy editor: each flagged sentence that cites nothing said anew, in words used nowhere before; with the faults,
+      // an editor that drops a citation, adds a number, or hands the section back as it was
+      const text = between(u, "The section:\n", "\nReturn the whole edited section");
+      const found = jsonBetween(u, "An editor found these problems: ", "\nMend them") || [];
+      if (faults.idleEditor) return answer(text);
+      let out = text;
+      for (const f of found) {
+        if (/\[ev_/.test(f.sentence)) continue;
+        const at = out.lastIndexOf(f.sentence);
+        if (at >= 0) out = out.slice(0, at) + fresh() + out.slice(at + f.sentence.length);
+      }
+      if (faults.dropCitation) out = out.replace(/\[(ev_\d{6})\]/, "");
+      if (faults.addNumber) out = out.replace(/\.(\s|$)/, ". Some 42 further studies were found.$1");
+      return answer(out);
     }
     if (u.startsWith("Stage 9 — revise the section")) {
       const text = between(u, "The section:\n", "\nReturn the whole revised section");

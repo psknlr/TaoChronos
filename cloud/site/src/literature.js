@@ -1,17 +1,24 @@
 // 小道 · 科研综述's literature gateway, its sources (docs/adr/0043-taot-scientific-review.md): PubMed (NCBI E-utilities),
-// Europe PMC, Crossref and OpenAlex — the only hosts it asks, by URLs it builds itself from what a review asked (a
-// query, a year range, identifiers each checked by its form), never a URL a page or a record names.  What comes back
-// is read into one evidence record whatever its source (the proposal's §6.2), with what a source did not say left
-// null — never filled in — and where it came from kept with it:
+// Europe PMC, Crossref, OpenAlex (and its citations: the works a work cites, the works citing it), Semantic Scholar and
+// ClinicalTrials.gov — the only hosts it asks, by URLs it builds itself from what a review asked (a query, a year
+// range, identifiers each checked by its form), never a URL a page or a record names.  What comes back is read into
+// one evidence record whatever its source (the proposal's §6.2), with what a source did not say left null — never
+// filled in — and where it came from kept with it:
 //
-//   { ref: "pmid:31415926" | "doi:10.1000/x" | "openalex:W123",   one record's key across sources (dedup: the page's)
-//     source_type: journal_article | review | preprint | clinical_trial | book | retraction_notice | other,
-//     identifiers: { doi, pmid, pmcid, openalex }, title, authors: [{ family, given }], publication_year, journal,
-//     volume, issue, pages, abstract, language, publication_types: [], study_design (from the publication types the
-//     source gave; else null), full_text_available (an open-access full text in Europe PMC),
-//     metadata_verified (the registry of the identifier said it: PubMed for a PMID, Crossref for a DOI),
-//     retraction_status: retracted | concern | none_reported | unchecked,
-//     source_locations: [{ source, url }], provenance: { source, retrieved_at, query } }
+//   { ref: "pmid:31415926" | "doi:10.1000/x" | "openalex:W123" | "nct:NCT01234567" | "s2:<its 40 hex>",
+//                                                             one record's key across sources (dedup: the page's)
+//     source_type: journal_article | review | preprint | clinical_trial | trial_registration | book | retraction_notice
+//       | other,
+//     identifiers: { doi, pmid, pmcid, openalex, s2, nct }, title, authors: [{ family, given }], publication_year,
+//     journal, volume, issue, pages, abstract, language, publication_types: [], study_design (from the publication
+//     types the source gave, or a registration's design; else null), full_text_available (an open-access full text in
+//     Europe PMC),
+//     metadata_verified (the registry of the identifier said it: PubMed for a PMID, Crossref for a DOI,
+//     ClinicalTrials.gov for an NCT number),
+//     retraction_status: retracted | concern | none_reported | unchecked | not_applicable (a registration),
+//     registration (a trial registration's, and no other record's): { status, phases: [], enrollment, allocation,
+//       conditions: [], interventions: [], has_results, start: "YYYY-MM" | "YYYY" },
+//     source_locations: [{ source, url }], provenance: { source, retrieved_at, query | lookup | citations } }
 //
 // Pure apart from `fetch`, which the caller gives (review.js: the Worker's, bounded in time and size, no redirect).
 
@@ -20,15 +27,20 @@ export const HOSTS = Object.freeze({
   europepmc: "https://www.ebi.ac.uk/europepmc/webservices/rest/",
   crossref: "https://api.crossref.org/",
   openalex: "https://api.openalex.org/",
+  semanticscholar: "https://api.semanticscholar.org/graph/v1/",
+  clinicaltrials: "https://clinicaltrials.gov/api/v2/",
 });
-export const SOURCES = Object.freeze(["pubmed", "europepmc", "crossref", "openalex"]);
+export const SOURCES = Object.freeze(["pubmed", "europepmc", "crossref", "openalex", "semanticscholar", "clinicaltrials"]);
 export const MOST_RESULTS = 50; // a search's records, at most
 export const MOST_LOOKUP = 20;  // identifiers looked up at once
+export const MOST_SEEDS = 25;   // works whose citations are chased at once
 
 export const PMID = /^\d{1,9}$/;
 export const PMCID = /^PMC\d{1,9}$/;
 export const DOI = /^10\.\d{4,9}\/[^\s"<>\\]{1,200}$/;
+export const NCT = /^NCT\d{8}$/;
 const OPENALEX = /^W\d{2,12}$/;
+const S2 = /^[0-9a-f]{40}$/;
 
 // ------------------------------------------------------------------ small readers
 const ENTITY = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -105,16 +117,29 @@ function author(family, given) {
   return { family: clip(f, 80), given: clip(orNull(given), 80) };
 }
 
+/** "Li Zhang" (OpenAlex's, Semantic Scholar's) as one author: its last word the family name. */
+function named(name) {
+  const n = String(name ?? "").trim();
+  const i = n.lastIndexOf(" ");
+  return i > 0 ? author(n.slice(i + 1), n.slice(0, i)) : author(n, null);
+}
+
+/** A list of short texts as a source gave it: each trimmed and clipped, the empty dropped, at most `most`. */
+const texts = (xs, most) => (Array.isArray(xs) ? xs : []).map((x) => clip(orNull(x), 200)).filter(Boolean).slice(0, most);
+
+const NO_IDS = Object.freeze({ doi: null, pmid: null, pmcid: null, openalex: null, s2: null, nct: null });
+
 function record(base) {
   const r = {
-    ref: null, source_type: "journal_article", identifiers: { doi: null, pmid: null, pmcid: null, openalex: null }, title: null,
+    ref: null, source_type: "journal_article", identifiers: { ...NO_IDS }, title: null,
     authors: [], publication_year: null, journal: null, volume: null, issue: null, pages: null, abstract: null, language: null,
     publication_types: [], study_design: null, full_text_available: false, metadata_verified: false, retraction_status: "unchecked",
     source_locations: [], provenance: null, ...base,
   };
-  r.identifiers = { doi: null, pmid: null, pmcid: null, openalex: null, ...(base.identifiers || {}) };
+  r.identifiers = { ...NO_IDS, ...(base.identifiers || {}) };
   const id = r.identifiers;
-  r.ref = id.pmid ? `pmid:${id.pmid}` : id.doi ? `doi:${id.doi}` : id.openalex ? `openalex:${id.openalex}` : null;
+  r.ref = id.pmid ? `pmid:${id.pmid}` : id.doi ? `doi:${id.doi}` : id.openalex ? `openalex:${id.openalex}`
+    : id.nct ? `nct:${id.nct}` : id.s2 ? `s2:${id.s2}` : null;
   r.title = clip(orNull(r.title ? plain(r.title) : null), 600);
   r.abstract = clip(orNull(r.abstract ? plain(r.abstract) : null), 8000);
   r.authors = (r.authors || []).filter(Boolean).slice(0, 60);
@@ -318,13 +343,40 @@ export const crossrefRecords = (json, provenance) => (Array.isArray(json?.messag
 export const crossrefWork = (json, provenance) => (json?.message ? [crossrefRecord(json.message, provenance)].filter((r) => r.identifiers.doi) : []);
 
 // ------------------------------------------------------------------ OpenAlex
+const OPENALEX_SELECT = "id,doi,display_name,publication_year,authorships,primary_location,type,ids,is_retracted,abstract_inverted_index,open_access,language";
+const openalexYears = (from, to) => [from ? `from_publication_date:${from}-01-01` : "", to ? `to_publication_date:${to}-12-31` : ""].filter(Boolean);
+
 export function openalexURL({ query, limit, from, to }) {
   const u = new URL("works", HOSTS.openalex);
   u.searchParams.set("search", query);
   u.searchParams.set("per-page", String(limit));
-  const filter = [from ? `from_publication_date:${from}-01-01` : "", to ? `to_publication_date:${to}-12-31` : ""].filter(Boolean).join(",");
+  const filter = openalexYears(from, to).join(",");
   if (filter) u.searchParams.set("filter", filter);
-  u.searchParams.set("select", "id,doi,display_name,publication_year,authorships,primary_location,type,ids,is_retracted,abstract_inverted_index,open_access,language");
+  u.searchParams.set("select", OPENALEX_SELECT);
+  return u;
+}
+
+/** The one request that finds the works of the DOIs a citation chase starts from. */
+export function openalexDoisURL(dois) {
+  const u = new URL("works", HOSTS.openalex);
+  u.searchParams.set("filter", `doi:${dois.join("|")}`);
+  u.searchParams.set("select", "id,doi");
+  u.searchParams.set("per-page", String(MOST_SEEDS));
+  return u;
+}
+
+/** The ids of the works an answer lists (the DOIs' works). */
+export const openalexIds = (json) => (Array.isArray(json?.results) ? json.results : [])
+  .map((x) => /W\d{2,12}$/.exec(String(x?.id || ""))?.[0]).filter(Boolean);
+
+/** A citation chase: the works the seeds cite (backward: their references) or the works citing them (forward), kept to
+ * a topic when a query is given and to the years when they are; the most cited first, or the best matches. */
+export function openalexCitationsURL({ direction, seeds, query, limit, from, to }) {
+  const u = new URL("works", HOSTS.openalex);
+  u.searchParams.set("filter", [`${direction === "forward" ? "cites" : "cited_by"}:${seeds.join("|")}`, ...openalexYears(from, to)].join(","));
+  if (query) u.searchParams.set("search", query);
+  u.searchParams.set("per-page", String(limit));
+  u.searchParams.set("select", OPENALEX_SELECT);
   return u;
 }
 
@@ -344,17 +396,14 @@ export function openalexRecords(json, provenance) {
   return list.map((x) => {
     const id = /W\d{2,12}$/.exec(String(x.id || ""))?.[0] || null;
     const pmid = /(\d{1,9})\/?$/.exec(String(x.ids?.pmid || ""))?.[1] || null;
-    const pmcid = /(PMC\d{1,9})\/?$/.exec(String(x.ids?.pmcid || ""))?.[1] || null;
+    // its PMCIDs are …/pmc/articles/7249245, its digits alone (an older form: …/PMC7249245)
+    const pmc = /(?:^|\/)(?:PMC)?(\d{1,9})\/?$/i.exec(String(x.ids?.pmcid || ""))?.[1];
     const type = String(x.type || "");
     return record({
       source_type: type === "review" ? "review" : type === "preprint" ? "preprint" : type === "book" || type === "book-chapter" ? "book" : "journal_article",
-      identifiers: { doi: doiOf(x.doi), pmid, pmcid, openalex: id && OPENALEX.test(id) ? id : null },
+      identifiers: { doi: doiOf(x.doi), pmid, pmcid: pmc ? `PMC${pmc}` : null, openalex: id && OPENALEX.test(id) ? id : null },
       title: x.display_name,
-      authors: (x.authorships || []).map((a) => {
-        const name = String(a.author?.display_name || "").trim();
-        const i = name.lastIndexOf(" ");
-        return i > 0 ? author(name.slice(i + 1), name.slice(0, i)) : author(name, null);
-      }),
+      authors: (x.authorships || []).map((a) => named(a.author?.display_name)),
       publication_year: Number.isInteger(x.publication_year) ? x.publication_year : null,
       journal: orNull(x.primary_location?.source?.display_name),
       abstract: uninvert(x.abstract_inverted_index),
@@ -369,10 +418,139 @@ export function openalexRecords(json, provenance) {
   });
 }
 
+// ------------------------------------------------------------------ Semantic Scholar (its Academic Graph)
+const S2_FIELDS = "paperId,title,abstract,year,authors,venue,journal,externalIds,publicationTypes,isOpenAccess,openAccessPdf";
+
+/** A Semantic Scholar search: its URL, and its headers — the site's key (S2_API_KEY) when it has one, more answers a
+ * second than its shared pool. */
+export function semanticscholarSearch({ query, limit, from, to }, { apiKey = "" } = {}) {
+  const url = new URL("paper/search", HOSTS.semanticscholar);
+  // it reads no syntax, and a hyphenated term finds nothing: a space instead, as its documentation says
+  url.searchParams.set("query", query.replace(/-/g, " ").replace(/\s+/g, " ").trim() || query);
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("fields", S2_FIELDS);
+  if (from || to) url.searchParams.set("year", `${from || ""}-${to || ""}`);
+  // a key of a header's visible characters only: one a header would refuse is not sent (nor repeated in an error)
+  const key = String(apiKey || "").trim();
+  return { url, headers: /^[\x21-\x7e]{1,256}$/.test(key) ? { "x-api-key": key } : {} };
+}
+
+export function semanticscholarRecords(json, provenance) {
+  const list = Array.isArray(json?.data) ? json.data : [];
+  return list.map((x) => {
+    const ext = x.externalIds || {};
+    const types = Array.isArray(x.publicationTypes) ? x.publicationTypes.map(String) : [];
+    const is = (t) => types.includes(t);
+    const s2 = S2.test(String(x.paperId || "")) ? String(x.paperId) : null;
+    const pmc = /^(?:PMC)?(\d{1,9})$/i.exec(String(ext.PubMedCentral ?? ""))?.[1];
+    const pmcid = pmc ? `PMC${pmc}` : null;
+    return record({
+      source_type: is("ClinicalTrial") ? "clinical_trial" : is("Review") || is("MetaAnalysis") ? "review"
+        : is("Book") || is("BookSection") ? "book" : "journal_article",
+      identifiers: { doi: doiOf(ext.DOI), pmid: PMID.test(String(ext.PubMed ?? "")) ? String(ext.PubMed) : null, pmcid, s2 },
+      title: x.title,
+      authors: (x.authors || []).map((a) => named(a?.name)),
+      publication_year: Number.isInteger(x.year) ? x.year : null,
+      journal: orNull(x.journal?.name) || orNull(x.venue),
+      volume: orNull(x.journal?.volume), pages: orNull(x.journal?.pages),
+      abstract: x.abstract || null,
+      publication_types: types,
+      // its types are a classifier's: only these three are read, the rest left unknown
+      study_design: is("MetaAnalysis") ? "meta_analysis" : is("ClinicalTrial") ? "clinical_trial" : is("Review") ? "review" : null,
+      // the full texts read are Europe PMC's: an open-access work with a PMCID
+      full_text_available: x.isOpenAccess === true && Boolean(pmcid),
+      metadata_verified: false,
+      retraction_status: "unchecked",
+      source_locations: s2 ? [{ source: "semanticscholar", url: `https://www.semanticscholar.org/paper/${s2}` }] : [],
+      provenance,
+    });
+  }).filter((r) => r.ref);
+}
+
+// ------------------------------------------------------------------ ClinicalTrials.gov (its API v2)
+// the fields a registration is read from, and no more: a study's whole record (its results, its sites, its outcomes) is
+// many times the size, fifty of them past what an answer may be
+const CT_FIELDS = "NCTId,BriefTitle,OfficialTitle,BriefSummary,OverallStatus,StartDate,StudyFirstPostDate,StudyType,Phase,"
+  + "DesignAllocation,EnrollmentCount,Condition,InterventionName,HasResults";
+
+export function clinicaltrialsURL({ query, limit, from, to }) {
+  const u = new URL("studies", HOSTS.clinicaltrials);
+  u.searchParams.set("query.term", query);
+  u.searchParams.set("pageSize", String(limit));
+  u.searchParams.set("format", "json");
+  // the years, of the study's start (its documented Essie syntax)
+  if (from || to) u.searchParams.set("filter.advanced", `AREA[StartDate]RANGE[${from ? `${from}-01-01` : "MIN"},${to ? `${to}-12-31` : "MAX"}]`);
+  u.searchParams.set("fields", CT_FIELDS);
+  // unsorted otherwise
+  u.searchParams.set("sort", "@relevance");
+  return u;
+}
+
+/** "2018-03-01" (a study's start, as precise as its registry has it) as "2018-03", or "2018". */
+const yearMonth = (d) => {
+  const m = /^(1[5-9]\d\d|20\d\d)(?:-(0[1-9]|1[0-2]))?/.exec(String(d ?? ""));
+  return m ? (m[2] ? `${m[1]}-${m[2]}` : m[1]) : null;
+};
+
+export function clinicaltrialsRecords(json, provenance) {
+  const list = Array.isArray(json?.studies) ? json.studies : [];
+  return list.map((x) => {
+    const p = x?.protocolSection || {};
+    const ident = p.identificationModule || {}, status = p.statusModule || {}, design = p.designModule || {};
+    const nct = NCT.test(String(ident.nctId || "")) ? String(ident.nctId) : null;
+    const type = orNull(design.studyType);
+    const allocation = orNull(design.designInfo?.allocation);
+    const enrollment = design.enrollmentInfo?.count;
+    const interventions = p.armsInterventionsModule?.interventions;
+    const kind = String(type || "").toUpperCase();
+    return record({
+      source_type: "trial_registration",
+      identifiers: { nct },
+      title: ident.officialTitle || ident.briefTitle,
+      authors: [], // a sponsor is no author
+      publication_year: year(status.studyFirstPostDateStruct?.date) ?? year(status.startDateStruct?.date),
+      journal: "ClinicalTrials.gov",
+      abstract: p.descriptionModule?.briefSummary || null,
+      publication_types: type ? [type] : [],
+      study_design: kind === "INTERVENTIONAL" ? (String(allocation || "").toUpperCase() === "RANDOMIZED" ? "randomized_controlled_trial" : "clinical_trial")
+        : kind === "OBSERVATIONAL" ? "observational" : null,
+      registration: {
+        status: orNull(status.overallStatus),
+        phases: texts(design.phases, 6),
+        enrollment: Number.isInteger(enrollment) && enrollment >= 0 ? enrollment : null,
+        allocation,
+        conditions: texts(p.conditionsModule?.conditions, 30),
+        interventions: texts(Array.isArray(interventions) ? interventions.map((i) => i?.name) : [], 30),
+        has_results: x.hasResults === true,
+        start: yearMonth(status.startDateStruct?.date),
+      },
+      // the registry of an NCT number
+      metadata_verified: Boolean(nct),
+      retraction_status: "not_applicable",
+      source_locations: nct ? [{ source: "clinicaltrials", url: `https://clinicaltrials.gov/study/${nct}` }] : [],
+      provenance,
+    });
+  }).filter((r) => r.identifiers.nct);
+}
+
 // ------------------------------------------------------------------ what a review may ask
+const text = (v) => String(v || "").replace(/[\u0000-\u001f]/g, " ").trim(); // eslint-disable-line no-control-regex
+
+/** How many records an ask may bring, and its years, checked: {limit, from, to}, or {why}. */
+function bounds(b) {
+  const limit = Math.trunc(Number(b.limit) || 20);
+  if (limit < 1 || limit > MOST_RESULTS) return { why: "limit" };
+  const yr = (v) => (v === undefined || v === null || v === "" ? null : Math.trunc(Number(v)));
+  const from = yr(b.from), to = yr(b.to);
+  for (const y of [from, to]) if (y !== null && !(y >= 1800 && y <= 2100)) return { why: "years" };
+  if (from && to && from > to) return { why: "years" };
+  return { limit, from, to };
+}
+
 /**
- * A search, lookup or full text as a review asks it, checked: its source, a query of 2–500 characters, at most
- * MOST_RESULTS records, a year range of 1800–2100, identifiers by their form.  Returns {ok, ask} or {ok: false, why}.
+ * A search, lookup, full text or citation chase as a review asks it, checked: its source, a query of 2–500 characters
+ * (a chase's, which may have none, 2–300), at most MOST_RESULTS records, a year range of 1800–2100, identifiers by their
+ * form (a chase's: 1–MOST_SEEDS OpenAlex works or DOIs, and its direction).  Returns {ok, ask} or {ok: false, why}.
  * @param {any} b
  */
 export function checkAsk(b) {
@@ -380,15 +558,25 @@ export function checkAsk(b) {
   if (action === "search") {
     const source = String(b.source || "");
     if (!SOURCES.includes(source)) return { ok: false, why: "source" };
-    const query = String(b.query || "").replace(/[\u0000-\u001f]/g, " ").trim(); // eslint-disable-line no-control-regex
+    const query = text(b.query);
     if (query.length < 2 || query.length > 500) return { ok: false, why: "query" };
-    const limit = Math.trunc(Number(b.limit) || 20);
-    if (limit < 1 || limit > MOST_RESULTS) return { ok: false, why: "limit" };
-    const yr = (v) => (v === undefined || v === null || v === "" ? null : Math.trunc(Number(v)));
-    const from = yr(b.from), to = yr(b.to);
-    for (const y of [from, to]) if (y !== null && !(y >= 1800 && y <= 2100)) return { ok: false, why: "years" };
-    if (from && to && from > to) return { ok: false, why: "years" };
-    return { ok: true, ask: { action, source, query, limit, from, to } };
+    const n = bounds(b);
+    if (n.why) return { ok: false, why: n.why };
+    return { ok: true, ask: { action, source, query, limit: n.limit, from: n.from, to: n.to } };
+  }
+  if (action === "citations") {
+    const direction = String(b.direction || "");
+    if (direction !== "backward" && direction !== "forward") return { ok: false, why: "direction" };
+    const given = Array.isArray(b.ids) ? b.ids.map((x) => String(x).trim()) : [];
+    if (!given.length || given.length > MOST_SEEDS) return { ok: false, why: "ids" };
+    // an OpenAlex work, or a DOI — written into OpenAlex's filter, whose | and , it may not carry
+    const ids = given.map((x) => (OPENALEX.test(x) ? x : doiOf(x)));
+    if (!ids.every((x) => x && !/[|,]/.test(x))) return { ok: false, why: "ids" };
+    const query = text(b.query) || null;
+    if (query && (query.length < 2 || query.length > 300)) return { ok: false, why: "query" };
+    const n = bounds(b);
+    if (n.why) return { ok: false, why: n.why };
+    return { ok: true, ask: { action, direction, ids: [...new Set(ids)], query, limit: n.limit, from: n.from, to: n.to } };
   }
   if (action === "lookup") {
     const source = String(b.source || "");

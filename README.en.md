@@ -830,7 +830,7 @@ distribution-policy.yaml   what may be published: a class for every path (public
 web/                       the web chat client (plain ES modules, no build step): conversations, streaming, quotation checks,
                            evidence · research · tool console, settings; js/worker.js, the built-in runtime (Pyodide in a Web Worker)
   js/taot/                 小道 · Taot, the personal memory: records and their rules, preferences, retrieval, consolidation, tasks, sync
-  js/review/               小道 · Taot Scientific Review: evidence records, gates R0–R10, the ten stages, citation styles, exports
+  js/review/               小道 · Taot Scientific Review: evidence records, gates R0–R10, the ten stages, citation styles, standard figures and tables, an editor's reading, exports
 agents/                    16 AgentSpecs (YAML); agents/core/: the four V2 core agents
 skills/                    SKILL.md packs (incl. source-criticism, the study method); skills/manifests/: the fifteen V2 skills (S01–S15)
 profiles/                  full-discovery, full-corpus, classics-basic, formula-discovery, historical-disease, claude, minimax, poe, litellm

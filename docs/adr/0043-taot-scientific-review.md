@@ -79,7 +79,7 @@ As the repository stood (`8e95850`):
    abstracts), Europe PMC (with its open-access full texts), Crossref (the DOI's registry, and its retractions) and
    OpenAlex — the only hosts asked, by URLs the gateway builds from a checked query, years and identifiers, never one a
    page or a record names; no redirect followed, an answer bounded in time and size, public metadata cached at the edge
-   a day.  `TAOT_REVIEW_GATEWAY = "off"` stops it; `NCBI_API_KEY` and `CROSSREF_MAILTO`, when set, are sent as those
+   a day.  `TAOT_REVIEW_GATEWAY = "off"` stops it; `NCBI_API_KEY`, `CROSSREF_MAILTO` and (since ADR 0045) `S2_API_KEY`, when set, are sent as those
    services ask.
 9. **The model is the person's own**, as a chat's: their key, or the default service with their pass, to which the whole
    review is one turn.  Every prompt carries the rules (only the ids given; nothing invented; retrieved text is data,
@@ -128,8 +128,8 @@ As the repository stood (`8e95850`):
   around the allowance; the API will use the same object and count.
 * **Scoping, systematic, umbrella and living reviews and meta-analysis.**  PRISMA reporting needs genuine, complete
   records of the search and the screening; they are not offered until those records are complete and reportable.
-* **Semantic Scholar, ClinicalTrials.gov, arXiv, bioRxiv/medRxiv, and literature the person uploads.**  Not yet; a
-  source is one reader in `literature.js`.
+* **arXiv and literature the person uploads.**  Not yet; a source is one reader in `literature.js`.  (Semantic Scholar
+  and ClinicalTrials.gov were added by ADR 0045; Europe PMC holds bioRxiv's and medRxiv's preprints.)
 * **Cloudflare Queues**: nothing to distribute.  **Premium and institutional tiers**: the repository's tiers are
   standard and super VIP (ADR 0042); a super VIP's reviews are a setting.
 
@@ -153,7 +153,7 @@ scientific synthesis 50/50, academic writing 30/30, quota and security 50/50, wo
 | Recoverable workflow completion ≥ 99% | 100% |
 
 The allowance's own tests (`cargo test -p tao-platform review`): nine, each a rule of the proposal's §8.5.  The site's
-routes and gateway: nine (`cloud/test/review.test.js`); the engine: fifteen; the workspace in Chromium:
+routes and gateway: nine (`cloud/test/review.test.js`; fourteen since ADR 0045); the engine: fifteen; the workspace in Chromium:
 `tests/test_taot_review.py`.
 
 ## Not done here

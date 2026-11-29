@@ -14,7 +14,9 @@
 
 import { dedupe, EV_ID, normal, numbersIn, quoteFound, termsOf, textOf } from "./evidence.js";
 import { citedIn } from "./styles.js";
-import { citesEvidence } from "./outline.js";
+import { blocks, citesEvidence } from "./outline.js";
+import { proseFindings } from "./prose.js";
+import { names } from "./figures.js";
 
 /** @typedef {import("./evidence.js").Evidence} Evidence */
 /** @typedef {{ gate: string, section: string, index: number, sentence: string, why: string }} Flag */
@@ -24,8 +26,14 @@ export const GATES = Object.freeze(["R0", "R1", "R2", "R3", "R4", "R5", "R6", "R
 export const SUPPORT = 0.3;  // the share of a cited sentence's terms its sources must hold (R5, a shared language)
 const MOST_PROBLEMS = 40;
 
-/** A text's sentences, their citations kept with them (et al., e.g., decimals and the like are no ends).  @param {string} text */
+/** A text's sentences, paragraph by paragraph, its subheadings aside; their citations kept with them (et al., e.g.,
+ * decimals and the like are no ends).  @param {string} text */
 export function sentences(text) {
+  return blocks(text).filter((b) => b.kind === "paragraph").flatMap((b) => sentencesOf(b.text));
+}
+
+/** One paragraph's sentences.  @param {string} text */
+export function sentencesOf(text) {
   const protectedText = String(text || "")
     .replace(/\b(et al|e\.g|i\.e|cf|vs|Fig|Figs|No|Vol|approx|ca)\./gi, (m) => m.replace(/\./g, "\u0000"))
     .replace(/(\d)\.(\d)/g, "$1\u0000$2");
@@ -76,6 +84,7 @@ const STRONG = /\b(showed|shown|demonstrat\w*|significant\w*|increase[sd]?|decre
  * @property {Map<string, { i: number, verdict: string, reason: string }[]>} critic  the independent reading's verdicts, by section
  * @property {{ facts: Record<string, number> }} methods  the search log's numbers, which the methods section states
  * @property {number} budgetWords
+ * @property {{ kind: "figure" | "table", n: number }[]} [figures]  the figures and tables the text must name
  */
 
 /** @param {string[]} problems @param {boolean} failed @param {number} checked @returns {GateResult} */
@@ -273,6 +282,14 @@ export function verify(v) {
         flags.push({ gate: "R9", section: s.key, index, sentence, why: "an ancient text's association presented as clinical efficacy" });
       }
     });
+    // the prose as an editor reads it (prose.js), and the figures and tables the text must name: warnings for its authors
+    const prose = proseFindings(v.sections.map((s) => ({ key: s.key, heading: s.heading, role: s.role, list: sentences(s.text),
+      paragraphs: blocks(s.text).filter((b) => b.kind === "paragraph").map((b) => sentencesOf(b.text)) })), lang);
+    const heading = (/** @type {string} */ key) => v.sections.find((s) => s.key === key)?.heading || key;
+    for (const f of prose.slice(0, 12)) p.push(`${heading(f.section)}: ${f.why}`);
+    if (prose.length > 12) p.push(`… and ${prose.length - 12} more of the prose's problems`);
+    const all = v.sections.map((s) => s.text).join("\n");
+    for (const f of v.figures || []) if (!names(all, f.kind, f.n, lang)) p.push(`${f.kind === "figure" ? "figure" : "table"} ${f.n} is named nowhere in the text`);
     gates.R9 = result(p, failed, v.sections.length);
   }
   // R10 — ready for its human authors: what the gates left is listed with it
