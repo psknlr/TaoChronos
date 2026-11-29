@@ -493,7 +493,7 @@ class _RelayHandler(BaseHTTPRequestHandler):
                              "max_output_tokens": 32768,
                              "limits": {"per_minute": 30, "per_day": 600, **({"questions": {second: 3}} if second else {})},
                              **({"activity": {"turn": True, "beacon": True, "ids": "notice"}} if self.server.activity else {}),
-                             **({"accounts": "required"} if self.server.accounts else {})})
+                             **({"accounts": True} if self.server.accounts else {})})  # as relay.js says it
         else:
             self._json(404, {"error": {"message": "not found"}})
 

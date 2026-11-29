@@ -1909,7 +1909,8 @@ async function checkRelay(timeouts) {
   }
   // a relay that serves signed-in people only, seen from a page where nobody signs in (a copy of the site elsewhere):
   // not this page's to use — its visitors use their own keys
-  if (j?.ok && j.accounts === "required" && account.state !== "in") j = null;
+  // (its health says `accounts: true` — or "required", as a relay may word it)
+  if (j?.ok && (j.accounts === true || j.accounts === "required") && account.state !== "in") j = null;
   if (j?.ok) {
     Object.assign(S.relay, { ok: true, model: j.model, models: j.models, default: j.default, logs: Boolean(j.logs), feedback: Boolean(j.feedback),
       sponsor: Boolean(j.sponsor), limits: j.limits, maxOutput: Number(j.max_output_tokens) || null,

@@ -865,13 +865,15 @@ curl -sS https://chat.impf.ai/auth/me
 curl -sS -o /dev/null -w '%{http_code}\n' https://chat.impf.ai/api/info
 ```
 
-`401`: the corpus is for signed-in people.
+`401`: the corpus is for signed-in people.  (The site workflow's own check makes these two requests, waits for the
+console to answer through the site, and then asks the corpus with the owner's collector token, `LOG_EXPORT_TOKEN`,
+which passes the gate for `GET /api/info` and `POST /api/call` alone.)
 
 ```bash
 curl -sS https://chat-api.impf.ai/v1/health
 ```
 
-`"accounts":"required"`.  Then open https://chat.impf.ai: the sign-in screen.  Register (or sign in with the account you
+`"accounts":true`.  Then open https://chat.impf.ai: the sign-in screen.  Register (or sign in with the account you
 made on the console), ask a question, open the page in another browser and sign in: the conversation is there.
 
 ### 12.4 The switches

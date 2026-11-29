@@ -44,7 +44,10 @@ As the repository stood:
    `/api/*` asks the console `GET /auth/me` with the request's session (an answer kept a minute per instance, a
    sign-out or a password change forgetting it), and answers `401 {sign_in: true}` without one, `503 {accounts:
    "unavailable"}` when the console cannot be asked (the site's failure, not a person signed out).  The address's own
-   limit is counted first: a made-up session costs the console nothing once its address is over it.  Without the
+   limit is counted first: a made-up session costs the console nothing once its address is over it.  One thing
+   passes the gate without an account: the repository's own check of a deploy (`cloud/site/deploy.sh`), which asks
+   `GET /api/info` and makes one `POST /api/call` with the owner's collector token (`LOG_EXPORT_TOKEN`, the token the
+   workflows already read the records with) — those two paths only, that token only.  Without the
    binding the site is as it was — a copy of it elsewhere, `taochronos serve`.
 
 ### Passwords
