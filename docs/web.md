@@ -297,8 +297,14 @@ messages that come meanwhile and hands them on once the worker listens — witho
 lost the runtime's start one time in three, and never answered.  The Traditional Chinese dictionary is the Chinese
 converted with OpenCC (`s2twp`, Taiwan wording, 「」 quotation marks).  The model is asked to answer in the page's
 language, quoting the classics in the original Chinese (exactly as the tools return them, so that the quotation check
-still holds) with a translation; the corpus is searched in Chinese as always.  The About page (`about.html`) carries
-all sixteen languages.  The top bar's **TaoChronos | TCMScience** switch links this site (chat.impf.ai) and TCMScience
+still holds) with a translation; the corpus is searched in Chinese as always.  The About page (`about.html`) and the
+corpus credits (`attribution.html`) carry all sixteen languages, each written whole (one `<main data-lang>` per language,
+chosen by `web/js/about-lang.js` as the rest of the site chooses); so does the account console (console.impf.ai: a menu
+of the sixteen, its words in `console.js` and `console-lang.js`), and the mails a sign-in sends come in Chinese to a
+Chinese page and in English to any other.  **Every page in every language, checked**: `tools/typecheck/languages.mjs`
+(CI's typecheck job) finds, with TypeScript's parser, every key the chat page's scripts and markup look up, and fails
+when one of the fifteen dictionaries lacks it, a translation invents a placeholder, the console lacks a word in one of
+its languages, or about.html or attribution.html lacks a language.  The top bar's **TaoChronos | TCMScience** switch links this site (chat.impf.ai) and TCMScience
 (science.impf.ai), each with its description on hover.
 
 ## 别名 — a drug's other names

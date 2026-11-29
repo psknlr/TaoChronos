@@ -36,7 +36,7 @@ main { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .stack > * + * { margin-top: 12px; }
 label { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 4px; }
-input[type=email], input[type=text], select {
+input[type=email], input[type=text], input[type=password], select {
   width: 100%; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface-2); color: var(--ink); font: inherit;
 }
 input.code { font-family: var(--font-mono); font-size: 22px; letter-spacing: 6px; text-align: center; }
@@ -61,9 +61,9 @@ button:disabled { opacity: .55; cursor: default; }
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; font-family: var(--font-mono); }
 .codes span { background: var(--code-bg); padding: 6px 10px; border-radius: 6px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { text-align: start; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--ink-3); font-weight: 500; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: end; font-variant-numeric: tabular-nums; }
 .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--code-bg); color: var(--ink-2); }
 .tag.live { background: var(--accent-soft); color: var(--accent); }
 .tag.off { text-decoration: line-through; }
@@ -72,3 +72,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
 .scroll { overflow-x: auto; }
 @media (max-width: 560px) { .hide-narrow { display: none; } }
+/* the page's language (console.js): its menu in the header, Japanese, Korean and Traditional Chinese in their own glyph
+   forms, and what is typed or copied as it is — an address, a code, a key — left to right on a page that reads right to left */
+.top select.lang { width: auto; padding: 4px 8px; font-size: 13px; background: transparent; border-color: var(--line); }
+html:lang(ja) { --font-sans: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Yu Gothic", "Meiryo", sans-serif; }
+html:lang(ko) { --font-sans: -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", "Malgun Gothic", sans-serif; }
+html:lang(zh-Hant) { --font-sans: -apple-system, "PingFang TC", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; }
+[dir=rtl] input[type=email], [dir=rtl] input[type=password], [dir=rtl] input.code, [dir=rtl] .secret, [dir=rtl] .codes, [dir=rtl] #recovery { direction: ltr; }

@@ -1,6 +1,8 @@
-// about.html in the site's sixteen languages, as the rest of the site (i18n.js): the visitor's choice (?lang=, or the menu
-// on the site, kept as tc.lang), else the browser's first language the page has, else English.  A classic script in the
-// page's head, so the right version shows from the first paint; its links to the other languages keep the choice.
+// about.html and attribution.html in the site's sixteen languages, as the rest of the site (i18n.js): the visitor's choice
+// (?lang=, or the menu on the site, kept as tc.lang), else the browser's first language the page has, else English.  A
+// classic script in the page's head, so the right version shows from the first paint; its links to the other languages
+// keep the choice.  A page whose <html> has data-titles gives each language's title on its <main data-title>; the about
+// page's are here.
 (function () {
   var CODES = ["zh", "zh-Hant", "en", "fr", "es", "ru", "ar", "ms", "ja", "ko", "vi", "th", "hi", "sa", "he", "de"];
   var TITLES = {
@@ -40,10 +42,13 @@
   root.lang = lang === "zh" ? "zh-CN" : lang;
   root.dir = lang === "ar" || lang === "he" ? "rtl" : "ltr";
   root.setAttribute("data-lang", lang);
-  if (TITLES[lang]) document.title = TITLES[lang];
+  var own = root.hasAttribute("data-titles");
+  if (!own && TITLES[lang]) document.title = TITLES[lang];
   document.addEventListener("DOMContentLoaded", function () {
     var here = document.querySelector('.langs a[data-lang="' + lang + '"]');
     if (here) here.setAttribute("aria-current", "page");
+    var main = own && document.querySelector('main[data-lang="' + lang + '"][data-title]');
+    if (main) document.title = main.getAttribute("data-title");
   });
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[data-lang]");

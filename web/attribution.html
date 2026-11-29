@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-titles>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>语料来源与授权 · 道乃久</title>
-<!-- the credits the texts' licences ask for, travelling with the site (the repository is private): kept out of search
-     engines and the sitemap, linked once from the about page -->
+<!-- the credits the texts' licences ask for, travelling with the site (the repository is private), in the site's sixteen
+     languages: kept out of search engines and the sitemap, linked once from the about page -->
 <meta name="robots" content="noindex">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <style>
@@ -15,14 +15,45 @@
   main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; }
   a { color: var(--accent); }
   h1 { font-size: 22px; font-family: "Songti SC", "Noto Serif CJK SC", serif; }
-  h2 { font-size: 17px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
   .back { font-size: 13px; color: var(--ink-3); }
   ul { padding-inline-start: 1.3em; }
+  li { margin: 4px 0; }
+  .langs { max-width: 760px; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
+  .langs a { color: var(--ink-3); text-decoration: none; }
+  .langs a:hover { color: var(--accent); text-decoration: underline; }
+  .langs a[aria-current] { color: var(--ink); font-weight: 600; }
+  /* one language at a time: the visitor's choice (?lang=, or the menu on the site, kept as tc.lang), else the browser's
+     (js/about-lang.js); without the script, 简体中文 */
+  main { display: none; }
+  html:not([data-lang]) main[data-lang="zh"], html[data-lang="zh"] main[data-lang="zh"], html[data-lang="zh-Hant"] main[data-lang="zh-Hant"], html[data-lang="en"] main[data-lang="en"], html[data-lang="fr"] main[data-lang="fr"], html[data-lang="es"] main[data-lang="es"], html[data-lang="ru"] main[data-lang="ru"], html[data-lang="ar"] main[data-lang="ar"], html[data-lang="ms"] main[data-lang="ms"], html[data-lang="ja"] main[data-lang="ja"], html[data-lang="ko"] main[data-lang="ko"], html[data-lang="vi"] main[data-lang="vi"], html[data-lang="th"] main[data-lang="th"], html[data-lang="hi"] main[data-lang="hi"], html[data-lang="sa"] main[data-lang="sa"], html[data-lang="he"] main[data-lang="he"], html[data-lang="de"] main[data-lang="de"] { display: block; }
+  main:lang(ja) { font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Yu Gothic", sans-serif; }
+  main:lang(ko) { font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans CJK KR", "Malgun Gothic", sans-serif; }
+  main:lang(zh-Hant) { font-family: -apple-system, "PingFang TC", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; }
 </style>
+<script src="js/about-lang.js"></script>
 </head>
 <body>
-<main>
-  <p class="back"><a href="./">← 返回道乃久 · Back to TaoChronos</a></p>
+<nav class="langs" aria-label="语言 · Language">
+  <a href="?lang=zh" lang="zh-CN" data-lang="zh">简体中文</a>
+  <a href="?lang=zh-Hant" lang="zh-Hant" data-lang="zh-Hant">繁體中文</a>
+  <a href="?lang=en" lang="en" data-lang="en">English</a>
+  <a href="?lang=fr" lang="fr" data-lang="fr">Français</a>
+  <a href="?lang=es" lang="es" data-lang="es">Español</a>
+  <a href="?lang=ru" lang="ru" data-lang="ru">Русский</a>
+  <a href="?lang=ar" lang="ar" data-lang="ar">العربية</a>
+  <a href="?lang=ms" lang="ms" data-lang="ms">Bahasa Melayu</a>
+  <a href="?lang=ja" lang="ja" data-lang="ja">日本語</a>
+  <a href="?lang=ko" lang="ko" data-lang="ko">한국어</a>
+  <a href="?lang=vi" lang="vi" data-lang="vi">Tiếng Việt</a>
+  <a href="?lang=th" lang="th" data-lang="th">ไทย</a>
+  <a href="?lang=hi" lang="hi" data-lang="hi">हिन्दी</a>
+  <a href="?lang=sa" lang="sa" data-lang="sa">संस्कृतम्</a>
+  <a href="?lang=he" lang="he" data-lang="he">עברית</a>
+  <a href="?lang=de" lang="de" data-lang="de">Deutsch</a>
+</nav>
+
+<main data-lang="zh" lang="zh-CN" data-title="语料来源与授权 · 道乃久">
+  <p class="back"><a href="./">← 返回道乃久</a></p>
   <h1>语料来源与授权</h1>
   <p>道乃久所用古籍的原文属公有领域。网站所收录本来自以下来源，按各自的授权使用：</p>
   <ul>
@@ -33,21 +64,216 @@
     <li><a href="https://jicheng.tw/tcm/copyright.html">中醫笈成</a>：<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
   </ul>
   <p>录本经格式转换、分段与编排，未经逐字校勘。以 CC BY-SA 4.0 授权的录本，其改编部分仍按 CC BY-SA 4.0 授权。</p>
+</main>
 
-  <section lang="en">
-    <h2>Corpus sources and licences</h2>
-    <p>The classical texts TaoChronos uses are in the public domain. The transcriptions on this site come from the sources below,
-      used under their licences:</p>
-    <ul>
-      <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern et al.): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
-      <li><a href="https://zh.wikisource.org/">Chinese Wikisource</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
-      <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
-      <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">McGill University Library</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
-      <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
-    </ul>
-    <p>The transcriptions were reformatted, segmented and arranged, and not proofread character by character. Adaptations of
-      CC BY-SA 4.0 transcriptions remain under CC BY-SA 4.0.</p>
-  </section>
+<main data-lang="zh-Hant" lang="zh-Hant" data-title="語料來源與授權 · 道乃久">
+  <p class="back"><a href="./">← 返回道乃久</a></p>
+  <h1>語料來源與授權</h1>
+  <p>道乃久所用古籍的原文屬公有領域。網站所收錄本來自以下來源，按各自的授權使用：</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">漢籍リポジトリ Kanseki Repository</a>（Christian Wittern 等）：<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">維基文庫</a>：<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">數位中醫校書郎 CMETA</a>：<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">McGill University Library</a>：<a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">中醫笈成</a>：<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>錄本經格式轉換、分段與編排，未經逐字校勘。以 CC BY-SA 4.0 授權的錄本，其改編部分仍按 CC BY-SA 4.0 授權。</p>
+</main>
+
+<main data-lang="en" lang="en" data-title="Corpus sources and licences · TaoChronos">
+  <p class="back"><a href="./">← Back to TaoChronos</a></p>
+  <h1>Corpus sources and licences</h1>
+  <p>The classical texts TaoChronos uses are in the public domain. The transcriptions on this site come from the sources below, used under their licences:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern et al.): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">Chinese Wikisource</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">McGill University Library</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>The transcriptions were reformatted, segmented and arranged, and not proofread character by character. Adaptations of CC BY-SA 4.0 transcriptions remain under CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="fr" lang="fr" data-title="Sources et licences du corpus · TaoChronos">
+  <p class="back"><a href="./">← Retour à TaoChronos</a></p>
+  <h1>Sources et licences du corpus</h1>
+  <p>Les textes classiques qu&#x27;utilise TaoChronos appartiennent au domaine public. Les transcriptions de ce site proviennent des sources ci-dessous, utilisées selon leurs licences :</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern et al.) : <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">Wikisource en chinois</a> : <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a> : <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">Bibliothèque de l&#x27;Université McGill</a> : <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a> : <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>Les transcriptions ont été reformatées, segmentées et organisées, sans relecture caractère par caractère. Les adaptations de transcriptions sous licence CC BY-SA 4.0 restent sous licence CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="es" lang="es" data-title="Fuentes y licencias del corpus · TaoChronos">
+  <p class="back"><a href="./">← Volver a TaoChronos</a></p>
+  <h1>Fuentes y licencias del corpus</h1>
+  <p>Los textos clásicos que usa TaoChronos son de dominio público. Las transcripciones de este sitio proceden de las fuentes siguientes, usadas según sus licencias:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern et al.): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">Wikisource en chino</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">Biblioteca de la Universidad McGill</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>Las transcripciones se han reformateado, segmentado y organizado, sin revisarlas carácter por carácter. Las adaptaciones de transcripciones con licencia CC BY-SA 4.0 siguen bajo la licencia CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="ru" lang="ru" data-title="Источники и лицензии корпуса · TaoChronos">
+  <p class="back"><a href="./">← Назад к TaoChronos</a></p>
+  <h1>Источники и лицензии корпуса</h1>
+  <p>Исходные тексты классических трудов, которые использует TaoChronos, находятся в общественном достоянии. Электронные версии текстов на этом сайте взяты из перечисленных ниже источников и используются на условиях их лицензий:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern и др.): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">Китайская Викитека</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">Библиотека Университета Макгилла</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>Электронные версии были переформатированы, разбиты на фрагменты и упорядочены, но не сверялись знак в знак. Переработанные версии текстов под лицензией CC BY-SA 4.0 по-прежнему распространяются по CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="ar" lang="ar" dir="rtl" data-title="مصادر المدوّنة وتراخيصها · TaoChronos">
+  <p class="back"><a href="./">→ العودة إلى TaoChronos</a></p>
+  <h1>مصادر المدوّنة وتراخيصها</h1>
+  <p>النصوص الأصلية للكتب الكلاسيكية التي يستخدمها TaoChronos في الملك العام. أما النسخ الرقمية على هذا الموقع فمأخوذة من المصادر أدناه، وتُستخدم وفق تراخيصها:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern وآخرون): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">ويكي مصدر الصينية</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">مكتبة جامعة ماكغيل</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>أُعيد تنسيق النسخ الرقمية وقُسّمت إلى مقاطع ورُتّبت، ولم تُراجَع حرفًا بحرف. وتبقى التعديلات على النسخ المرخّصة بـ CC BY-SA 4.0 مرخّصةً بـ CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="ms" lang="ms" data-title="Sumber dan lesen korpus · TaoChronos">
+  <p class="back"><a href="./">← Kembali ke TaoChronos</a></p>
+  <h1>Sumber dan lesen korpus</h1>
+  <p>Teks klasik yang digunakan oleh TaoChronos berada dalam domain awam. Transkripsi di laman ini diambil daripada sumber di bawah, dan digunakan menurut lesen masing-masing:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern et al.): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">Wikisource bahasa Cina</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">McGill University Library</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>Transkripsi telah diformat semula, dibahagikan kepada segmen dan disusun, tetapi tidak disemak aksara demi aksara. Adaptasi transkripsi berlesen CC BY-SA 4.0 kekal di bawah CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="ja" lang="ja" data-title="コーパスの出典とライセンス · TaoChronos">
+  <p class="back"><a href="./">← TaoChronos に戻る</a></p>
+  <h1>コーパスの出典とライセンス</h1>
+  <p>TaoChronos が用いる古典籍の原文はパブリックドメインです。本サイトに収録した翻刻テキストは以下の出典によるもので、それぞれのライセンスに従って使用しています：</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">漢籍リポジトリ Kanseki Repository</a>（Christian Wittern ほか）：<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">中国語版ウィキソース</a>：<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">數位中醫校書郎 CMETA</a>：<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">マギル大学図書館</a>：<a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">中醫笈成</a>：<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>翻刻テキストには書式の変換、段落分け、編成を施していますが、一字一句の校正は行っていません。CC BY-SA 4.0 の翻刻テキストを改変した部分は、引き続き CC BY-SA 4.0 でライセンスされます。</p>
+</main>
+
+<main data-lang="ko" lang="ko" data-title="말뭉치 출처 및 라이선스 · TaoChronos">
+  <p class="back"><a href="./">← TaoChronos로 돌아가기</a></p>
+  <h1>말뭉치 출처 및 라이선스</h1>
+  <p>TaoChronos가 사용하는 고전의 원문은 퍼블릭 도메인입니다. 이 사이트에 수록된 전사본은 아래 출처에서 가져온 것으로, 각 출처의 라이선스에 따라 사용합니다:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern 외): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">중국어 위키문헌</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">맥길 대학교 도서관</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>전사본은 형식 변환, 단락 나누기, 편집을 거쳤으며, 한 글자씩 교정하지는 않았습니다. CC BY-SA 4.0 라이선스의 전사본을 개작한 부분은 계속 CC BY-SA 4.0 라이선스를 따릅니다.</p>
+</main>
+
+<main data-lang="vi" lang="vi" data-title="Nguồn kho ngữ liệu và giấy phép · TaoChronos">
+  <p class="back"><a href="./">← Quay lại TaoChronos</a></p>
+  <h1>Nguồn kho ngữ liệu và giấy phép</h1>
+  <p>Nguyên văn các kinh điển mà TaoChronos sử dụng thuộc phạm vi công cộng. Các bản chép trên trang này lấy từ những nguồn dưới đây và được sử dụng theo giấy phép tương ứng:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern và cộng sự): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">Wikisource tiếng Trung</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">Thư viện Đại học McGill</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>Các bản chép đã được chuyển đổi định dạng, chia đoạn và sắp xếp, nhưng chưa được soát lại từng chữ. Phần chuyển thể từ các bản chép theo giấy phép CC BY-SA 4.0 vẫn được cấp phép theo CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="th" lang="th" data-title="แหล่งที่มาและสัญญาอนุญาตของคลังข้อความ · TaoChronos">
+  <p class="back"><a href="./">← กลับไปที่ TaoChronos</a></p>
+  <h1>แหล่งที่มาและสัญญาอนุญาตของคลังข้อความ</h1>
+  <p>ต้นฉบับของคัมภีร์โบราณที่ TaoChronos ใช้เป็นสาธารณสมบัติ ฉบับคัดลอกบนเว็บไซต์นี้มาจากแหล่งต่อไปนี้ และใช้ตามสัญญาอนุญาตของแต่ละแหล่ง:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern และคณะ): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">วิกิซอร์ซภาษาจีน</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">ห้องสมุดมหาวิทยาลัยแมคกิลล์</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>ฉบับคัดลอกผ่านการแปลงรูปแบบ แบ่งตอน และจัดเรียงแล้ว แต่ไม่ได้ตรวจทานทีละตัวอักษร ส่วนที่ดัดแปลงจากฉบับคัดลอกภายใต้สัญญาอนุญาต CC BY-SA 4.0 ยังคงอยู่ภายใต้สัญญาอนุญาต CC BY-SA 4.0</p>
+</main>
+
+<main data-lang="hi" lang="hi" data-title="पाठ-संग्रह के स्रोत और लाइसेंस · TaoChronos">
+  <p class="back"><a href="./">← TaoChronos पर वापस जाएँ</a></p>
+  <h1>पाठ-संग्रह के स्रोत और लाइसेंस</h1>
+  <p>TaoChronos जिन शास्त्रीय ग्रंथों का उपयोग करता है, उनके मूल पाठ सार्वजनिक डोमेन में हैं। इस साइट पर मौजूद प्रतिलिपियाँ नीचे दिए गए स्रोतों से ली गई हैं और उनके अपने-अपने लाइसेंस के अनुसार इस्तेमाल की जाती हैं:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern आदि): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">चीनी विकिस्रोत</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">मैकगिल विश्वविद्यालय पुस्तकालय</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>प्रतिलिपियों का प्रारूप बदला गया है, उन्हें खंडों में बाँटा और व्यवस्थित किया गया है, पर उनका अक्षरशः मिलान नहीं किया गया है। CC BY-SA 4.0 के तहत मिली प्रतिलिपियों के रूपांतरण भी CC BY-SA 4.0 के तहत ही रहते हैं।</p>
+</main>
+
+<main data-lang="sa" lang="sa" data-title="ग्रन्थसङ्ग्रहस्य स्रोतांसि अनुज्ञाः च · TaoChronos">
+  <p class="back"><a href="./">← TaoChronos प्रति प्रत्यागच्छतु</a></p>
+  <h1>ग्रन्थसङ्ग्रहस्य स्रोतांसि अनुज्ञाः च</h1>
+  <p>TaoChronos इत्यनेन उपयुक्तानां प्राचीनग्रन्थानां मूलपाठाः सार्वजनिकक्षेत्रे सन्ति। अस्मिन् जालस्थाने स्थिताः प्रतिलिपयः अधोलिखितेभ्यः स्रोतोभ्यः आगताः, स्वस्वानुज्ञानुसारं च उपयुज्यन्ते:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern प्रभृतयः): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">चीनीयविकिस्रोतः</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">मैक्गिल्-विश्वविद्यालयस्य ग्रन्थालयः</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>प्रतिलिपयः प्रारूपपरिवर्तनेन खण्डविभाजनेन विन्यासेन च सज्जीकृताः, न तु अक्षरशः संशोधिताः। CC BY-SA 4.0 इति अनुज्ञया प्राप्तानां प्रतिलिपीनां रूपान्तराणि अपि CC BY-SA 4.0 इति अनुज्ञया एव वर्तन्ते।</p>
+</main>
+
+<main data-lang="he" lang="he" dir="rtl" data-title="מקורות הקורפוס ורישיונות · TaoChronos">
+  <p class="back"><a href="./">→ חזרה ל־TaoChronos</a></p>
+  <h1>מקורות הקורפוס ורישיונות</h1>
+  <p>הטקסטים המקוריים של הכתבים הקלאסיים ש־TaoChronos משתמש בהם הם נחלת הכלל. התעתיקים שבאתר הזה לקוחים מהמקורות שלהלן, ומשמשים בהתאם לרישיונות שלהם:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern ואחרים): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">ויקיטקסט בסינית</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">ספריית אוניברסיטת מקגיל</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>התעתיקים עברו המרת פורמט, חלוקה לקטעים וסידור, ולא הוגהו סימן אחר סימן. עיבודים של תעתיקים ברישיון CC BY-SA 4.0 נשארים ברישיון CC BY-SA 4.0.</p>
+</main>
+
+<main data-lang="de" lang="de" data-title="Korpusquellen und Lizenzen · TaoChronos">
+  <p class="back"><a href="./">← Zurück zu TaoChronos</a></p>
+  <h1>Korpusquellen und Lizenzen</h1>
+  <p>Die klassischen Texte, die TaoChronos verwendet, sind gemeinfrei. Die Transkriptionen auf dieser Website stammen aus den folgenden Quellen und werden gemäß deren Lizenzen verwendet:</p>
+  <ul>
+    <li><a href="https://www.kanripo.org/">Kanseki Repository</a> (Christian Wittern u. a.): <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://zh.wikisource.org/">Chinesischsprachiges Wikisource</a>: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></li>
+    <li><a href="https://cmeta.lctseng.csie.org/prototype/">CMETA (數位中醫校書郎)</a>: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+    <li><a href="https://github.com/mcgill-digital/gynaecology_in_chinese_medicine">McGill University Library</a>: <a href="https://creativecommons.org/publicdomain/mark/1.0/">Public Domain Mark 1.0</a></li>
+    <li><a href="https://jicheng.tw/tcm/copyright.html">JiCheng (中醫笈成)</a>: <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></li>
+  </ul>
+  <p>Die Transkriptionen wurden umformatiert, in Abschnitte gegliedert und geordnet, aber nicht Zeichen für Zeichen Korrektur gelesen. Bearbeitungen von Transkriptionen unter CC BY-SA 4.0 stehen weiterhin unter CC BY-SA 4.0.</p>
 </main>
 </body>
 </html>

@@ -174,3 +174,6 @@ jobs:
         run: tools/typecheck/node_modules/.bin/tsc -p tools/typecheck/tsconfig.worker.json
       - name: The Workers (relay/src, cloud/site/src and security/, with workerd's globals)
         run: tools/typecheck/node_modules/.bin/tsc -p tools/typecheck/tsconfig.workers.json
+      # with the same parser: every key the pages look up, in each of the site's sixteen languages
+      - name: Every page in the site's sixteen languages (the chat page, the console, about and attribution)
+        run: node tools/typecheck/languages.mjs

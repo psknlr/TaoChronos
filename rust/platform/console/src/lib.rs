@@ -36,6 +36,8 @@ use worker::{Context, Delay, Env, Fetch, Headers, Method, Request, RequestInit, 
 
 const PAGE: &str = include_str!("../public/index.html");
 const SCRIPT: &str = include_str!("../public/console.js");
+/// the console's words in its other fourteen languages (console.js has Chinese and English)
+const LANGS: &str = include_str!("../public/console-lang.js");
 const STYLE: &str = include_str!("../public/console.css");
 const LOGO: &str = include_str!("../public/logo.svg");
 
@@ -278,6 +280,7 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
     match (req.method(), path.as_str()) {
         (Method::Get, "/" | "/index.html") => return page(PAGE, "text/html; charset=utf-8", turnstile_on),
         (Method::Get, "/console.js") => return page(SCRIPT, "text/javascript; charset=utf-8", turnstile_on),
+        (Method::Get, "/console-lang.js") => return page(LANGS, "text/javascript; charset=utf-8", turnstile_on),
         (Method::Get, "/console.css") => return page(STYLE, "text/css; charset=utf-8", turnstile_on),
         (Method::Get, "/logo.svg") => return page(LOGO, "image/svg+xml", turnstile_on),
         (Method::Get, "/auth/config") => {
