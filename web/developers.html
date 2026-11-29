@@ -13,7 +13,7 @@
 </head>
 <body>
 <header class="top"><a class="brand" href="./"><img src="assets/logo.svg" alt="" width="24" height="24"><span>道乃久 · TaoChronos</span></a></header>
-<nav class="langs" aria-label="语言 · Language"><a href="?lang=zh" data-lang="zh" lang="zh-CN">简体中文</a> <a href="?lang=zh-Hant" data-lang="zh-Hant" lang="zh-Hant">繁體中文</a> <a href="?lang=en" data-lang="en" lang="en">English</a> <a href="?lang=fr" data-lang="fr" lang="fr">Français</a> <a href="?lang=es" data-lang="es" lang="es">Español</a> <a href="?lang=ru" data-lang="ru" lang="ru">Русский</a> <a href="?lang=ms" data-lang="ms" lang="ms">Bahasa Melayu</a> <a href="?lang=ja" data-lang="ja" lang="ja">日本語</a> <a href="?lang=ko" data-lang="ko" lang="ko">한국어</a> <a href="?lang=vi" data-lang="vi" lang="vi">Tiếng Việt</a> <a href="?lang=th" data-lang="th" lang="th">ไทย</a> <a href="?lang=hi" data-lang="hi" lang="hi">हिन्दी</a> <a href="?lang=sa" data-lang="sa" lang="sa">संस्कृतम्</a> <a href="?lang=de" data-lang="de" lang="de">Deutsch</a></nav>
+<nav class="langs" aria-label="语言 · Language"><a href="?lang=zh" data-lang="zh" lang="zh-CN">简体中文</a> <a href="?lang=zh-Hant" data-lang="zh-Hant" lang="zh-Hant">繁體中文</a> <a href="?lang=en" data-lang="en" lang="en">English</a> <a href="?lang=fr" data-lang="fr" lang="fr">Français</a> <a href="?lang=es" data-lang="es" lang="es">Español</a> <a href="?lang=ru" data-lang="ru" lang="ru">Русский</a> <a href="?lang=ar" data-lang="ar" lang="ar">العربية</a> <a href="?lang=ms" data-lang="ms" lang="ms">Bahasa Melayu</a> <a href="?lang=ja" data-lang="ja" lang="ja">日本語</a> <a href="?lang=ko" data-lang="ko" lang="ko">한국어</a> <a href="?lang=vi" data-lang="vi" lang="vi">Tiếng Việt</a> <a href="?lang=th" data-lang="th" lang="th">ไทย</a> <a href="?lang=hi" data-lang="hi" lang="hi">हिन्दी</a> <a href="?lang=sa" data-lang="sa" lang="sa">संस्कृतम्</a> <a href="?lang=he" data-lang="he" lang="he">עברית</a> <a href="?lang=de" data-lang="de" lang="de">Deutsch</a></nav>
 <main data-lang="zh" lang="zh-CN" data-title="道乃久开发者接口 · 开发者指南">
 <h1>道乃久开发者接口 · 开发者指南</h1>
 <p>道乃久开发者接口（<code>https://api.impf.ai</code>）为你的程序提供三项能力：<strong>Tao-R1</strong>——面向中医古籍的推理模型，采用与 OpenAI 兼容的 Chat Completions 格式；对古籍全量语料的<strong>证据检索</strong>；以及<strong>引文核验</strong>——核对一段引文是否确在所称之处。每一条证据回答都附有它所依据的原文段落。</p>
@@ -1057,6 +1057,180 @@ X-Tao-Quota-Reset: 1795910400</code></pre>
 <ul><li>Для каждого запроса семь дней хранятся: продукт, модель, результат, засчитан ли он, и его токены. Ни промпты, ни ответы не хранятся — кроме ответа на идемпотентный запрос, который хранится сутки, чтобы ответить на его повтор.</li><li>Сообщения чата отправляются через закрытый шлюз поставщику модели, чтобы получить ответ. Больше ничего вашего с ними не передаётся: ни ключа, ни cookie, ни заголовков.</li><li>Ответы — это исследовательские материалы о классических текстах, а не медицинские советы.</li></ul>
 <h2 id="ru-21">Помощь</h2>
 <p>Когда пишете нам, укажите <code>X-Request-Id</code> вызова, а также ID аккаунта и ID организации — оба показаны в консоли. В консоли также видны ваша квота, последние запросы и использование по дням.</p>
+</main>
+<main data-lang="ar" lang="ar" dir="rtl" data-title="TaoChronos API · دليل المطوّرين">
+<h1>TaoChronos API · دليل المطوّرين</h1>
+<p>تمنح واجهة TaoChronos البرمجية على <code>https://api.impf.ai</code> برامجك ثلاثة أمور: <strong>Tao-R1</strong>، وهو نموذج استدلال لنصوص الطب الصيني الكلاسيكية بصيغة Chat Completions المتوافقة مع OpenAI؛ و<strong>البحث عن الأدلة</strong> في المدوّنة الكاملة للنصوص الكلاسيكية؛ و<strong>التحقق من الاقتباسات</strong>، الذي يتأكد من أن الاقتباس موجود حيث يُقال إنه موجود. وتأتي كل إجابة بالأدلة مصحوبةً بالمقاطع التي تستند إليها.</p>
+<p>يتناول هذا الدليل الحصول على مفتاح، وإجراء الاستدعاءات، والحصة اليومية والحدود، والأخطاء، والممارسات الجيدة. وتقع كل المسارات أدناه تحت العنوان الأساسي <code>https://api.impf.ai/v1</code>.</p>
+<nav class="toc" aria-label="TaoChronos API · دليل المطوّرين"><ol><li><a href="#ar-1">البدء في خمس دقائق</a></li><li><a href="#ar-2">المفاتيح والمصادقة</a></li><li><a href="#ar-3">البدء السريع</a></li><li><a href="#ar-9">إكمالات المحادثة</a></li><li><a href="#ar-11">النماذج</a></li><li><a href="#ar-12">البحث عن الأدلة</a></li><li><a href="#ar-13">التحقق من الاقتباسات</a></li><li><a href="#ar-14">الحصة اليومية</a></li><li><a href="#ar-15">الحدود</a></li><li><a href="#ar-16">تكرار الطلب بأمان</a></li><li><a href="#ar-17">الأخطاء</a></li><li><a href="#ar-18">الاستخدام والحدود والسجلات</a></li><li><a href="#ar-19">الممارسات الجيدة</a></li><li><a href="#ar-20">البيانات والخصوصية</a></li><li><a href="#ar-21">المساعدة</a></li></ol></nav>
+<h2 id="ar-1">البدء في خمس دقائق</h2>
+<ol><li>سجّل في <a href="https://console.impf.ai">console.impf.ai</a> بعنوان بريدك الإلكتروني: سيُرسَل إليه رمز. ويمكنك بعد ذلك إضافة مفتاح مرور أو كلمة مرور.</li><li>افتح <strong>مفاتيح API</strong> وأنشئ مفتاحًا: سمِّه، واختر <strong>الاختبار</strong> أو <strong>الإنتاج</strong>، وأبقِ الصلاحيات التي تحتاج إليها. يتطلب مفتاح الإنتاج تأكيدًا بمفتاح المرور. ولا يُعرض المفتاح إلا <strong>مرة واحدة</strong>: انسخه حينها.</li><li>احفظ المفتاح على خادمك، في متغير بيئة مثلًا.</li><li>أجرِ استدعاءك الأول.</li><li>اطّلع على ما تبقّى من حصة اليوم.</li></ol>
+<pre dir="ltr"><code class="language-bash">export TAO_API_KEY="tao_live_…"</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/chat/completions \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "Tao-R1", "messages": [{"role": "user", "content": "桂枝汤主治何证？"}]}'</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/limits -H "Authorization: Bearer $TAO_API_KEY"</code></pre>
+<p class="note">لا ترسل الواجهة ترويسات CORS، لذا لا تستطيع صفحة ويب استدعاءها. استدعِها من خادمك، ولا تضع مفتاحًا أبدًا في صفحة ويب أو في حزمة تطبيق أو في مستودع.</p>
+<h2 id="ar-2">المفاتيح والمصادقة</h2>
+<p>يحمل كل استدعاء مفتاحًا في الترويسة <code>Authorization</code>: <code>Authorization: Bearer tao_live_…</code>.</p>
+<ul><li>يبدو المفتاح هكذا: <code>tao_live_…</code> أو <code>tao_test_…</code>. وكلاهما يستهلك حصتك اليومية؛ فالبيئة تسمية لاستخدامك الخاص، ولا يستهلك الرصيدَ إلا مفتاحُ الإنتاج، حيث تُدفع الاستدعاءات بالرصيد.</li><li>ينتمي المفتاح إلى مشروع في مؤسستك، وإليك أنت، <strong>مالكه</strong>: فاستدعاءاته تُحتسب من حصتك. ولا يزيدها مفتاح آخر.</li><li>الأحرف السبعة الأخيرة من المفتاح مجموع اختباري: يُرفض فورًا المفتاح الذي كُتب خطأً أو اقتُطع (<code>401 invalid_key</code>).</li><li>أبطِل المفتاح من وحدة التحكم (يتطلب مفتاح الإنتاج تأكيدًا بمفتاح المرور). ويُرفض المفتاح المُبطَل فورًا (<code>401 revoked_key</code>).</li></ul>
+<p>تُختار صلاحيات المفتاح عند إنشائه:</p>
+<div class="table"><table><thead><tr><th>الصلاحية</th><th>تسمح بـ</th></tr></thead><tbody><tr><td><code>chat:completions</code></td><td><code>POST /v1/chat/completions</code></td></tr><tr><td><code>models:read</code></td><td><code>GET /v1/models</code></td></tr><tr><td><code>evidence:search</code></td><td><code>POST /v1/evidence/search</code></td></tr><tr><td><code>citations:verify</code></td><td><code>POST /v1/citations/verify</code></td></tr><tr><td><code>usage:read</code></td><td><code>GET /v1/usage</code> و<code>GET /v1/requests/{id}</code></td></tr></tbody></table></div>
+<p>يُرفض الاستدعاء الذي يتجاوز صلاحيات مفتاحه (<code>403 scope</code>).</p>
+<h2 id="ar-3">البدء السريع</h2>
+<h3 id="ar-4">curl</h3>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/evidence/search \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "桂枝汤 汗出 恶风", "k": 5}'</code></pre>
+<h3 id="ar-5">Python، باستخدام OpenAI SDK</h3>
+<p>يقبل أي عميل لـ Chat Completions هذه الواجهةَ عنوانًا أساسيًا له.</p>
+<pre dir="ltr"><code class="language-python">import os
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+answer = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "桂枝汤主治何证？"}],
+    max_tokens=2048,
+)
+print(answer.choices[0].message.content)</code></pre>
+<h3 id="ar-6">Python، بالبث المتدفق</h3>
+<pre dir="ltr"><code class="language-python">stream = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "麻黄汤与桂枝汤何别？"}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="", flush=True)</code></pre>
+<h3 id="ar-7">JavaScript أو TypeScript (على Node 18 أو أحدث، وDeno، وWorkers)</h3>
+<pre dir="ltr"><code class="language-ts">const res = await fetch("https://api.impf.ai/v1/chat/completions", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.TAO_API_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }),
+});
+if (!res.ok) throw new Error(`${res.status} ${(await res.json()).error.code}`);
+const answer = await res.json();
+console.log(answer.choices[0].message.content);
+console.log(res.headers.get("X-Tao-Quota-Remaining"), "calls left today");</code></pre>
+<h3 id="ar-8">Python، بالمكتبة القياسية وحدها</h3>
+<pre dir="ltr"><code class="language-python">import json, os, urllib.request
+
+def tao(path, body):
+    req = urllib.request.Request(
+        f"https://api.impf.ai{path}", data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {os.environ['TAO_API_KEY']}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.load(r)
+
+hits = tao("/v1/evidence/search", {"query": "桂枝汤 汗出 恶风", "k": 5})
+for c in hits["data"]["citations"]:
+    print(c["passage_id"])</code></pre>
+<h2 id="ar-9">إكمالات المحادثة</h2>
+<p><code>POST /v1/chat/completions</code> (الصلاحية <code>chat:completions</code>): محادثة النموذج بصيغة Chat Completions. تقبل الواجهة مجموعة جزئية موثّقة من هذه الصيغة وتقرؤها بصرامة: يُرفض كل حقل لا تقبله (<code>400 unsupported_field</code>)، ولا يُتجاهل بصمت أبدًا.</p>
+<pre dir="ltr"><code class="language-json">{
+  "model": "Tao-R1",
+  "messages": [
+    { "role": "system", "content": "Answer with the passages you rely on." },
+    { "role": "user", "content": "桂枝汤主治何证？" }
+  ],
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "stream": false
+}</code></pre>
+<div class="table"><table><thead><tr><th>الحقل</th><th>القيم</th><th>ملاحظات</th></tr></thead><tbody><tr><td><code>model</code></td><td><code>Tao-R1</code></td><td>يسرد <code>GET /v1/models</code> النماذج التي يحق لمفتاحك استدعاؤها</td></tr><tr><td><code>messages</code></td><td>من 1 إلى 64</td><td>الأدوار <code>system</code> و<code>user</code> و<code>assistant</code> و<code>tool</code>؛ نص، أو أجزاء نصية (<code>{"type": "text", "text": …}</code>)؛ دون صور</td></tr><tr><td><code>max_tokens</code> أو <code>max_completion_tokens</code></td><td>من 1 إلى 8,192</td><td>القيمة 4,096 إن لم يُحدَّد أيٌّ منهما؛ ويُحتسب استدلال Tao-R1 ضمنها</td></tr><tr><td><code>temperature</code></td><td>من 0 إلى 1</td><td>القيمة 0 هي الأقل عشوائية</td></tr><tr><td><code>top_p</code></td><td>أكبر من 0 وحتى 1</td><td></td></tr><tr><td><code>stop</code></td><td>من 1 إلى 4 نصوص</td><td></td></tr><tr><td><code>stream</code>، <code>stream_options.include_usage</code></td><td></td><td>أحداث يرسلها الخادم (SSE)؛ ويأتي الاستخدام في الحدث الأخير عند طلبه</td></tr><tr><td><code>tools</code> (من 1 إلى 32 دالة)، <code>tool_choice</code></td><td></td><td>يشغّل برنامجك الأدوات ويعيد إرسال نتائجها</td></tr><tr><td><code>n</code></td><td>1</td><td>إجابة واحدة لكل طلب</td></tr></tbody></table></div>
+<p>الإجابة كائن <code>chat.completion</code> (أو أحداث <code>chat.completion.chunk</code> عند البث المتدفق) فيه <code>"model": "Tao-R1"</code>، وقيمة <code>"id"</code> فيه هي معرّف طلبك، وهي نفسها قيمة الترويسة <code>X-Request-Id</code>. ولا يحمل إلا حقول البروتوكول — الدور والمحتوى واستدعاءات الأدوات والاستدلال وسبب الانتهاء والاستخدام — لذا يمكن إعادة رسالته كما وصلت تمامًا.</p>
+<p><strong>الاستدلال.</strong> يستدل Tao-R1 قبل أن يجيب. ويأتي استدلاله في <code>reasoning_details</code> ضمن رسالة المساعد (بصيغ تحمل أسماء <code>Tao-…</code>). وفي حلقة الأدوات، أعِد رسالة المساعد مع <code>reasoning_details</code> الخاصة بها في الدور التالي.</p>
+<p><strong>البث المتدفق.</strong> البث سلسلة من أحداث <code>data:</code> تنتهي بـ <code>data: [DONE]</code>. والبث الذي يفشل بعد أن يبدأ ينتهي بحدث <code>{"error": {…}}</code>.</p>
+<h3 id="ar-10">استدعاءات الأدوات</h3>
+<p>قد يطلب النموذج من برنامجك تشغيل أداة؛ فيشغّلها برنامجك ويعيد إرسال النتيجة. كل جولة طلب واحد، وتُحتسب كل جولة مرة واحدة: فالسؤال والبحث والإجابة النهائية ثلاثة طلبات.</p>
+<pre dir="ltr"><code class="language-python">import json, os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+tools = [{"type": "function", "function": {
+    "name": "search_classics",
+    "description": "Search the classical texts of Chinese medicine",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+
+def search_classics(query):
+    res = client.post("/evidence/search", body={"query": query, "k": 5}, cast_to=httpx.Response)
+    return res.json()["data"]["text"]
+
+messages = [{"role": "user", "content": "桂枝汤出自何书？主治何证？请引原文。"}]
+for _ in range(4):
+    reply = client.chat.completions.create(model="Tao-R1", messages=messages, tools=tools)
+    message = reply.choices[0].message
+    messages.append(message.model_dump(exclude_none=True))  # as it came, its reasoning included
+    if not message.tool_calls:
+        print(message.content)
+        break
+    for call in message.tool_calls:
+        result = search_classics(**json.loads(call.function.arguments))
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": result})</code></pre>
+<h2 id="ar-11">النماذج</h2>
+<p>يسرد <code>GET /v1/models</code> (الصلاحية <code>models:read</code>) النماذج التي يحق لمفتاحك استدعاؤها. ولا يُحتسب منه شيء من حصتك.</p>
+<pre dir="ltr"><code class="language-json">{
+  "object": "list",
+  "data": [{
+    "id": "Tao-R1", "object": "model",
+    "capabilities": { "streaming": true, "tools": true, "reasoning": true },
+    "limits": { "max_output_tokens": 8192, "default_output_tokens": 4096, "max_messages": 64 }
+  }]
+}</code></pre>
+<h2 id="ar-12">البحث عن الأدلة</h2>
+<p>يبحث <code>POST /v1/evidence/search</code> (الصلاحية <code>evidence:search</code>) في المدوّنة الكاملة للنصوص الكلاسيكية، ويجيب بالمقاطع التي عثر عليها.</p>
+<pre dir="ltr"><code class="language-json">{ "query": "桂枝汤 汗出 恶风", "k": 10, "after": 200, "before": 1600, "books": ["伤寒论"] }</code></pre>
+<div class="table"><table><thead><tr><th>الحقل</th><th>القيم</th><th>ملاحظات</th></tr></thead><tbody><tr><td><code>query</code></td><td>نص، من 1 إلى 500 حرف</td><td>سؤال أو مصطلحات أو عبارة</td></tr><tr><td><code>k</code></td><td>من 1 إلى 50، والافتراضي 10</td><td>عدد المقاطع</td></tr><tr><td><code>after</code>، <code>before</code></td><td>سنوات، من −5000 إلى 5000</td><td>المقاطع المؤرَّخة ضمن هذه الفترة فقط</td></tr><tr><td><code>books</code></td><td>من 1 إلى 20 عنوانًا</td><td>هذه المؤلفات فقط</td></tr></tbody></table></div>
+<h2 id="ar-13">التحقق من الاقتباسات</h2>
+<p>يبحث <code>POST /v1/citations/verify</code> (الصلاحية <code>citations:verify</code>) عن الاقتباس حرفيًا، ثم بعد توحيد الحروف البديلة، ويبيّن موضعه.</p>
+<pre dir="ltr"><code class="language-json">{ "quote": "太阳之为病，脉浮，头项强痛而恶寒。", "passage_id": "shanghanlun:1" }</code></pre>
+<p>طول <code>quote</code> من 1 إلى 2,000 حرف؛ و<code>passage_id</code> اختياري، ويحدّد الموضع الذي يُقال إن الاقتباس موجود فيه.</p>
+<p>يجيب البحث والتحقق بالشكل نفسه:</p>
+<pre dir="ltr"><code class="language-json">{
+  "id": "req_…",
+  "object": "evidence.search",
+  "created": 1795824000,
+  "data": {
+    "result": { "…": "the tool's own result" },
+    "citations": [{ "passage_id": "…" }],
+    "summary": "…",
+    "text": "the result, compacted for a language model"
+  },
+  "usage": { "credits": 0, "environment": "live", "price_version": "p…" }
+}</code></pre>
+<p><code>data.result</code> هي النتيجة الخاصة بأداة المدوّنة، ويتبع شكلها الأداة. و<code>data.text</code> هي النتيجة نفسها مضغوطةً لنموذج لغوي، إن أردت أن تمرّرها إلى نموذج.</p>
+<h2 id="ar-14">الحصة اليومية</h2>
+<p>لكل شخص مسجَّل حصة يومية واحدة، تتشاركها المحادثة والبحث عن الأدلة والتحقق من الاقتباسات، أيًّا كان المفتاح أو المشروع أو المؤسسة أو النموذج الذي تأتي عبره الاستدعاءات:</p>
+<div class="table"><table><thead><tr><th>المستوى</th><th>في اليوم</th><th>في آنٍ واحد</th></tr></thead><tbody><tr><td>قياسي (الجميع)</td><td>5</td><td>1</td></tr><tr><td>VIP الفائق (يحدّدهم مسؤولو الخدمة)</td><td>1,000</td><td>4</td></tr></tbody></table></div>
+<p>تتجدد الحصة عند <strong>00:00 UTC</strong> (08:00 بتوقيت سنغافورة). ويخبرك <code>GET /v1/limits</code> بمستواك.</p>
+<ul><li><strong>يُحتسب:</strong> الطلب المقبول والمُرسَل إلى الخدمة، سواء أجابت أم فشل أم نفد وقته أم غادرت قبل انتهائه؛ وكل طلب قد يكون نُفِّذ (اتصال انقطع أثناءه، أو أداة فشلت أثناء تشغيلها).</li><li><strong>لا يُحتسب:</strong> الطلب المرفوض قبل تنفيذه (بسبب جسمه أو صلاحيته أو أحد الحدود)؛ والتكرار الذي يُجاب عنه من إجابة سابقة (<code>Idempotency-Key</code>)؛ والطلب الذي تقول الخدمة إنها رفضته دون تنفيذه — وعندئذ تقول الإجابة <code>nothing was counted</code>.</li></ul>
+<p>تحمل كل إجابة عن طلب محتسب ما تبقّى من الحصة:</p>
+<pre dir="ltr"><code class="language-text">X-Tao-Quota-Limit: 5
+X-Tao-Quota-Remaining: 3
+X-Tao-Quota-Reset: 1795910400</code></pre>
+<p><code>X-Tao-Quota-Reset</code> هو موعد 00:00 UTC التالي بثواني Unix. وعند نفاد الحصة تأتي الإجابة <code>429 daily_quota_exceeded</code>، مع ترويسة <code>Retry-After</code> تمتد حتى منتصف الليل بتوقيت UTC.</p>
+<h2 id="ar-15">الحدود</h2>
+<div class="table"><table><thead><tr><th>الحد</th><th>القيمة</th><th>الرفض</th></tr></thead><tbody><tr><td>الاستدعاءات لكل مفتاح</td><td>60 في الدقيقة</td><td><code>429 rate</code></td></tr><tr><td>الطلبات الجارية لكل مفتاح</td><td>2</td><td><code>429 concurrency</code></td></tr><tr><td>الطلبات الجارية لكل مؤسسة</td><td>4</td><td><code>429 concurrency</code></td></tr><tr><td>الطلبات الجارية لكل شخص</td><td>1 (VIP الفائق: 4)</td><td><code>429 user_concurrency</code></td></tr><tr><td>الاستدعاءات لكل شخص في اليوم</td><td>5 (VIP الفائق: 1,000)</td><td><code>429 daily_quota_exceeded</code></td></tr><tr><td>جسم الطلب</td><td>64 KiB</td><td><code>413 too_large</code></td></tr></tbody></table></div>
+<p>تحمل كل استجابة <code>429</code> الترويسة <code>Retry-After</code>، بالثواني.</p>
+<h2 id="ar-16">تكرار الطلب بأمان</h2>
+<p>أرسل مع طلب POST ترويسة <code>Idempotency-Key</code> من 1 إلى 255 حرفًا مرئيًا. فالقيمة نفسها مع الطلب نفسه، خلال يوم واحد، في المشروع والبيئة نفسيهما، يُجاب عنها بالإجابة الأولى (<code>Idempotent-Replayed: true</code>) وتُحتسب مرة واحدة، أيًّا كان مفتاح API الذي يرسلها.</p>
+<div class="table"><table><thead><tr><th>الحالة</th><th>الإجابة</th></tr></thead><tbody><tr><td>طلب آخر بالقيمة نفسها</td><td><code>422 idempotency_conflict</code></td></tr><tr><td>الطلب الأول لا يزال قيد التنفيذ</td><td><code>409 request_in_progress</code>، مع <code>Retry-After: 1</code></td></tr><tr><td>انتهى الطلب الأول دون نتيجة معروفة</td><td><code>409 request_outcome_unknown</code>: لا يُنفَّذ مرة أخرى</td></tr><tr><td>كان الطلب الأول بثًا متدفقًا</td><td><code>409 stream_replay_unavailable</code>: البث لا يُحفظ ولا يُنفَّذ مرة أخرى</td></tr><tr><td>رُفض الطلب الأول قبل تنفيذه</td><td>يُنفَّذ التكرار</td></tr></tbody></table></div>
+<p>استخدم قيمة جديدة لكل طلب جديد، والقيمة نفسها عند إعادة محاولة الطلب نفسه.</p>
+<h2 id="ar-17">الأخطاء</h2>
+<p>الخطأ كائن JSON يحمل معرّف الطلب وكائن <code>error</code>:</p>
+<pre dir="ltr"><code class="language-json">{ "id": "req_…", "error": { "type": "rate_limit", "code": "daily_quota_exceeded", "message": "your daily allowance of 5 requests is spent; it renews at 00:00 UTC" } }</code></pre>
+<div class="table"><table><thead><tr><th>رمز الحالة</th><th><code>type</code></th><th>بعض قيم <code>code</code></th><th>إعادة المحاولة؟</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td><code>json</code>، <code>field</code>، <code>unsupported_field</code>، <code>unsupported_content</code>، <code>type</code>، <code>length</code>، <code>range</code>، <code>value</code>، <code>idempotency_key</code></td><td>لا: صحّح الطلب</td></tr><tr><td>401</td><td><code>authentication</code></td><td><code>missing_key</code>، <code>invalid_key</code>، <code>revoked_key</code>، <code>expired_key</code></td><td>لا: صحّح المفتاح</td></tr><tr><td>402</td><td><code>insufficient_credits</code></td><td><code>credits</code>، <code>project_limit</code></td><td>بعد إضافة رصيد</td></tr><tr><td>403</td><td><code>permission</code></td><td><code>scope</code>، <code>user_binding_required</code>، <code>member_suspended</code>، <code>user_suspended</code>، <code>model_access</code></td><td>لا</td></tr><tr><td>404</td><td><code>not_found</code></td><td><code>model_not_found</code>، <code>request</code>، <code>path</code></td><td>لا</td></tr><tr><td>409</td><td><code>conflict</code></td><td><code>request_in_progress</code>، <code>request_outcome_unknown</code>، <code>stream_replay_unavailable</code></td><td><code>request_in_progress</code> فقط، بعد <code>Retry-After</code></td></tr><tr><td>413</td><td><code>invalid_request</code></td><td><code>too_large</code></td><td>لا</td></tr><tr><td>422</td><td><code>invalid_request</code></td><td><code>tool_refused</code>، <code>idempotency_conflict</code></td><td>لا</td></tr><tr><td>429</td><td><code>rate_limit</code></td><td><code>daily_quota_exceeded</code>، <code>user_concurrency</code>، <code>rate</code>، <code>concurrency</code>، <code>address</code>، <code>model_busy</code></td><td>نعم، بعد <code>Retry-After</code></td></tr><tr><td>502، 503، 504</td><td><code>unavailable</code></td><td><code>model_error</code>، <code>model_unavailable</code>، <code>model_timeout</code>، <code>model_stalled</code>، <code>tool_failed</code>، <code>corpus</code>، <code>corpus_timeout</code></td><td>نعم، مع تراجع تدريجي (backoff)</td></tr></tbody></table></div>
+<p>تجد في رسالة الفشل ما إذا كان قد احتُسب (<code>nothing was counted</code> أو <code>counted</code>)، وكذلك في <code>X-Tao-Quota-Remaining</code>. وتحمل كل إجابة <code>X-Request-Id</code>: سجّله، واذكره عند مراسلتنا.</p>
+<h2 id="ar-18">الاستخدام والحدود والسجلات</h2>
+<ul><li><code>GET /v1/limits</code>: مفتاحك، ومعدّله، وما هو قيد التنفيذ، وطريقة دفع الاستدعاءات، وحصتك (<code>user_quota</code>: <code>tier</code>، <code>limit</code>، <code>concurrency</code>، <code>used</code>، <code>in_flight</code>، <code>remaining</code>، <code>reset_at</code>).</li><li><code>GET /v1/usage?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code> (الصلاحية <code>usage:read</code>): استدعاءات مشروع مفتاحك، والاستدعاءات المحتسبة، والإخفاقات، والطلبات المرفوضة، وtokens، مقسّمةً حسب اليوم والمنتج والبيئة. والتاريخان كلاهما افتراضيًا اليوم، بتوقيت UTC.</li><li><code>GET /v1/requests/{id}</code> (الصلاحية <code>usage:read</code>): سجل طلب واحد — منتجه، ونموذجه، ونتيجته (<code>succeeded</code>، <code>failed</code>، <code>cancelled</code>، <code>unknown</code>، <code>released</code>)، وما إذا كان قد احتُسب، وtokens الخاصة به — لمدة سبعة أيام، ولمفاتيح مالكه في مؤسسته.</li><li><code>GET /v1</code>، دون مفتاح: وصف الخدمة — منتجاتها، ونماذجها، ومستويات الحصة، وعنوان هذا الدليل.</li></ul>
+<h2 id="ar-19">الممارسات الجيدة</h2>
+<ul><li>احفظ المفاتيح على خادمك. واستخدم مفتاحًا واحدًا لكل خدمة أو بيئة، كي تتمكن من إبطال أحدها دون إيقاف البقية.</li><li>عند إعادة محاولة طلب POST، أرسل <code>Idempotency-Key</code> نفسه: فلن تُنفَّذ إعادة المحاولة مرتين، ولن تُحتسب مرتين.</li><li>لا تُعِد المحاولة إلا لما قد ينجح لاحقًا — <code>429</code> و<code>5xx</code> — بعد <code>Retry-After</code> الذي تعطيه الإجابة، أو بتراجع أُسّي مع قدر من العشوائية (jitter). ولا تُعِد محاولة <code>400</code> أو <code>401</code> أو <code>403</code> أو <code>422</code>.</li><li>راقب <code>X-Tao-Quota-Remaining</code>، واجعل حلقات الأدوات قصيرة: فكل جولة طلب.</li><li>استخدم البث المتدفق للإجابات الطويلة، كي يراها مستخدموك أثناء وصولها.</li><li>اعتبر النتيجة <code>unknown</code> محتسبة: فقد احتُسبت فعلًا.</li><li>اقتبس المقاطع التي تستند إليها الإجابة: يحدّد <code>data.citations</code> و<code>passage_id</code> موضع كل منها.</li></ul>
+<h2 id="ar-20">البيانات والخصوصية</h2>
+<ul><li>يُحفظ عن كل طلب، لمدة سبعة أيام: منتجه، ونموذجه، ونتيجته، وما إذا كان قد احتُسب، وtokens الخاصة به. ولا تُحفظ أي مطالبة (prompt) ولا أي إجابة، باستثناء إجابة الطلب الذي يحمل مفتاح عدم التكرار، ليوم واحد، للإجابة عن تكراره.</li><li>تُرسَل رسائل المحادثة، عبر بوابة خاصة، إلى مزوّد النموذج ليُجيب عنها. ولا يُرسَل معها شيء آخر يخصّك: لا مفتاح، ولا ملف Cookie، ولا ترويسة.</li><li>الإجابات مادة بحثية عن النصوص الكلاسيكية، وليست نصيحة طبية.</li></ul>
+<h2 id="ar-21">المساعدة</h2>
+<p>عند مراسلتنا، اذكر <code>X-Request-Id</code> الخاص بالاستدعاء، ومعرّف حسابك ومعرّف مؤسستك — وكلاهما معروض في وحدة التحكم. وتعرض وحدة التحكم أيضًا حصتك، وأحدث طلباتك، واستخدامك حسب اليوم.</p>
 </main>
 <main data-lang="ms" lang="ms" data-title="API TaoChronos · Panduan pembangun">
 <h1>API TaoChronos · Panduan pembangun</h1>
@@ -2275,6 +2449,180 @@ X-Tao-Quota-Reset: 1795910400</code></pre>
 <ul><li>प्रत्येकस्य अनुरोधस्य सप्त दिनानि यावत् रक्ष्यते: तस्य उत्पादः, प्रतिरूपम्, परिणामः, सः गणितः न वा, तस्य tokens च। न कोऽपि prompt न किमपि उत्तरं रक्ष्यते, idempotent-अनुरोधस्य उत्तरं विना, यत् तस्य पुनरनुरोधस्य उत्तराय एकं दिनं रक्ष्यते।</li><li>संवादसन्देशाः उत्तरार्थं निजेन gateway इत्यनेन प्रतिरूपस्य प्रदात्रे प्रेष्यन्ते। तैः सह भवतः अन्यत् किमपि न गच्छति: न कुञ्चिका, न Cookie, न header।</li><li>उत्तराणि प्राचीनग्रन्थविषयकम् अनुसन्धानसाहित्यम्, न तु वैद्यकीयपरामर्शः।</li></ul>
 <h2 id="sa-21">साहाय्यम्</h2>
 <p>अस्मभ्यं लिखन् आह्वानस्य <code>X-Request-Id</code>, स्वकीयं सदस्यतापरिचयाङ्कं संस्थापरिचयाङ्कं च ददातु — उभौ नियन्त्रणपटले दर्शितौ। नियन्त्रणपटलं भवतः नियतांशं, नवीनतमान् अनुरोधान्, दिनानुसारं उपयोगं च अपि दर्शयति।</p>
+</main>
+<main data-lang="he" lang="he" dir="rtl" data-title="TaoChronos API · מדריך למפתחים">
+<h1>TaoChronos API · מדריך למפתחים</h1>
+<p>ה־API של TaoChronos, בכתובת <code>https://api.impf.ai</code>, מעניק לתוכנות שלך שלושה דברים: <strong>Tao-R1</strong>, מודל היסק לכתבים הקלאסיים של הרפואה הסינית, בפורמט Chat Completions התואם ל־OpenAI; <strong>חיפוש ראיות</strong> בקורפוס המלא של הכתבים הקלאסיים; ו<strong>אימות ציטוטים</strong>, שבודק שציטוט אכן נמצא במקום שבו נטען שהוא נמצא. כל תשובת ראיות מגיעה עם הקטעים שעליהם היא נשענת.</p>
+<p>המדריך הזה עוסק בקבלת מפתח, בביצוע קריאות, במכסה היומית ובמגבלות, בשגיאות ובשיטות עבודה מומלצות. כל הנתיבים שלהלן נמצאים תחת כתובת הבסיס <code>https://api.impf.ai/v1</code>.</p>
+<nav class="toc" aria-label="TaoChronos API · מדריך למפתחים"><ol><li><a href="#he-1">מתחילים בחמש דקות</a></li><li><a href="#he-2">מפתחות ואימות</a></li><li><a href="#he-3">התחלה מהירה</a></li><li><a href="#he-9">השלמות שיחה</a></li><li><a href="#he-11">מודלים</a></li><li><a href="#he-12">חיפוש ראיות</a></li><li><a href="#he-13">אימות ציטוטים</a></li><li><a href="#he-14">המכסה היומית</a></li><li><a href="#he-15">מגבלות</a></li><li><a href="#he-16">חזרה בטוחה על בקשה</a></li><li><a href="#he-17">שגיאות</a></li><li><a href="#he-18">שימוש, מגבלות ורשומות</a></li><li><a href="#he-19">שיטות עבודה מומלצות</a></li><li><a href="#he-20">נתונים ופרטיות</a></li><li><a href="#he-21">עזרה</a></li></ol></nav>
+<h2 id="he-1">מתחילים בחמש דקות</h2>
+<ol><li>נרשמים ב־<a href="https://console.impf.ai">console.impf.ai</a> עם כתובת הדוא״ל: נשלח אליה קוד. אחר כך אפשר להוסיף מפתח גישה או סיסמה.</li><li>פותחים את <strong>מפתחות API</strong> ויוצרים מפתח: נותנים לו שם, בוחרים <strong>בדיקה</strong> או <strong>ייצור</strong>, ומשאירים את ההרשאות הנדרשות. מפתח ייצור דורש אישור עם מפתח הגישה. המפתח מוצג <strong>פעם אחת בלבד</strong>: יש להעתיק אותו מיד.</li><li>שומרים את המפתח בשרת, למשל במשתנה סביבה.</li><li>מבצעים את הקריאה הראשונה.</li><li>בודקים כמה נותר מהמכסה של היום.</li></ol>
+<pre dir="ltr"><code class="language-bash">export TAO_API_KEY="tao_live_…"</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/chat/completions \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "Tao-R1", "messages": [{"role": "user", "content": "桂枝汤主治何证？"}]}'</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/limits -H "Authorization: Bearer $TAO_API_KEY"</code></pre>
+<p class="note">ה־API אינו שולח כותרות CORS, ולכן דף אינטרנט לא יכול לקרוא לו. יש לקרוא לו מהשרת, ולעולם לא לשים מפתח בדף אינטרנט, בחבילת אפליקציה או במאגר קוד.</p>
+<h2 id="he-2">מפתחות ואימות</h2>
+<p>כל קריאה נושאת מפתח בכותרת <code>Authorization</code>: <code>Authorization: Bearer tao_live_…</code>.</p>
+<ul><li>מפתח נראה כך: <code>tao_live_…</code> או <code>tao_test_…</code>. שניהם צורכים מהמכסה היומית שלך; הסביבה היא תווית לשימושך בלבד, ורק מפתח ייצור צורך קרדיטים, במקום שבו הקריאות משולמות בקרדיטים.</li><li>מפתח שייך לפרויקט בארגון שלך, וגם לך, <strong>הבעלים</strong> שלו: הקריאות שלו נספרות במכסה שלך. מפתח נוסף אינו מגדיל אותה.</li><li>שבעת התווים האחרונים של מפתח הם סכום ביקורת: מפתח שהוקלד בטעות או נקטע נדחה מיד (<code>401 invalid_key</code>).</li><li>ביטול מפתח נעשה במסוף (מפתח ייצור דורש אישור עם מפתח הגישה). מפתח שבוטל נדחה מיד (<code>401 revoked_key</code>).</li></ul>
+<p>ההרשאות של מפתח נבחרות בעת יצירתו:</p>
+<div class="table"><table><thead><tr><th>הרשאה</th><th>מאפשרת</th></tr></thead><tbody><tr><td><code>chat:completions</code></td><td><code>POST /v1/chat/completions</code></td></tr><tr><td><code>models:read</code></td><td><code>GET /v1/models</code></td></tr><tr><td><code>evidence:search</code></td><td><code>POST /v1/evidence/search</code></td></tr><tr><td><code>citations:verify</code></td><td><code>POST /v1/citations/verify</code></td></tr><tr><td><code>usage:read</code></td><td><code>GET /v1/usage</code> ו־<code>GET /v1/requests/{id}</code></td></tr></tbody></table></div>
+<p>קריאה שחורגת מההרשאות של המפתח שלה נדחית (<code>403 scope</code>).</p>
+<h2 id="he-3">התחלה מהירה</h2>
+<h3 id="he-4">curl</h3>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/evidence/search \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "桂枝汤 汗出 恶风", "k": 5}'</code></pre>
+<h3 id="he-5">Python, עם OpenAI SDK</h3>
+<p>כל לקוח Chat Completions מקבל את ה־API ככתובת הבסיס שלו.</p>
+<pre dir="ltr"><code class="language-python">import os
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+answer = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "桂枝汤主治何证？"}],
+    max_tokens=2048,
+)
+print(answer.choices[0].message.content)</code></pre>
+<h3 id="he-6">Python, בהזרמה</h3>
+<pre dir="ltr"><code class="language-python">stream = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "麻黄汤与桂枝汤何别？"}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="", flush=True)</code></pre>
+<h3 id="he-7">JavaScript או TypeScript (ב־Node 18 ומעלה, ב־Deno וב־Workers)</h3>
+<pre dir="ltr"><code class="language-ts">const res = await fetch("https://api.impf.ai/v1/chat/completions", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.TAO_API_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }),
+});
+if (!res.ok) throw new Error(`${res.status} ${(await res.json()).error.code}`);
+const answer = await res.json();
+console.log(answer.choices[0].message.content);
+console.log(res.headers.get("X-Tao-Quota-Remaining"), "calls left today");</code></pre>
+<h3 id="he-8">Python, עם הספרייה הסטנדרטית בלבד</h3>
+<pre dir="ltr"><code class="language-python">import json, os, urllib.request
+
+def tao(path, body):
+    req = urllib.request.Request(
+        f"https://api.impf.ai{path}", data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {os.environ['TAO_API_KEY']}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.load(r)
+
+hits = tao("/v1/evidence/search", {"query": "桂枝汤 汗出 恶风", "k": 5})
+for c in hits["data"]["citations"]:
+    print(c["passage_id"])</code></pre>
+<h2 id="he-9">השלמות שיחה</h2>
+<p><code>POST /v1/chat/completions</code> (הרשאה <code>chat:completions</code>): השיחה עם המודל, בפורמט Chat Completions. ה־API מקבל תת־קבוצה מתועדת של הפורמט וקורא אותה בקפדנות: שדה שאינו נתמך נדחה (<code>400 unsupported_field</code>), ואף פעם לא מתעלמים ממנו בשקט.</p>
+<pre dir="ltr"><code class="language-json">{
+  "model": "Tao-R1",
+  "messages": [
+    { "role": "system", "content": "Answer with the passages you rely on." },
+    { "role": "user", "content": "桂枝汤主治何证？" }
+  ],
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "stream": false
+}</code></pre>
+<div class="table"><table><thead><tr><th>שדה</th><th>ערכים</th><th>הערות</th></tr></thead><tbody><tr><td><code>model</code></td><td><code>Tao-R1</code></td><td><code>GET /v1/models</code> מציג את המודלים שהמפתח שלך רשאי לקרוא להם</td></tr><tr><td><code>messages</code></td><td>1 עד 64</td><td>תפקידים <code>system</code>, <code>user</code>, <code>assistant</code>, <code>tool</code>; טקסט, או חלקי טקסט (<code>{"type": "text", "text": …}</code>); ללא תמונות</td></tr><tr><td><code>max_tokens</code> או <code>max_completion_tokens</code></td><td>1 עד 8,192</td><td>4,096 כשאף אחד מהם לא צוין; ההיסק של Tao-R1 נספר במסגרת הזו</td></tr><tr><td><code>temperature</code></td><td>0 עד 1</td><td>0 הוא האקראיות הנמוכה ביותר</td></tr><tr><td><code>top_p</code></td><td>מעל 0, עד 1</td><td></td></tr><tr><td><code>stop</code></td><td>1 עד 4 טקסטים</td><td></td></tr><tr><td><code>stream</code>, <code>stream_options.include_usage</code></td><td></td><td>אירועים שנשלחים מהשרת (SSE); נתוני השימוש באירוע האחרון, כשמבקשים אותם</td></tr><tr><td><code>tools</code> (1 עד 32 פונקציות), <code>tool_choice</code></td><td></td><td>התוכנה שלך מריצה את הכלים ושולחת בחזרה את התוצאות שלהם</td></tr><tr><td><code>n</code></td><td>1</td><td>תשובה אחת לכל בקשה</td></tr></tbody></table></div>
+<p>התשובה היא אובייקט <code>chat.completion</code> (או, בהזרמה, אירועי <code>chat.completion.chunk</code>) עם <code>"model": "Tao-R1"</code>, ועם <code>"id"</code> שערכו מזהה הבקשה שלך, זהה לכותרת <code>X-Request-Id</code>. היא כוללת רק את שדות הפרוטוקול — תפקיד, תוכן, קריאות לכלים, היסק, סיבת סיום ושימוש — כך שאפשר להחזיר את ההודעה שבה בדיוק כפי שהגיעה.</p>
+<p><strong>היסק.</strong> Tao-R1 מבצע היסק לפני שהוא עונה. ההיסק שלו מגיע ב־<code>reasoning_details</code> שבהודעת העוזר (בפורמטים ששמם <code>Tao-…</code>). בלולאת כלים, יש להחזיר את הודעת העוזר עם ה־<code>reasoning_details</code> שלה בסבב הבא.</p>
+<p><strong>הזרמה.</strong> הזרמה היא סדרה של אירועי <code>data:</code> שמסתיימת ב־<code>data: [DONE]</code>. הזרמה שנכשלת אחרי שהתחילה מסתיימת באירוע <code>{"error": {…}}</code>.</p>
+<h3 id="he-10">קריאות לכלים</h3>
+<p>המודל עשוי לבקש מהתוכנה שלך להריץ כלי; התוכנה מריצה אותו ושולחת בחזרה את התוצאה. כל מחזור הוא בקשה אחת, וכל מחזור נספר פעם אחת: שאלה, חיפוש והתשובה הסופית הם שלוש בקשות.</p>
+<pre dir="ltr"><code class="language-python">import json, os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+tools = [{"type": "function", "function": {
+    "name": "search_classics",
+    "description": "Search the classical texts of Chinese medicine",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+
+def search_classics(query):
+    res = client.post("/evidence/search", body={"query": query, "k": 5}, cast_to=httpx.Response)
+    return res.json()["data"]["text"]
+
+messages = [{"role": "user", "content": "桂枝汤出自何书？主治何证？请引原文。"}]
+for _ in range(4):
+    reply = client.chat.completions.create(model="Tao-R1", messages=messages, tools=tools)
+    message = reply.choices[0].message
+    messages.append(message.model_dump(exclude_none=True))  # as it came, its reasoning included
+    if not message.tool_calls:
+        print(message.content)
+        break
+    for call in message.tool_calls:
+        result = search_classics(**json.loads(call.function.arguments))
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": result})</code></pre>
+<h2 id="he-11">מודלים</h2>
+<p><code>GET /v1/models</code> (הרשאה <code>models:read</code>) מציג את המודלים שהמפתח שלך רשאי לקרוא להם. הוא אינו נספר במכסה.</p>
+<pre dir="ltr"><code class="language-json">{
+  "object": "list",
+  "data": [{
+    "id": "Tao-R1", "object": "model",
+    "capabilities": { "streaming": true, "tools": true, "reasoning": true },
+    "limits": { "max_output_tokens": 8192, "default_output_tokens": 4096, "max_messages": 64 }
+  }]
+}</code></pre>
+<h2 id="he-12">חיפוש ראיות</h2>
+<p><code>POST /v1/evidence/search</code> (הרשאה <code>evidence:search</code>) מחפש בקורפוס המלא של הכתבים הקלאסיים ועונה עם הקטעים שמצא.</p>
+<pre dir="ltr"><code class="language-json">{ "query": "桂枝汤 汗出 恶风", "k": 10, "after": 200, "before": 1600, "books": ["伤寒论"] }</code></pre>
+<div class="table"><table><thead><tr><th>שדה</th><th>ערכים</th><th>הערות</th></tr></thead><tbody><tr><td><code>query</code></td><td>טקסט, 1 עד 500 תווים</td><td>שאלה, מונחים או ביטוי</td></tr><tr><td><code>k</code></td><td>1 עד 50, ברירת מחדל 10</td><td>כמה קטעים</td></tr><tr><td><code>after</code>, <code>before</code></td><td>שנים, −5000 עד 5000</td><td>רק קטעים שמתוארכים בטווח</td></tr><tr><td><code>books</code></td><td>1 עד 20 כותרים</td><td>רק החיבורים האלה</td></tr></tbody></table></div>
+<h2 id="he-13">אימות ציטוטים</h2>
+<p><code>POST /v1/citations/verify</code> (הרשאה <code>citations:verify</code>) מחפש ציטוט מילה במילה, ואחר כך גם לאחר נרמול של צורות תווים חלופיות, ומציין היכן הוא נמצא.</p>
+<pre dir="ltr"><code class="language-json">{ "quote": "太阳之为病，脉浮，头项强痛而恶寒。", "passage_id": "shanghanlun:1" }</code></pre>
+<p><code>quote</code> הוא באורך 1 עד 2,000 תווים; <code>passage_id</code> הוא אופציונלי ומציין היכן נטען שהציטוט נמצא.</p>
+<p>חיפוש ואימות עונים באותה צורה:</p>
+<pre dir="ltr"><code class="language-json">{
+  "id": "req_…",
+  "object": "evidence.search",
+  "created": 1795824000,
+  "data": {
+    "result": { "…": "the tool's own result" },
+    "citations": [{ "passage_id": "…" }],
+    "summary": "…",
+    "text": "the result, compacted for a language model"
+  },
+  "usage": { "credits": 0, "environment": "live", "price_version": "p…" }
+}</code></pre>
+<p><code>data.result</code> היא התוצאה של כלי הקורפוס עצמו, והמבנה שלה תלוי בכלי. <code>data.text</code> היא אותה תוצאה בצורה דחוסה עבור מודל שפה, למקרה שרוצים להעביר אותה למודל כזה.</p>
+<h2 id="he-14">המכסה היומית</h2>
+<p>לכל אדם רשום יש מכסה יומית אחת, שמשותפת לשיחה, לחיפוש ראיות ולאימות ציטוטים, לא משנה דרך איזה מהמפתחות, הפרויקטים, הארגונים או המודלים שלו מגיעות הקריאות:</p>
+<div class="table"><table><thead><tr><th>רמה</th><th>ביום</th><th>בו־זמנית</th></tr></thead><tbody><tr><td>סטנדרטית (כולם)</td><td>5</td><td>1</td></tr><tr><td>סופר VIP (לפי קביעת מנהלי השירות)</td><td>1,000</td><td>4</td></tr></tbody></table></div>
+<p>המכסה מתחדשת ב־<strong>00:00 UTC</strong> (08:00 בשעון סינגפור). <code>GET /v1/limits</code> מציין את הרמה שלך.</p>
+<ul><li><strong>נספר במכסה:</strong> בקשה שהתקבלה ונשלחה לשירות, בין שהיא נענית, נכשלת או חורגת מהזמן, ובין שעוזבים לפני שהיא מסתיימת; וכל בקשה שאולי רצה (חיבור שנכשל באמצעה, כלי שנכשל בזמן ריצתו).</li><li><strong>לא נספר במכסה:</strong> בקשה שנדחתה לפני שרצה (בגלל גוף הבקשה, ההרשאה או מגבלה); חזרה שנענתה מתשובה קודמת (<code>Idempotency-Key</code>); בקשה שהשירות מודיע שדחה בלי להריץ אותה — ואז כתוב בתשובה <code>nothing was counted</code>.</li></ul>
+<p>כל תשובה לבקשה שנספרה מציינת כמה נותר:</p>
+<pre dir="ltr"><code class="language-text">X-Tao-Quota-Limit: 5
+X-Tao-Quota-Remaining: 3
+X-Tao-Quota-Reset: 1795910400</code></pre>
+<p><code>X-Tao-Quota-Reset</code> הוא מועד ה־00:00 UTC הבא, בשניות Unix. כשהמכסה נוצלה, התשובה היא <code>429 daily_quota_exceeded</code>, עם כותרת <code>Retry-After</code> שנמשכת עד חצות UTC.</p>
+<h2 id="he-15">מגבלות</h2>
+<div class="table"><table><thead><tr><th>מגבלה</th><th>ערך</th><th>דחייה</th></tr></thead><tbody><tr><td>קריאות לכל מפתח</td><td>60 בדקה</td><td><code>429 rate</code></td></tr><tr><td>בקשות בביצוע לכל מפתח</td><td>2</td><td><code>429 concurrency</code></td></tr><tr><td>בקשות בביצוע לכל ארגון</td><td>4</td><td><code>429 concurrency</code></td></tr><tr><td>בקשות בביצוע לכל אדם</td><td>1 (סופר VIP: 4)</td><td><code>429 user_concurrency</code></td></tr><tr><td>קריאות לכל אדם ביום</td><td>5 (סופר VIP: 1,000)</td><td><code>429 daily_quota_exceeded</code></td></tr><tr><td>גוף הבקשה</td><td>64 KiB</td><td><code>413 too_large</code></td></tr></tbody></table></div>
+<p>כל <code>429</code> כולל <code>Retry-After</code>, בשניות.</p>
+<h2 id="he-16">חזרה בטוחה על בקשה</h2>
+<p>עם בקשת POST שולחים כותרת <code>Idempotency-Key</code> באורך 1 עד 255 תווים גלויים. אותו ערך עם אותה בקשה, בתוך יום, באותו פרויקט ובאותה סביבה, נענה בתשובה הראשונה (<code>Idempotent-Replayed: true</code>) ונספר פעם אחת, לא משנה איזה ממפתחות ה־API שלך שולח אותו.</p>
+<div class="table"><table><thead><tr><th>מקרה</th><th>תשובה</th></tr></thead><tbody><tr><td>בקשה אחרת עם אותו ערך</td><td><code>422 idempotency_conflict</code></td></tr><tr><td>הבקשה הראשונה עדיין רצה</td><td><code>409 request_in_progress</code>, עם <code>Retry-After: 1</code></td></tr><tr><td>הבקשה הראשונה הסתיימה בלי תוצאה ידועה</td><td><code>409 request_outcome_unknown</code>: היא לא מורצת שוב</td></tr><tr><td>הבקשה הראשונה הייתה הזרמה</td><td><code>409 stream_replay_unavailable</code>: הזרמה לא נשמרת ולא מורצת שוב</td></tr><tr><td>הבקשה הראשונה נדחתה לפני שרצה</td><td>החזרה מורצת</td></tr></tbody></table></div>
+<p>לכל בקשה חדשה משתמשים בערך חדש, ובאותו ערך כשמנסים שוב את אותה בקשה.</p>
+<h2 id="he-17">שגיאות</h2>
+<p>שגיאה היא JSON עם מזהה הבקשה ואובייקט <code>error</code>:</p>
+<pre dir="ltr"><code class="language-json">{ "id": "req_…", "error": { "type": "rate_limit", "code": "daily_quota_exceeded", "message": "your daily allowance of 5 requests is spent; it renews at 00:00 UTC" } }</code></pre>
+<div class="table"><table><thead><tr><th>סטטוס</th><th><code>type</code></th><th>חלק מערכי <code>code</code></th><th>לנסות שוב?</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td><code>json</code>, <code>field</code>, <code>unsupported_field</code>, <code>unsupported_content</code>, <code>type</code>, <code>length</code>, <code>range</code>, <code>value</code>, <code>idempotency_key</code></td><td>לא: יש לתקן את הבקשה</td></tr><tr><td>401</td><td><code>authentication</code></td><td><code>missing_key</code>, <code>invalid_key</code>, <code>revoked_key</code>, <code>expired_key</code></td><td>לא: יש לתקן את המפתח</td></tr><tr><td>402</td><td><code>insufficient_credits</code></td><td><code>credits</code>, <code>project_limit</code></td><td>אחרי הוספת קרדיטים</td></tr><tr><td>403</td><td><code>permission</code></td><td><code>scope</code>, <code>user_binding_required</code>, <code>member_suspended</code>, <code>user_suspended</code>, <code>model_access</code></td><td>לא</td></tr><tr><td>404</td><td><code>not_found</code></td><td><code>model_not_found</code>, <code>request</code>, <code>path</code></td><td>לא</td></tr><tr><td>409</td><td><code>conflict</code></td><td><code>request_in_progress</code>, <code>request_outcome_unknown</code>, <code>stream_replay_unavailable</code></td><td>רק <code>request_in_progress</code>, אחרי <code>Retry-After</code></td></tr><tr><td>413</td><td><code>invalid_request</code></td><td><code>too_large</code></td><td>לא</td></tr><tr><td>422</td><td><code>invalid_request</code></td><td><code>tool_refused</code>, <code>idempotency_conflict</code></td><td>לא</td></tr><tr><td>429</td><td><code>rate_limit</code></td><td><code>daily_quota_exceeded</code>, <code>user_concurrency</code>, <code>rate</code>, <code>concurrency</code>, <code>address</code>, <code>model_busy</code></td><td>כן, אחרי <code>Retry-After</code></td></tr><tr><td>502, 503, 504</td><td><code>unavailable</code></td><td><code>model_error</code>, <code>model_unavailable</code>, <code>model_timeout</code>, <code>model_stalled</code>, <code>tool_failed</code>, <code>corpus</code>, <code>corpus_timeout</code></td><td>כן, עם המתנה הולכת וגדלה (backoff)</td></tr></tbody></table></div>
+<p>אם כשל נספר במכסה, הדבר מצוין בהודעה שלו (<code>nothing was counted</code> או <code>counted</code>) וב־<code>X-Tao-Quota-Remaining</code>. כל תשובה כוללת <code>X-Request-Id</code>: כדאי לתעד אותו ביומן, ולציין אותו כשפונים אלינו.</p>
+<h2 id="he-18">שימוש, מגבלות ורשומות</h2>
+<ul><li><code>GET /v1/limits</code>: המפתח שלך, הקצב שלו, מה נמצא בביצוע, איך הקריאות משולמות, והמכסה שלך (<code>user_quota</code>: <code>tier</code>, <code>limit</code>, <code>concurrency</code>, <code>used</code>, <code>in_flight</code>, <code>remaining</code>, <code>reset_at</code>).</li><li><code>GET /v1/usage?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code> (הרשאה <code>usage:read</code>): הקריאות של הפרויקט של המפתח שלך, הקריאות שנספרו, הכשלים, הדחיות וה־tokens, לפי יום, מוצר וסביבה. ברירת המחדל לשני התאריכים היא היום, לפי UTC.</li><li><code>GET /v1/requests/{id}</code> (הרשאה <code>usage:read</code>): הרשומה של בקשה אחת — המוצר, המודל, התוצאה (<code>succeeded</code>, <code>failed</code>, <code>cancelled</code>, <code>unknown</code>, <code>released</code>), אם נספרה, וה־tokens שלה — למשך שבעה ימים, למפתחות של הבעלים שלה בארגון שלה.</li><li><code>GET /v1</code>, בלי מפתח: תיאור השירות — המוצרים, המודלים, רמות המכסה והכתובת של המדריך הזה.</li></ul>
+<h2 id="he-19">שיטות עבודה מומלצות</h2>
+<ul><li>שומרים מפתחות בשרת. משתמשים במפתח אחד לכל שירות או סביבה, כדי שאפשר יהיה לבטל אחד בלי לעצור את האחרים.</li><li>כשמנסים שוב בקשת POST, שולחים את אותו <code>Idempotency-Key</code>: כך ניסיון חוזר לעולם לא ירוץ פעמיים ולא ייספר פעמיים.</li><li>מנסים שוב רק את מה שעשוי להצליח בהמשך — <code>429</code> ו־<code>5xx</code> — אחרי ה־<code>Retry-After</code> שבתשובה, או בהמתנה מעריכית עם מעט אקראיות (jitter). לא מנסים שוב <code>400</code>, <code>401</code>, <code>403</code> או <code>422</code>.</li><li>עוקבים אחרי <code>X-Tao-Quota-Remaining</code>, ושומרים על לולאות כלים קצרות: כל מחזור הוא בקשה.</li><li>מזרימים תשובות ארוכות, כדי שהמשתמשים שלך יראו אותן תוך כדי שהן מגיעות.</li><li>מתייחסים לתוצאה <code>unknown</code> כאל בקשה שנספרה: היא אכן נספרה.</li><li>מצטטים את הקטעים שהתשובה נשענת עליהם: <code>data.citations</code> ו־<code>passage_id</code> מציינים היכן נמצא כל אחד מהם.</li></ul>
+<h2 id="he-20">נתונים ופרטיות</h2>
+<ul><li>לכל בקשה נשמרים, למשך שבעה ימים: המוצר, המודל, התוצאה, אם נספרה, וה־tokens שלה. שום הנחיה (prompt) ושום תשובה אינן נשמרות, מלבד התשובה לבקשה אידמפוטנטית, ליום אחד, כדי לענות על החזרה עליה.</li><li>הודעות השיחה נשלחות, דרך שער פרטי, לספק המודל כדי לקבל תשובה. שום דבר אחר שלך לא נשלח איתן: לא מפתח, לא Cookie ולא כותרת.</li><li>התשובות הן חומר מחקרי על הכתבים הקלאסיים, לא ייעוץ רפואי.</li></ul>
+<h2 id="he-21">עזרה</h2>
+<p>כשפונים אלינו, יש לציין את ה־<code>X-Request-Id</code> של הקריאה, ואת מזהה החשבון ומזהה הארגון שלך — שניהם מוצגים במסוף. המסוף מציג גם את המכסה שלך, את הבקשות האחרונות שלך ואת השימוש שלך לפי יום.</p>
 </main>
 <main data-lang="de" lang="de" data-title="TaoChronos API · Entwicklerhandbuch">
 <h1>TaoChronos API · Entwicklerhandbuch</h1>
