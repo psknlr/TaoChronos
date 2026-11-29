@@ -24,6 +24,8 @@ once `API_ADMIN_TOKEN_SHA256` is set and the console once `ACCOUNT_SECRET` is, w
 
 ## What a person can do there
 
+In any of the site's sixteen languages (the menu in the top bar; the browser's own by default, else English).
+
 Register with a code sent to their address; set a password (or not), make a passkey (or not: the mailbox then opens the
 account, and the page says so); keep ten recovery codes; sign in with the passkey alone, or with the password or a code
 and — when a passkey guards the account — a recovery code; set, change or remove the password (the current one asked

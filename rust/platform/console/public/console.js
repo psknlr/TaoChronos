@@ -121,11 +121,47 @@ const T = {
   },
 };
 
+// the console in the site's sixteen languages (web/js/i18n.js has the same list): Chinese and English here, the rest in
+// console-lang.js, loaded before this file.  The visitor's choice (?lang=, or the menu, kept in this browser), else the
+// browser's first language the console has, else English.
+const LANGUAGES = [
+  { code: "zh", name: "简体中文", locale: "zh-CN", turnstile: "zh-cn" },
+  { code: "zh-Hant", name: "繁體中文", locale: "zh-TW", turnstile: "zh-tw" },
+  { code: "en", name: "English", locale: "en-GB", turnstile: "en" },
+  { code: "fr", name: "Français", locale: "fr-FR", turnstile: "fr" },
+  { code: "es", name: "Español", locale: "es-ES", turnstile: "es" },
+  { code: "ru", name: "Русский", locale: "ru-RU", turnstile: "ru" },
+  { code: "ar", name: "العربية", locale: "ar-u-nu-latn", rtl: true },
+  { code: "ms", name: "Bahasa Melayu", locale: "ms-SG" },
+  { code: "ja", name: "日本語", locale: "ja-JP", turnstile: "ja" },
+  { code: "ko", name: "한국어", locale: "ko-KR", turnstile: "ko" },
+  { code: "vi", name: "Tiếng Việt", locale: "vi-VN" },
+  { code: "th", name: "ไทย", locale: "th-TH-u-ca-gregory-nu-latn" },
+  { code: "hi", name: "हिन्दी", locale: "hi-IN-u-nu-latn" },
+  { code: "sa", name: "संस्कृतम्", locale: "sa-IN-u-nu-latn" },
+  { code: "he", name: "עברית", locale: "he-IL", rtl: true },
+  { code: "de", name: "Deutsch", locale: "de-DE", turnstile: "de" },
+];
+Object.assign(T, globalThis.TC_CONSOLE_LANGS || {});
+const CODES = LANGUAGES.map((l) => l.code).filter((c) => T[c]);
+
+/** A browser's language tag as one of the console's (zh-TW → zh-Hant, en-SG → en), or null. */
+function fromTag(tag) {
+  const x = String(tag || "").toLowerCase();
+  if (/^zh\b/.test(x)) return /hant|-tw|-hk|-mo/.test(x) ? "zh-Hant" : "zh";
+  const base = x.split("-")[0] === "iw" ? "he" : x.split("-")[0];
+  return CODES.includes(base) ? base : null;
+}
+
 let lang = (() => {
-  try { const saved = localStorage.getItem("tc.console.lang"); if (saved === "zh" || saved === "en") return saved; } catch { /* storage off */ }
-  return /^zh/i.test(navigator.language || "zh") ? "zh" : "en";
+  try { const asked = new URLSearchParams(location.search).get("lang"); if (CODES.includes(asked)) return asked; } catch { /* no URL */ }
+  try { const saved = localStorage.getItem("tc.console.lang"); if (CODES.includes(saved)) return saved; } catch { /* storage off */ }
+  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) if (fromTag(tag)) return fromTag(tag);
+  return "en";
 })();
-const t = (k, vars = {}) => String(T[lang][k] ?? T.zh[k] ?? k).replace(/\{(\w+)\}/g, (_, v) => String(vars[v] ?? ""));
+const language = () => LANGUAGES.find((l) => l.code === lang) || LANGUAGES[2];
+/** A string in the page's language: else in English (else Chinese), its {names} filled. */
+const t = (k, vars = {}) => String(T[lang]?.[k] ?? T.en[k] ?? T.zh[k] ?? k).replace(/\{(\w+)\}/g, (_, v) => String(vars[v] ?? ""));
 
 // ------------------------------------------------------------------ the DOM, as text
 function h(tag, attrs = {}, ...children) {
@@ -146,7 +182,7 @@ const msg = (kind, text) => h("p", { class: `msg ${kind}`, role: kind === "error
 function errorText(r) {
   const reason = r?.error || "other";
   if (reason.startsWith("passkey")) return t("e_passkey", { r: reason });
-  if (`e_${reason}` in T[lang]) return t(`e_${reason}`, { left: r.left ?? "" });
+  if (`e_${reason}` in T.en) return t(`e_${reason}`, { left: r.left ?? "" });
   return t("e_other", { r: reason });
 }
 
@@ -241,7 +277,7 @@ function loadTurnstile() {
 async function widget(box, action) {
   const ts = await loadTurnstile();
   if (!ts) return () => "";
-  const id = ts.render(box, { sitekey: config.turnstile, action, language: lang === "zh" ? "zh-cn" : "en" });
+  const id = ts.render(box, { sitekey: config.turnstile, action, language: language().turnstile || "auto" });
   return () => ts.getResponse(id) || "";
 }
 
@@ -436,7 +472,7 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); } catch { /* the text stays selectable */ }
 }
 
-const when = (ms) => (ms ? new Date(ms).toLocaleString(lang === "zh" ? "zh-CN" : "en-GB", { dateStyle: "medium", timeStyle: "short" }) : t("never"));
+const when = (ms) => (ms ? new Date(ms).toLocaleString(language().locale, { dateStyle: "medium", timeStyle: "short" }) : t("never"));
 
 // ------------------------------------------------------------------ signed in
 function setWho(me) {
@@ -470,7 +506,7 @@ async function allowanceCard(orgId) {
   const r = orgId ? await api("GET", `/console/allowance?org=${encodeURIComponent(orgId)}`) : null;
   const q = r?.ok ? r.quota : null;
   if (!q) return { card: h("section", { class: "card" }, h("h2", {}, t("allowance")), msg("warn", t("e_unavailable"))), requests: [] };
-  const reset = new Date(q.reset * 1000).toLocaleTimeString(lang === "zh" ? "zh-CN" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  const reset = new Date(q.reset * 1000).toLocaleTimeString(language().locale, { hour: "2-digit", minute: "2-digit" });
   return {
     card: h("section", { class: "card", id: "allowance" }, h("h2", {}, t("allowance")), q.suspended ? msg("error", t("allowance_off")) : null,
       h("div", { class: "stats" },
@@ -645,9 +681,16 @@ async function security(panel, me) {
 
 // ------------------------------------------------------------------ start
 async function boot() {
-  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  const root = document.documentElement;
+  root.lang = lang === "zh" ? "zh-CN" : lang;
+  root.dir = language().rtl ? "rtl" : "ltr";
+  document.title = t("brand");
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
-  document.getElementById("lang").textContent = lang === "zh" ? "EN" : "中文";
+  const menu = document.getElementById("lang");
+  if (!menu.options.length) {
+    for (const l of LANGUAGES) if (T[l.code]) menu.append(h("option", { value: l.code, lang: l.code === "zh" ? "zh-CN" : l.code }, l.name));
+  }
+  menu.value = lang;
   const c = await api("GET", "/auth/config");
   if (c.ok) config = c;
   const me = await api("GET", "/account");
@@ -656,8 +699,8 @@ async function boot() {
   show(h("section", { class: "card narrow" }, msg("error", errorText(me))));
 }
 
-document.getElementById("lang").addEventListener("click", () => {
-  lang = lang === "zh" ? "en" : "zh";
+document.getElementById("lang").addEventListener("change", (e) => {
+  lang = e.target.value;
   try { localStorage.setItem("tc.console.lang", lang); } catch { /* storage off */ }
   boot();
 });

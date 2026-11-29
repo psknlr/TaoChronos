@@ -46,6 +46,20 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
     hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   const seen = [];
   await page.goto(process.env.CONSOLE || "http://localhost:8788/");
+  // the console in the site's sixteen languages: a browser in English reads it in English; the menu changes it, Arabic
+  // right to left, and the choice is kept
+  await page.waitForSelector("#lang option");
+  check("the language menu lists the sixteen languages", (await page.$$eval("#lang option", (o) => o.length)) === 16);
+  for (const [code, rtl] of [["ja", false], ["ar", true], ["de", false]]) {
+    await page.selectOption("#lang", code);
+    const want = await page.evaluate((c) => globalThis.TC_CONSOLE_LANGS[c].register, code);
+    await page.waitForFunction((w) => [...document.querySelectorAll('[role="tab"]')].some((b) => b.textContent === w), want);
+    check(`the console in ${code}`, (await page.evaluate(() => [document.documentElement.lang, document.documentElement.dir])).join() === `${code},${rtl ? "rtl" : "ltr"}`);
+  }
+  await page.reload();
+  await page.waitForSelector("#lang option");
+  check("the language chosen is kept", (await page.$eval("#lang", (m) => m.value)) === "de");
+  await page.selectOption("#lang", "en");
   await page.getByRole("tab", { name: "Register" }).click();
   await page.fill("#email", "li.wei@example.org");
   await page.getByRole("button", { name: "Send code" }).click();

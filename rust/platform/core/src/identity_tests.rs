@@ -1063,3 +1063,22 @@ fn a_registrations_grant_is_looked_at_before_a_password_is_hashed() {
     // used: no longer
     assert_eq!(reason(w.id().grant_address(&grant, &b, w.now())), "grant");
 }
+
+#[test]
+fn a_mail_is_in_chinese_for_a_chinese_page_and_in_english_for_any_other() {
+    for (page, mail) in [
+        ("zh", "zh"),
+        ("zh-CN", "zh"),
+        ("zh-Hant", "zh"),
+        ("ZH-tw", "zh"),
+        ("en", "en"),
+        ("en-GB", "en"),
+        ("fr", "en"),
+        ("ja", "en"),
+        ("ar", "en"),
+        ("de", "en"),
+        ("", "en"),
+    ] {
+        assert_eq!(locale(page), mail, "{page}");
+    }
+}

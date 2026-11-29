@@ -280,9 +280,10 @@ fn clean_name(name: &str) -> String {
     }
 }
 
-/// A locale the mails are written in.
+/// A locale the mails are written in: Chinese for a page in Chinese (Simplified or Traditional), else English — the
+/// pages are in sixteen languages, the mails in these two, and English is the one more readers of the others read.
 pub fn locale(s: &str) -> &'static str {
-    if s.to_ascii_lowercase().starts_with("en") { "en" } else { "zh" }
+    if s.trim().to_ascii_lowercase().starts_with("zh") { "zh" } else { "en" }
 }
 
 pub struct Identity<'a> {

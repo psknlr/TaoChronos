@@ -5327,6 +5327,16 @@ def test_the_page_in_sixteen_languages(tmp_path):
             # Japanese and Korean in their own glyph forms: fonts of their own lead the page's
             assert "Hiragino Sans" in opened("ja-JP").evaluate("getComputedStyle(document.body).fontFamily")
             assert "Apple SD Gothic Neo" in opened("ko-KR").evaluate("getComputedStyle(document.body).fontFamily")
+            # the credits page too: its text in each language, the choice of the site's menu kept, Arabic right to left
+            for code, rtl in (("ar", True), ("ja", False), ("de", False), ("he", True), ("zh-Hant", False)):
+                credits = browser.new_context(locale="en-SG").new_page()
+                credits.on("pageerror", lambda e: errors.append(str(e)))
+                credits.goto(url + f"attribution.html?lang={code}")
+                shown = credits.eval_on_selector_all("main", "ms => ms.filter((m) => getComputedStyle(m).display !== 'none').map((m) => m.dataset.lang)")
+                assert shown == [code], (code, shown)
+                assert credits.evaluate("document.documentElement.dir") == ("rtl" if rtl else "ltr"), code
+                assert credits.title() == credits.get_attribute(f'main[data-lang="{code}"]', "data-title"), code
+                assert "CC BY-SA 4.0" in credits.inner_text(f'main[data-lang="{code}"]')
             assert not errors, errors
             browser.close()
     finally:
@@ -5704,3 +5714,15 @@ def test_a_page_without_accounts_does_not_offer_a_relay_that_serves_signed_in_pe
         srv.shutdown()
         relay.shutdown()
         mock.shutdown()
+
+
+def test_every_page_has_every_string_in_sixteen_languages():
+    """Every page of the site in each of its sixteen languages (tools/typecheck/languages.mjs, which CI's typecheck job
+    runs): each key the chat page's scripts and markup look up, in each dictionary; the console's every word in each of
+    its languages; about.html and attribution.html written in each — with no placeholder a translation invents.  Needs
+    the type checker's TypeScript (cd tools/typecheck && npm ci), whose parser finds the keys."""
+    node = shutil.which("node")
+    if not node or not (ROOT / "tools" / "typecheck" / "node_modules" / "typescript").is_dir():
+        pytest.skip("node, or the type checker's TypeScript (tools/typecheck: npm ci), is not installed")
+    run = subprocess.run([node, str(ROOT / "tools" / "typecheck" / "languages.mjs")], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, (run.stdout + run.stderr)[-3000:]

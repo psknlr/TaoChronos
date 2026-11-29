@@ -610,6 +610,7 @@ def test_the_site_build_is_deterministic_and_complete(tmp_path):
     # book-by-book list does not; no conversation record can enter it
     notice = (site / "attribution.html").read_text(encoding="utf-8")
     assert "CC BY-SA 4.0" in notice and '<meta name="robots" content="noindex">' in notice and not (site / "ATTRIBUTION.md").exists()
+    assert notice.count("<main data-lang=") == 16 and 'src="js/about-lang.js"' in notice  # in the site's sixteen languages
     assert not any("chat-logs" in p.as_posix() or p.relative_to(site).parts[0] == "data" for p in site.rglob("*"))
     assert not any(n.startswith("data/") for n in names)
     assert not (site / "site.json").exists() and info["relay"] is None  # without a relay: the visitor's own key, as before

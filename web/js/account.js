@@ -175,13 +175,17 @@ function loadTurnstile() {
   return turnstileReady;
 }
 
+/** The page's languages Turnstile is asked to speak by name; the others, its own choice (the browser's). */
+const TURNSTILE_LANG = /** @type {Record<string, string>} */ ({ zh: "zh-cn", "zh-Hant": "zh-tw", en: "en", fr: "fr", es: "es", ru: "ru", ja: "ja",
+  ko: "ko", de: "de" });
+
 /** A Turnstile widget in `box` for `action`: what reads its token (empty until it has one), and what resets it for the
  * next step (a token is good once).  Without Turnstile here, a token of nothing.
  * @param {HTMLElement} box @param {string} action @param {string} lang */
 export async function widget(box, action, lang) {
   const ts = await loadTurnstile();
   if (!ts) return { token: () => "", reset: () => {} };
-  const id = ts.render(box, { sitekey: account.config?.turnstile, action, language: lang === "zh" ? "zh-cn" : lang === "en" ? "en" : "auto" });
+  const id = ts.render(box, { sitekey: account.config?.turnstile, action, language: TURNSTILE_LANG[lang] || "auto" });
   return { token: () => ts.getResponse(id) || "", reset: () => { try { ts.reset(id); } catch { /* gone with its box */ } } };
 }
 

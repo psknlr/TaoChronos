@@ -342,6 +342,7 @@ def test_the_site_carries_the_licences_credits_and_not_the_book_lists(tmp_path):
                             ("McGill University Library", "publicdomain/mark/1.0"), ("中醫笈成", "publicdomain/zero/1.0")):
         assert source in notice and f"https://creativecommons.org/{'licenses/' if licence.startswith('by') else ''}{licence}/" in notice, source
     assert "未经逐字校勘" in notice and "remain under CC BY-SA 4.0" in notice
+    assert notice.count("<main data-lang=") == 16  # in each of the site's sixteen languages, as the about page
     for gone in ("经发布方", "TCM-Ancient-Books", "tcmoc", "字，"):  # the publisher's notes and the counts stay in the repository
         assert gone not in notice, gone
     assert "attribution" not in (site / "sitemap.xml").read_text(encoding="utf-8")
