@@ -13,7 +13,7 @@
 </head>
 <body>
 <header class="top"><a class="brand" href="./"><img src="assets/logo.svg" alt="" width="24" height="24"><span>道乃久 · TaoChronos</span></a></header>
-<nav class="langs" aria-label="语言 · Language"><a href="?lang=zh" data-lang="zh" lang="zh-CN">简体中文</a> <a href="?lang=zh-Hant" data-lang="zh-Hant" lang="zh-Hant">繁體中文</a> <a href="?lang=en" data-lang="en" lang="en">English</a> <a href="?lang=fr" data-lang="fr" lang="fr">Français</a> <a href="?lang=es" data-lang="es" lang="es">Español</a> <a href="?lang=ru" data-lang="ru" lang="ru">Русский</a> <a href="?lang=ms" data-lang="ms" lang="ms">Bahasa Melayu</a> <a href="?lang=ja" data-lang="ja" lang="ja">日本語</a> <a href="?lang=ko" data-lang="ko" lang="ko">한국어</a> <a href="?lang=vi" data-lang="vi" lang="vi">Tiếng Việt</a> <a href="?lang=th" data-lang="th" lang="th">ไทย</a> <a href="?lang=de" data-lang="de" lang="de">Deutsch</a></nav>
+<nav class="langs" aria-label="语言 · Language"><a href="?lang=zh" data-lang="zh" lang="zh-CN">简体中文</a> <a href="?lang=zh-Hant" data-lang="zh-Hant" lang="zh-Hant">繁體中文</a> <a href="?lang=en" data-lang="en" lang="en">English</a> <a href="?lang=fr" data-lang="fr" lang="fr">Français</a> <a href="?lang=es" data-lang="es" lang="es">Español</a> <a href="?lang=ru" data-lang="ru" lang="ru">Русский</a> <a href="?lang=ms" data-lang="ms" lang="ms">Bahasa Melayu</a> <a href="?lang=ja" data-lang="ja" lang="ja">日本語</a> <a href="?lang=ko" data-lang="ko" lang="ko">한국어</a> <a href="?lang=vi" data-lang="vi" lang="vi">Tiếng Việt</a> <a href="?lang=th" data-lang="th" lang="th">ไทย</a> <a href="?lang=hi" data-lang="hi" lang="hi">हिन्दी</a> <a href="?lang=sa" data-lang="sa" lang="sa">संस्कृतम्</a> <a href="?lang=de" data-lang="de" lang="de">Deutsch</a></nav>
 <main data-lang="zh" lang="zh-CN" data-title="道乃久开发者接口 · 开发者指南">
 <h1>道乃久开发者接口 · 开发者指南</h1>
 <p>道乃久开发者接口（<code>https://api.impf.ai</code>）为你的程序提供三项能力：<strong>Tao-R1</strong>——面向中医古籍的推理模型，采用与 OpenAI 兼容的 Chat Completions 格式；对古籍全量语料的<strong>证据检索</strong>；以及<strong>引文核验</strong>——核对一段引文是否确在所称之处。每一条证据回答都附有它所依据的原文段落。</p>
@@ -1927,6 +1927,354 @@ X-Tao-Quota-Reset: 1795910400</code></pre>
 <ul><li>สิ่งที่เก็บไว้สำหรับแต่ละคำขอเป็นเวลาเจ็ดวัน: ผลิตภัณฑ์ โมเดล ผลลัพธ์ นับในโควตาหรือไม่ และ token ไม่มีการเก็บ prompt หรือคำตอบ ยกเว้นคำตอบของคำขอแบบ idempotent ซึ่งเก็บไว้หนึ่งวันเพื่อตอบคำขอซ้ำ</li><li>ข้อความในการสนทนาจะถูกส่งผ่านเกตเวย์ส่วนตัวไปยังผู้ให้บริการโมเดลเพื่อให้ได้คำตอบ ไม่มีสิ่งอื่นของคุณส่งไปด้วย ไม่มีคีย์ ไม่มีคุกกี้ และไม่มี header</li><li>คำตอบเป็นข้อมูลเพื่อการวิจัยเกี่ยวกับคัมภีร์ ไม่ใช่คำแนะนำทางการแพทย์</li></ul>
 <h2 id="th-21">ความช่วยเหลือ</h2>
 <p>เมื่อติดต่อเรา โปรดระบุ <code>X-Request-Id</code> ของการเรียกใช้นั้น พร้อมรหัสบัญชีและรหัสองค์กรของคุณ ซึ่งทั้งสองแสดงอยู่ในคอนโซล คอนโซลยังแสดงโควตา คำขอล่าสุด และการใช้งานรายวันของคุณด้วย</p>
+</main>
+<main data-lang="hi" lang="hi" data-title="TaoChronos API · डेवलपर गाइड">
+<h1>TaoChronos API · डेवलपर गाइड</h1>
+<p><code>https://api.impf.ai</code> पर उपलब्ध TaoChronos API आपके प्रोग्रामों को तीन चीज़ें देता है: <strong>Tao-R1</strong>, चीनी चिकित्सा के शास्त्रीय ग्रंथों के लिए एक रीज़निंग मॉडल, OpenAI-संगत Chat Completions फ़ॉर्मेट में; शास्त्रीय ग्रंथों के पूर्ण पाठ-संग्रह पर <strong>साक्ष्य-खोज</strong>; और <strong>उद्धरण-सत्यापन</strong>, जो जाँचता है कि कोई उद्धरण सचमुच वहीं है जहाँ उसके होने का दावा किया गया है। साक्ष्य से जुड़ा हर उत्तर उन अंशों के साथ आता है जिन पर वह आधारित है।</p>
+<p>यह गाइड बताती है कि कुंजी कैसे पाएँ, कॉल कैसे करें, दैनिक कोटा और सीमाएँ क्या हैं, त्रुटियों का क्या अर्थ है, और अच्छे तरीके कौन-से हैं। नीचे दिए सभी पाथ बेस URL <code>https://api.impf.ai/v1</code> के अंतर्गत हैं।</p>
+<nav class="toc" aria-label="TaoChronos API · डेवलपर गाइड"><ol><li><a href="#hi-1">पाँच मिनट में शुरुआत</a></li><li><a href="#hi-2">कुंजियाँ और प्रमाणीकरण</a></li><li><a href="#hi-3">त्वरित शुरुआत</a></li><li><a href="#hi-9">चैट कम्प्लीशन</a></li><li><a href="#hi-11">मॉडल</a></li><li><a href="#hi-12">साक्ष्य-खोज</a></li><li><a href="#hi-13">उद्धरण-सत्यापन</a></li><li><a href="#hi-14">दैनिक कोटा</a></li><li><a href="#hi-15">सीमाएँ</a></li><li><a href="#hi-16">अनुरोध को सुरक्षित रूप से दोहराना</a></li><li><a href="#hi-17">त्रुटियाँ</a></li><li><a href="#hi-18">उपयोग, सीमाएँ और रिकॉर्ड</a></li><li><a href="#hi-19">अच्छे तरीके</a></li><li><a href="#hi-20">डेटा और गोपनीयता</a></li><li><a href="#hi-21">सहायता</a></li></ol></nav>
+<h2 id="hi-1">पाँच मिनट में शुरुआत</h2>
+<ol><li><a href="https://console.impf.ai">console.impf.ai</a> पर अपने ईमेल पते से रजिस्टर करें: उस पर एक कोड भेजा जाता है। बाद में आप पासकी या पासवर्ड जोड़ सकते हैं।</li><li><strong>API कुंजियाँ</strong> खोलें और एक कुंजी बनाएँ: उसे नाम दें, <strong>टेस्ट</strong> या <strong>लाइव</strong> चुनें, और जिन स्कोप की आपको ज़रूरत है उन्हें रहने दें। लाइव कुंजी बनाने के लिए आपकी पासकी से पुष्टि चाहिए। कुंजी केवल <strong>एक बार</strong> दिखाई जाती है: उसी समय उसे कॉपी कर लें।</li><li>कुंजी को अपने सर्वर पर रखें, उदाहरण के लिए किसी एनवायरनमेंट वेरिएबल में।</li><li>अपनी पहली कॉल करें।</li><li>देखें कि आज के कोटा में से कितना बचा है।</li></ol>
+<pre dir="ltr"><code class="language-bash">export TAO_API_KEY="tao_live_…"</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/chat/completions \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "Tao-R1", "messages": [{"role": "user", "content": "桂枝汤主治何证？"}]}'</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/limits -H "Authorization: Bearer $TAO_API_KEY"</code></pre>
+<p class="note">API कोई CORS हेडर नहीं भेजता, इसलिए कोई वेब पेज उसे कॉल नहीं कर सकता। उसे अपने सर्वर से कॉल करें, और कुंजी को कभी भी किसी वेब पेज, ऐप के बंडल या रिपॉज़िटरी में न रखें।</p>
+<h2 id="hi-2">कुंजियाँ और प्रमाणीकरण</h2>
+<p>हर कॉल <code>Authorization</code> हेडर में एक कुंजी भेजती है: <code>Authorization: Bearer tao_live_…</code>।</p>
+<ul><li>कुंजी <code>tao_live_…</code> या <code>tao_test_…</code> जैसी दिखती है। दोनों आपका दैनिक कोटा खर्च करती हैं; एनवायरनमेंट केवल आपकी अपनी सुविधा के लिए एक लेबल है, और जहाँ कॉल का भुगतान क्रेडिट में होता है, वहाँ केवल लाइव कुंजी क्रेडिट खर्च करती है।</li><li>कुंजी आपके संगठन के किसी प्रोजेक्ट की होती है और आपकी भी, यानी उसके <strong>मालिक</strong> की: उसकी कॉल आपका कोटा खर्च करती हैं। एक और कुंजी बनाने से कोटा नहीं बढ़ता।</li><li>कुंजी के अंतिम सात अक्षर एक चेकसम हैं: गलत टाइप की गई या अधूरी कुंजी तुरंत अस्वीकार कर दी जाती है (<code>401 invalid_key</code>)।</li><li>कुंजी को कंसोल में निरस्त करें (लाइव कुंजी के लिए आपकी पासकी से पुष्टि चाहिए)। निरस्त की गई कुंजी तुरंत अस्वीकार कर दी जाती है (<code>401 revoked_key</code>)।</li></ul>
+<p>कुंजी के स्कोप उसे बनाते समय चुने जाते हैं:</p>
+<div class="table"><table><thead><tr><th>स्कोप</th><th>अनुमति</th></tr></thead><tbody><tr><td><code>chat:completions</code></td><td><code>POST /v1/chat/completions</code></td></tr><tr><td><code>models:read</code></td><td><code>GET /v1/models</code></td></tr><tr><td><code>evidence:search</code></td><td><code>POST /v1/evidence/search</code></td></tr><tr><td><code>citations:verify</code></td><td><code>POST /v1/citations/verify</code></td></tr><tr><td><code>usage:read</code></td><td><code>GET /v1/usage</code> और <code>GET /v1/requests/{id}</code></td></tr></tbody></table></div>
+<p>कुंजी के स्कोप से बाहर की कॉल अस्वीकार कर दी जाती है (<code>403 scope</code>)।</p>
+<h2 id="hi-3">त्वरित शुरुआत</h2>
+<h3 id="hi-4">curl</h3>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/evidence/search \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "桂枝汤 汗出 恶风", "k": 5}'</code></pre>
+<h3 id="hi-5">Python, OpenAI SDK के साथ</h3>
+<p>कोई भी Chat Completions क्लाइंट इस API को अपने बेस URL के रूप में ले सकता है।</p>
+<pre dir="ltr"><code class="language-python">import os
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+answer = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "桂枝汤主治何证？"}],
+    max_tokens=2048,
+)
+print(answer.choices[0].message.content)</code></pre>
+<h3 id="hi-6">Python, स्ट्रीमिंग</h3>
+<pre dir="ltr"><code class="language-python">stream = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "麻黄汤与桂枝汤何别？"}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="", flush=True)</code></pre>
+<h3 id="hi-7">JavaScript या TypeScript (Node 18+, Deno, Workers)</h3>
+<pre dir="ltr"><code class="language-ts">const res = await fetch("https://api.impf.ai/v1/chat/completions", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.TAO_API_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }),
+});
+if (!res.ok) throw new Error(`${res.status} ${(await res.json()).error.code}`);
+const answer = await res.json();
+console.log(answer.choices[0].message.content);
+console.log(res.headers.get("X-Tao-Quota-Remaining"), "calls left today");</code></pre>
+<h3 id="hi-8">Python, केवल स्टैंडर्ड लाइब्रेरी से</h3>
+<pre dir="ltr"><code class="language-python">import json, os, urllib.request
+
+def tao(path, body):
+    req = urllib.request.Request(
+        f"https://api.impf.ai{path}", data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {os.environ['TAO_API_KEY']}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.load(r)
+
+hits = tao("/v1/evidence/search", {"query": "桂枝汤 汗出 恶风", "k": 5})
+for c in hits["data"]["citations"]:
+    print(c["passage_id"])</code></pre>
+<h2 id="hi-9">चैट कम्प्लीशन</h2>
+<p><code>POST /v1/chat/completions</code> (स्कोप <code>chat:completions</code>): मॉडल से बातचीत, Chat Completions फ़ॉर्मेट में। API इस फ़ॉर्मेट का एक दस्तावेज़ित उपसमूह स्वीकार करता है और उसे सख़्ती से पढ़ता है: जो फ़ील्ड वह स्वीकार नहीं करता, वह अस्वीकार कर दिया जाता है (<code>400 unsupported_field</code>), उसे चुपचाप अनदेखा कभी नहीं किया जाता।</p>
+<pre dir="ltr"><code class="language-json">{
+  "model": "Tao-R1",
+  "messages": [
+    { "role": "system", "content": "Answer with the passages you rely on." },
+    { "role": "user", "content": "桂枝汤主治何证？" }
+  ],
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "stream": false
+}</code></pre>
+<div class="table"><table><thead><tr><th>फ़ील्ड</th><th>मान</th><th>टिप्पणी</th></tr></thead><tbody><tr><td><code>model</code></td><td><code>Tao-R1</code></td><td><code>GET /v1/models</code> उन मॉडलों की सूची देता है जिन्हें आपकी कुंजी कॉल कर सकती है</td></tr><tr><td><code>messages</code></td><td>1 से 64</td><td>भूमिकाएँ <code>system</code>, <code>user</code>, <code>assistant</code>, <code>tool</code>; टेक्स्ट, या टेक्स्ट के हिस्से (<code>{"type": "text", "text": …}</code>); छवियाँ नहीं</td></tr><tr><td><code>max_tokens</code> या <code>max_completion_tokens</code></td><td>1 से 8,192</td><td>दोनों में से कोई न दिया हो तो 4,096; Tao-R1 की रीज़निंग भी इसी में गिनी जाती है</td></tr><tr><td><code>temperature</code></td><td>0 से 1</td><td>0 पर सबसे कम यादृच्छिकता</td></tr><tr><td><code>top_p</code></td><td>0 से अधिक, 1 तक</td><td></td></tr><tr><td><code>stop</code></td><td>1 से 4 टेक्स्ट</td><td></td></tr><tr><td><code>stream</code>, <code>stream_options.include_usage</code></td><td></td><td>सर्वर-सेंट इवेंट; माँगने पर अंतिम इवेंट में उपयोग (usage)</td></tr><tr><td><code>tools</code> (1 से 32 फ़ंक्शन), <code>tool_choice</code></td><td></td><td>आपका प्रोग्राम टूल चलाता है और उनके परिणाम वापस भेजता है</td></tr><tr><td><code>n</code></td><td>1</td><td>हर अनुरोध पर एक उत्तर</td></tr></tbody></table></div>
+<p>उत्तर एक <code>chat.completion</code> ऑब्जेक्ट होता है (या, स्ट्रीमिंग में, <code>chat.completion.chunk</code> इवेंट), जिसमें <code>"model": "Tao-R1"</code> होता है और <code>"id"</code> आपके अनुरोध की आईडी होती है, जो <code>X-Request-Id</code> हेडर के समान है। इसमें केवल प्रोटोकॉल के फ़ील्ड होते हैं — भूमिका, सामग्री, टूल कॉल, रीज़निंग, समाप्ति का कारण और उपयोग — इसलिए इसका संदेश ठीक वैसा ही वापस भेजा जा सकता है जैसा आया था।</p>
+<p><strong>रीज़निंग।</strong> Tao-R1 उत्तर देने से पहले तर्क करता है। उसकी रीज़निंग assistant के संदेश में <code>reasoning_details</code> में आती है (<code>Tao-…</code> नाम वाले फ़ॉर्मेट)। टूल लूप में, अगले टर्न में assistant का संदेश उसके <code>reasoning_details</code> के साथ वापस भेजें।</p>
+<p><strong>स्ट्रीम।</strong> स्ट्रीम <code>data:</code> इवेंट की एक शृंखला है, जो <code>data: [DONE]</code> पर समाप्त होती है। जो स्ट्रीम शुरू होने के बाद विफल होती है, वह <code>{"error": {…}}</code> इवेंट के साथ समाप्त होती है।</p>
+<h3 id="hi-10">टूल कॉल</h3>
+<p>मॉडल आपके प्रोग्राम से कोई टूल चलाने को कह सकता है; आपका प्रोग्राम उसे चलाता है और परिणाम वापस भेजता है। हर राउंड एक अनुरोध है, और हर अनुरोध एक बार गिना जाता है: एक प्रश्न, एक खोज और अंतिम उत्तर, यानी कुल तीन अनुरोध।</p>
+<pre dir="ltr"><code class="language-python">import json, os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+tools = [{"type": "function", "function": {
+    "name": "search_classics",
+    "description": "Search the classical texts of Chinese medicine",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+
+def search_classics(query):
+    res = client.post("/evidence/search", body={"query": query, "k": 5}, cast_to=httpx.Response)
+    return res.json()["data"]["text"]
+
+messages = [{"role": "user", "content": "桂枝汤出自何书？主治何证？请引原文。"}]
+for _ in range(4):
+    reply = client.chat.completions.create(model="Tao-R1", messages=messages, tools=tools)
+    message = reply.choices[0].message
+    messages.append(message.model_dump(exclude_none=True))  # as it came, its reasoning included
+    if not message.tool_calls:
+        print(message.content)
+        break
+    for call in message.tool_calls:
+        result = search_classics(**json.loads(call.function.arguments))
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": result})</code></pre>
+<h2 id="hi-11">मॉडल</h2>
+<p><code>GET /v1/models</code> (स्कोप <code>models:read</code>) उन मॉडलों की सूची देता है जिन्हें आपकी कुंजी कॉल कर सकती है। यह आपके कोटा में कुछ नहीं गिनता।</p>
+<pre dir="ltr"><code class="language-json">{
+  "object": "list",
+  "data": [{
+    "id": "Tao-R1", "object": "model",
+    "capabilities": { "streaming": true, "tools": true, "reasoning": true },
+    "limits": { "max_output_tokens": 8192, "default_output_tokens": 4096, "max_messages": 64 }
+  }]
+}</code></pre>
+<h2 id="hi-12">साक्ष्य-खोज</h2>
+<p><code>POST /v1/evidence/search</code> (स्कोप <code>evidence:search</code>) शास्त्रीय ग्रंथों के पूर्ण पाठ-संग्रह में खोज करता है और मिले हुए अंशों के साथ उत्तर देता है।</p>
+<pre dir="ltr"><code class="language-json">{ "query": "桂枝汤 汗出 恶风", "k": 10, "after": 200, "before": 1600, "books": ["伤寒论"] }</code></pre>
+<div class="table"><table><thead><tr><th>फ़ील्ड</th><th>मान</th><th>टिप्पणी</th></tr></thead><tbody><tr><td><code>query</code></td><td>टेक्स्ट, 1 से 500 अक्षर</td><td>कोई प्रश्न, शब्द या वाक्यांश</td></tr><tr><td><code>k</code></td><td>1 से 50, डिफ़ॉल्ट 10</td><td>कितने अंश</td></tr><tr><td><code>after</code>, <code>before</code></td><td>वर्ष, −5000 से 5000</td><td>केवल इस अवधि में दिनांकित अंश</td></tr><tr><td><code>books</code></td><td>1 से 20 शीर्षक</td><td>केवल ये ग्रंथ</td></tr></tbody></table></div>
+<h2 id="hi-13">उद्धरण-सत्यापन</h2>
+<p><code>POST /v1/citations/verify</code> (स्कोप <code>citations:verify</code>) किसी उद्धरण को पहले अक्षरशः खोजता है, फिर वैकल्पिक अक्षर-रूपों को एकरूप करने के बाद, और बताता है कि वह कहाँ है।</p>
+<pre dir="ltr"><code class="language-json">{ "quote": "太阳之为病，脉浮，头项强痛而恶寒。", "passage_id": "shanghanlun:1" }</code></pre>
+<p><code>quote</code> 1 से 2,000 अक्षरों का होता है; <code>passage_id</code> वैकल्पिक है और वह स्थान बताता है जहाँ उद्धरण के होने का दावा किया गया है।</p>
+<p>खोज और सत्यापन एक ही तरह से उत्तर देते हैं:</p>
+<pre dir="ltr"><code class="language-json">{
+  "id": "req_…",
+  "object": "evidence.search",
+  "created": 1795824000,
+  "data": {
+    "result": { "…": "the tool's own result" },
+    "citations": [{ "passage_id": "…" }],
+    "summary": "…",
+    "text": "the result, compacted for a language model"
+  },
+  "usage": { "credits": 0, "environment": "live", "price_version": "p…" }
+}</code></pre>
+<p><code>data.result</code> पाठ-संग्रह टूल का अपना परिणाम है, और उसकी संरचना टूल पर निर्भर करती है। <code>data.text</code> वही परिणाम है, भाषा मॉडल के लिए संक्षिप्त किया हुआ, यदि आप उसे किसी मॉडल को देना चाहें।</p>
+<h2 id="hi-14">दैनिक कोटा</h2>
+<p>हर रजिस्टर्ड व्यक्ति का एक ही दैनिक कोटा होता है, जिसे बातचीत, साक्ष्य-खोज और उद्धरण-सत्यापन साझा करते हैं, चाहे कॉल उसकी किसी भी कुंजी, प्रोजेक्ट, संगठन या मॉडल के ज़रिए आएँ:</p>
+<div class="table"><table><thead><tr><th>स्तर</th><th>प्रतिदिन</th><th>एक साथ</th></tr></thead><tbody><tr><td>मानक (सभी)</td><td>5</td><td>1</td></tr><tr><td>सुपर VIP (सेवा के प्रशासकों द्वारा नामित)</td><td>1,000</td><td>4</td></tr></tbody></table></div>
+<p>कोटा <strong>00:00 UTC</strong> (सिंगापुर में 08:00) पर रीसेट होता है। <code>GET /v1/limits</code> आपका स्तर बताता है।</p>
+<ul><li><strong>गिना जाता है:</strong> स्वीकार करके सेवा को भेजा गया अनुरोध, चाहे वह उत्तर दे, विफल हो, उसका समय समाप्त हो जाए या आप उसके पूरा होने से पहले चले जाएँ; और ऐसा कोई भी अनुरोध जो शायद चल चुका हो (उसके दौरान टूटा कनेक्शन, चलते समय विफल हुआ टूल)।</li><li><strong>नहीं गिना जाता:</strong> चलने से पहले अस्वीकार किया गया अनुरोध (उसकी बॉडी, उसका स्कोप, कोई सीमा); पहले के उत्तर से दिया गया दोहराव (<code>Idempotency-Key</code>); ऐसा अनुरोध जिसके बारे में सेवा बताती है कि उसने उसे बिना चलाए अस्वीकार किया — तब उत्तर में <code>nothing was counted</code> लिखा होता है।</li></ul>
+<p>गिने गए हर अनुरोध के उत्तर में बचा हुआ कोटा बताया जाता है:</p>
+<pre dir="ltr"><code class="language-text">X-Tao-Quota-Limit: 5
+X-Tao-Quota-Remaining: 3
+X-Tao-Quota-Reset: 1795910400</code></pre>
+<p><code>X-Tao-Quota-Reset</code> अगला 00:00 UTC है, Unix सेकंड में। कोटा खत्म होने पर <code>429 daily_quota_exceeded</code> मिलता है, साथ में <code>Retry-After</code> हेडर, जो UTC मध्यरात्रि तक का समय बताता है।</p>
+<h2 id="hi-15">सीमाएँ</h2>
+<div class="table"><table><thead><tr><th>सीमा</th><th>मान</th><th>अस्वीकृति</th></tr></thead><tbody><tr><td>प्रति कुंजी कॉल</td><td>60 प्रति मिनट</td><td><code>429 rate</code></td></tr><tr><td>प्रति कुंजी एक साथ जारी</td><td>2</td><td><code>429 concurrency</code></td></tr><tr><td>प्रति संगठन एक साथ जारी</td><td>4</td><td><code>429 concurrency</code></td></tr><tr><td>प्रति व्यक्ति एक साथ जारी</td><td>1 (सुपर VIP: 4)</td><td><code>429 user_concurrency</code></td></tr><tr><td>प्रति व्यक्ति प्रतिदिन कॉल</td><td>5 (सुपर VIP: 1,000)</td><td><code>429 daily_quota_exceeded</code></td></tr><tr><td>अनुरोध की बॉडी</td><td>64 KiB</td><td><code>413 too_large</code></td></tr></tbody></table></div>
+<p>हर <code>429</code> के साथ <code>Retry-After</code> आता है, सेकंड में।</p>
+<h2 id="hi-16">अनुरोध को सुरक्षित रूप से दोहराना</h2>
+<p>POST के साथ 1 से 255 दृश्य अक्षरों का <code>Idempotency-Key</code> हेडर भेजें। एक दिन के भीतर, उसी प्रोजेक्ट और एनवायरनमेंट में, उसी अनुरोध के साथ भेजी गई वही idempotency कुंजी पहला उत्तर ही पाती है (<code>Idempotent-Replayed: true</code>) और एक ही बार गिनी जाती है, चाहे उसे आपकी कोई भी API कुंजी भेजे।</p>
+<div class="table"><table><thead><tr><th>स्थिति</th><th>उत्तर</th></tr></thead><tbody><tr><td>उसी idempotency कुंजी के साथ कोई दूसरा अनुरोध</td><td><code>422 idempotency_conflict</code></td></tr><tr><td>पहला अनुरोध अभी चल रहा है</td><td><code>409 request_in_progress</code>, <code>Retry-After: 1</code> के साथ</td></tr><tr><td>पहला अनुरोध अज्ञात परिणाम के साथ समाप्त हुआ</td><td><code>409 request_outcome_unknown</code>: उसे फिर से नहीं चलाया जाता</td></tr><tr><td>पहला अनुरोध एक स्ट्रीम था</td><td><code>409 stream_replay_unavailable</code>: स्ट्रीम न रखी जाती है, न फिर से चलाई जाती है</td></tr><tr><td>पहला अनुरोध चलने से पहले अस्वीकार हुआ था</td><td>दोहराया गया अनुरोध चलता है</td></tr></tbody></table></div>
+<p>हर नए अनुरोध के लिए नई idempotency कुंजी इस्तेमाल करें, और उसी अनुरोध को दोबारा भेजते समय वही कुंजी।</p>
+<h2 id="hi-17">त्रुटियाँ</h2>
+<p>त्रुटि एक JSON होती है, जिसमें अनुरोध की आईडी और एक <code>error</code> ऑब्जेक्ट होता है:</p>
+<pre dir="ltr"><code class="language-json">{ "id": "req_…", "error": { "type": "rate_limit", "code": "daily_quota_exceeded", "message": "your daily allowance of 5 requests is spent; it renews at 00:00 UTC" } }</code></pre>
+<div class="table"><table><thead><tr><th>स्टेटस</th><th><code>type</code></th><th>कुछ <code>code</code></th><th>दोबारा भेजें?</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td><code>json</code>, <code>field</code>, <code>unsupported_field</code>, <code>unsupported_content</code>, <code>type</code>, <code>length</code>, <code>range</code>, <code>value</code>, <code>idempotency_key</code></td><td>नहीं: अनुरोध ठीक करें</td></tr><tr><td>401</td><td><code>authentication</code></td><td><code>missing_key</code>, <code>invalid_key</code>, <code>revoked_key</code>, <code>expired_key</code></td><td>नहीं: कुंजी ठीक करें</td></tr><tr><td>402</td><td><code>insufficient_credits</code></td><td><code>credits</code>, <code>project_limit</code></td><td>क्रेडिट जोड़ने के बाद</td></tr><tr><td>403</td><td><code>permission</code></td><td><code>scope</code>, <code>user_binding_required</code>, <code>member_suspended</code>, <code>user_suspended</code>, <code>model_access</code></td><td>नहीं</td></tr><tr><td>404</td><td><code>not_found</code></td><td><code>model_not_found</code>, <code>request</code>, <code>path</code></td><td>नहीं</td></tr><tr><td>409</td><td><code>conflict</code></td><td><code>request_in_progress</code>, <code>request_outcome_unknown</code>, <code>stream_replay_unavailable</code></td><td>केवल <code>request_in_progress</code>, <code>Retry-After</code> के बाद</td></tr><tr><td>413</td><td><code>invalid_request</code></td><td><code>too_large</code></td><td>नहीं</td></tr><tr><td>422</td><td><code>invalid_request</code></td><td><code>tool_refused</code>, <code>idempotency_conflict</code></td><td>नहीं</td></tr><tr><td>429</td><td><code>rate_limit</code></td><td><code>daily_quota_exceeded</code>, <code>user_concurrency</code>, <code>rate</code>, <code>concurrency</code>, <code>address</code>, <code>model_busy</code></td><td>हाँ, <code>Retry-After</code> के बाद</td></tr><tr><td>502, 503, 504</td><td><code>unavailable</code></td><td><code>model_error</code>, <code>model_unavailable</code>, <code>model_timeout</code>, <code>model_stalled</code>, <code>tool_failed</code>, <code>corpus</code>, <code>corpus_timeout</code></td><td>हाँ, बैकऑफ़ के साथ</td></tr></tbody></table></div>
+<p>कोई विफलता गिनी गई या नहीं, यह उसके संदेश में (<code>nothing was counted</code>, या <code>counted</code>) और <code>X-Tao-Quota-Remaining</code> में दिखता है। हर उत्तर के साथ <code>X-Request-Id</code> आता है: इसे लॉग करें, और हमें लिखते समय इसका उल्लेख करें।</p>
+<h2 id="hi-18">उपयोग, सीमाएँ और रिकॉर्ड</h2>
+<ul><li><code>GET /v1/limits</code>: आपकी कुंजी, उसकी दर, क्या जारी है, कॉल का भुगतान कैसे होता है, और आपका कोटा (<code>user_quota</code>: <code>tier</code>, <code>limit</code>, <code>concurrency</code>, <code>used</code>, <code>in_flight</code>, <code>remaining</code>, <code>reset_at</code>)।</li><li><code>GET /v1/usage?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code> (स्कोप <code>usage:read</code>): आपकी कुंजी के प्रोजेक्ट की कॉल, गिनी गई कॉल, विफलताएँ, अस्वीकृतियाँ और tokens, दिन, उत्पाद और एनवायरनमेंट के अनुसार। दोनों तिथियाँ डिफ़ॉल्ट रूप से आज की होती हैं, UTC में।</li><li><code>GET /v1/requests/{id}</code> (स्कोप <code>usage:read</code>): किसी एक अनुरोध का रिकॉर्ड — उसका उत्पाद, मॉडल, परिणाम (<code>succeeded</code>, <code>failed</code>, <code>cancelled</code>, <code>unknown</code>, <code>released</code>), वह गिना गया या नहीं, और उसके tokens — सात दिनों तक, उसके संगठन में उसके मालिक की कुंजियों के लिए।</li><li><code>GET /v1</code>, बिना कुंजी के: सेवा का विवरण — उसके उत्पाद, मॉडल, कोटा के स्तर और इस गाइड का पता।</li></ul>
+<h2 id="hi-19">अच्छे तरीके</h2>
+<ul><li>कुंजियाँ अपने सर्वर पर रखें। हर सेवा या एनवायरनमेंट के लिए एक कुंजी इस्तेमाल करें, ताकि आप बाकियों को रोके बिना किसी एक को निरस्त कर सकें।</li><li>POST को दोबारा भेजते समय वही <code>Idempotency-Key</code> भेजें: तब दोबारा भेजा गया अनुरोध न दो बार चलता है, न दो बार गिना जाता है।</li><li>केवल वही दोबारा भेजें जो बाद में सफल हो सकता है — <code>429</code> और <code>5xx</code> — उसके दिए <code>Retry-After</code> के बाद, या एक्सपोनेंशियल बैकऑफ़ और थोड़े जिटर के साथ। <code>400</code>, <code>401</code>, <code>403</code> या <code>422</code> को दोबारा न भेजें।</li><li><code>X-Tao-Quota-Remaining</code> पर नज़र रखें, और टूल लूप छोटे रखें: हर राउंड एक अनुरोध है।</li><li>लंबे उत्तरों को स्ट्रीम करें, ताकि आपके उपयोगकर्ता उन्हें आते-आते देख सकें।</li><li><code>unknown</code> परिणाम को गिना हुआ मानें: वह गिना गया था।</li><li>उत्तर जिन अंशों पर आधारित है, उन्हें उद्धृत करें: <code>data.citations</code> और <code>passage_id</code> बताते हैं कि हर अंश कहाँ है।</li></ul>
+<h2 id="hi-20">डेटा और गोपनीयता</h2>
+<ul><li>हर अनुरोध के लिए सात दिनों तक रखा जाता है: उसका उत्पाद, मॉडल, परिणाम, वह गिना गया या नहीं, और उसके tokens। कोई प्रॉम्प्ट या उत्तर नहीं रखा जाता, सिवाय idempotent अनुरोध के उत्तर के, जो उसके दोहराव का उत्तर देने के लिए एक दिन तक रखा जाता है।</li><li>बातचीत के संदेश उत्तर पाने के लिए एक निजी गेटवे के ज़रिए मॉडल प्रदाता को भेजे जाते हैं। उनके साथ आपका और कुछ नहीं जाता: न कोई कुंजी, न कुकी, न हेडर।</li><li>उत्तर शास्त्रीय ग्रंथों के बारे में शोध सामग्री हैं, चिकित्सीय सलाह नहीं।</li></ul>
+<h2 id="hi-21">सहायता</h2>
+<p>हमें लिखते समय कॉल का <code>X-Request-Id</code>, और अपनी खाता आईडी और संगठन आईडी दें — दोनों कंसोल में दिखाई देती हैं। कंसोल आपका कोटा, आपके हाल के अनुरोध और दिन के अनुसार आपका उपयोग भी दिखाता है।</p>
+</main>
+<main data-lang="sa" lang="sa" data-title="TaoChronos API · विकासकमार्गदर्शिका">
+<h1>TaoChronos API · विकासकमार्गदर्शिका</h1>
+<p><code>https://api.impf.ai</code> इत्यत्र स्थितं TaoChronos API भवतः तन्त्रांशेभ्यः त्रीणि वस्तूनि ददाति: <strong>Tao-R1</strong>, चीनीयवैद्यशास्त्रस्य प्राचीनग्रन्थानां कृते चिन्तनशीलं प्रतिरूपम्, OpenAI-सङ्गते Chat Completions-प्रारूपे; प्राचीनग्रन्थानां पूर्णग्रन्थसङ्ग्रहे <strong>प्रमाणान्वेषणम्</strong>; <strong>उद्धरणसत्यापनं</strong> च, यत् उद्धरणं यत्र अस्ति इति कथ्यते तत्र एव अस्ति न वा इति परीक्षते। प्रत्येकं प्रमाणोत्तरं येषु अनुच्छेदेषु आश्रितं तैः सह एव आगच्छति।</p>
+<p>अस्यां मार्गदर्शिकायां कुञ्चिकायाः प्राप्तिः, आह्वानानि, दैनिकः नियतांशः सीमाः च, दोषाः, उत्तमाः पद्धतयः च वर्णिताः। अधः निर्दिष्टाः सर्वे पथाः <code>https://api.impf.ai/v1</code> इति मूल-URL इत्यस्य अन्तर्गताः।</p>
+<nav class="toc" aria-label="TaoChronos API · विकासकमार्गदर्शिका"><ol><li><a href="#sa-1">पञ्चनिमेषेषु आरम्भः</a></li><li><a href="#sa-2">कुञ्चिकाः प्रमाणीकरणं च</a></li><li><a href="#sa-3">शीघ्रारम्भः</a></li><li><a href="#sa-9">संवादपूर्तयः (Chat completions)</a></li><li><a href="#sa-11">प्रतिरूपाणि</a></li><li><a href="#sa-12">प्रमाणान्वेषणम्</a></li><li><a href="#sa-13">उद्धरणसत्यापनम्</a></li><li><a href="#sa-14">दैनिकः नियतांशः</a></li><li><a href="#sa-15">सीमाः</a></li><li><a href="#sa-16">अनुरोधस्य सुरक्षितं पुनःप्रेषणम्</a></li><li><a href="#sa-17">दोषाः</a></li><li><a href="#sa-18">उपयोगः, सीमाः, अभिलेखाः च</a></li><li><a href="#sa-19">उत्तमाः पद्धतयः</a></li><li><a href="#sa-20">दत्तांशः गोपनीयता च</a></li><li><a href="#sa-21">साहाय्यम्</a></li></ol></nav>
+<h2 id="sa-1">पञ्चनिमेषेषु आरम्भः</h2>
+<ol><li><a href="https://console.impf.ai">console.impf.ai</a> इत्यत्र स्वकीयेन ई-पत्रसङ्केतेन पञ्जीकरणं करोतु: तस्मिन् सत्यापनाङ्कः प्रेष्यते। पश्चात् प्रवेशकुञ्चिकां कूटशब्दं वा योजयितुं शक्नोति।</li><li><strong>API-कुञ्चिकाः</strong> उद्घाट्य एकां कुञ्चिकां रचयतु: तस्यै नाम ददातु, <strong>परीक्षार्थः</strong> <strong>वास्तविकः</strong> वा इति चिनोतु, यान् अधिकारान् अपेक्षते तान् च रक्षतु। वास्तविककुञ्चिकायै प्रवेशकुञ्चिकया सत्यापनम् आवश्यकम्। कुञ्चिका <strong>एकवारम् एव</strong> दर्श्यते: तदा एव तस्याः प्रतिलिपिं करोतु।</li><li>कुञ्चिकां स्वकीये सेवकयन्त्रे रक्षतु, यथा कस्मिंश्चित् परिवेशचरे।</li><li>प्रथमम् आह्वानं करोतु।</li><li>अद्यतनात् नियतांशात् कियत् अवशिष्टम् इति पश्यतु।</li></ol>
+<pre dir="ltr"><code class="language-bash">export TAO_API_KEY="tao_live_…"</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/chat/completions \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "Tao-R1", "messages": [{"role": "user", "content": "桂枝汤主治何证？"}]}'</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/limits -H "Authorization: Bearer $TAO_API_KEY"</code></pre>
+<p class="note">API कमपि CORS-header न प्रेषयति, अतः जालपृष्ठं तत् आह्वातुं न शक्नोति। स्वकीयात् सेवकयन्त्रात् तत् आह्वयतु, कुञ्चिकां च कदापि जालपृष्ठे, अनुप्रयोगस्य bundle इत्यस्मिन्, कूटलेखकोशे वा मा स्थापयतु।</p>
+<h2 id="sa-2">कुञ्चिकाः प्रमाणीकरणं च</h2>
+<p>प्रत्येकम् आह्वानं <code>Authorization</code> header इत्यस्मिन् कुञ्चिकां वहति: <code>Authorization: Bearer tao_live_…</code>।</p>
+<ul><li>कुञ्चिका <code>tao_live_…</code> अथवा <code>tao_test_…</code> इव दृश्यते। उभे भवतः दैनिकं नियतांशं व्ययतः; परिवेशः भवतः स्वोपयोगाय अभिधानमात्रम्, यत्र च आह्वानानां मूल्यं निधिना दीयते तत्र केवलं वास्तविककुञ्चिका निधिं व्ययति।</li><li>कुञ्चिका भवतः संस्थायाः कस्याश्चित् परियोजनायाः, भवतः च — तस्याः <strong>स्वामिनः</strong> — भवति: तस्याः आह्वानानि भवतः नियतांशं व्ययन्ति। अन्यया कुञ्चिकया सः न वर्धते।</li><li>कुञ्चिकायाः अन्तिमानि सप्त अक्षराणि checksum भवन्ति: अशुद्धं टङ्किता खण्डिता वा कुञ्चिका सद्यः निराक्रियते (<code>401 invalid_key</code>)।</li><li>नियन्त्रणपटले कुञ्चिकां प्रत्याहरतु (वास्तविककुञ्चिकायै प्रवेशकुञ्चिकया सत्यापनम् आवश्यकम्)। प्रत्याहृता कुञ्चिका सद्यः निराक्रियते (<code>401 revoked_key</code>)।</li></ul>
+<p>कुञ्चिकायाः अधिकाराः तस्याः रचनाकाले एव चीयन्ते:</p>
+<div class="table"><table><thead><tr><th>अधिकारः</th><th>अनुमन्यते</th></tr></thead><tbody><tr><td><code>chat:completions</code></td><td><code>POST /v1/chat/completions</code></td></tr><tr><td><code>models:read</code></td><td><code>GET /v1/models</code></td></tr><tr><td><code>evidence:search</code></td><td><code>POST /v1/evidence/search</code></td></tr><tr><td><code>citations:verify</code></td><td><code>POST /v1/citations/verify</code></td></tr><tr><td><code>usage:read</code></td><td><code>GET /v1/usage</code>, <code>GET /v1/requests/{id}</code> च</td></tr></tbody></table></div>
+<p>कुञ्चिकायाः अधिकारेभ्यः बहिः कृतम् आह्वानं निराक्रियते (<code>403 scope</code>)।</p>
+<h2 id="sa-3">शीघ्रारम्भः</h2>
+<h3 id="sa-4">curl</h3>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/evidence/search \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "桂枝汤 汗出 恶风", "k": 5}'</code></pre>
+<h3 id="sa-5">Python, OpenAI SDK इत्यनेन</h3>
+<p>यः कोऽपि Chat Completions-client इदम् API स्वस्य मूल-URL इति स्वीकर्तुं शक्नोति।</p>
+<pre dir="ltr"><code class="language-python">import os
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+answer = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "桂枝汤主治何证？"}],
+    max_tokens=2048,
+)
+print(answer.choices[0].message.content)</code></pre>
+<h3 id="sa-6">Python, प्रवाहरूपेण</h3>
+<pre dir="ltr"><code class="language-python">stream = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "麻黄汤与桂枝汤何别？"}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="", flush=True)</code></pre>
+<h3 id="sa-7">JavaScript अथवा TypeScript (Node 18+, Deno, Workers)</h3>
+<pre dir="ltr"><code class="language-ts">const res = await fetch("https://api.impf.ai/v1/chat/completions", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.TAO_API_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }),
+});
+if (!res.ok) throw new Error(`${res.status} ${(await res.json()).error.code}`);
+const answer = await res.json();
+console.log(answer.choices[0].message.content);
+console.log(res.headers.get("X-Tao-Quota-Remaining"), "calls left today");</code></pre>
+<h3 id="sa-8">Python, केवलेन standard library इत्यनेन</h3>
+<pre dir="ltr"><code class="language-python">import json, os, urllib.request
+
+def tao(path, body):
+    req = urllib.request.Request(
+        f"https://api.impf.ai{path}", data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {os.environ['TAO_API_KEY']}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.load(r)
+
+hits = tao("/v1/evidence/search", {"query": "桂枝汤 汗出 恶风", "k": 5})
+for c in hits["data"]["citations"]:
+    print(c["passage_id"])</code></pre>
+<h2 id="sa-9">संवादपूर्तयः (Chat completions)</h2>
+<p><code>POST /v1/chat/completions</code> (अधिकारः <code>chat:completions</code>): प्रतिरूपेण सह संवादः, Chat Completions-प्रारूपे। API अस्य प्रारूपस्य प्रलेखितम् उपसमुच्चयं स्वीकरोति, तं च कठोरतया पठति: यत् क्षेत्रं न स्वीकरोति तत् निराक्रियते (<code>400 unsupported_field</code>), न कदापि तूष्णीम् उपेक्ष्यते।</p>
+<pre dir="ltr"><code class="language-json">{
+  "model": "Tao-R1",
+  "messages": [
+    { "role": "system", "content": "Answer with the passages you rely on." },
+    { "role": "user", "content": "桂枝汤主治何证？" }
+  ],
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "stream": false
+}</code></pre>
+<div class="table"><table><thead><tr><th>क्षेत्रम्</th><th>मूल्यानि</th><th>टिप्पण्यः</th></tr></thead><tbody><tr><td><code>model</code></td><td><code>Tao-R1</code></td><td><code>GET /v1/models</code> भवतः कुञ्चिका यानि प्रतिरूपाणि आह्वातुं शक्नोति तेषां सूचीं ददाति</td></tr><tr><td><code>messages</code></td><td>1 तः 64 पर्यन्तम्</td><td>भूमिकाः <code>system</code>, <code>user</code>, <code>assistant</code>, <code>tool</code>; पाठः, पाठांशाः वा (<code>{"type": "text", "text": …}</code>); चित्राणि न</td></tr><tr><td><code>max_tokens</code> अथवा <code>max_completion_tokens</code></td><td>1 तः 8,192 पर्यन्तम्</td><td>उभयोः अभावे 4,096; Tao-R1 इत्यस्य चिन्तनम् अपि अत्र एव गण्यते</td></tr><tr><td><code>temperature</code></td><td>0 तः 1 पर्यन्तम्</td><td>0 इत्यस्मिन् न्यूनतमा यादृच्छिकता</td></tr><tr><td><code>top_p</code></td><td>0 तः अधिकम्, 1 पर्यन्तम्</td><td></td></tr><tr><td><code>stop</code></td><td>1 तः 4 पाठाः</td><td></td></tr><tr><td><code>stream</code>, <code>stream_options.include_usage</code></td><td></td><td>server-sent events; याचिते सति अन्तिमघटनायाम् उपयोगः</td></tr><tr><td><code>tools</code> (1 तः 32 functions), <code>tool_choice</code></td><td></td><td>भवतः तन्त्रांशः उपकरणानि चालयति, तेषां फलानि च प्रत्यर्पयति</td></tr><tr><td><code>n</code></td><td>1</td><td>प्रत्यनुरोधम् एकम् उत्तरम्</td></tr></tbody></table></div>
+<p>उत्तरं <code>chat.completion</code> इति वस्तु भवति (प्रवाहरूपेण तु <code>chat.completion.chunk</code> इति घटनाः), यस्मिन् <code>"model": "Tao-R1"</code> अस्ति, <code>"id"</code> च भवतः अनुरोधस्य परिचयाङ्कः, यः <code>X-Request-Id</code> header इत्यनेन समानः। तस्मिन् केवलं नियमावल्याः क्षेत्राणि सन्ति — भूमिका, विषयः, उपकरणाह्वानानि, चिन्तनम्, समाप्तिकारणम्, उपयोगः च — अतः तस्य सन्देशः यथागतं तथैव प्रत्यर्पयितुं शक्यते।</p>
+<p><strong>चिन्तनम्।</strong> Tao-R1 उत्तरात् पूर्वं चिन्तयति। तस्य चिन्तनं assistant-सन्देशस्य <code>reasoning_details</code> इत्यस्मिन् आगच्छति (<code>Tao-…</code> इति नामकानि प्रारूपाणि)। उपकरणचक्रे अग्रिमे पर्याये assistant-सन्देशं तस्य <code>reasoning_details</code> सहितं प्रत्यर्पयतु।</p>
+<p><strong>प्रवाहाः।</strong> प्रवाहः <code>data:</code> इति घटनानां शृङ्खला, या <code>data: [DONE]</code> इत्यनेन समाप्यते। आरम्भानन्तरं विफलः प्रवाहः <code>{"error": {…}}</code> इति घटनया समाप्यते।</p>
+<h3 id="sa-10">उपकरणाह्वानानि</h3>
+<p>प्रतिरूपं भवतः तन्त्रांशं किञ्चित् उपकरणं चालयितुं प्रार्थयेत्; भवतः तन्त्रांशः तत् चालयित्वा फलं प्रत्यर्पयति। प्रत्येका आवृत्तिः एकः अनुरोधः, प्रत्येका च एकवारं गण्यते: एकः प्रश्नः, एकम् अन्वेषणम्, अन्तिमम् उत्तरं च इति त्रयः अनुरोधाः।</p>
+<pre dir="ltr"><code class="language-python">import json, os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+tools = [{"type": "function", "function": {
+    "name": "search_classics",
+    "description": "Search the classical texts of Chinese medicine",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+
+def search_classics(query):
+    res = client.post("/evidence/search", body={"query": query, "k": 5}, cast_to=httpx.Response)
+    return res.json()["data"]["text"]
+
+messages = [{"role": "user", "content": "桂枝汤出自何书？主治何证？请引原文。"}]
+for _ in range(4):
+    reply = client.chat.completions.create(model="Tao-R1", messages=messages, tools=tools)
+    message = reply.choices[0].message
+    messages.append(message.model_dump(exclude_none=True))  # as it came, its reasoning included
+    if not message.tool_calls:
+        print(message.content)
+        break
+    for call in message.tool_calls:
+        result = search_classics(**json.loads(call.function.arguments))
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": result})</code></pre>
+<h2 id="sa-11">प्रतिरूपाणि</h2>
+<p><code>GET /v1/models</code> (अधिकारः <code>models:read</code>) भवतः कुञ्चिका यानि प्रतिरूपाणि आह्वातुं शक्नोति तेषां सूचीं ददाति। तत् भवतः नियतांशे किमपि न गणयति।</p>
+<pre dir="ltr"><code class="language-json">{
+  "object": "list",
+  "data": [{
+    "id": "Tao-R1", "object": "model",
+    "capabilities": { "streaming": true, "tools": true, "reasoning": true },
+    "limits": { "max_output_tokens": 8192, "default_output_tokens": 4096, "max_messages": 64 }
+  }]
+}</code></pre>
+<h2 id="sa-12">प्रमाणान्वेषणम्</h2>
+<p><code>POST /v1/evidence/search</code> (अधिकारः <code>evidence:search</code>) प्राचीनग्रन्थानां पूर्णग्रन्थसङ्ग्रहे अन्वेषणं करोति, लब्धैः अनुच्छेदैः च उत्तरं ददाति।</p>
+<pre dir="ltr"><code class="language-json">{ "query": "桂枝汤 汗出 恶风", "k": 10, "after": 200, "before": 1600, "books": ["伤寒论"] }</code></pre>
+<div class="table"><table><thead><tr><th>क्षेत्रम्</th><th>मूल्यानि</th><th>टिप्पण्यः</th></tr></thead><tbody><tr><td><code>query</code></td><td>पाठः, 1 तः 500 अक्षराणि</td><td>प्रश्नः, पदानि, वाक्यांशः वा</td></tr><tr><td><code>k</code></td><td>1 तः 50, पूर्वनिर्धारितम् 10</td><td>कति अनुच्छेदाः</td></tr><tr><td><code>after</code>, <code>before</code></td><td>वर्षाणि, −5000 तः 5000</td><td>केवलम् अस्मिन् कालान्तरे दिनाङ्किताः अनुच्छेदाः</td></tr><tr><td><code>books</code></td><td>1 तः 20 शीर्षकाणि</td><td>केवलम् एते ग्रन्थाः</td></tr></tbody></table></div>
+<h2 id="sa-13">उद्धरणसत्यापनम्</h2>
+<p><code>POST /v1/citations/verify</code> (अधिकारः <code>citations:verify</code>) उद्धरणं प्रथमम् अक्षरशः, ततः वैकल्पिकाक्षराणाम् एकरूपीकरणानन्तरम् अन्विच्छति, तत् कुत्र अस्ति इति च वदति।</p>
+<pre dir="ltr"><code class="language-json">{ "quote": "太阳之为病，脉浮，头项强痛而恶寒。", "passage_id": "shanghanlun:1" }</code></pre>
+<p><code>quote</code> 1 तः 2,000 अक्षराणि; <code>passage_id</code> वैकल्पिकम्, उद्धरणं यत्र अस्ति इति कथ्यते तत् स्थानं च निर्दिशति।</p>
+<p>अन्वेषणं सत्यापनं च समानरूपेण उत्तरं ददतः:</p>
+<pre dir="ltr"><code class="language-json">{
+  "id": "req_…",
+  "object": "evidence.search",
+  "created": 1795824000,
+  "data": {
+    "result": { "…": "the tool's own result" },
+    "citations": [{ "passage_id": "…" }],
+    "summary": "…",
+    "text": "the result, compacted for a language model"
+  },
+  "usage": { "credits": 0, "environment": "live", "price_version": "p…" }
+}</code></pre>
+<p><code>data.result</code> ग्रन्थसङ्ग्रहोपकरणस्य स्वकीयं फलम्, तस्य रचना च उपकरणम् अनुसरति। <code>data.text</code> तदेव फलं भाषाप्रतिरूपाय संक्षिप्तम्, यदि भवान् तत् कस्मैचित् प्रतिरूपाय दातुम् इच्छति।</p>
+<h2 id="sa-14">दैनिकः नियतांशः</h2>
+<p>प्रत्येकस्य पञ्जीकृतस्य जनस्य एकः एव दैनिकः नियतांशः, यः संवादस्य प्रमाणान्वेषणस्य उद्धरणसत्यापनस्य च साधारणः, आह्वानानि तस्य याभिः काभिः अपि कुञ्चिकाभिः परियोजनाभिः संस्थाभिः प्रतिरूपैः वा आगच्छन्तु:</p>
+<div class="table"><table><thead><tr><th>स्तरः</th><th>प्रतिदिनम्</th><th>युगपत्</th></tr></thead><tbody><tr><td>मानकः (सर्वे)</td><td>5</td><td>1</td></tr><tr><td>Super VIP (सेवायाः प्रशासकैः निर्दिष्टाः)</td><td>1,000</td><td>4</td></tr></tbody></table></div>
+<p>नियतांशः <strong>00:00 UTC</strong> (सिङ्गापुरे 08:00) इति समये पुनर्नवीक्रियते। <code>GET /v1/limits</code> भवतः स्तरं सूचयति।</p>
+<ul><li><strong>गण्यते:</strong> स्वीकृत्य सेवायै प्रेषितः अनुरोधः, सः उत्तरं ददातु, विफलः भवतु, कालातीतः भवतु, तस्य समाप्तेः पूर्वं भवान् निर्गच्छतु वा; यः कोऽपि अनुरोधः चलितः स्यात् सः अपि (तस्य मध्ये विच्छिन्नः सम्पर्कः, चालनकाले विफलम् उपकरणम्)।</li><li><strong>न गण्यते:</strong> चालनात् पूर्वं निराकृतः अनुरोधः (तस्य देहः, तस्य अधिकारः, काचित् सीमा); पूर्वतनेन उत्तरेण उत्तरितः पुनरनुरोधः (<code>Idempotency-Key</code>); यं सेवा अचालयित्वा एव निराकृतवती इति वदति सः अनुरोधः — तदा उत्तरे <code>nothing was counted</code> इति लिखितं भवति।</li></ul>
+<p>गणितस्य प्रत्येकस्य अनुरोधस्य उत्तरम् अवशिष्टं नियतांशं सूचयति:</p>
+<pre dir="ltr"><code class="language-text">X-Tao-Quota-Limit: 5
+X-Tao-Quota-Remaining: 3
+X-Tao-Quota-Reset: 1795910400</code></pre>
+<p><code>X-Tao-Quota-Reset</code> अग्रिमः 00:00 UTC, Unix seconds इति मानेन। समाप्ते नियतांशे <code>429 daily_quota_exceeded</code> इति उत्तरं लभ्यते, <code>Retry-After</code> header सह, यत् UTC-मध्यरात्रिपर्यन्तं कालं सूचयति।</p>
+<h2 id="sa-15">सीमाः</h2>
+<div class="table"><table><thead><tr><th>सीमा</th><th>मूल्यम्</th><th>निराकरणम्</th></tr></thead><tbody><tr><td>प्रतिकुञ्चिकम् आह्वानानि</td><td>प्रतिनिमेषं 60</td><td><code>429 rate</code></td></tr><tr><td>प्रतिकुञ्चिकं प्रवर्तमानानि</td><td>2</td><td><code>429 concurrency</code></td></tr><tr><td>प्रतिसंस्थं प्रवर्तमानानि</td><td>4</td><td><code>429 concurrency</code></td></tr><tr><td>प्रतिजनं प्रवर्तमानानि</td><td>1 (Super VIP: 4)</td><td><code>429 user_concurrency</code></td></tr><tr><td>प्रतिजनं प्रतिदिनम् आह्वानानि</td><td>5 (Super VIP: 1,000)</td><td><code>429 daily_quota_exceeded</code></td></tr><tr><td>अनुरोधस्य देहः</td><td>64 KiB</td><td><code>413 too_large</code></td></tr></tbody></table></div>
+<p>प्रत्येकं <code>429</code> उत्तरं <code>Retry-After</code> वहति (seconds)।</p>
+<h2 id="sa-16">अनुरोधस्य सुरक्षितं पुनःप्रेषणम्</h2>
+<p>POST-अनुरोधेन सह 1 तः 255 दृश्याक्षराणां <code>Idempotency-Key</code> header प्रेषयतु। समाना idempotency-कुञ्चिका समानेन अनुरोधेन सह, एकस्य दिनस्य अन्तः, तस्याम् एव परियोजनायां परिवेशे च, प्रथमेन उत्तरेण उत्तर्यते (<code>Idempotent-Replayed: true</code>), एकवारम् एव च गण्यते, भवतः या काचित् API-कुञ्चिका तां प्रेषयतु।</p>
+<div class="table"><table><thead><tr><th>स्थितिः</th><th>उत्तरम्</th></tr></thead><tbody><tr><td>समानया idempotency-कुञ्चिकया अन्यः अनुरोधः</td><td><code>422 idempotency_conflict</code></td></tr><tr><td>प्रथमः अनुरोधः अद्यापि प्रवर्तते</td><td><code>409 request_in_progress</code>, <code>Retry-After: 1</code> सह</td></tr><tr><td>प्रथमः अनुरोधः अज्ञातपरिणामेन समाप्तः</td><td><code>409 request_outcome_unknown</code>: सः पुनः न चाल्यते</td></tr><tr><td>प्रथमः अनुरोधः प्रवाहः आसीत्</td><td><code>409 stream_replay_unavailable</code>: प्रवाहः न रक्ष्यते, न पुनः चाल्यते</td></tr><tr><td>प्रथमः अनुरोधः चालनात् पूर्वं निराकृतः</td><td>पुनरनुरोधः चलति</td></tr></tbody></table></div>
+<p>प्रत्येकस्मै नूतनाय अनुरोधाय नूतनां idempotency-कुञ्चिकाम् उपयुङ्क्ताम्, तम् एव अनुरोधं पुनः प्रेषयन् ताम् एव कुञ्चिकाम्।</p>
+<h2 id="sa-17">दोषाः</h2>
+<p>दोषः JSON-रूपेण आगच्छति, अनुरोधस्य परिचयाङ्केन <code>error</code> इति वस्तुना च सह:</p>
+<pre dir="ltr"><code class="language-json">{ "id": "req_…", "error": { "type": "rate_limit", "code": "daily_quota_exceeded", "message": "your daily allowance of 5 requests is spent; it renews at 00:00 UTC" } }</code></pre>
+<div class="table"><table><thead><tr><th>स्थितिः</th><th><code>type</code></th><th>केचन <code>code</code></th><th>पुनः प्रयत्नः?</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td><code>json</code>, <code>field</code>, <code>unsupported_field</code>, <code>unsupported_content</code>, <code>type</code>, <code>length</code>, <code>range</code>, <code>value</code>, <code>idempotency_key</code></td><td>न: अनुरोधं शोधयतु</td></tr><tr><td>401</td><td><code>authentication</code></td><td><code>missing_key</code>, <code>invalid_key</code>, <code>revoked_key</code>, <code>expired_key</code></td><td>न: कुञ्चिकां शोधयतु</td></tr><tr><td>402</td><td><code>insufficient_credits</code></td><td><code>credits</code>, <code>project_limit</code></td><td>निधिं योजयित्वा</td></tr><tr><td>403</td><td><code>permission</code></td><td><code>scope</code>, <code>user_binding_required</code>, <code>member_suspended</code>, <code>user_suspended</code>, <code>model_access</code></td><td>न</td></tr><tr><td>404</td><td><code>not_found</code></td><td><code>model_not_found</code>, <code>request</code>, <code>path</code></td><td>न</td></tr><tr><td>409</td><td><code>conflict</code></td><td><code>request_in_progress</code>, <code>request_outcome_unknown</code>, <code>stream_replay_unavailable</code></td><td>केवलं <code>request_in_progress</code>, <code>Retry-After</code> अनन्तरम्</td></tr><tr><td>413</td><td><code>invalid_request</code></td><td><code>too_large</code></td><td>न</td></tr><tr><td>422</td><td><code>invalid_request</code></td><td><code>tool_refused</code>, <code>idempotency_conflict</code></td><td>न</td></tr><tr><td>429</td><td><code>rate_limit</code></td><td><code>daily_quota_exceeded</code>, <code>user_concurrency</code>, <code>rate</code>, <code>concurrency</code>, <code>address</code>, <code>model_busy</code></td><td>आम्, <code>Retry-After</code> अनन्तरम्</td></tr><tr><td>502, 503, 504</td><td><code>unavailable</code></td><td><code>model_error</code>, <code>model_unavailable</code>, <code>model_timeout</code>, <code>model_stalled</code>, <code>tool_failed</code>, <code>corpus</code>, <code>corpus_timeout</code></td><td>आम्, backoff सह</td></tr></tbody></table></div>
+<p>विफलता गणिता न वा इति तस्याः सन्देशे (<code>nothing was counted</code>, अथवा <code>counted</code>) <code>X-Tao-Quota-Remaining</code> इत्यस्मिन् च दृश्यते। प्रत्येकम् उत्तरं <code>X-Request-Id</code> वहति: तत् अभिलिखतु, अस्मभ्यं लिखन् च तत् निर्दिशतु।</p>
+<h2 id="sa-18">उपयोगः, सीमाः, अभिलेखाः च</h2>
+<ul><li><code>GET /v1/limits</code>: भवतः कुञ्चिका, तस्याः आह्वानवेगः, किं प्रवर्तते, आह्वानानां मूल्यं कथं दीयते, भवतः नियतांशः च (<code>user_quota</code>: <code>tier</code>, <code>limit</code>, <code>concurrency</code>, <code>used</code>, <code>in_flight</code>, <code>remaining</code>, <code>reset_at</code>)।</li><li><code>GET /v1/usage?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code> (अधिकारः <code>usage:read</code>): भवतः कुञ्चिकायाः परियोजनायाः आह्वानानि, गणितानि आह्वानानि, विफलताः, निराकरणानि, tokens च, दिनम् उत्पादं परिवेशं च अनुसृत्य। उभे दिने पूर्वनिर्धारितरूपेण अद्य, UTC-अनुसारम्।</li><li><code>GET /v1/requests/{id}</code> (अधिकारः <code>usage:read</code>): एकस्य अनुरोधस्य अभिलेखः — तस्य उत्पादः, प्रतिरूपम्, परिणामः (<code>succeeded</code>, <code>failed</code>, <code>cancelled</code>, <code>unknown</code>, <code>released</code>), सः गणितः न वा, तस्य tokens च — सप्त दिनानि यावत्, तस्याः संस्थायां तस्य स्वामिनः कुञ्चिकाभ्यः।</li><li><code>GET /v1</code>, कुञ्चिकां विना: सेवायाः विवरणम् — तस्याः उत्पादाः, प्रतिरूपाणि, नियतांशस्य स्तराः, अस्याः मार्गदर्शिकायाः सङ्केतः च।</li></ul>
+<h2 id="sa-19">उत्तमाः पद्धतयः</h2>
+<ul><li>कुञ्चिकाः स्वकीये सेवकयन्त्रे रक्षतु। प्रत्येकस्यै सेवायै परिवेशाय वा एकां कुञ्चिकाम् उपयुङ्क्ताम्, येन अन्याः अस्थगयित्वा एकां प्रत्याहर्तुं शक्नुयात्।</li><li>POST पुनः प्रेषयन् तम् एव <code>Idempotency-Key</code> प्रेषयतु: तदा पुनःप्रेषणं न द्विः चलति, न द्विः गण्यते।</li><li>यत् पश्चात् सफलं भवेत् तत् एव पुनः प्रेषयतु — <code>429</code> <code>5xx</code> च — तेन दत्तस्य <code>Retry-After</code> इत्यस्य अनन्तरम्, अथवा exponential backoff किञ्चित् jitter च उपयुज्य। <code>400</code>, <code>401</code>, <code>403</code>, <code>422</code> वा पुनः मा प्रेषयतु।</li><li><code>X-Tao-Quota-Remaining</code> निरीक्षताम्, उपकरणचक्राणि च ह्रस्वानि रक्षतु: प्रत्येका आवृत्तिः एकः अनुरोधः।</li><li>दीर्घाणि उत्तराणि प्रवाहरूपेण प्राप्नोतु, येन भवतः उपयोक्तारः तानि आगच्छन्ति एव पश्येयुः।</li><li><code>unknown</code> इति परिणामं गणितं मन्यताम्: तत् गणितम् एव।</li><li>उत्तरं येषु अनुच्छेदेषु आश्रितं तान् उद्धरतु: <code>data.citations</code> <code>passage_id</code> च प्रत्येकः कुत्र अस्ति इति वदतः।</li></ul>
+<h2 id="sa-20">दत्तांशः गोपनीयता च</h2>
+<ul><li>प्रत्येकस्य अनुरोधस्य सप्त दिनानि यावत् रक्ष्यते: तस्य उत्पादः, प्रतिरूपम्, परिणामः, सः गणितः न वा, तस्य tokens च। न कोऽपि prompt न किमपि उत्तरं रक्ष्यते, idempotent-अनुरोधस्य उत्तरं विना, यत् तस्य पुनरनुरोधस्य उत्तराय एकं दिनं रक्ष्यते।</li><li>संवादसन्देशाः उत्तरार्थं निजेन gateway इत्यनेन प्रतिरूपस्य प्रदात्रे प्रेष्यन्ते। तैः सह भवतः अन्यत् किमपि न गच्छति: न कुञ्चिका, न Cookie, न header।</li><li>उत्तराणि प्राचीनग्रन्थविषयकम् अनुसन्धानसाहित्यम्, न तु वैद्यकीयपरामर्शः।</li></ul>
+<h2 id="sa-21">साहाय्यम्</h2>
+<p>अस्मभ्यं लिखन् आह्वानस्य <code>X-Request-Id</code>, स्वकीयं सदस्यतापरिचयाङ्कं संस्थापरिचयाङ्कं च ददातु — उभौ नियन्त्रणपटले दर्शितौ। नियन्त्रणपटलं भवतः नियतांशं, नवीनतमान् अनुरोधान्, दिनानुसारं उपयोगं च अपि दर्शयति।</p>
 </main>
 <main data-lang="de" lang="de" data-title="TaoChronos API · Entwicklerhandbuch">
 <h1>TaoChronos API · Entwicklerhandbuch</h1>
