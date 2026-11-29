@@ -36,6 +36,7 @@ over a day, because the sending domain's DNS and the mail tests take waiting.
 - [Part 10. Troubleshooting](#part-10-troubleshooting)
 - [Part 11. Checking it on your own computer](#part-11-checking-it-on-your-own-computer)
 - [Part 12. Sign-in on chat.impf.ai](#part-12-sign-in-on-chatimpfai)
+- [Part 13. Administrators and super VIPs](#part-13-administrators-and-super-vips)
 
 ---
 
@@ -620,6 +621,8 @@ a cookie, an address, a prompt or an answer.
 | `TURNSTILE_SECRET` | secret | the widget's secret key | …this; without both, no Turnstile |
 | `CONSOLE_REGISTRATION` | variable | `open` | registration open, if Turnstile is on |
 | `CONSOLE_TRIAL_CREDITS` | variable | a whole number, up to 9 digits | each new organisation's trial |
+| `PLATFORM_ADMIN_EMAILS` | secret | addresses, separated by commas | the console's administrators (each a super VIP too) — Part 13 |
+| `PLATFORM_SUPER_VIP_EMAILS` | secret | addresses, separated by commas | the super VIPs: the larger daily allowance — Part 13 |
 
 ### 9.2 The API — `cloud/api/wrangler.toml`, `[vars]`
 
@@ -633,6 +636,8 @@ A value below its least, or not a number, is ignored and the default applies.
 | `FUNDING_POLICY` | `daily_allowance` | — | `daily_allowance`: no credit spent; `credits`: a live key's price charged as well.  The allowance applies either way |
 | `DAILY_REQUEST_LIMIT` | 5 | 0 (at most 100000) | a registered person's executions a UTC day: chat, search and verification together, whichever key, project or organisation |
 | `USER_EXECUTION_CONCURRENCY` | 1 | 1 | a person's executions in flight at once |
+| `SUPER_VIP_DAILY_LIMIT` | 1000 | 0 (at most 1000000) | the same, a day, for a super VIP (Part 13) |
+| `SUPER_VIP_CONCURRENCY` | 4 | 1 (at most 100) | a super VIP's executions in flight at once |
 | `REQUEST_RECORD_DAYS` | 7 | 2 (at most 90) | how long a request's record (its status, the console's list) is kept |
 | `MODEL_API` | `on` | — | `on`: every key with `chat:completions`; `pilot`: the organisations let in (8.3); `off`: none |
 | `MODELS` | `Tao-R1` | — | the models offered — the gateway's `MODELS` names the same |
@@ -897,3 +902,85 @@ A password's rules and limits are the console's (9.4: `PASSWORD_*`, `FRESH_MINUT
 | `/auth/*` on the site answers 403 `origin` | the console's `CONSOLE_ORIGIN` lacks `https://chat.impf.ai` | 9.4, and run the Platform workflow |
 | questions on the default service say to sign in although the person is signed in | the relay cannot read the console's key (`GET /auth/pass-key` failing), or the console's keyring changed | 12.1, step 2; the relay asks for the key again within five minutes |
 | the corpus answers 503 `accounts: "unavailable"` | the console Worker is failing | its logs (Part 10) |
+
+---
+
+## Part 13. Administrators and super VIPs
+
+Two of the repository's secrets name people by their email address
+([ADR 0042](adr/0042-administrators-and-super-vips.md)):
+
+| Secret | Who | What they get |
+|---|---|---|
+| `PLATFORM_SUPER_VIP_EMAILS` | the **super VIPs** | the larger daily allowance on api.impf.ai: `SUPER_VIP_DAILY_LIMIT` (1,000) executions a UTC day and `SUPER_VIP_CONCURRENCY` (4) at once, instead of 5 and 1 — through every key they own |
+| `PLATFORM_ADMIN_EMAILS` | the **administrators** | the same allowance, and an **Admin** tab in the console: the accounts and the listed addresses, finding an account by its address or id, a person's allowance and latest requests, stopping or restoring a person's calls, an organisation's credits, members and keys, granting credits, the model pilot, revoking a key |
+
+An address is read as the console reads one (case aside).  It need not have an account yet: the role is given when it
+registers.
+
+### 13.1 Set the secrets
+
+**Settings → Secrets and variables → Actions → New repository secret**, or with the GitHub CLI:
+
+```bash
+gh secret set PLATFORM_ADMIN_EMAILS --repo psknlr/TaoChronos --body "owner@example.org"
+```
+
+```bash
+gh secret set PLATFORM_SUPER_VIP_EMAILS --repo psknlr/TaoChronos --body "vip.one@example.org, vip.two@example.org"
+```
+
+Addresses are separated by commas (or semicolons, or spaces); at most 200 in each.  Only people who can edit the
+repository's secrets can change them — the roles are as safe as that.
+
+### 13.2 Deploy
+
+A secret reaches the console only when the **platform** workflow runs: **Actions → platform → Run workflow** (main).
+Its last step asks the console once, which starts the roles' sync: every listed address that has an account is given
+its tier at once — a super VIP who only calls the API, and never opens the console, among them.
+
+### 13.3 Check
+
+1. Sign in at https://console.impf.ai with an administrator's address: the **Admin** tab is there, and the overview's
+   allowance says **Super VIP** and `0 / 1000`.
+2. With a super VIP's key:
+
+   ```bash
+   curl -sS https://api.impf.ai/v1/limits -H "Authorization: Bearer $TAO_API_KEY"
+   ```
+
+   `data.user_quota` says `"tier": "super_vip"`, `"limit": 1000`, `"concurrency": 4`.
+3. The administrator's **Admin** tab lists each address with its account (or *no account yet*) and the tier given.
+
+### 13.4 What an administrator's change needs
+
+A change in the Admin tab — stopping a person's calls, granting credits, the model pilot, revoking a key — asks for a
+passkey's touch (the session is strong for five minutes after one).  An administrator without a passkey must have
+signed in with an **email code** in the last ten minutes: a password alone is not enough.  Each change is written,
+before it is taken, to the administrators' own record — append-only, shown to every administrator at the foot of the
+Admin tab's first card, with who took each step — and among the administrator's security events; a change that cannot
+be recorded is not made.  Reading needs only a session, and is limited per address.  Give administrators a passkey.
+
+### 13.5 Changing or removing someone
+
+Edit the secret (or delete it) and run the platform workflow again.  A person no longer named gets the standard tier
+back when the console next starts (the same last step); whatever their day had counted stays counted.  A secret that is
+deleted names nobody: the deploy puts `none` in its place.
+
+### 13.6 Without the console
+
+The owner's token sets a tier by an account's id, for one person, at once:
+
+```bash
+curl -sS -X POST https://api.impf.ai/admin/users/usr_…/tier -H "Authorization: Bearer $token" \
+  -H "Content-Type: application/json" -d '{"tier": "super_vip"}'
+```
+
+`"standard"` takes it back.  The console's sync leaves a tier it did not give alone — but a person the lists name, or
+named, is given what the lists say.
+
+### 13.7 The limits
+
+`SUPER_VIP_DAILY_LIMIT` and `SUPER_VIP_CONCURRENCY` in `cloud/api/wrangler.toml` (9.2); a change is deployed with the
+API (Part 3).  The developers' guide on the website explains the tiers to those who call the API:
+https://chat.impf.ai/developers.

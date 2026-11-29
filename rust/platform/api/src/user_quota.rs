@@ -9,7 +9,7 @@
 use serde_json::{Value as Json, json};
 use tao_edge::{DoSql, json as answer, now};
 use tao_platform::accounts::{Error, Outcome};
-use tao_platform::quota::{Admission, Admit, Completion, QuotaConfig, QuotaCore};
+use tao_platform::quota::{Admission, Admit, Completion, QuotaConfig, QuotaCore, Tier};
 use worker::{DurableObject, Env, Request, Response, Result, State, durable_object};
 
 #[durable_object]
@@ -104,6 +104,19 @@ fn run(core: &QuotaCore, op: &str, b: &Json, t: i64) -> Outcome<Json> {
         "suspend" | "restore" => {
             core.ensure()?;
             core.set_suspended(op == "suspend", opt_s(b, "by").unwrap_or("owner"), t)?;
+            Ok(core.limits(t)?)
+        }
+        // the person's tier: the console's, from its secrets' lists (ADR 0042), or the owner's token by a person's id
+        "set_tier" => {
+            let Some(tier) = Tier::parse(s(b, "tier")) else {
+                return Err(tao_platform::accounts::refused(
+                    400,
+                    "invalid_request",
+                    "tier",
+                    "tier: standard or super_vip",
+                ));
+            };
+            core.set_tier(tier, opt_s(b, "by").unwrap_or("owner"), t)?;
             Ok(core.limits(t)?)
         }
         _ => Err(tao_platform::accounts::refused(404, "not_found", "op", "no such operation")),

@@ -216,9 +216,10 @@ function record(L, m, status) {
   })());
 }
 
-/** A page's address as the ledger keeps it — "/", "/about", "/attribution" — or null for what is not one of the pages. */
+/** A page's address as the ledger keeps it — "/", "/about", "/attribution", "/developers" — or null for what is not one of
+ * the pages. */
 function pageRoute(pathname) {
-  const m = /^\/(index|about|attribution)?(?:\.html)?$/.exec(pathname);
+  const m = /^\/(index|about|attribution|developers)?(?:\.html)?$/.exec(pathname);
   return m ? (m[1] && m[1] !== "index" ? `/${m[1]}` : "/") : null;
 }
 

@@ -26,6 +26,8 @@
 //!   changing it asks for a sign-in within ten minutes or the current password — a passkey's touch, where passkeys
 //!   guard the account — and ends the account's other sessions.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value as Json, json};
 
 use crate::args;
@@ -216,6 +218,12 @@ const SCHEMA: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS passwords (user_id TEXT PRIMARY KEY, phc TEXT NOT NULL, created INTEGER NOT NULL, changed INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS password_attempts (digest TEXT PRIMARY KEY, email_key TEXT NOT NULL, user_id TEXT, browser TEXT NOT NULL,
       expires INTEGER NOT NULL)",
+    // the tier the console gave a person's allowance from its secrets' lists (ADR 0042): a row a super VIP (applied NULL
+    // while it is being given), none standard; and every administrator's step, kept apart from anyone's events and never
+    // pruned (an administrator cannot push their own steps out of it)
+    "CREATE TABLE IF NOT EXISTS tiers (user_id TEXT PRIMARY KEY, tier TEXT NOT NULL, applied INTEGER)",
+    "CREATE TABLE IF NOT EXISTS admin_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, admin TEXT NOT NULL,
+      action TEXT NOT NULL, detail TEXT NOT NULL)",
 ];
 
 /// The mail a flow sends, by purpose and by whether its address can be given a code.
@@ -445,6 +453,158 @@ impl<'a> Identity<'a> {
 
     pub fn provisioned(&self, org_id: &str, now: i64) -> Result<(), SqlError> {
         self.sql.run("UPDATE orgs SET provisioned = ? WHERE org_id = ? AND provisioned IS NULL", args![now, org_id])
+    }
+
+    // ---------------------------------------------------------------- roles (ADR 0042)
+    // The console's secrets name its administrators and its super VIPs by address (their keys, normalised by the Worker).
+    // The Worker decides who is which; these are its questions and its record — no session asks them.
+
+    /// The tier the console last gave a person's allowance: `standard` when it gave none, `pending` while it is giving one
+    /// (planned again until it is given).  A tier the owner's token gave by a person's id is not the console's, and is
+    /// not known here.
+    pub fn tier_applied(&self, user_id: &str) -> Result<String, SqlError> {
+        Ok(match self.sql.row("SELECT tier, applied FROM tiers WHERE user_id = ?", args![user_id])? {
+            Some(r) if r.opt_int("applied").is_none() => "pending".into(),
+            Some(r) => r.text("tier"),
+            None => "standard".into(),
+        })
+    }
+
+    /// What the lists change: each account they name whose allowance the console has not made a super VIP's (an
+    /// administrator is one too), and each the console made one that they no longer name.  The Worker gives each its
+    /// tier, then says so (`roles_applied`); what it could not give is planned again the next time.
+    pub fn roles_plan(&self, admins: &[String], vips: &[String]) -> Result<Json, SqlError> {
+        let mut wanted = BTreeMap::new();
+        for key in admins.iter().chain(vips) {
+            if let Some(u) = self.sql.row("SELECT user_id FROM users WHERE email_key = ?", args![key])? {
+                wanted.insert(u.text("user_id"), "super_vip");
+            }
+        }
+        // a tier being given (applied NULL) is planned again: it may not have reached the allowance
+        let given: BTreeMap<String, String> = self
+            .sql
+            .rows("SELECT user_id, tier, applied FROM tiers", &[])?
+            .iter()
+            .map(|r| {
+                (r.text("user_id"), if r.opt_int("applied").is_some() { r.text("tier") } else { "pending".into() })
+            })
+            .collect();
+        let mut plan = Vec::new();
+        for (user, tier) in &wanted {
+            if given.get(user).map(String::as_str) != Some(*tier) {
+                plan.push(json!({ "user": user, "tier": tier }));
+            }
+        }
+        for user in given.keys().filter(|u| !wanted.contains_key(*u)) {
+            plan.push(json!({ "user": user, "tier": "standard" }));
+        }
+        Ok(json!({ "plan": plan }))
+    }
+
+    /// A tier the Worker gives a person's allowance, kept as the console's in two steps: `begin`, before it is given — a
+    /// super VIP's kept as being given, so that one the allowance holds is never unknown here — and then done: a super
+    /// VIP's kept as given, the standard tier's by the record's going (the absence of one).  Told to the person among
+    /// their account's events when done.
+    pub fn roles_applied(&self, user_id: &str, tier: &str, begin: bool, now: i64) -> Result<(), SqlError> {
+        match (tier, begin) {
+            ("super_vip", true) => self.sql.run(
+                "INSERT INTO tiers (user_id, tier, applied) VALUES (?, ?, NULL) ON CONFLICT(user_id) DO UPDATE SET tier = excluded.tier, applied = NULL",
+                args![user_id, tier],
+            ),
+            (_, true) => Ok(()),
+            ("super_vip", false) => {
+                self.sql.run(
+                    "INSERT INTO tiers (user_id, tier, applied) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET tier = excluded.tier, applied = excluded.applied",
+                    args![user_id, tier, now],
+                )?;
+                self.event(user_id, "tier", json!({ "tier": tier }), now)
+            }
+            (_, false) => {
+                self.sql.run("DELETE FROM tiers WHERE user_id = ?", args![user_id])?;
+                self.event(user_id, "tier", json!({ "tier": "standard" }), now)
+            }
+        }
+    }
+
+    /// The administrators' view: how many accounts, how many new this week, and each address the lists name — with its
+    /// account if it has one, and the tier the console gave it.
+    pub fn admin_overview(&self, admins: &[String], vips: &[String], now: i64) -> Result<Json, SqlError> {
+        let accounts = self.sql.scalar("SELECT COUNT(*) FROM users", &[])?;
+        let week = self.sql.scalar("SELECT COUNT(*) FROM users WHERE created > ?", args![now - 7 * DAY])?;
+        let mut listed = Vec::new();
+        for (role, keys) in [("admin", admins), ("super_vip", vips)] {
+            for key in keys {
+                listed.push(match self.sql.row("SELECT user_id, address, created FROM users WHERE email_key = ?", args![key])? {
+                    Some(u) => json!({ "role": role, "address": u.text("address"), "user": u.text("user_id"), "created": u.int("created"),
+                        "tier": self.tier_applied(&u.text("user_id"))? }),
+                    None => json!({ "role": role, "address": key, "user": null }),
+                });
+            }
+        }
+        // the administrators' latest steps, whoever took them
+        let actions: Vec<Json> = self
+            .sql
+            .rows(
+                "SELECT a.ts, a.admin, a.action, a.detail, u.address FROM admin_actions a LEFT JOIN users u ON u.user_id = a.admin
+                 ORDER BY a.id DESC LIMIT 50",
+                &[],
+            )?
+            .iter()
+            .map(|r| json!({ "ts": r.int("ts"), "admin": r.text("admin"), "address": r.opt_text("address"), "action": r.text("action"),
+                "detail": serde_json::from_str::<Json>(&r.text("detail")).unwrap_or(json!({})) }))
+            .collect();
+        Ok(json!({ "accounts": accounts, "new_7d": week, "listed": listed, "actions": actions }))
+    }
+
+    /// One account as an administrator sees it, found by its id (`usr_…`) or its address: never a secret of it.
+    pub fn admin_person(&self, q: &str, now: i64) -> Result<Json, SqlError> {
+        let q = q.trim();
+        // an address has an @ (and may begin usr_); anything else is an account's id, or nobody's
+        let row = if q.contains('@') {
+            match normalize(q) {
+                Some(e) => self.sql.row("SELECT * FROM users WHERE email_key = ?", args![e.key])?,
+                None => None,
+            }
+        } else if crate::accounts::is_user_id(q) {
+            self.sql.row("SELECT * FROM users WHERE user_id = ?", args![q])?
+        } else {
+            None
+        };
+        let Some(u) = row else { return Ok(json!({ "found": false })) };
+        let uid = u.text("user_id");
+        let orgs: Vec<Json> = self
+            .sql
+            .rows("SELECT o.org_id, o.name, o.kind, m.role FROM members m JOIN orgs o ON o.org_id = m.org_id WHERE m.user_id = ? ORDER BY o.created", args![&uid])?
+            .iter()
+            .map(|o| json!({ "id": o.text("org_id"), "name": o.text("name"), "kind": o.text("kind"), "role": o.text("role") }))
+            .collect();
+        let sessions = self.sql.scalar(
+            "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND ended IS NULL AND expires > ? AND seen > ?",
+            args![&uid, now, now - self.cfg.idle_ms],
+        )?;
+        let seen = self
+            .sql
+            .row("SELECT MAX(seen) AS seen FROM sessions WHERE user_id = ?", args![&uid])?
+            .and_then(|r| r.opt_int("seen"));
+        Ok(json!({
+            "found": true,
+            "user": { "id": uid, "address": u.text("address"), "created": u.int("created"), "status": u.text("status"), "locale": u.text("locale") },
+            "password": self.password_row(&uid)?.is_some(), "passkeys": self.passkeys(&uid)?.len(), "orgs": orgs,
+            "tier": self.tier_applied(&uid)?, "sessions": sessions, "last_seen": seen,
+        }))
+    }
+
+    /// An administrator's step, kept before it is taken: in the administrators' own record, which nothing prunes, and
+    /// among their account's events.
+    pub fn admin_log(&self, admin: &str, action: &str, detail: &Json, now: i64) -> Result<(), SqlError> {
+        let d = if detail.is_object() { detail.clone() } else { json!({}) };
+        self.sql.run(
+            "INSERT INTO admin_actions (ts, admin, action, detail) VALUES (?, ?, ?, ?)",
+            args![now, admin, action, d.to_string()],
+        )?;
+        let mut e = d;
+        e["action"] = json!(action);
+        self.event(admin, "admin", e, now)
     }
 
     // ---------------------------------------------------------------- flows
@@ -1443,6 +1603,7 @@ impl<'a> Identity<'a> {
             "user": uid, "address": me.user.text("address"), "locale": me.user.text("locale"),
             "password": self.password_row(&uid)?.is_some(), "passkeys": self.passkeys(&uid)?.len(),
             "method": me.session.text("method"), "strong": self.strong(&me, now), "fresh": self.fresh(&me, now),
+            "tier": self.tier_applied(&uid)?,
         }))
     }
 
@@ -1479,6 +1640,7 @@ impl<'a> Identity<'a> {
             "user": { "id": uid, "address": u.text("address"), "locale": u.text("locale"), "created": u.int("created") },
             "password": { "set": password.is_some(), "changed": password.map(|p| p.int("changed")) },
             "passkeys": passkeys, "recovery_left": self.recovery_left(&uid)?, "sessions": sessions, "orgs": orgs,
+            "tier": self.tier_applied(&uid)?,
             "session": { "strong": self.strong(&me, now), "fresh": self.fresh(&me, now), "method": me.session.text("method"), "strong_until": strong_until },
         }))
     }

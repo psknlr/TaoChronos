@@ -28,6 +28,10 @@ FUNDING_POLICY = "daily_allowance"
 # how long a request's record is kept (its status, the console's list)
 DAILY_REQUEST_LIMIT = "5"
 USER_EXECUTION_CONCURRENCY = "1"
+# the same two for a super VIP — a person the console's secrets PLATFORM_SUPER_VIP_EMAILS or PLATFORM_ADMIN_EMAILS name,
+# or one the owner's token names (POST /admin/users/{user}/tier; docs/adr/0042-administrators-and-super-vips.md)
+SUPER_VIP_DAILY_LIMIT = "1000"
+SUPER_VIP_CONCURRENCY = "4"
 REQUEST_RECORD_DAYS = "7"
 # per key a minute (exact, in the organisation's object; the edge's KEY_LIMIT below is a coarser first gate), and in
 # flight per key and per organisation

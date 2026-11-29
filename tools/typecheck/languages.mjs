@@ -7,7 +7,7 @@
 //     translation names a placeholder its key does not have;
 //   * the console (rust/platform/console/public: console.js has Chinese and English, console-lang.js the other fourteen)
 //     lacks a word in one of its languages, or drops or invents a {placeholder};
-//   * about.html or attribution.html lacks one of the sixteen <main data-lang>.
+//   * about.html, attribution.html or developers.html lacks one of the sixteen <main data-lang>.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -103,7 +103,7 @@ for (const code of CODES.slice(1)) {
 }
 
 // ---------------------------------------------------------------- the pages written whole in each language
-for (const page of ["about.html", "attribution.html"]) {
+for (const page of ["about.html", "attribution.html", "developers.html"]) {
   const text = fs.readFileSync(path.join(ROOT, "web", page), "utf8");
   const have = new Set([...text.matchAll(/<main data-lang="([^"]+)"/g)].map((m) => m[1]));
   const missing = CODES.filter((c) => !have.has(c));
@@ -114,4 +114,4 @@ if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`every page in ${CODES.length} languages: the chat page's ${keys.size} strings, the console's, about.html and attribution.html`);
+console.log(`every page in ${CODES.length} languages: the chat page's ${keys.size} strings, the console's, about.html, attribution.html and developers.html`);

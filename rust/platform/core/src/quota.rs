@@ -33,6 +33,9 @@ pub struct QuotaConfig {
     pub daily_limit: i64,
     /// executions of theirs in flight at once
     pub concurrency: i64,
+    /// the same two for a person the console names a super VIP (its secrets' lists, ADR 0042)
+    pub vip_daily_limit: i64,
+    pub vip_concurrency: i64,
     /// how long an `Idempotency-Key` names its request (and its kept response is replayed)
     pub replay_ms: i64,
     /// how long a request's record is kept for its status and the console's list (at least two days: today's count)
@@ -48,6 +51,8 @@ impl QuotaConfig {
         QuotaConfig {
             daily_limit: num("DAILY_REQUEST_LIMIT", 5, 0, 100_000),
             concurrency: num("USER_EXECUTION_CONCURRENCY", 1, 1, 100),
+            vip_daily_limit: num("SUPER_VIP_DAILY_LIMIT", 1_000, 0, 1_000_000),
+            vip_concurrency: num("SUPER_VIP_CONCURRENCY", 4, 1, 100),
             replay_ms,
             // a record outlives the time its Idempotency-Key names it, by a day at least: a key that outlived its record
             // would run its request again
@@ -92,10 +97,38 @@ pub struct Admit<'a> {
     pub lease_ms: i64,
 }
 
+/// A person's tier: what their allowance is.  The console sets it from its secrets' lists (an administrator or a super
+/// VIP named there is a super VIP; anyone else, standard), and the owner's token may set it by a person's id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    Standard,
+    SuperVip,
+}
+
+impl Tier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tier::Standard => "standard",
+            Tier::SuperVip => "super_vip",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Tier> {
+        match s {
+            "standard" => Some(Tier::Standard),
+            "super_vip" => Some(Tier::SuperVip),
+            _ => None,
+        }
+    }
+}
+
 /// The day's allowance as a caller is told it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuotaState {
+    pub tier: Tier,
     pub limit: i64,
+    /// executions of the person's in flight at once, at most
+    pub concurrency: i64,
     pub used: i64,
     pub in_flight: i64,
     pub remaining: i64,
@@ -106,7 +139,8 @@ pub struct QuotaState {
 impl QuotaState {
     pub fn to_json(&self) -> Json {
         json!({
-            "limit": self.limit, "used": self.used, "in_flight": self.in_flight, "remaining": self.remaining,
+            "tier": self.tier.as_str(), "limit": self.limit, "concurrency": self.concurrency, "used": self.used,
+            "in_flight": self.in_flight, "remaining": self.remaining,
             "timezone": "UTC", "reset_at": format!("{}T00:00:00Z", day(self.reset_ms)), "reset": self.reset_ms / 1000,
         })
     }
@@ -185,16 +219,47 @@ impl<'a> QuotaCore<'a> {
         )
     }
 
+    /// The person's tier, standard until one is set.
+    pub fn tier(&self) -> Result<Tier, SqlError> {
+        Ok(self.meta("tier")?.as_deref().and_then(Tier::parse).unwrap_or(Tier::Standard))
+    }
+
+    /// The person's tier set (the console, from its secrets' lists; the owner's token): from the next admission on.
+    /// What the day has counted stays counted — a person made standard again past the standard allowance has none left.
+    pub fn set_tier(&self, tier: Tier, by: &str, now: i64) -> Result<(), SqlError> {
+        self.ensure()?;
+        self.sql.run(
+            "INSERT INTO meta (k, v) VALUES ('tier', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+            args![tier.as_str()],
+        )?;
+        self.sql.run(
+            "INSERT INTO meta (k, v) VALUES ('tier_by', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+            args![format!("{by}@{now}")],
+        )
+    }
+
+    /// A tier's daily allowance and how many of the person's executions may run at once.
+    pub fn allowance(&self, tier: Tier) -> (i64, i64) {
+        match tier {
+            Tier::Standard => (self.cfg.daily_limit, self.cfg.concurrency),
+            Tier::SuperVip => (self.cfg.vip_daily_limit, self.cfg.vip_concurrency),
+        }
+    }
+
     pub fn state(&self, now: i64) -> Result<QuotaState, SqlError> {
+        let tier = self.tier()?;
+        let (limit, concurrency) = self.allowance(tier);
         let used =
             self.sql.scalar("SELECT COUNT(*) FROM ops WHERE day = ? AND state <> 'released'", args![day(now)])?;
         let in_flight =
             self.sql.scalar("SELECT COUNT(*) FROM ops WHERE state = 'admitted' AND lease_until > ?", args![now])?;
         Ok(QuotaState {
-            limit: self.cfg.daily_limit,
+            tier,
+            limit,
+            concurrency,
             used,
             in_flight,
-            remaining: (self.cfg.daily_limit - used).max(0),
+            remaining: (limit - used).max(0),
             reset_ms: midnight_after(now),
         })
     }
@@ -271,27 +336,24 @@ impl<'a> QuotaCore<'a> {
             ));
         }
         let q = self.state(now)?;
-        if q.in_flight >= self.cfg.concurrency {
+        if q.in_flight >= q.concurrency {
             return Err(retry(
                 refused(
                     429,
                     "rate_limit",
                     "user_concurrency",
-                    format!("at most {} of your requests run at once: wait for one to end", self.cfg.concurrency),
+                    format!("at most {} of your requests run at once: wait for one to end", q.concurrency),
                 ),
                 1,
             ));
         }
-        if q.used >= self.cfg.daily_limit {
+        if q.used >= q.limit {
             return Err(retry(
                 refused(
                     429,
                     "rate_limit",
                     "daily_quota_exceeded",
-                    format!(
-                        "your daily allowance of {} requests is spent; it renews at 00:00 UTC",
-                        self.cfg.daily_limit
-                    ),
+                    format!("your daily allowance of {} requests is spent; it renews at 00:00 UTC", q.limit),
                 ),
                 to_midnight(now),
             ));
@@ -655,5 +717,55 @@ mod tests {
             code(QuotaCore::new(&db2, &none).admit(&ask("req_z", None, "h"), T0).unwrap_err()),
             "daily_quota_exceeded"
         );
+    }
+    #[test]
+    fn a_super_vip_has_the_larger_allowance_and_a_standard_person_the_five_again() {
+        let db = Memory::default();
+        let c = cfg();
+        assert_eq!((c.vip_daily_limit, c.vip_concurrency), (1_000, 4));
+        let q = QuotaCore::new(&db, &c);
+        assert_eq!(q.limits(T0).unwrap()["tier"], "standard");
+        q.set_tier(Tier::SuperVip, "console", T0).unwrap();
+        let l = q.limits(T0).unwrap();
+        assert_eq!(
+            (l["tier"].as_str(), l["limit"].as_i64(), l["concurrency"].as_i64()),
+            (Some("super_vip"), Some(1_000), Some(4))
+        );
+        // four at once, the fifth waits
+        for i in 0..4 {
+            assert!(matches!(q.admit(&ask(&format!("req_p{i}"), None, "h"), T0 + i).unwrap(), Admission::Admitted(_)));
+        }
+        assert_eq!(code(q.admit(&ask("req_p4", None, "h"), T0 + 5).unwrap_err()), "user_concurrency");
+        for i in 0..4 {
+            done(&q, &format!("req_p{i}"), T0 + 6);
+        }
+        // past the standard five the same day
+        for i in 0..6 {
+            let id = format!("req_v{i}");
+            match q.admit(&ask(&id, None, "h"), T0 + 10 + i).unwrap() {
+                Admission::Admitted(s) => assert_eq!((s.tier, s.limit, s.used), (Tier::SuperVip, 1_000, 5 + i)),
+                other => panic!("{other:?}"),
+            }
+            done(&q, &id, T0 + 10 + i);
+        }
+        // made standard again: what the day counted stays counted, and ten are past five
+        q.set_tier(Tier::Standard, "console", T0 + 20).unwrap();
+        let l = q.limits(T0 + 20).unwrap();
+        assert_eq!(
+            (l["tier"].as_str(), l["limit"].as_i64(), l["used"].as_i64(), l["remaining"].as_i64()),
+            (Some("standard"), Some(5), Some(10), Some(0))
+        );
+        assert_eq!(code(q.admit(&ask("req_s", None, "h"), T0 + 21).unwrap_err()), "daily_quota_exceeded");
+        // the tier's names, and the configuration's bounds
+        assert_eq!(
+            (Tier::parse("super_vip"), Tier::parse("vip"), Tier::SuperVip.as_str()),
+            (Some(Tier::SuperVip), None, "super_vip")
+        );
+        let set = QuotaConfig::from_vars(|k| match k {
+            "SUPER_VIP_DAILY_LIMIT" => Some("250".into()),
+            "SUPER_VIP_CONCURRENCY" => Some("0".into()), // out of bounds: the default
+            _ => None,
+        });
+        assert_eq!((set.vip_daily_limit, set.vip_concurrency, set.daily_limit), (250, 4, 5));
     }
 }

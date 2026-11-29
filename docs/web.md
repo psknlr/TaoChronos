@@ -299,12 +299,17 @@ converted with OpenCC (`s2twp`, Taiwan wording, 「」 quotation marks).  The mo
 language, quoting the classics in the original Chinese (exactly as the tools return them, so that the quotation check
 still holds) with a translation; the corpus is searched in Chinese as always.  The About page (`about.html`) and the
 corpus credits (`attribution.html`) carry all sixteen languages, each written whole (one `<main data-lang>` per language,
-chosen by `web/js/about-lang.js` as the rest of the site chooses); so does the account console (console.impf.ai: a menu
+chosen by `web/js/about-lang.js` as the rest of the site chooses); so does the **developer guide** (`developers.html`,
+https://chat.impf.ai/developers: the API at api.impf.ai — keys, Chat Completions with Tao-R1, evidence search, citation
+verification, the daily allowance and its tiers, limits, idempotency, errors, good practice), written in
+`docs/developers/<language>.md` and built by `python3 tools/developers/build.py` (its `--check`, run by the tests, fails
+when the page is not what the sources make, or a language lacks the English text's sections or, byte for byte, its
+code), linked from the about page in each language and from 设置 → 关于; so does the account console (console.impf.ai: a menu
 of the sixteen, its words in `console.js` and `console-lang.js`), and the mails a sign-in sends come in Chinese to a
 Chinese page and in English to any other.  **Every page in every language, checked**: `tools/typecheck/languages.mjs`
 (CI's typecheck job) finds, with TypeScript's parser, every key the chat page's scripts and markup look up, and fails
 when one of the fifteen dictionaries lacks it, a translation invents a placeholder, the console lacks a word in one of
-its languages, or about.html or attribution.html lacks a language.  The top bar's **TaoChronos | TCMScience** switch links this site (chat.impf.ai) and TCMScience
+its languages, or about.html, attribution.html or developers.html lacks a language.  The top bar's **TaoChronos | TCMScience** switch links this site (chat.impf.ai) and TCMScience
 (science.impf.ai), each with its description on hover.
 
 ## 别名 — a drug's other names
@@ -1063,7 +1068,7 @@ For search engines: the page is a script, so `index.html` carries what a crawler
 introduction (`.intro-static`, replaced by the conversation once the script runs), the canonical address, Open Graph and
 a schema.org `WebApplication` — and `about.html` describes the platform in full.  The build writes `robots.txt` (the
 pages indexed, `runtime/` and `pyodide/` not; crawlers that only gather training data — `TRAINING_CRAWLERS` in
-`build.py`, never a search engine's — asked to stay away) and `sitemap.xml` (`/`, `/about`, `/attribution`) for the site's address
+`build.py`, never a search engine's — asked to stay away) and `sitemap.xml` (`/`, `/about`, `/developers`) for the site's address
 (`--site`, default `https://chat.impf.ai`; no lastmod, so the build stays deterministic).  To be indexed: verify the
 domain in Google Search Console (a DNS TXT record, added in Cloudflare), submit `https://chat.impf.ai/sitemap.xml`, and
 request indexing of the home page.

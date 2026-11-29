@@ -1675,4 +1675,6 @@ export default {
   "协作方式": "Cách cộng tác",
   "先问清楚再做": "hỏi rõ trước rồi mới làm",
   "直接去做，不必先问": "làm luôn, không cần hỏi trước",
+  // the developer guide (developers.html)
+  "开发者指南：用 API 调用道乃久": "Hướng dẫn cho nhà phát triển: gọi TaoChronos qua API",
 };

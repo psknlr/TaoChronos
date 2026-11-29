@@ -37,6 +37,13 @@ day, and their account id (the security page), for the owner to name them by.  T
 the research assistant, chat.impf.ai, which keeps their conversations in it ([ADR 0040](../../docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)).
 What is kept of them: ADR 0038, *Consequences*, ADR 0039 and ADR 0040.
 
+**Administrators and super VIPs** are named by the repository's secrets `PLATFORM_ADMIN_EMAILS` and
+`PLATFORM_SUPER_VIP_EMAILS` (addresses, separated by commas), which the deploy puts on this Worker: a super VIP has the
+larger daily allowance on the API; an administrator is one too, and has the console's **Admin** tab (accounts, a
+person's allowance and requests, stopping their calls, an organisation's credits, the model pilot, revoking a key — a
+change needs a passkey's touch).  Setting them up: [docs/platform.md, Part 13](../../docs/platform.md#part-13-administrators-and-super-vips);
+why: [ADR 0042](../../docs/adr/0042-administrators-and-super-vips.md).
+
 ## Checking it here
 
 ```bash
@@ -58,5 +65,6 @@ cloud/console/test/run.sh
 The last one runs both Workers in local workerd beside a stand-in corpus, drives the console in Chromium with a virtual
 authenticator (registration by code and passkey, recovery codes, the trial, a live key, a passkey sign-in, a sign-in by
 the mailbox and a recovery code, a move to an address another account has and to a new one, a change from another
-origin refused), and spends the key it made on the API.  It needs Playwright with Chromium, which this
+origin refused; an administrator named by the test's secret, with the Admin tab and a super VIP's allowance), and spends
+the key it made on the API.  It needs Playwright with Chromium, which this
 repository does not pin.  No mail leaves: local workerd writes each one to a file, where the test reads its code.

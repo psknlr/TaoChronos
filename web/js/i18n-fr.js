@@ -1678,4 +1678,6 @@ export default {
   "协作方式": "Mode de collaboration",
   "先问清楚再做": "demander d'abord, puis agir",
   "直接去做，不必先问": "agir directement, sans demander d'abord",
+  // the developer guide (developers.html)
+  "开发者指南：用 API 调用道乃久": "Guide du développeur : appeler TaoChronos via l'API",
 };

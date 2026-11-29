@@ -11,6 +11,8 @@ import lzma
 import os
 import re
 import sqlite3
+import subprocess
+import sys
 import threading
 import tomllib
 import urllib.error
@@ -350,6 +352,29 @@ def test_the_site_carries_the_licences_credits_and_not_the_book_lists(tmp_path):
     assert about.count('href="attribution"') == about.count("<main data-lang=") == 16  # once per language, in its text
     assert not re.search(r'class="nav">[^\n]*href="attribution"', about)
     assert "corpus=full" not in (tmp_path / "site" / "js" / "view" / "settings.js").read_text(encoding="utf-8")
+
+
+def test_the_developer_guide_is_its_sources_in_the_sites_sixteen_languages():
+    """The developer guide on the website (developers.html, docs/adr/0042-administrators-and-super-vips.md): written by
+    tools/developers/build.py from docs/developers/<language>.md — the page is what they make; each language has the
+    English text's sections and, byte for byte, its code; the about page links it once in each language, the API's
+    description names it, and its style is a file (the site's policy names no inline style of it)."""
+    run = subprocess.run([sys.executable, str(ROOT / "tools" / "developers" / "build.py"), "--check"], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stdout + run.stderr
+    page = (ROOT / "web" / "developers.html").read_text(encoding="utf-8")
+    langs = re.findall(r'<main data-lang="([^"]+)"', page)
+    assert len(langs) == len(set(langs)) == 16 and 'src="js/about-lang.js"' in page and "<html lang=\"zh-CN\" data-titles>" in page
+    assert '<link rel="canonical" href="https://chat.impf.ai/developers">' in page and 'href="css/developers.css"' in page
+    assert "<style" not in page and "<script>" not in page and not re.search(r'(src|href)="/', page)
+    mains = re.findall(r"<main .*?</main>", page, flags=re.S)
+    blocks = [re.findall(r"<pre .*?</pre>", m, flags=re.S) for m in mains]
+    assert all(b == blocks[0] for b in blocks) and len(blocks[0]) >= 10  # the same code in every language
+    assert all('dir="rtl"' in m for m in mains if re.search(r'data-lang="(ar|he)"', m))
+    for m in mains:  # each with its title, its contents and the paths it documents
+        assert 'data-title="' in m and '<nav class="toc"' in m and "/v1/chat/completions" in m and "daily_quota_exceeded" in m
+    about = (ROOT / "web" / "about.html").read_text(encoding="utf-8")
+    assert about.count('href="developers"') == about.count("<main data-lang=") == 16
+    assert "https://chat.impf.ai/developers" in (ROOT / "rust" / "platform" / "api" / "src" / "lib.rs").read_text(encoding="utf-8")
 
 
 def test_the_worker_runs_only_for_the_pages_and_the_api():

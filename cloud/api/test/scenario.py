@@ -148,6 +148,22 @@ check("not to the same person's keys of another organisation", s == 404, (s, r))
 s, r, _ = ask("GET", "/v1/usage", key=K1)
 check("usage by day: calls, what was counted, no credits", s == 200 and any(d["product"] == "evidence.search" and d["calls"] == 1 and d["quota_consumed"] == 1 and d["credits"] == 0 for d in r["data"]["data"]), r)
 
+# ------------------------------------------------------------------ a super VIP (ADR 0042): the larger allowance, then the standard again
+s, r, _ = ask("POST", f"/admin/users/{USER1}/tier", {"tier": "super_vip"}, key=TOKEN)
+check("the owner makes a person a super VIP: a thousand a day, four at once", s == 200 and (r["tier"], r["limit"], r["concurrency"], r["used"]) == ("super_vip", 1000, 4, 5), (s, r))
+s, r, h = ask("POST", "/v1/citations/verify", {"quote": "x"}, key=K1)
+check("a super VIP runs past the standard five the same day", s == 200 and h.get("X-Tao-Quota-Limit") == "1000" and remaining(h) == 994, (s, r, h))
+s, r, _ = ask("GET", "/v1/limits", key=K1)
+check("limits say the tier", r["data"]["user_quota"]["tier"] == "super_vip" and r["data"]["user_quota"]["concurrency"] == 4, r)
+s, r, _ = ask("POST", f"/admin/users/{USER1}/tier", {"tier": "gold"}, key=TOKEN)
+check("a tier there is not: 400", s == 400 and r["error"]["code"] == "tier", (s, r))
+ask("POST", f"/admin/users/{USER1}/tier", {"tier": "standard"}, key=TOKEN)
+s, r, _ = ask("POST", "/v1/citations/verify", {"quote": "x"}, key=K1)
+check("standard again: what the day counted stays counted, none left", s == 429 and r["error"]["code"] == "daily_quota_exceeded", (s, r))
+s, r, _ = ask("GET", "/v1", key=None)
+check("the service says both tiers and where its guide is", r["daily_allowance"]["tiers"]["super_vip"] == {"limit": 1000, "concurrency": 4}
+      and r["documentation"] == "https://chat.impf.ai/developers", r)
+
 # ------------------------------------------------------------------ another person: scopes, the provider's refusals and silences
 s, org_c, _ = ask("POST", "/admin/orgs", {"name": "Third lab", "owner": USER2}, key=TOKEN)
 oc = org_c["org"]["id"]

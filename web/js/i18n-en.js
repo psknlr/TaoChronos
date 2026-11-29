@@ -1676,4 +1676,6 @@ export default {
   "协作方式": "Way of working together",
   "先问清楚再做": "ask first, then act",
   "直接去做，不必先问": "just act, without asking first",
+  // the developer guide (developers.html)
+  "开发者指南：用 API 调用道乃久": "Developer guide: calling TaoChronos through the API",
 };

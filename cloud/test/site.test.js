@@ -562,7 +562,7 @@ test("the policies deployed name the pages' inline scripts and styles by their h
   const enforced = /^CSP = "(.*)"$/m.exec(toml)[1];
   const hash = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
   const inline = { scripts: [], styles: [], attrs: [] };
-  for (const file of ["index.html", "about.html", "attribution.html"]) {
+  for (const file of ["index.html", "about.html", "attribution.html", "developers.html"]) {
     const html = readFileSync(new URL(`../../web/${file}`, import.meta.url), "utf-8");
     for (const m of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) if (!/ld\+json|src=/.test(m[1])) inline.scripts.push(hash(m[2]));
     for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) inline.styles.push(hash(m[1]));

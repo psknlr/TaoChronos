@@ -27,6 +27,9 @@ for a, b in [('REGISTRATION = "off"', 'REGISTRATION = "open"'), ('RP_ID = "impf.
 print(s)
 PY
 printf 'ACCOUNT_SECRET="local-%s"\n' "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')" > "$work/console/.dev.vars"
+# the console's administrators and super VIPs (roles.rs): zhang.min an administrator; li.wei, whose key the API is asked
+# with below, named by neither (an address with no account is listed too)
+printf 'PLATFORM_ADMIN_EMAILS="zhang.min@example.org"\nPLATFORM_SUPER_VIP_EMAILS="nobody.yet@example.org"\n' >> "$work/console/.dev.vars"
 python3 - "$api/wrangler.toml" "$api" > "$work/api.toml" <<'PY'
 import re, sys
 s = open(sys.argv[1], encoding="utf-8").read()
@@ -55,7 +58,7 @@ python3 - "$out" "$limits" <<'PY'
 import json, sys
 d, l = json.loads(sys.argv[1]), json.loads(sys.argv[2])["data"]
 assert d["usage"]["credits"] == 0, d                       # the daily allowance spends no credit
-assert l["credits"]["available"] == 40, l["credits"]       # the trial is untouched
+assert l["credits"]["available"] == 50, l["credits"]       # the trial's forty and the administrator's ten, untouched
 q = l["user_quota"]
 assert (q["used"], q["remaining"]) == (1, 4), q            # one of the registered person's five
 PY
