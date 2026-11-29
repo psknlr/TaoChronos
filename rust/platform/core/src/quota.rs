@@ -200,14 +200,15 @@ impl Own {
         self.limit.is_none() && self.concurrency.is_none()
     }
 
-    /// An object's `limit` and `concurrency`: each a whole number within the bounds, or null or absent (the tier's).
-    /// Anything else — a fraction, a number out of bounds, a string, no object — is none.
+    /// An object's `limit` and `concurrency`: each a whole number within the bounds, or null or absent (the tier's) —
+    /// one of the two named at least, so that a request that says neither (no body, a body unread, a misspelt name)
+    /// takes nobody's numbers away.  Anything else — a fraction, a number out of bounds, a string — is none.
     pub fn read(v: &Json) -> Option<Own> {
         let part = |k: &str, least: i64, most: i64| match v.get(k) {
             None | Some(Json::Null) => Some(None),
             Some(n) => n.as_i64().filter(|n| (least..=most).contains(n)).map(Some),
         };
-        if !v.is_object() {
+        if v.get("limit").is_none() && v.get("concurrency").is_none() {
             return None;
         }
         Some(Own { limit: part("limit", 0, MOST_DAILY)?, concurrency: part("concurrency", 1, MOST_AT_ONCE)? })
@@ -220,6 +221,41 @@ impl Own {
 
     pub fn to_json(&self) -> Json {
         if self.is_none() { Json::Null } else { json!({ "limit": self.limit, "concurrency": self.concurrency }) }
+    }
+}
+
+/// A person's object's reading of the tiers' allowances (ADR 0043): what it goes by, and from when that reading counts
+/// — when it was asked for, or, after a failed asking, a time set back so that the next asking waits a while.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TiersReading {
+    pub tiers: Tiers,
+    pub at: i64,
+}
+
+/// Whether the reading kept may be gone by without asking the tiers' object again.
+pub fn tiers_fresh(kept: Option<TiersReading>, now: i64, refresh_ms: i64) -> bool {
+    kept.is_some_and(|k| now - k.at < refresh_ms)
+}
+
+/// The reading to go by and keep once the tiers' object was asked at `asked`: what it answered (`read`), counted from
+/// when it was asked — an answer that was on its way while an administrator changed the numbers is not kept past its
+/// time; or, when it did not answer, what was read before (`kept`), else what this person's object stored (`seen`), else
+/// the deploy's, asked for again only `retry_ms` later.
+pub fn tiers_after(
+    kept: Option<TiersReading>,
+    read: Option<Tiers>,
+    seen: Option<Tiers>,
+    deployed: Tiers,
+    asked: i64,
+    refresh_ms: i64,
+    retry_ms: i64,
+) -> TiersReading {
+    match read {
+        Some(tiers) => TiersReading { tiers, at: asked },
+        None => TiersReading {
+            tiers: kept.map(|k| k.tiers).or(seen).unwrap_or(deployed),
+            at: asked - refresh_ms + retry_ms,
+        },
     }
 }
 
@@ -1023,8 +1059,10 @@ mod tests {
         q.set_own(Own { limit: Some(0), concurrency: None }, "owner", T0 + 11).unwrap();
         assert_eq!(code(q.admit(&ask("req_f", None, "h"), T0 + 12).unwrap_err()), "daily_quota_exceeded");
 
-        // what an administrator may send: whole numbers within the bounds, each null or absent for the tier's
-        assert_eq!(Own::read(&json!({})), Some(Own::default()));
+        // what an administrator may send: whole numbers within the bounds, each null or absent for the tier's — one of
+        // the two named at least
+        assert_eq!(Own::read(&json!({ "limit": null, "concurrency": null })), Some(Own::default()));
+        assert_eq!(Own::read(&json!({ "concurrency": 3 })), Some(Own { limit: None, concurrency: Some(3) }));
         assert_eq!(
             Own::read(&json!({ "limit": 1_000_000, "concurrency": null })),
             Some(Own { limit: Some(1_000_000), concurrency: None })
@@ -1038,6 +1076,9 @@ mod tests {
             json!({ "concurrency": 101 }),
             json!(null),
             json!([1, 2]),
+            json!({}),
+            json!({ "by": "owner" }),
+            json!({ "limits": 9 }),
         ] {
             assert_eq!(Own::read(&bad), None, "{bad}");
         }
@@ -1058,5 +1099,32 @@ mod tests {
         assert_eq!(q.tiers_seen().unwrap(), Some(mine));
         q.saw_tiers(&deployed).unwrap();
         assert_eq!(q.tiers_seen().unwrap(), Some(deployed));
+    }
+
+    #[test]
+    fn a_persons_object_reads_the_tiers_once_a_while_and_goes_by_what_it_has_when_their_object_is_silent() {
+        let deployed = Tiers::of(&cfg());
+        let set = Tiers { standard: Allowance { limit: 9, concurrency: 2 }, ..deployed };
+        let later = Tiers { standard: Allowance { limit: 3, concurrency: 1 }, ..deployed };
+        let (refresh, retry) = (60_000, 30_000);
+        // nothing read yet: ask
+        assert!(!tiers_fresh(None, T0, refresh));
+        // read: gone by, counted from when it was asked, for the refresh's time and no longer
+        let r = tiers_after(None, Some(set), None, deployed, T0, refresh, retry);
+        assert_eq!(r, TiersReading { tiers: set, at: T0 });
+        assert!(tiers_fresh(Some(r), T0 + refresh - 1, refresh));
+        assert!(!tiers_fresh(Some(r), T0 + refresh, refresh));
+        // read every step when the refresh is none (the tests')
+        assert!(!tiers_fresh(Some(r), T0, 0));
+        // the object silent: what was read before, asked for again after `retry`, not at once
+        let r2 = tiers_after(Some(r), None, Some(later), deployed, T0 + refresh, refresh, retry);
+        assert_eq!(r2.tiers, set, "what was read in memory before what was stored");
+        assert!(tiers_fresh(Some(r2), T0 + refresh + retry - 1, refresh));
+        assert!(!tiers_fresh(Some(r2), T0 + refresh + retry, refresh));
+        // nothing in memory (an object brought back): what it stored; nothing stored: the deploy's
+        assert_eq!(tiers_after(None, None, Some(later), deployed, T0, refresh, retry).tiers, later);
+        assert_eq!(tiers_after(None, None, None, deployed, T0, refresh, retry).tiers, deployed);
+        // an answer replaces whatever was kept
+        assert_eq!(tiers_after(Some(r2), Some(later), None, deployed, T0, refresh, retry).tiers, later);
     }
 }

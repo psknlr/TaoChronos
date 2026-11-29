@@ -192,17 +192,18 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   check("an account's own number a day: twelve, and the tier's two at once", (await other.textContent("#admin-used")) === "0 / 12"
     && (await other.textContent("#admin-concurrency")) === "2" && (await value("#admin-own-concurrency")) === "", await other.textContent("#admin-used"));
   const liId = /usr_[0-9a-z]{26}/.exec(await other.textContent("#admin-person"))[0];
-  const refusedNumbers = await other.evaluate(async (user) => Promise.all([{ limit: 2.5 }, { concurrency: 0 }, { limit: 1000001 }].map(async (b) => {
+  // refused by the console itself, before anything is recorded or asked: its own refusal names no object's message
+  const refusedNumbers = await other.evaluate(async (user) => Promise.all([{ limit: 2.5 }, { concurrency: 0 }, { limit: 1000001 }, {}].map(async (b) => {
     const r = await fetch("/console/admin/person/allowance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user, ...b }) });
-    return `${r.status} ${(await r.json()).error}`;
+    const j = await r.json();
+    return `${r.status} ${j.error} ${"message" in j ? "by the object" : "by the console"}`;
   })), liId);
-  check("numbers out of bounds are refused by the console", refusedNumbers.every((x) => x === "400 allowance"), refusedNumbers);
+  check("numbers out of bounds, or none named, are refused by the console", refusedNumbers.every((x) => x === "400 allowance by the console"), refusedNumbers);
   await page.getByRole("tab", { name: "Overview" }).click();
   await page.waitForSelector("#allowance-note");
   check("the person sees the numbers an administrator gave their account", (await page.textContent("#allowance-used")) === "0 / 12"
     && /An administrator set this account's own allowance: 12 a day, 2 at once/.test(await page.textContent("#allowance-note")), await page.textContent("#allowance-note"));
   await other.click("#admin-own-clear");
-  await other.waitForSelector("#admin-own-save:not([disabled])");
   await other.waitForFunction(() => document.querySelector("#admin-used")?.textContent === "0 / 7");
   check("their own numbers taken back: the tier's seven", !(await other.$("#admin-own-clear")), await other.textContent("#admin-used"));
   await other.click("#admin-tiers-deployed");

@@ -275,7 +275,7 @@ printf '%s' "$token" | sha256sum | cut -d' ' -f1    # → the repository variabl
 | `GET /admin/users/{user}` | a person's allowance and latest requests |
 | `POST /admin/users/{user}/suspend`, `…/restore` | a person's executions stopped, or let go on — through every key |
 | `POST /admin/users/{user}/tier` `{"tier"}` | a person's tier: `super_vip` or `standard` (the console gives it from its secrets' lists by address: ADR 0042) |
-| `POST /admin/users/{user}/allowance` `{"limit", "concurrency"}` | a person's own numbers, each in place of their tier's: a day 0–1,000,000, at once 1–100; `null` (or left out): the tier's (ADR 0043) |
+| `POST /admin/users/{user}/allowance` `{"limit", "concurrency"}` | a person's own numbers, each in place of their tier's: a day 0–1,000,000, at once 1–100; `null` (or left out): the tier's — one of the two named at least (ADR 0043) |
 | `GET /admin/allowances` | each tier's numbers in force, the deploy's, who set them (`set`: `null` while the deploy's are in force), and the per-key and per-organisation bounds of calls at once |
 | `POST /admin/allowances` `{"standard": {"limit", "concurrency"}, "super_vip": {…}}` | both tiers' numbers, in place of the deploy's, for every person of the tier (within `TIERS_REFRESH_SECONDS`) |
 | `POST /admin/allowances/deployed` | the deploy's numbers again |

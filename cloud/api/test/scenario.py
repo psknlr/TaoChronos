@@ -189,6 +189,11 @@ check("their own number counts: one left of nine", s == 200 and h.get("X-Tao-Quo
 for bad in ({"limit": 2.5}, {"concurrency": 0}, {"limit": 1000001}, {"limit": "9"}):
     s, r, _ = ask("POST", f"/admin/users/{USER1}/allowance", bad, key=TOKEN)
     check(f"a person's own numbers out of bounds are refused: {json.dumps(bad)}", s == 400 and r["error"]["code"] == "allowance", (s, r))
+for bad in ({}, {"limits": 9}):
+    s, r, _ = ask("POST", f"/admin/users/{USER1}/allowance", bad, key=TOKEN)
+    check(f"a request that names neither number is refused: {json.dumps(bad)}", s == 400 and r["error"]["code"] == "allowance", (s, r))
+s, r, _ = ask("GET", "/v1/limits", key=K1)
+check("and takes nothing away: their own nine stands", r["data"]["user_quota"]["own"] == {"limit": 9, "concurrency": None}, r)
 s, r, _ = ask("POST", "/admin/users/@tiers/allowance", {"limit": 9}, key=TOKEN)
 check("the tiers' object is nobody's to set", s == 404 and r["error"]["code"] == "user", (s, r))
 s, r, _ = ask("POST", f"/admin/users/{USER1}/allowance", {"limit": None, "concurrency": None}, key=TOKEN)

@@ -242,7 +242,7 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
         }
     }
     // a step kept before it is taken: none is taken that the administrators' record does not hold; one that then
-    // fails is kept as failed too
+    // fails is kept as failed too (the object it is asked of is reached first: a step that cannot be asked is not kept)
     let log = |action: &'static str, detail: Json| {
         let admin_id = admin_id.clone();
         async move {
@@ -302,10 +302,11 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
                 return refused(400, "user");
             }
             let (op, action) = if path.ends_with("/suspend") { ("suspend", "suspend") } else { ("restore", "restore") };
+            let stub = quota(env, &user)?;
             if !log(action, json!({ "user": user })).await {
                 return refused(503, "audit");
             }
-            let res = call(&quota(env, &user)?, op, &json!({ "by": format!("admin:{admin_id}") })).await;
+            let res = call(&stub, op, &json!({ "by": format!("admin:{admin_id}") })).await;
             if !ok(&res) {
                 failed(action, json!({ "user": user })).await;
             }
@@ -322,11 +323,12 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
                 }
             };
             let detail = tiers.map_or_else(|| json!({ "deployed": true }), |t| t.to_json());
+            let stub = tiers_object(env)?;
             if !log("allowance_tiers", detail.clone()).await {
                 return refused(503, "audit");
             }
             let res = call(
-                &tiers_object(env)?,
+                &stub,
                 "set_tiers",
                 &json!({ "tiers": tiers.map(|t| t.to_json()), "by": format!("admin:{admin_id}") }),
             )
@@ -344,11 +346,12 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
             }
             let Some(own) = Own::read(body) else { return refused(400, "allowance") };
             let detail = json!({ "user": user, "limit": own.limit, "concurrency": own.concurrency });
+            let stub = quota(env, &user)?;
             if !log("allowance_person", detail.clone()).await {
                 return refused(503, "audit");
             }
             let res = call(
-                &quota(env, &user)?,
+                &stub,
                 "set_allowance",
                 &json!({ "limit": own.limit, "concurrency": own.concurrency, "by": format!("admin:{admin_id}") }),
             )
@@ -376,11 +379,12 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
             }
             let note: String = s("note").chars().take(200).collect();
             let detail = json!({ "org": org, "credits": credits, "reference": reference });
+            let stub = org_stub(env, &org)?;
             if !log("credits", detail.clone()).await {
                 return refused(503, "audit");
             }
             let res = call(
-                &org_stub(env, &org)?,
+                &stub,
                 "credit",
                 &json!({ "kind": "grant", "credits": credits, "reference": format!("admin:{admin_id}:{reference}"),
                     "note": if note.is_empty() { "admin grant".to_string() } else { note } }),
@@ -397,10 +401,11 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
                 return refused(400, "org");
             }
             let on = body.get("access") == Some(&Json::Bool(true));
+            let stub = org_stub(env, &org)?;
             if !log("models", json!({ "org": org, "access": on })).await {
                 return refused(503, "audit");
             }
-            let res = call(&org_stub(env, &org)?, "set_model_access", &json!({ "on": on })).await;
+            let res = call(&stub, "set_model_access", &json!({ "on": on })).await;
             if !ok(&res) {
                 failed("models", json!({ "org": org, "access": on })).await;
             }
@@ -411,10 +416,11 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
             if !is_org(&org) || key.is_empty() || key.len() > 64 {
                 return refused(400, "key");
             }
+            let stub = org_stub(env, &org)?;
             if !log("revoke_key", json!({ "org": org, "key": key })).await {
                 return refused(503, "audit");
             }
-            let res = call(&org_stub(env, &org)?, "revoke_key", &json!({ "key": key, "touched": true })).await;
+            let res = call(&stub, "revoke_key", &json!({ "key": key, "touched": true })).await;
             if !ok(&res) {
                 failed("revoke_key", json!({ "org": org, "key": key })).await;
             }

@@ -37,7 +37,7 @@ use tao_platform::api::{self, Corpus};
 use tao_platform::crypto::{digest, new_id, same};
 use tao_platform::keys::{self, ParsedKey};
 use tao_platform::models;
-use tao_platform::quota::{QuotaConfig, Tiers};
+use tao_platform::quota::{QuotaConfig, Tiers, TiersReading, tiers_after, tiers_fresh};
 use worker::{AbortController, Context, Delay, Env, Method, Request, RequestInit, Response, Result, event};
 
 use exec::{End, Exec, Gate, account, user_quota};
@@ -203,28 +203,27 @@ async fn route(mut req: Request, env: &Env, ctx: &Context, rid: &str) -> Result<
 }
 
 thread_local! {
-    /// The tiers' allowances as `GET /v1` last read them, and from when that reading counts: their object is asked
-    /// at most once every TIERS_REFRESH_SECONDS for the service's description, however often it is asked for.
-    static TIERS: Cell<Option<(Tiers, i64)>> = const { Cell::new(None) };
+    /// The tiers' allowances as `GET /v1` last read them: their object is asked at most once every
+    /// TIERS_REFRESH_SECONDS for the service's description, however often it is asked for.
+    static TIERS: Cell<Option<TiersReading>> = const { Cell::new(None) };
 }
 
 /// The tiers' allowances in force, for the service's description: read from their object (an administrator's, else
-/// the deploy's), else as read before, else the deploy's.
+/// the deploy's), else as read before, else the deploy's (tao_platform::quota::tiers_after).
 async fn tiers_now(env: &Env) -> Tiers {
     let refresh = user_quota::tiers_refresh_ms(env);
-    let t = now();
-    if let Some((tiers, at)) = TIERS.with(Cell::get)
-        && t - at < refresh
+    let asked = now();
+    let kept = TIERS.with(Cell::get);
+    if let Some(k) = kept
+        && tiers_fresh(kept, asked, refresh)
     {
-        return tiers;
+        return k.tiers;
     }
     let read = user_quota::read_tiers(env).await;
-    let tiers = read
-        .or_else(|| TIERS.with(Cell::get).map(|(tiers, _)| tiers))
-        .unwrap_or_else(|| Tiers::of(&QuotaConfig::from_vars(|k| var(env, k))));
-    // a reading that failed is not tried again for ten seconds
-    TIERS.with(|c| c.set(Some((tiers, if read.is_some() { t } else { t - refresh + 10_000 }))));
-    tiers
+    let deployed = Tiers::of(&QuotaConfig::from_vars(|k| var(env, k)));
+    let reading = tiers_after(kept, read, None, deployed, asked, refresh, user_quota::TIERS_RETRY_MS);
+    TIERS.with(|c| c.set(Some(reading)));
+    reading.tiers
 }
 
 async fn service(env: &Env) -> Json {
@@ -635,8 +634,15 @@ async fn admin(req: &mut Request, env: &Env, rid: &str) -> Result<Response> {
         }
         // a person's own allowance by their id: each number in place of their tier's, null for the tier's (ADR 0043)
         (Method::Post, ["users", user, "allowance"]) => {
-            person(user, "set_allowance", json!({ "by": "owner", "limit": body["limit"], "concurrency": body["concurrency"] }))
-                .await
+            // only what the request names: one that names neither number (no body, a body unread) is refused, not
+            // taken for "the tier's"
+            let mut b = json!({ "by": "owner" });
+            for k in ["limit", "concurrency"] {
+                if let Some(v) = body.get(k) {
+                    b[k] = v.clone();
+                }
+            }
+            person(user, "set_allowance", b).await
         }
         // the tiers' allowances: as they are (and the deploy's); both tiers set at once; the deploy's again
         (Method::Get, ["allowances"]) => tiers("tiers", json!({})).await,

@@ -7,32 +7,41 @@
 //! never renamed for the same reason — a new namespace would be a fresh allowance for everyone.
 //!
 //! One more object of the class holds no person: `user-quota:@tiers` (no person's id begins with `@`) keeps the tiers'
-//! allowances an administrator set (docs/adr/0043-administrators-set-the-allowances.md).  A person's object reads them
-//! from it before a step that goes by them, at most once every `TIERS_REFRESH_SECONDS` (60), and keeps what it read:
-//! when that object cannot be asked, it goes by what it read last — in its memory, else in its storage — and else by
-//! the deploy's variables.
+//! allowances an administrator set (docs/adr/0043-administrators-set-the-allowances.md).  A person's object asks it
+//! before a step that goes by them, at most once every `TIERS_REFRESH_SECONDS` (60) and one asking at a time, waiting
+//! at most TIERS_WAIT_MS for the answer; and keeps what it read.  When that object does not answer in time, the step goes
+//! by what was read last — in memory, else in storage — else by the deploy's variables, and asks again TIERS_RETRY_MS
+//! later (tao_platform::quota::tiers_after).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::time::Duration;
 
+use futures_util::future::{Either, select};
 use serde_json::{Value as Json, json};
 use tao_edge::{DoSql, call, json as answer, now, var};
 use tao_platform::accounts::{AccountConfig, Error, Outcome, refused};
-use tao_platform::quota::{Admission, Admit, Completion, Own, QuotaConfig, QuotaCore, Tier, Tiers};
-use worker::{DurableObject, Env, Request, Response, Result, State, durable_object};
+use tao_platform::quota::{
+    Admission, Admit, Completion, Own, QuotaConfig, QuotaCore, Tier, Tiers, TiersReading, tiers_after, tiers_fresh,
+};
+use worker::{Delay, DurableObject, Env, Request, Response, Result, State, durable_object};
 
 /// The object that keeps the tiers' allowances an administrator set: this class's, by a name no person's has.
 pub use tao_platform::quota::TIERS_OBJECT;
 
-/// After a failed reading of the tiers' object, how long a person's object goes by what it has before asking again.
-const TIERS_RETRY_MS: i64 = 10_000;
+/// How long the tiers' object is waited for, at most: past it, a step goes by what was read before.
+pub const TIERS_WAIT_MS: u64 = 3_000;
+/// After the tiers' object did not answer, how long what was read before is gone by before it is asked again.
+pub const TIERS_RETRY_MS: i64 = 30_000;
 
 #[durable_object]
 pub struct UserQuota {
     sql: DoSql,
     cfg: QuotaConfig,
     env: Env,
-    /// the tiers' allowances last read (or gone by after a failed reading), and from when this reading counts
-    tiers: RefCell<Option<(Tiers, i64)>>,
+    /// the tiers' allowances as last read (or gone by after the tiers' object did not answer)
+    tiers: RefCell<Option<TiersReading>>,
+    /// when an asking of the tiers' object began that has not ended (0: none): another step goes by what it has
+    asking: Cell<i64>,
 }
 
 fn s<'a>(v: &'a Json, k: &str) -> &'a str {
@@ -57,10 +66,13 @@ pub fn tiers_stub(env: &Env) -> Result<worker::Stub> {
     env.durable_object("USER_QUOTA")?.id_from_name(TIERS_OBJECT)?.get_stub()
 }
 
-/// The tiers' allowances as their object has them now, or None when it could not be asked.
+/// The tiers' allowances as their object has them now, or None when it did not answer, or not within TIERS_WAIT_MS.
 pub async fn read_tiers(env: &Env) -> Option<Tiers> {
-    match call(&tiers_stub(env).ok()?, "tiers", &json!({})).await {
-        Ok((200, v)) => Tiers::read(&v["tiers"]),
+    let stub = tiers_stub(env).ok()?;
+    let nothing = json!({});
+    let asked = call(&stub, "tiers", &nothing);
+    match select(Box::pin(asked), Box::pin(Delay::from(Duration::from_millis(TIERS_WAIT_MS)))).await {
+        Either::Left((Ok((200, v)), _)) => Tiers::read(&v["tiers"]),
         _ => None,
     }
 }
@@ -74,21 +86,32 @@ fn personal(op: &str) -> bool {
 impl DurableObject for UserQuota {
     fn new(state: State, env: Env) -> Self {
         let cfg = QuotaConfig::from_vars(|k| tao_edge::var(&env, k));
-        UserQuota { sql: DoSql(state.storage().sql()), cfg, env, tiers: RefCell::new(None) }
+        UserQuota { sql: DoSql(state.storage().sql()), cfg, env, tiers: RefCell::new(None), asking: Cell::new(0) }
     }
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
         let op = req.path().trim_start_matches('/').to_string();
         let body: Json = serde_json::from_slice(&req.bytes().await?).unwrap_or(Json::Null);
-        // the tiers' allowances, read before the step when the last reading is old: the one thing awaited
+        // the tiers' allowances, asked for before the step when the reading kept is old — the one thing awaited — and
+        // by one step at a time: while an asking is under way, another goes by what was read before
         let personal = personal(&op);
-        let fresh = self.tiers.borrow().is_some_and(|(_, at)| now() - at < tiers_refresh_ms(&self.env));
-        let read = if personal && !fresh { Some(read_tiers(&self.env).await) } else { None };
+        let refresh = tiers_refresh_ms(&self.env);
+        let asked = now();
+        let kept = *self.tiers.borrow();
+        let under_way = asked - self.asking.get() < TIERS_WAIT_MS as i64 + 1_000;
+        let read = if personal && !tiers_fresh(kept, asked, refresh) && !(kept.is_some() && under_way) {
+            self.asking.set(asked);
+            let r = read_tiers(&self.env).await;
+            self.asking.set(0);
+            Some(r)
+        } else {
+            None
+        };
         // from here on, nothing is awaited: one step
         let t = now();
         let mut core = QuotaCore::new(&self.sql, &self.cfg);
         if personal {
-            let tiers = self.tiers_in_force(&core, read, t);
+            let tiers = self.tiers_in_force(&core, kept, read, asked, refresh);
             core = core.with_tiers(tiers);
         }
         match run(&core, &op, &body, t) {
@@ -119,30 +142,39 @@ impl DurableObject for UserQuota {
 }
 
 impl UserQuota {
-    /// The tiers' allowances this step goes by: those just read (kept, in memory and in storage); else those read
-    /// before; else those kept in storage; else the deploy's.  A failed reading is not tried again for a while.
-    fn tiers_in_force(&self, core: &QuotaCore, read: Option<Option<Tiers>>, t: i64) -> Tiers {
-        let mut kept = self.tiers.borrow_mut();
+    /// The tiers' allowances this step goes by (tao_platform::quota::tiers_after): without an asking, what was read
+    /// before; after one, what it read — kept in memory, and in storage when it is not what is stored — or, when the
+    /// object did not answer, what was read before, else what is stored, else the deploy's.
+    fn tiers_in_force(
+        &self,
+        core: &QuotaCore,
+        kept: Option<TiersReading>,
+        read: Option<Option<Tiers>>,
+        asked: i64,
+        refresh: i64,
+    ) -> Tiers {
+        let Some(read) = read else {
+            // fresh enough, or another step is asking: the latest reading, which that step may have just kept
+            return self.tiers.borrow().or(kept).map_or(core.tiers, |r| r.tiers);
+        };
+        let seen = if read.is_none() && kept.is_none() {
+            core.ensure().ok().and_then(|_| core.tiers_seen().ok().flatten())
+        } else {
+            None
+        };
+        let reading = tiers_after(kept, read, seen, core.tiers, asked, refresh, TIERS_RETRY_MS);
         match read {
-            // fresh enough: what was read before
-            None => kept.map_or(core.tiers, |(tiers, _)| tiers),
-            Some(Some(tiers)) => {
-                *kept = Some((tiers, t));
+            Some(tiers) => {
                 if let Err(e) = core.ensure().and_then(|_| core.saw_tiers(&tiers)) {
                     worker::console_error!("user quota: the tiers read were not kept: {e}");
                 }
-                tiers
             }
-            Some(None) => {
-                worker::console_error!("user quota: the tiers' object did not answer; going by what was read before");
-                let tiers = kept
-                    .map(|(tiers, _)| tiers)
-                    .or_else(|| core.ensure().ok().and_then(|_| core.tiers_seen().ok().flatten()))
-                    .unwrap_or(core.tiers);
-                *kept = Some((tiers, t - tiers_refresh_ms(&self.env) + TIERS_RETRY_MS));
-                tiers
+            None => {
+                worker::console_error!("user quota: the tiers' object did not answer in time; going by what it has")
             }
         }
+        *self.tiers.borrow_mut() = Some(reading);
+        reading.tiers
     }
 }
 
