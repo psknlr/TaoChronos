@@ -5657,3 +5657,50 @@ def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_acc
         srv.shutdown()
         relay.shutdown()
         mock.shutdown()
+
+
+def test_a_page_without_accounts_does_not_offer_a_relay_that_serves_signed_in_people_only(tmp_path):
+    """A copy of the site where nobody signs in (GitHub Pages, `taochronos serve`), whose relay serves signed-in people
+    only (its health: `accounts: true`): the page does not offer the default service — it asks for the visitor's own
+    key, as when the relay is down — and sends the relay no question it would refuse."""
+    exe = _chromium()
+    if exe is None:
+        pytest.skip("playwright is not installed")
+    from playwright.sync_api import Error, sync_playwright
+
+    from taochronos.chat import ChatRuntime
+    from taochronos.chat.server import ChatServer
+    from web_mock import MockProvider, MockRelay
+
+    mock = MockProvider().start()
+    relay = MockRelay(mock.base_url, accounts=True).start()
+    web = tmp_path / "web"
+    _published(web, relay.url)
+    rt = ChatRuntime.create("full-discovery", kind="server", ephemeral=True, data_dir=tmp_path / "data")
+    srv = ChatServer(("127.0.0.1", 0), rt, web_root=web, home=ROOT)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(**({"executable_path": exe} if exe else {}))
+            except Error as exc:
+                pytest.skip(f"no Chromium for Playwright: {exc}")
+            ctx = browser.new_context(viewport={"width": 1280, "height": 860}, locale="zh-CN")
+            page = ctx.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(f"http://127.0.0.1:{srv.server_address[1]}/")
+            page.wait_for_selector(".runtime-pill .dot.ok", timeout=30000)
+            assert page.query_selector("#signin") is None  # nobody signs in here
+            page.wait_for_function("document.querySelector('.hero .keyhint') !== null", timeout=15000)
+            assert "默认服务" not in page.inner_text(".hero .keyhint")
+            page.fill("#input", "桂枝汤主治什么？")
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#settings[open]", timeout=10000)  # asked for a key of the visitor's own
+            assert not relay.chat and not relay.refused
+            assert not errors, errors
+            browser.close()
+    finally:
+        srv.shutdown()
+        relay.shutdown()
+        mock.shutdown()
