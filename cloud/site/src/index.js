@@ -12,6 +12,7 @@ import { UsageCore, usageConfig } from "../../../security/usage.js";
 import { ledgerConfig } from "../../../security/visitor.js";
 import { UserDataCore } from "./account.js";
 import { handle } from "./site.js";
+import { TaotCore } from "./taot.js";
 
 export class Watch extends DurableObject {
   constructor(ctx, env) {
@@ -85,12 +86,33 @@ export class Watch extends DurableObject {
   }
 }
 
-/** A signed-in person's own data: their conversations and settings (./account.js), one object a person, named
- * `user-data:<user>`.  Its methods are the core's, each one synchronous step. */
+/** A signed-in person's own data: their conversations and settings (./account.js) and their memory (小道 · Taot:
+ * ./taot.js, tables of its own), one object a person, named `user-data:<user>`.  Its methods are the cores', each one
+ * synchronous step: nothing in it waits, so it holds no one in memory between requests (a Durable Object nobody asks
+ * is evicted; its SQLite stays). */
 export class UserData extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.core = new UserDataCore(ctx.storage.sql);
+    this.memory = new TaotCore(ctx.storage.sql);
+  }
+
+  taotList(since) {
+    return this.memory.list(since);
+  }
+
+  taotPut(epoch, records, now) {
+    const out = this.memory.put(epoch, records, now);
+    if (!out.error) this.memory.prune(now);
+    return out;
+  }
+
+  taotRemove(epoch, id, version, now) {
+    return this.memory.remove(epoch, id, version, now);
+  }
+
+  taotClear(epoch, now) {
+    return this.memory.clear(epoch, now);
   }
 
   list(since) {

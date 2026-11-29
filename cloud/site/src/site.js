@@ -27,6 +27,8 @@
 //                                       whose accounts these are (./account.js)
 //   GET  /api/me/sync, GET|PUT /api/me/settings, GET|PUT|DELETE /api/me/conversations/<id>   a signed-in person's own
 //                                       data: their conversations and settings, in an object of their own (UserData)
+//   GET|PUT|DELETE /api/me/taot, DELETE /api/me/taot/<id>   their memory (小道 · Taot), in the same object: kept and
+//                                       checked, never read for an answer — that is the page's (./taot.js)
 //
 // With the console bound (and ACCOUNTS not "off"), the corpus and the person's data are for a signed-in person only:
 // a request without a session is answered 401 {sign_in: true}, and the page signs its reader in (./account.js;
@@ -58,6 +60,7 @@ import { place, serveStats, usageConfig, usageDay } from "../../../security/usag
 import { clearCookie, identify, ledgerConfig, OFF, passFor, setCookie } from "../../../security/visitor.js";
 import { ACCOUNT_PATH, accountsOn, me as personsData, proxy as accountProxy, signedIn } from "./account.js";
 import { answer as backupAnswer, ready as backupReady } from "./backup/api.js";
+import { isTaotPath, taot as personsMemory } from "./taot.js";
 
 export const DEFAULTS = {
   ALLOWED_ORIGINS: "https://chat.impf.ai",
@@ -406,6 +409,8 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     // the page says whose data it means: a browser whose session has become another person's (signed in again as
     // someone else in another tab, or on the sign-in screen) is refused, and never mixes the two people's data
     if (request.headers.get("X-Tao-User") !== user) return json({ error: "user", sign_in: true }, 409, cors);
+    // their memory (小道), when the page has it to keep in the account: the same object, its own tables (./taot.js)
+    if (isTaotPath(url.pathname)) return personsMemory(request, url, deps.userData(user), cors, deps.now ? deps.now() : Date.now());
     return personsData(request, url, deps.userData(user), cors, deps.now ? deps.now() : Date.now());
   }
   if (!(isGet && GETS.test(url.pathname)) && !(request.method === "POST" && POSTS.test(url.pathname))) {

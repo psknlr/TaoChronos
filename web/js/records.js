@@ -28,7 +28,8 @@ export function setConsent(logs) {
  * model requests and tool calls (agent.js, runTurn's trace), what happened between them, the runtime it began on when
  * it ended on another (`was`; `now`: the one it ended on), and how long the page was hidden or did not run — in the
  * turn, and while each model request was asked (`hidden`, `asleep`: milliseconds, not times).  Never a request's or a
- * result's content: a call's arguments are kept as the records always kept them, shortened. */
+ * result's content: a call's arguments are kept as the records always kept them, shortened — but the memory's own
+ * tools' (小道: taot__remember, …), whose arguments are the person's words of themselves: their names only. */
 export function timings({ started, trace, was, now, hidden, asleep }) {
   const at = (t) => (Number.isFinite(t) ? Math.max(0, Math.round(t - started)) : undefined);
   return {
@@ -39,7 +40,7 @@ export function timings({ started, trace, was, now, hidden, asleep }) {
       asks: q.asks, via: q.via, // the default service's own asks of the model service for this reply, and where it came from
     })),
     tools: trace.tools.slice(0, 40).map((c) => ({
-      name: c.name, ok: c.status === "ok", ms: c.end ? c.end - c.start : undefined, args: truncate(JSON.stringify(c.args ?? {}), 300),
+      name: c.name, ok: c.status === "ok", ms: c.end ? c.end - c.start : undefined, args: argsOf(c.name, c.args),
       id: c.id, round: c.round, status: c.status, at: at(c.start),
       wait: c.waiting ? (c.run || c.end || c.waiting) - c.start : 0, // for the runtime to load, or for its turn
       compute: c.compute,
@@ -49,6 +50,10 @@ export function timings({ started, trace, was, now, hidden, asleep }) {
     was: was && (was.runtime !== now.runtime || was.corpus !== now.corpus) ? was : undefined,
   };
 }
+
+/** A call's arguments as a record keeps them: shortened; none of the memory's own tools' (小道: their arguments are
+ * the person's words of themselves, which no record carries).  @param {string} name @param {unknown} args */
+export const argsOf = (name, args) => (/^taot(?:__|\.)/.test(String(name || "")) ? "{}" : truncate(JSON.stringify(args ?? {}), 300));
 
 /** What a visitor may tick when they rate an answer, under 👍 and under 👎: short words (the relay keeps only such words,
  * and `taochronos records` counts them without reading what anyone wrote), shown in plain words. */

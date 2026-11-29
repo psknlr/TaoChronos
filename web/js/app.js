@@ -13,7 +13,7 @@ import { activeProvider, allProviders, BROWSER_SETTINGS, loadProviders, loadSett
   relayQuestions, saveSettings, setRelay, settingsKey, useSettingsOf } from "./providers.js";
 import { ACCEPT, brief, cacheList, cachedList, DATA_NOTICE, isMine, MAX_BYTES, noticeSeen, personal, setNoticeSeen, sizeLabel }
   from "./mydata.js";
-import { consent, feedbackRecord, NOTICE, REASONS, setConsent, timings } from "./records.js";
+import { argsOf, consent, feedbackRecord, NOTICE, REASONS, setConsent, timings } from "./records.js";
 import * as telemetry from "./telemetry.js";
 import { callDiet, DIET_TOOLS, isDiet } from "./diet/tools.js";
 import { DIET_PROMPT } from "./diet/prompt.js";
@@ -25,6 +25,10 @@ import * as store from "./store.js";
 import * as acct from "./account.js";
 import { account } from "./account.js";
 import * as sync from "./sync.js";
+import * as memory from "./taot/engine.js";
+import * as memoryStore from "./taot/store.js";
+import { allowTool } from "./taot/tasks.js";
+import { memoryNotes } from "./view/taot.js";
 import { said, showSignIn } from "./view/signin.js";
 import {
   $, bare, clip, copyText, dateGroup, debounce, download, downloadBlob, fmtMs, h, icon, moveBar, passageLabel, progressBar, replace, returnedText, sleep,
@@ -236,8 +240,9 @@ function needsKey() {
   return !(routeFor().kind === "proxy" && S.runtimeInfo?.env_keys);
 }
 
-/** The runtime's standing instructions (they end with 运行环境) and the user's own instructions.  The model underneath is
- * not named in them: asked what it is built on, 道乃久 neither names nor denies it (fixed.js, 身份). */
+/** The runtime's standing instructions (they end with 运行环境), the user's own instructions, and what 小道 remembers of
+ * them that bears on the question (`personal`: taot/engine.js, instructions — data, after every rule).  The model
+ * underneath is not named in them: asked what it is built on, 道乃久 neither names nor denies it (fixed.js, 身份). */
 // a visitor reading the page in another language is answered in it; the classics are still searched, and quoted, in
 // the Chinese the tools return (each quotation is checked against the source character by character)
 function languageNote() {
@@ -255,10 +260,10 @@ function languageNote() {
     + "Chinese terms, formulas and herbs with their Chinese characters, e.g. Guizhi Tang (桂枝汤).";
 }
 
-function systemPrompt(info = S.runtimeInfo, change = "", mode = "") {
+function systemPrompt(info = S.runtimeInfo, change = "", mode = "", personal = "") {
   const base = info?.system_prompt || "";
   const extra = (S.settings.instructions || "").trim();
-  return `${base}${change}${mode}${extra ? `\n\n## 用户的附加指令\n${extra}` : ""}${languageNote()}`;
+  return `${base}${change}${mode}${extra ? `\n\n## 用户的附加指令\n${extra}` : ""}${personal ? `\n\n${personal}` : ""}${languageNote()}`;
 }
 
 /** A diet conversation's instructions: the platform's, then the diet mode's (diet/prompt.js). */
@@ -542,9 +547,13 @@ async function send(text, images = []) {
     location.hash = `#/c/${conv.id}`;
   }
   if (healthText(text)) conv.health = true; // the visitor's own health: this conversation is never recorded from now on
-  conv.messages.push({ id: uid("m_"), role: "user", text, images, ...(data.length ? { data } : {}), created: Date.now() });
+  const asked = { id: uid("m_"), role: "user", text, images, ...(data.length ? { data } : {}), created: Date.now() };
+  conv.messages.push(asked);
   const msg = { id: uid("m_"), role: "assistant", created: Date.now(), status: "streaming", segments: [] };
   conv.messages.push(msg);
+  // 小道: what the message asks of the memory outright (记住…, 忘掉…), done before the turn, and what it shows of the
+  // person's preferences, counted (taot/engine.js)
+  const noted = await memory.beforeTurn(conv, asked, { unnamed: unnamed(conv) }).catch(() => null);
   touch(conv);
   el.input.value = "";
   S.ui.attachments = [];
@@ -553,12 +562,15 @@ async function send(text, images = []) {
   renderAttachments();
   renderAll();
   scrollToBottom(true);
+  if (noted?.inspect && !images.length) return answerMemory(conv, msg);
   await runAssistant(conv, msg);
 }
 
 /** Answer the user's question in `msg` — or, with `resume` (the messages of a turn that did not get its answer), take
- * that turn up again: none of its tools runs again, and what it had already taken (rounds, tokens, time) is added to. */
-async function runAssistant(conv, msg, { resume = null } = {}) {
+ * that turn up again: none of its tools runs again, and what it had already taken (rounds, tokens, time) is added to.
+ * `task`: a task of 小道's (taot/tasks.js) this turn runs — only the tools of its families, its rounds and its tokens, no
+ * memory written. */
+async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
   const idx = conv.messages.indexOf(msg);
   const user = conv.messages[idx - 1];
   const fixed = fixedReply(user.text, user.images);
@@ -599,23 +611,48 @@ async function runAssistant(conv, msg, { resume = null } = {}) {
   msg.wireFormat = formatOf(provider);
   msg.wireProvider = provider.id;
   let was = null; // the runtime and corpus the turn began on
+  let recall = null; // the memories the turn's instructions carried (小道)
   const clock = pageClock(); // how long the page is hidden, or does not run, while the turn does
   try {
     const diet = isDietMode(conv);
     // a diet conversation needs no runtime for its own tools: one that cannot start leaves it without the corpus only
     const runtime = diet ? await turnRuntime().catch(() => NO_RUNTIME) : await turnRuntime();
     was = runtimeNow();
-    const catalog = runtime === NO_RUNTIME ? { tools: [] } : await (diet ? getCatalog(S.settings.toolMode).catch(() => ({ tools: [] })) : getCatalog(S.settings.toolMode));
+    // a task's turn reads the whole catalog, each tool by its family, and is given those of its families only
+    const catalog = runtime === NO_RUNTIME ? { tools: [] } : await (diet ? getCatalog(S.settings.toolMode).catch(() => ({ tools: [] }))
+      : getCatalog(task ? "all" : S.settings.toolMode));
     // a diet conversation: its own tools, run in this page, and the corpus search to quote a classic
-    const tools = diet ? [...DIET_TOOLS, ...toolDefs(catalog).filter((t) => DIET_CLASSICS.test(t.name))] : toolDefs(catalog);
-    if (!diet && (S.data.list.length || personal(conv))) { // the 我的资料 tools, while there is data to read
+    const tools = diet ? [...DIET_TOOLS, ...toolDefs(catalog).filter((t) => DIET_CLASSICS.test(t.name))]
+      : task ? toolDefs({ tools: catalog.tools.filter((t) => allowTool(task, t.name, t.family)) }) : toolDefs(catalog);
+    if (!diet && !task && (S.data.list.length || personal(conv))) { // the 我的资料 tools, while there is data to read
       for (const t of await mydataDefs()) if (!tools.some((x) => x.name === t.name)) tools.push({ name: t.name, description: t.description, parameters: t.parameters });
     }
+    // 小道: the memories this question is given, in its instructions, and the memory's own tools (never a task's)
+    recall = diet ? null : memory.instructions(conv, user.text || "", { fresh: (user.taot?.saved || []).filter((n) => !n.undone).map((n) => n.text) });
+    if (!diet && !task) for (const t of memory.tools(conv, { unnamed: unnamed(conv) })) if (!tools.some((x) => x.name === t.name)) tools.push(t);
+    const prompt = diet ? dietPrompt : (info, change) => systemPrompt(info, change, "", recall?.block || "");
+    const families = task ? new Map(catalog.tools.map((t) => [t.name, t.family])) : null;
     const history = buildHistory(conv.messages.slice(0, idx - 1), provider);
+    let settings = hidden ? { ...S.settings, thinking: false } : S.settings;
+    const hooks = makeHooks(conv, msg, before?.usage);
+    if (task) {
+      // a task's limits, the page's to keep: its rounds, and its tokens — the answer asked for at four fifths of them,
+      // the turn stopped at all of them
+      settings = { ...settings, maxSteps: Math.min(task.data.steps, Number(settings.maxSteps) || task.data.steps) };
+      const counted = hooks.usage;
+      hooks.usage = (u) => {
+        counted(u);
+        const spent = (msg.usage?.input || 0) + (msg.usage?.output || 0);
+        if (spent >= task.data.tokens) {
+          msg.budget = T("已达到任务的 tokens 上限，任务停止。");
+          controller.abort();
+        } else if (spent >= task.data.tokens * 0.8 && !hurry.signal.aborted) hurry.abort();
+      };
+    }
     const result = await runTurn({
-      provider, settings: hidden ? { ...S.settings, thinking: false } : S.settings, route: routeFor(), runtime: routed(runtime),
-      tools, system: turnInstructions(runtime, S.runtimeInfo, isDietMode(conv) ? dietPrompt : systemPrompt), history, user, signal: controller.signal, hurry: hurry.signal,
-      hooks: makeHooks(conv, msg, before?.usage), sink, trace, resume, rounds: before?.rounds,
+      provider, settings, route: routeFor(), runtime: routed(runtime, { conv, msg, unnamed: unnamed(conv), task, families }),
+      tools, system: turnInstructions(runtime, S.runtimeInfo, prompt), history, user, signal: controller.signal, hurry: hurry.signal,
+      hooks, sink, trace, resume, rounds: before?.rounds,
       review: (text) => missingCites(conv, text), scope: lookupScope,
     });
     msg.rounds = result.rounds;
@@ -656,6 +693,29 @@ async function runAssistant(conv, msg, { resume = null } = {}) {
     renderComposer();
     recordTurn(conv, msg, { started, trace, was, ...page });
     reportTurn(conv, msg, provider, trace);
+    // 小道, the turn done: the memories it used counted, a project it bears on linked to it (with the passages its
+    // answer cited that the page found as quoted), the memory put in order when it is due — never from a task's turn
+    if (recall && !task) memory.afterTurn(conv, recall, { verified: verifiedIn(conv, msg), unnamed: unnamed(conv) }).catch(() => {});
+  }
+}
+
+/** The passages an answer cites that the page found as quoted (✓), when its conversation is the one shown. */
+function verifiedIn(conv, msg) {
+  if (S.conv !== conv) return [];
+  return [...new Set(citesOf(msg).filter((c) => statusFor(c.pid, c.quote)?.status === "ok").map((c) => c.pid))];
+}
+
+/** The page's own answer to "what do you remember about me?" (小道): the memory's own words, from this browser — no model
+ * asked, and never recorded, whatever the visitor agreed to. */
+async function answerMemory(conv, msg) {
+  Object.assign(msg, { status: "done", provider: FIXED_ID, rounds: 0, memory: true, segments: [{ type: "text", round: 1, text: memory.inspectReply() }] });
+  touch(conv);
+  await persistNow(conv);
+  if (S.conv === conv) {
+    renderAll();
+    if (S.stick) scrollToBottom(false);
+  } else {
+    renderSidebar();
   }
 }
 
@@ -1156,6 +1216,7 @@ async function submitEdit(msgId, text) {
   conv.messages[idx].text = text;
   if (healthText(text)) conv.health = true;
   conv.messages.splice(idx + 1);
+  await memory.beforeTurn(conv, conv.messages[idx], { unnamed: unnamed(conv) }).catch(() => null);
   S.ui.editing = null;
   const msg = { id: uid("m_"), role: "assistant", created: Date.now(), status: "streaming", segments: [] };
   conv.messages.push(msg);
@@ -1238,10 +1299,21 @@ function dataRuntime() {
   return S.local;
 }
 
-/** A turn's runtime, with the 我的资料 tools (and the passages they cite) answered by the runtime that holds the data. */
-function routed(runtime) {
+/** A turn's runtime, with the 我的资料 tools (and the passages they cite) answered by the runtime that holds the data, and
+ * the memory's own tools (小道) by this page — for the turn `turn` names ({conv, msg, unnamed}); a task's turn
+ * (`turn.task`) is refused any tool its families do not allow, whatever the model calls. */
+function routed(runtime, turn = null) {
   return {
     call(name, args, options) {
+      if (turn?.task && !allowTool(turn.task, name, turn.families?.get(name) || "")) {
+        const error = `this task may not use ${name}: its tools are those of ${turn.task.data.families.join(", ")}`;
+        return Promise.resolve({ ok: false, tool: name, error, text: `ERROR: ${error}`, summary: T("任务不允许使用这个工具"), citations: [], duration_ms: 0 });
+      }
+      if (memory.isTaot(name)) {
+        if (turn && !turn.task) return memory.call(name, args, turn);
+        const error = "the memory's tools are not offered here";
+        return Promise.resolve({ ok: false, tool: name, error, text: `ERROR: ${error}`, summary: error, citations: [], duration_ms: 0 });
+      }
       // the diet tools run in this page: what the visitor says of their health goes to no runtime or server
       if (isDiet(name)) return Promise.resolve(callDiet(name, args, options));
       if (name === "taochronos_call" && isDiet(args?.tool)) {
@@ -1509,6 +1581,8 @@ const threadCtx = {
   citeCard: (card) => citeChip(card.passage_id, undefined, card),
   citesOf,
   citeStatus: statusFor,
+  // what a message did to the memory (小道), under it
+  memoryNotes: (m) => (S.conv ? memoryNotes(m, S.conv, { persist: (c) => persistSoon(c), toast }) : null),
 };
 
 function renderAll() {
@@ -1977,7 +2051,7 @@ async function recordTurn(conv, msg, diag = null) {
     if (!times) {
       for (const seg of msg.segments || []) {
         for (const c of seg.calls || []) {
-          tools.push({ name: c.resolved || c.name, ok: c.status === "ok", ms: c.ms, args: truncate(JSON.stringify(c.args ?? {}), 300) });
+          tools.push({ name: c.resolved || c.name, ok: c.status === "ok", ms: c.ms, args: argsOf(c.resolved || c.name, c.args) });
         }
       }
     }
@@ -2076,6 +2150,7 @@ function openFeedback(conv, msg, rating) {
       return;
     }
     msg.feedback = { rating, reasons: record.reasons, comment: record.comment, at: record.given };
+    memory.feedback(conv, record.reasons || [], unnamed(conv)).catch(() => {}); // what it says of a preference (小道)
     renderMessageSoon(msg);
     dlg.close();
     toast(T("感谢你的反馈"));
@@ -2119,8 +2194,17 @@ async function sendFeedback(record) {
 const settingsCtx = {
   save(draft) {
     const before = S.settings;
+    // 小道 kept in the account no longer: its copy there deleted, when the person asked (view/taot.js)
+    const dropAccount = draft.taotDropAccount === true;
+    delete draft.taotDropAccount;
+    const was = memory.config(before).mode, now = memory.config(draft).mode;
     S.settings = draft;
     saveSettings(draft);
+    if (was === "account" && now !== "account" && dropAccount) {
+      memory.dropAccountCopy().then((ok) => toast(ok ? T("已删除账户中的记忆副本") : T("账户中的记忆副本暂时无法删除：请稍后在 设置 → 小道 再试"), ok ? "" : "err", 6000));
+    }
+    if (now === "account" && was !== "account") sync.schedule(0);
+    checkTasks(); // 小道's tasks switched on, or their memory switched off: what is due now
     applyTheme();
     if (before.runtime !== draft.runtime || before.serverUrl !== draft.serverUrl || before.serverToken !== draft.serverToken) switchRuntime();
     if (before.verifyQuotes !== draft.verifyQuotes) S.verify.clear();
@@ -2236,6 +2320,9 @@ const settingsCtx = {
     }
   },
   exportMarkdown,
+  download,
+  // 小道's steps only the page can take (view/taot.js): a task run now
+  taot: { runTask: (task) => { el.settings.close(); runTask(task); } },
   // the signed-in person, where the site has accounts (设置 → 账户): who, their password, their data in the account,
   // signing out
   account: {
@@ -2267,6 +2354,7 @@ const settingsCtx = {
       if (drop && user) {
         if (S.data.list.length) await dataRuntime().clearData().catch(() => {});
         await store.dropDatabase(store.personsDatabase(user));
+        await memoryStore.dropDatabase(memoryStore.personsDatabase(user));
         storage.remove(settingsKey(user));
         storage.remove(`tc.sync.${user}`);
       }
@@ -2440,6 +2528,7 @@ async function main() {
   // where the site has accounts, the page is a signed-in person's: who they are, before anything of theirs is read or
   // the site's server asked (it answers nobody else)
   await signInFirst();
+  await openMemory();
   takeToken();
   switchRuntime(); // Python and the corpus load in the worker while the page sets itself up
   wireChrome();
@@ -2458,6 +2547,11 @@ async function main() {
     if (settleCalls(c, busy) || renamed) store.putConversation(c).catch(() => {});
   }
   runtimeSwitch.then(() => { for (const c of S.list) followAgain(c, busy); }, () => {});
+  // 小道: the memory put in order if it is due, and the tasks due shown (or run, those the person let run by themselves)
+  memory.dreamSoon();
+  runtimeSwitch.then(() => checkTasks(), () => {});
+  setInterval(() => checkTasks(), 5 * 60_000);
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkTasks(); });
   const m = /^#\/c\/(.+)$/.exec(location.hash);
   S.conv = m ? S.list.find((c) => c.id === m[1]) || null : null;
   renderAll();
@@ -2570,6 +2664,8 @@ function beginSync() {
     },
     told: (what) => toast(what === "quota" ? T("账户的存储空间已满：新的对话只保存在本浏览器。删除一些旧对话后会再同步。")
       : T("有对话太大（超过 8 MB），只保存在本浏览器，没有同步到账户。"), "", 6000),
+    // 小道's memory, for a person who keeps it in their account (taot/sync.js)
+    more: (ask) => memory.exchangeWith(ask),
   }).catch(() => {});
 }
 
@@ -2627,6 +2723,87 @@ function askBrowsersOwn(n, settings) {
         h("button.btn", { type: "button", on: { click: () => done(true) } }, T("移入我的账户")))));
     dlg.showModal();
   });
+}
+
+// ------------------------------------------------------------------ 小道 · Taot (taot/engine.js, docs/taot.md)
+/** The memory of the person who reads the page — theirs where they signed in, else this browser's own — read whole, with
+ * what the engine asks of the page: the person's choices, an exchange with the account soon, a request to it, the
+ * conversations they still have.  The first memory this browser keeps, the person is told where it is kept and where
+ * to see it, once. */
+async function openMemory() {
+  memory.taot.settings = () => S.settings.taot || {};
+  memory.taot.scheduleSync = () => sync.schedule(1500);
+  memory.taot.ask = sync.request;
+  memory.conversationsFrom(() => new Set(S.list.map((c) => c.id)));
+  await memory.open(account.state === "in" ? account.me.user : null).catch((err) => console.error("taot", err?.name || "Error"));
+  memory.taot.listeners.add(() => {
+    if (memory.taot.meta.noticed || !memory.memories().some((r) => r.source !== "observed")) return;
+    memory.noticed().catch(() => {});
+    toast(memory.config(S.settings).mode === "account"
+      ? T("小道记住了第一条记忆：保存在本浏览器和你的账户中。可在 设置 → 小道 查看、修改或关闭。")
+      : T("小道记住了第一条记忆：只保存在本浏览器。可在 设置 → 小道 查看、修改或关闭。"), "", 8000);
+  });
+}
+
+let taskBar = null;
+const taskLater = new Set(); // the tasks the person put off for this visit
+
+/** The tasks of 小道's that are due (taot/tasks.js), above the composer, each to run with one click.  @param {any[]} due */
+function renderTaskBar(due) {
+  const shown = due.filter((t) => !taskLater.has(t.id));
+  if (!shown.length) {
+    taskBar?.remove();
+    taskBar = null;
+    return;
+  }
+  taskBar ||= el.composer.parentElement.insertBefore(h("div.taot-taskbar", { role: "status" }), el.composer);
+  const t = shown[0];
+  taskBar.replaceChildren(icon("sparkle", "sm"),
+    h("span.grow", shown.length > 1 ? T`小道有 ${shown.length} 个任务到期：${t.text} 等` : T`小道的任务到期：${t.text}`),
+    h("button.btn", { type: "button", on: { click: () => runTask(t) } }, T("运行")),
+    h("button.btn.secondary", { type: "button", on: { click: () => { for (const x of shown) taskLater.add(x.id); renderTaskBar(due); } } }, T("稍后")));
+}
+
+/** The tasks due, shown; one the person let run by itself, run — while the page is in view and runs no turn, with the
+ * person's own model: a task never spends the default service's questions of the day by itself. */
+function checkTasks() {
+  const due = memory.dueTasks(Date.now());
+  renderTaskBar(due);
+  const auto = due.find((t) => t.data.auto);
+  const p = activeProvider(S.settings);
+  if (auto && !S.running && document.visibilityState === "visible" && !p.relay && !needsKey() && !pausedNow(p.id)) runTask(auto);
+}
+
+/** A task of 小道's run now, as the turn of a conversation of its own: claimed first (the person's other devices then
+ * leave its slot alone), its run recorded after.  @param {any} task */
+async function runTask(task) {
+  if (S.running) return toast(T("请等当前回答结束后再运行任务"));
+  if (needsKey()) {
+    toast(T`请先为 ${ASSISTANT} 配置底层模型的 API Key`);
+    openSettings(S, settingsCtx, "model");
+    return;
+  }
+  if (heldBack()) return;
+  const fresh = memory.taot.records.get(task.id);
+  if (!fresh || fresh.layer !== "task") return;
+  const claimed = await memory.claimTask(fresh);
+  const slot = claimed.data.claim.slot;
+  const conv = newConversation(truncate(T`小道任务 · ${fresh.text}`, 40));
+  conv.taotTask = fresh.id;
+  S.conv = conv;
+  location.hash = `#/c/${conv.id}`;
+  const asked = { id: uid("m_"), role: "user", text: fresh.data.prompt, images: [], created: Date.now(), task: fresh.id };
+  const msg = { id: uid("m_"), role: "assistant", created: Date.now(), status: "streaming", segments: [] };
+  conv.messages.push(asked, msg);
+  touch(conv);
+  renderTaskBar(memory.dueTasks(Date.now()).filter((t) => t.id !== fresh.id));
+  renderAll();
+  scrollToBottom(true);
+  await runAssistant(conv, msg, { task: claimed });
+  const status = msg.budget ? "budget" : msg.status === "done" && !msg.unanswered ? "done" : msg.status === "stopped" ? "stopped" : "error";
+  await memory.finishTask(claimed, { slot, at: Date.now(), status, conv: conv.id, rounds: msg.rounds || 0,
+    tokens: (msg.usage?.input || 0) + (msg.usage?.output || 0) });
+  checkTasks();
 }
 
 main().catch((err) => {

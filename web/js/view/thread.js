@@ -13,7 +13,7 @@ import { T } from "../i18n.js";
 export const FAMILY = {
   retrieval: T("检索"), study: T("治学"), knowledge: T("知识"), analytics: T("发现"), philology: T("文献"), validation: T("核验"),
   bridge: T("古今"), literature: T("现代"), engine: T("研究"), meta: T("目录"), research: T("代码"), mydata: T("我的资料"),
-  diet: T("饮食"),
+  diet: T("饮食"), taot: T("记忆"),
 };
 
 export function toolFamily(name, catalogIndex) {
@@ -23,7 +23,7 @@ export function toolFamily(name, catalogIndex) {
   const prefix = name.split(/__|\./)[0];
   return { classics: "retrieval", kg: "knowledge", analysis: "analytics", study: "study", philology: "philology", vision: "philology",
     validation: "validation", audit: "validation", graph: "validation", bridge: "bridge", modern: "literature", literature: "literature",
-    rwd: "literature", research: "research", mydata: "mydata", diet: "diet" }[prefix] || "meta";
+    rwd: "literature", research: "research", mydata: "mydata", diet: "diet", taot: "taot" }[prefix] || "meta";
 }
 
 /** A tool as the page names it: in plain words, never by its inside name (redact.js). */
@@ -110,6 +110,9 @@ function userNode(m, ctx, last) {
       icon(d.kind === "table" ? "table" : "file", "sm"), h("span.nm", truncate(d.name, 28)), h("span.sz", sizeLabel(d))))));
   }
   el.append(h("div.bubble", m.text));
+  // what the message did to the memory (小道: view/taot.js), when it did anything
+  const notes = ctx.memoryNotes?.(m);
+  if (notes) el.append(notes);
   el.append(h("div.actions",
     h("button.icon-btn", { type: "button", title: T("复制"), "aria-label": T("复制"), on: { click: () => ctx.onCopy(m.text) } }, icon("copy", "sm")),
     ctx.running ? null : h("button.icon-btn", { type: "button", title: T("编辑后重新发送"), "aria-label": T("编辑"), on: { click: () => ctx.onEdit(m.id) } }, icon("edit", "sm"))));
@@ -162,7 +165,11 @@ export function fillAssistant(body, m, ctx, last) {
       ctx.running ? null : h("button.btn.secondary", { type: "button", on: { click: () => ctx.onRegenerate(m.id) } }, T("重试"))));
   }
   if (m.status === "stopped") body.append(h("div.notice.warn", icon("info"), h("div.grow", T("已停止生成。")), resume()));
+  if (m.budget) body.append(h("div.notice.warn", icon("info"), h("div.grow", m.budget)));
   if (!live) {
+    // what the answer's turn did to the memory (小道: the model's taot__remember, taot__forget)
+    const notes = ctx.memoryNotes?.(m);
+    if (notes) body.append(notes);
     const bar = verifyBar(m, ctx, renderedCites(body));
     if (bar) body.append(bar);
     // the default service's other model by its own name (it answered, not Tao-R1's)

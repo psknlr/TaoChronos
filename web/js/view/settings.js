@@ -1,8 +1,8 @@
 // Settings: the model (provider, key, model name, thinking, route), where TaoChronos runs, standing instructions,
-// the conversations' data (and, where the site counts its use, the visitor's own switch for it), sponsoring the default
-// service with a key of one's own (赞助, when the site's relay takes them), and what this page is.  The site's usage
-// statistics are not shown here or anywhere on the page: they are the owner's, read through the repository and
-// Cloudflare (security/README.md, 活动账本).
+// 小道 (the person's memory: view/taot.js), the conversations' data (and, where the site counts its use, the visitor's
+// own switch for it), sponsoring the default service with a key of one's own (赞助, when the site's relay takes them),
+// and what this page is.  The site's usage statistics are not shown here or anywhere on the page: they are the owner's,
+// read through the repository and Cloudflare (security/README.md, 活动账本).
 
 import { AGENT, AGENT_EN, MODEL as ASSISTANT, PUBLISHED_BY, PUBLISHER, PUBLISHER_EN } from "../brand.js";
 import { contextBudget } from "../context.js";
@@ -10,12 +10,14 @@ import { allProviders, customPreset, DEFAULTS, newCustomProvider, outputLimit, p
 import { NOTICE } from "../records.js";
 import { h, icon, replace } from "../util.js";
 import { T } from "../i18n.js";
+import { taotPane } from "./taot.js";
 
 const SECTIONS = [
   ["account", T("账户"), "user"],
   ["model", T("模型"), "chip"],
   ["runtime", T("运行环境"), "server"],
   ["instructions", T("指令"), "edit"],
+  ["taot", T("小道 · 记忆"), "sparkle"],
   ["data", T("数据"), "download"],
   ["sponsor", T("赞助"), "key"],
   ["about", T("关于"), "info"],
@@ -37,7 +39,7 @@ export function openSettings(S, ctx, section = "model") {
     foot.textContent = current === "sponsor" ? T("赞助的密钥只在提交时发送一次，不保存在本浏览器。")
       : T("密钥只保存在本浏览器，只发送给所选服务（或你的本地服务）。");
     nav.replaceChildren(...shown().map(([id, label, ic]) => h("button", { type: "button", class: id === current ? "on" : "", on: { click: () => go(id) } }, icon(ic, "sm"), label)));
-    replace(pane, ({ account: accountPane, model: modelPane, runtime: runtimePane, instructions: instructionsPane, data: dataPane,
+    replace(pane, ({ account: accountPane, model: modelPane, runtime: runtimePane, instructions: instructionsPane, taot: taotPane, data: dataPane,
       sponsor: sponsorPane, about: aboutPane }[current])(draft, S, ctx, draw, go));
     pane.scrollTop = 0;
   };

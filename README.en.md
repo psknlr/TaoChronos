@@ -5,7 +5,8 @@ The agent **道乃久** (Dào nǎi jiǔ; model **Tao-R1**) is **published by 医
 *面向中医古籍的可溯源知识发现与治学系统*
 
 **[Use it online · web chat](https://chat.impf.ai/)** · [中文 README](README.md) · [Web client](docs/web.md) · [V2](docs/v2.md) · [Ancient–modern bridge](docs/bridge.md) · [Models](docs/models.md) · [Study layer](docs/study.md) · [Task specification](docs/tasks.md) ·
-[Architecture](docs/architecture.md) · [Agents](docs/agents.md) · [Discovery](docs/discovery.md) · [Evaluation](docs/evals.md) · [Data](docs/data.md) · [Roadmap](docs/roadmap.md) · [ADRs](docs/adr/)
+[Architecture](docs/architecture.md) · [Agents](docs/agents.md) · [Discovery](docs/discovery.md) · [Evaluation](docs/evals.md) · [Data](docs/data.md) · [Roadmap](docs/roadmap.md) · [ADRs](docs/adr/) ·
+[小道 · Taot](docs/taot.md)
 
 TaoChronos turns 966 Chinese medical classics (about 123 million characters in 2.05 million passages) into a corpus
 that can be searched, dated and cited, and offers two layers on top of it:
@@ -82,6 +83,16 @@ and decide.
 > first visit so that it opens again in seconds.  For **all the books**, build the full corpus and
 > run `taochronos serve`, then connect under Settings → 运行环境 in one step (the page remembers it; a server on another
 > machine is reached with its access token).  See [docs/web.md](docs/web.md).
+
+> 🧭 **小道 · Taot — the persistent personal memory** ([docs/taot.md](docs/taot.md), [ADR 0041](docs/adr/0041-taot-personal-memory.md)):
+> *Learns with you. Remembers you. Evolves with you.*  Say 记住… (remember…) and 道乃久 keeps your preferences, research
+> projects and ways of working from one conversation to the next — and, if you choose, from one device to the next; it
+> learns a preference from what you keep asking for (a habit across conversations, never one request); a project keeps the
+> conversations about it and the passages its answers cited that the page checked; tasks you set run again within limits
+> the page enforces.  Every memory rests on your own words (never a tool's result or the model's), is shown where it is
+> made with 撤销, and goes to the model as notes, never as instructions or evidence.  It never keeps health information,
+> contact details, identity numbers or keys.  Chosen in your browser — no server computes anything for an answer.
+> TaotBench, its 500 deterministic cases: 494 passed.
 
 > ⚠️ The corpus consists of transcriptions from several sources (Siku, 笈成, McGill rare books, CMETA, the 東亜医学協会,
 > Wikisource, web text sets), **none collated by this project**; `corpus/demo` holds unverified excerpts for demonstrating the method.
@@ -818,6 +829,7 @@ architecture-policy.yaml   layering, kernel neutrality, SDK isolation, agent rul
 distribution-policy.yaml   what may be published: a class for every path (public / restricted / confidential); the site ships only what it names, and the build checks
 web/                       the web chat client (plain ES modules, no build step): conversations, streaming, quotation checks,
                            evidence · research · tool console, settings; js/worker.js, the built-in runtime (Pyodide in a Web Worker)
+  js/taot/                 小道 · Taot, the personal memory: records and their rules, preferences, retrieval, consolidation, tasks, sync
 agents/                    16 AgentSpecs (YAML); agents/core/: the four V2 core agents
 skills/                    SKILL.md packs (incl. source-criticism, the study method); skills/manifests/: the fifteen V2 skills (S01–S15)
 profiles/                  full-discovery, full-corpus, classics-basic, formula-discovery, historical-disease, claude, minimax, poe, litellm
@@ -839,6 +851,8 @@ src/taochronos/            protocol/ kernel/ capabilities/ science/ verification
   plugins/classics/collation/  computational collation: anchored alignment · variant units · variant impact · stemma and contamination · TEI
 rust/platform/             the developer API and the account console (Rust, workers-rs): core (identity, passkeys, keys, credits), api (api.impf.ai), console (console.impf.ai)
 cloud/api/ cloud/console/  their deployment configuration, end-to-end tests and documentation
+cloud/site/src/taot.js     the person's memory in their account: two tables of their UserData object, four endpoints
+tests/taot/                Taot's engine tests and TaotBench (500 deterministic cases)
 tests/                     349 tests (fixtures/: source format samples and the study corpus; web_mock.py: scripted model providers for the web client)
 docs/                      study, task specification, architecture, agents, discovery, evaluation, data, ADRs, roadmap
 ```

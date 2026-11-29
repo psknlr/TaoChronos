@@ -113,6 +113,17 @@ the support reading; clause-bounded cue windows; time-machine views of the store
 corpus (link anticipation against popularity and chance; the pipeline end to end on the past, dev and held-out);
 arguments from silence tested against what the whole scope states.
 
+**小道 · Taot — done with [ADR 0041](adr/0041-taot-personal-memory.md)**: the person's memory in the page and, if they
+choose, their account — records that rest on their own words and may hold no secret, identifier or health information;
+preferences learned as habits; answers' memories chosen in the browser within 800 tokens, as data and never evidence;
+research continuity from verified citations; consolidation when due; bounded tasks run in the page; TaotBench (500 cases).
+
+**小道 · Taot — next**
+- Whether a model follows the memories it is given (PrefEval-style answers scored), beside TaotBench's engine cases.
+- Synonyms for retrieval (运气 for 五运六气: the domain's alias and lexicon layers, read in the page), and model-assisted
+  updates of facts restated in few words.
+- Importing an exported memory; a project's memory shared between people who work on it.
+
 **Harness — next**
 - Research value: a baseline for lost associations (how often an early-only association of the frame stays absent), a
   third cutoff to decide between Adamic–Adar and common neighbours, more held-out end-to-end topics, and association

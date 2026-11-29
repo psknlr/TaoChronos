@@ -4,7 +4,8 @@
 *A provenance-grounded research harness for the Chinese medical classics — for scholars, students and discovery.*
 
 **[在线使用 · 网页对话](https://chat.impf.ai/)** · [English README](README.en.md) · [网页端](docs/web.md) · [V2](docs/v2.md) · [古今桥接](docs/bridge.md) · [模型接入](docs/models.md) · [治学](docs/study.md) · [任务规格](docs/tasks.md) ·
-[架构](docs/architecture.md) · [智能体](docs/agents.md) · [发现引擎](docs/discovery.md) · [评测](docs/evals.md) · [数据格式](docs/data.md) · [路线图](docs/roadmap.md) · [ADR](docs/adr/)
+[架构](docs/architecture.md) · [智能体](docs/agents.md) · [发现引擎](docs/discovery.md) · [评测](docs/evals.md) · [数据格式](docs/data.md) · [路线图](docs/roadmap.md) · [ADR](docs/adr/) ·
+[小道 · Taot](docs/taot.md)
 
 TaoChronos 把 966 部中医古籍（约 1.23 亿字、205 万段）整理成一个**可检索、可断代、可溯源**的语料库，并在其上提供两层能力：
 
@@ -54,6 +55,13 @@ TaoChronos 把 966 部中医古籍（约 1.23 亿字、205 万段）整理成一
 > 533 部的原文（553 个录本、约 1046 万字；前列典籍收全书，素问、灵枢、伤寒、金匮等并收两三个录本可对校，其余按章节节选；
 > [来源与授权](corpus/web/ATTRIBUTION.md)），首次打开后会保留，再次打开数秒就绪；**接入全部古籍**：本机构建全量语料后运行 `taochronos serve`，在“设置 → 运行环境”一键连接
 > （页面会记住；另一台机器上的服务凭访问令牌连接）。见[网页端说明](docs/web.md)。
+
+> 🧭 **小道 · Taot——会记住你的个人记忆**（[说明](docs/taot.md)、[ADR 0041](docs/adr/0041-taot-personal-memory.md)）：
+> *与君同行，懂友所思，伴君成长。*  说一句“记住……”，道乃久就会记下你的偏好、研究项目和做事的方式，在以后的对话里接着用；登录后可选择
+> 跨设备同步。它会从你反复的要求中学习偏好（须在不同对话中多次出现，一次要求不算）；项目会关联相关的对话和回答中引用、经页面逐字核对的
+> 原文段落；你设定的任务按时再问一次，次数与 tokens 由页面限定。每条记忆都以你本人的原话为据（工具结果、古籍原文和模型的推论不会成为记忆），
+> 记下时在消息下方显示、可撤销；随指令发给模型时只是参考资料，不是指令，也不是证据。健康信息、联系方式、证件号码与密钥一概不记。
+> 记忆在你的浏览器里挑选，回答时服务器不做任何计算。评测 TaotBench 共 500 例，通过 494 例。
 
 > ⚠️ 语料为各来源的录文（四库本、笈成整理本、麦吉尔善本、CMETA 精校本、东亚医学协会本、维基文库与网络文本集），**均未经本项目逐字校勘**；`corpus/demo`
 > 是为演示方法整理的未经核验的节录。当代出版物与当代名医著作不入库；保留的现代校注本，今人整理成分单列为层或移入元数据。所有输出都是**文献研究与计算推断**，
@@ -704,6 +712,7 @@ architecture-policy.yaml   架构策略（分层、内核中立、SDK 隔离、�
 distribution-policy.yaml   发布策略：仓库里每个路径的类别（公开 / 受限 / 保密），网站带出去的只有这里写明的（构建时核对）
 web/                       网页对话客户端（原生 ES 模块，无构建步骤）：对话、流式渲染、引文核对、证据 · 研究 · 工具台、设置；
                            js/worker.js 内置运行环境：在 Web Worker 中用 Pyodide 运行 TaoChronos
+  js/taot/                 小道 · Taot 个人记忆：记录与规则、偏好学习、检索、整理、任务、同步
 agents/                    16 个 AgentSpec（YAML）；agents/core/ 四个 V2 核心智能体
 skills/                    SKILL.md 能力包（含 source-criticism 治学方法）；skills/manifests/ 十五项 V2 技能清单（S01–S15）
 profiles/                  配置画像：full-discovery、full-corpus、classics-basic、formula-discovery、historical-disease、claude、minimax、poe、litellm
@@ -725,6 +734,8 @@ src/taochronos/            protocol/ kernel/ capabilities/ science/ verification
   plugins/classics/collation/  计算校勘：锚点对齐 · 异文单元 · 异文分级 · 谱系与污染 · TEI
 rust/platform/             开发者接口与账户控制台（Rust · workers-rs）：core 身份、通行密钥、密钥与额度；api（api.impf.ai）；console（console.impf.ai）
 cloud/api/ cloud/console/  两者的部署配置、端到端测试与文档
+cloud/site/src/taot.js     账户中的个人记忆：用户 UserData 对象中的两张表、四个接口
+tests/taot/                小道的引擎测试与 TaotBench（500 例确定性评测）
 tests/                     349 个测试（fixtures/ 含各来源格式样例与治学合成语料；web_mock.py 为网页端的模拟模型服务）
 docs/                      治学、任务规格、架构、智能体、发现、评测、数据、ADR、路线图
 ```

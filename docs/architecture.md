@@ -154,6 +154,17 @@ directly or after normalisation; the passage's existence; whether a tool returne
 `relay/` holding the MiniMax key as a secret; conversation records, sent only by visitors who agreed, are collected hourly
 into `data/chat-logs/` by a workflow — the relay holds no GitHub token ([ADR 0012](adr/0012-default-service-relay.md)).
 
+### 小道 · Taot, the person's memory
+
+The page also remembers its reader (`web/js/taot/`, [taot.md](taot.md), [ADR 0041](adr/0041-taot-personal-memory.md)):
+preferences, facts they told of themselves, projects, procedures and tasks, as small records that rest on the person's
+own words and may hold no secret, identifier, health information or attack on the instructions.  An answer's memories
+are chosen in the browser within 800 tokens and written into its instructions as data, never as instructions or
+evidence; a signed-in person may keep them in their own object too (`cloud/site/src/taot.js`), which checks every record
+with the page's rules.  **Personal memory never reaches the research harness**: the agents' context views, the
+`MemoryStore` (M0–M4) and the gates have no path to it — a preference can steer what a conversation searches for, never
+what a hypothesis is judged on.
+
 ## Tools and the scheduler
 
 The **Tool Mesh** (`tools/mesh.py`) exposes 58 tools in seven families (philology, retrieval, knowledge,

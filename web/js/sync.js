@@ -25,7 +25,7 @@
 /** The settings that follow the person from browser to browser: their choices, not this device's (its server, its
  * runtime) nor anything secret. */
 export const SYNCED_SETTINGS = ["models", "temperature", "maxTokens", "thinking", "toolMode", "maxSteps", "resultChars", "contextTokens",
-  "instructions", "theme", "verifyQuotes", "customProviders"];
+  "instructions", "theme", "verifyQuotes", "customProviders", "taot"];
 
 // the words of a field's name that say it may hold a secret (cloud/site/src/account.js has the same)
 const SECRET_WORDS = new Set(["key", "apikey", "token", "secret", "auth", "authorization", "bearer", "password", "passwd", "pwd",
@@ -126,8 +126,11 @@ export function mergeEndpoints(local, incoming) {
  *   applySettings(s: Record<string, any>): void,
  *   changed(changed: Conversation[], deleted: string[]): void,
  *   told(what: string): void,
+ *   more?(ask: typeof request): Promise<unknown>,
  *   fetch?: typeof fetch,
  * }} Hooks
+ * (more: what else of the person's goes with each exchange — their memory, 小道: taot/sync.js — asked after the
+ * conversations and the settings, with the same requests)
  */
 
 export const sync = {
@@ -197,6 +200,11 @@ async function ask(method, path, body) {
   }
 }
 
+/** A request to the person's data in their account, as an exchange makes it (ask): for what else goes with the
+ * exchanges (Hooks.more), and for a step the person takes in the settings (小道: the account's copy deleted).
+ * @param {string} method @param {string} path @param {any} [body] */
+export const request = (method, path, body) => ask(method, path, body);
+
 /** A failed exchange's state: the site asked to wait (429), the network is down, or something else. @param {number} status */
 const failed = (status) => (status === 429 ? "limited" : status === 0 ? "offline" : "error");
 
@@ -246,6 +254,7 @@ function run() {
       const pulled = await pull();
       if (pulled) await push();
       await settings();
+      if (hooks?.more) await hooks.more(request).catch(() => {});
       sync.last = Date.now();
       if (sync.status === "busy") sync.status = "idle";
     } finally {
