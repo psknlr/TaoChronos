@@ -6,7 +6,7 @@
 //   PUT    /api/me/taot                         {epoch, records}: each record kept when it is newer than the account's
 //                                               copy (memory.js: newer) and may be kept at all
 //   DELETE /api/me/taot/<id>?epoch=&version=    a record deleted: a tombstone, final for its id
-//   DELETE /api/me/taot?epoch=                  everything deleted, and the epoch moved on
+//   DELETE /api/me/taot?epoch=&before=          everything changed before `before` deleted, and the epoch moved on
 //
 // The site computes nothing for an answer: which memories an answer gets is decided in the page (web/js/taot/
 // retrieval.js), and no model is asked here.  A record is only checked — by the page's own functions (web/js/taot/
@@ -14,18 +14,20 @@
 // an identifier, anyone's health, words aimed at the instructions — and kept: at most 2 KiB a record, 256 KiB and 512
 // records a person, 64 records a write.
 //
-// Two rules keep a deleted memory deleted.  A tombstone is final for its id: no write brings that id back, whatever
-// version it says (a memory restored by the person is a new record, with an id of its own).  And "forget everything"
-// moves the account's epoch on: a write that names an older epoch is refused whole (409 {error: "epoch", epoch}), and
-// the browser that sent it deletes what it holds before it asks again (web/js/taot/sync.js) — a browser that kept
-// memories through a deletion made elsewhere puts none of them back.
+// Two rules keep a deleted memory deleted.  A tombstone is final for its id — kept as long as the memory is, never
+// pruned: no write brings that id back, whatever version it says or however long its browser was away (a memory
+// restored by the person is a new record, with an id of its own); an id the account never held needs none.  And
+// "forget everything" moves the account's epoch on: what was changed before its moment (`before`, the moment the
+// person asked, however late it reaches the account) is deleted, a write that names an older epoch is refused whole
+// (409 {error: "epoch", epoch, cleared}), and every browser forgets what it held from before that moment before it asks
+// again (web/js/taot/sync.js) — a browser that kept memories through a deletion made elsewhere puts none of them back,
+// and nothing anyone kept after the moment is lost.
 
 import { bytesOf, ID, LIMITS, newer, normalizeRecord } from "../../../web/js/taot/memory.js";
 
 const PATH = /^\/api\/me\/taot(?:\/(tm_[a-z0-9]{8,32}))?$/;
 const PAGE = 200;            // records a read returns at most (each at most 2 KiB)
 const MOST_BODY = 160 * 1024; // a write's body, at most
-const DAY = 86_400_000;
 
 const json = (data, status, cors) =>
   new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -78,14 +80,14 @@ export class TaotCore {
       ? { id: r.id, version: Number(r.version), updated: Number(r.updated), deleted: true }
       : { id: r.id, version: Number(r.version), updated: Number(r.updated), deleted: false, record: JSON.parse(r.body) }));
     const cursor = rows.length ? Number(rows[Math.min(rows.length, PAGE) - 1].seq) : since;
-    return { epoch: this.meta("epoch"), cursor, items, more, usage: this.usage() };
+    return { epoch: this.meta("epoch"), cleared: this.meta("cleared"), cursor, items, more, usage: this.usage() };
   }
 
   /** Records written, each kept if it may be and is newer than the account's: {epoch, results: [{id, stored, why?,
    * version, updated}], usage} — or {error: "epoch", epoch} when the write names an older epoch than the account's. */
   put(epoch, records, now) {
     const current = this.meta("epoch");
-    if (epoch !== current) return { error: "epoch", epoch: current };
+    if (epoch !== current) return { error: "epoch", epoch: current, cleared: this.meta("cleared") };
     const results = [];
     for (const input of records) {
       const checked = normalizeRecord(input, { now });
@@ -120,12 +122,15 @@ export class TaotCore {
     return { epoch: current, results, usage: this.usage() };
   }
 
-  /** A record deleted: a tombstone of the version given (final for its id), unless the epoch is older. */
+  /** A record deleted: a tombstone of the version given (final for its id), unless the epoch is older.  An id the
+   * account never held needs no tombstone (no browser can hold it from here): none is made, so that tombstones are
+   * bounded by the records the person kept. */
   remove(epoch, id, version, now) {
     const current = this.meta("epoch");
-    if (epoch !== current) return { error: "epoch", epoch: current };
+    if (epoch !== current) return { error: "epoch", epoch: current, cleared: this.meta("cleared") };
     const kept = this.item(id);
-    if (kept && Number(kept.deleted) === 1) return { epoch: current, stored: false, deleted: true };
+    if (!kept) return { epoch: current, stored: false, unknown: true };
+    if (Number(kept.deleted) === 1) return { epoch: current, stored: false, deleted: true };
     // the version a tombstone is kept at: the one named (within a record's own bound), and past what was kept
     const named = Number.isSafeInteger(Number(version)) ? Math.min(Math.max(Number(version), 1), 1e9) : 1;
     const v = Math.max(named, kept ? Number(kept.version) + 1 : 1);
@@ -135,21 +140,18 @@ export class TaotCore {
     return { epoch: current, stored: true, deleted: true, version: v };
   }
 
-  /** Everything deleted and the epoch moved on (a "forget everything"): {epoch} — its new value.  No tombstone is
-   * needed: every browser compares the epoch before it reads or writes anything else. */
-  clear(epoch, now) {
+  /** A "forget everything" asked at `before`: every record (and tombstone) changed before that moment deleted — what
+   * was changed after it stays — and the epoch moved on: {epoch, cleared}.  No tombstone is needed for what goes:
+   * every browser compares the epoch before it reads or writes anything else, and forgets what it held from before. */
+  clear(epoch, now, before = now) {
     const current = this.meta("epoch");
-    if (epoch !== current) return { error: "epoch", epoch: current };
-    this.sql.exec("DELETE FROM taot_items");
+    if (epoch !== current) return { error: "epoch", epoch: current, cleared: this.meta("cleared") };
+    const at = Math.min(before, now);
+    this.sql.exec("DELETE FROM taot_items WHERE updated < ?", at);
     this.setMeta("epoch", current + 1);
-    this.setMeta("cleared", now);
+    this.setMeta("cleared", at);
     this.next();
-    return { epoch: current + 1, cleared: now };
-  }
-
-  /** Tombstones past their time. */
-  prune(now) {
-    this.sql.exec("DELETE FROM taot_items WHERE deleted = 1 AND updated < ?", now - this.limits.tombstoneDays * DAY);
+    return { epoch: current + 1, cleared: at };
   }
 }
 
@@ -207,7 +209,10 @@ export async function taot(request, url, store, cors, now) {
       const out = await store.taotRemove(epoch, id, Number(url.searchParams.get("version")) || 1, now);
       return json(out, out.error === "epoch" ? 409 : 200, cors);
     }
-    const out = await store.taotClear(epoch, now);
+    // the moment "forget everything" was asked (its browser's clock, which may be late reaching the account): no later than now
+    const asked = Number(url.searchParams.get("before"));
+    const before = Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, now) : now;
+    const out = await store.taotClear(epoch, now, before);
     return json(out, out.error === "epoch" ? 409 : 200, cors);
   }
   return json({ error: `no such endpoint ${method} ${url.pathname}` }, 405, cors);

@@ -9,9 +9,12 @@
 // each wins: memory.js, newer; a tombstone is final), then what changed here (64 records a write).  Two rules keep a
 // deletion: a record the account holds a tombstone for is deleted here, whatever this browser's copy says; and when the
 // account's epoch is not the one this browser's copy belongs to — the person forgot everything from another browser —
-// this browser forgets everything too, before it reads or writes anything else.  A browser that keeps its memory to
-// itself (mode "local") takes part in no exchange; it keeps the epoch it last had, so that coming back to the account
-// after a "forget everything" there forgets here too.
+// this browser forgets what it held from before that moment (the account's `cleared`), before it reads or writes
+// anything else; what it kept after the moment stays, and is sent.  A "forget everything" is bounded by its own moment
+// the same way, however late it reaches the account (made offline, or in a browser that keeps its memory to itself,
+// which takes part in this one step and no other): what anyone kept after it is never deleted by it.  A browser that
+// keeps its memory to itself keeps the epoch it last had, so that coming back to the account after a "forget
+// everything" there forgets the older records here too.
 
 import { LIMITS, newer } from "./memory.js";
 
@@ -30,51 +33,66 @@ import { LIMITS, newer } from "./memory.js";
 const PAGES = 10;
 const failed = (/** @type {number} */ status) => (status === 429 ? "limited" : status === 0 ? "offline" : "error");
 
-/** One exchange of the memory with the account (see the module's comment).  @param {Ask} ask @param {Local} local
- * @returns {Promise<Outcome>} */
-export async function exchange(ask, local) {
+/** One exchange of the memory with the account (see the module's comment); `clearOnly`: only a "forget everything"
+ * this browser owes the account (a browser that keeps its memory to itself).  @param {Ask} ask @param {Local} local
+ * @param {{ clearOnly?: boolean }} [o] @returns {Promise<Outcome>} */
+export async function exchange(ask, local, { clearOnly = false } = {}) {
   /** @type {Outcome} */
   const out = { status: "ok", reset: false, pulled: 0, pushed: 0 };
   // an epoch moved on in the middle of an exchange (a "forget everything" elsewhere, just then): forgotten here, and
   // the exchange begun again — once
   for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await once(ask, local, out);
+    const r = await once(ask, local, out, clearOnly);
     if (r !== "again") return out;
   }
   return out;
 }
 
-/** Forget everything here: the account's epoch is `epoch` now.  @param {Local} local @param {number} epoch */
-async function forget(local, epoch) {
+/** The account forgot everything before `cleared` and its epoch is `epoch` now: so does this browser — what it changed
+ * after that moment it keeps, and sends at the new epoch.  @param {Local} local @param {number} epoch @param {number} cleared */
+async function forget(local, epoch, cleared) {
   const m = local.meta;
   m.epoch = epoch;
   m.cursor = 0;
-  m.dirty = {};
   m.deletes = {};
   m.refused = {};
-  m.clear = false;
-  await local.apply({ clear: true });
+  m.clear = 0;
+  m.dirty = {};
+  const before = Number.isSafeInteger(cleared) && cleared > 0 ? cleared : Infinity;
+  /** @type {string[]} */
+  const remove = [];
+  for (const rec of local.records.values()) {
+    if (rec.updated < before) remove.push(rec.id);
+    else m.dirty[rec.id] = rec.version;
+  }
+  await local.apply(remove.length === local.records.size ? { clear: true } : { remove });
 }
 
-/** @param {Ask} ask @param {Local} local @param {Outcome} out @returns {Promise<"done" | "again">} */
-async function once(ask, local, out) {
+/** @param {Ask} ask @param {Local} local @param {Outcome} out @param {boolean} clearOnly @returns {Promise<"done" | "again">} */
+async function once(ask, local, out, clearOnly) {
   const m = local.meta;
   /** @param {{ status: number }} r @returns {"done"} */
   const fail = (r) => {
     out.status = failed(r.status);
     return "done";
   };
-  // 1. "forget everything", done here: in the account too (its epoch, once known)
+  // 1. "forget everything", done here at `m.clear`: in the account too, of what is older than that moment
   if (m.clear) {
-    if (m.epoch === null) {
+    const before = Number(m.clear);
+    let epoch = m.epoch;
+    if (epoch === null) {
       const r = await ask("GET", "/api/me/taot?since=0");
       if (!r.ok) return fail(r);
-      m.epoch = Number(r.data.epoch) || 0;
+      epoch = Number(r.data.epoch) || 0;
     }
-    let r = await ask("DELETE", `/api/me/taot?epoch=${m.epoch}`);
-    if (r.status === 409 && Number.isSafeInteger(r.data?.epoch)) r = await ask("DELETE", `/api/me/taot?epoch=${r.data.epoch}`);
+    let r = await ask("DELETE", `/api/me/taot?epoch=${epoch}&before=${before}`);
+    if (r.status === 409 && Number.isSafeInteger(r.data?.epoch)) r = await ask("DELETE", `/api/me/taot?epoch=${r.data.epoch}&before=${before}`);
     if (!r.ok) return fail(r);
-    await forget(local, Number(r.data.epoch));
+    await forget(local, Number(r.data.epoch), before);
+  }
+  if (clearOnly) {
+    await local.apply({});
+    return "done";
   }
   // 2. what changed there
   for (let page = 0; page < PAGES; page++) {
@@ -83,7 +101,7 @@ async function once(ask, local, out) {
     if (!r.ok) return fail(r);
     const epoch = Number(r.data.epoch) || 0;
     if (!first && epoch !== m.epoch) {
-      await forget(local, epoch);
+      await forget(local, epoch, Number(r.data.cleared));
       out.reset = true;
       continue; // and read the account from its start
     }
@@ -122,7 +140,7 @@ async function once(ask, local, out) {
   for (const [id, version] of Object.entries(m.deletes)) {
     const r = await ask("DELETE", `/api/me/taot/${encodeURIComponent(id)}?epoch=${m.epoch}&version=${version}`);
     if (r.status === 409 && Number.isSafeInteger(r.data?.epoch)) {
-      await forget(local, r.data.epoch);
+      await forget(local, r.data.epoch, Number(r.data.cleared));
       out.reset = true;
       return "again";
     }
@@ -134,9 +152,11 @@ async function once(ask, local, out) {
     .filter((/** @type {MemoryRecord | undefined} */ rec) => rec !== undefined && m.refused[rec.id] !== rec.version);
   for (let i = 0; i < changed.length; i += LIMITS.batch) {
     const batch = /** @type {MemoryRecord[]} */ (changed.slice(i, i + LIMITS.batch));
+    // the version each record was sent at: a change made here while the write was under way is not taken for sent
+    const sent = new Map(batch.map((rec) => [rec.id, rec.version]));
     const r = await ask("PUT", "/api/me/taot", { epoch: m.epoch, records: batch });
     if (r.status === 409 && Number.isSafeInteger(r.data?.epoch)) {
-      await forget(local, r.data.epoch);
+      await forget(local, r.data.epoch, Number(r.data.cleared));
       out.reset = true;
       return "again";
     }
@@ -145,19 +165,20 @@ async function once(ask, local, out) {
     const gone = [];
     for (const x of Array.isArray(r.data.results) ? r.data.results : []) {
       const rec = local.records.get(x.id);
+      const now = m.dirty[x.id] === sent.get(x.id); // no newer change made here meanwhile
       if (x.stored) {
         out.pushed += 1;
-        delete m.dirty[x.id];
+        if (now) delete m.dirty[x.id];
       } else if (x.why === "older") {
-        delete m.dirty[x.id]; // the account's copy is newer: the next exchange reads it
+        if (now) delete m.dirty[x.id]; // the account's copy is newer: the next exchange reads it
       } else if (x.why === "deleted") {
         gone.push(x.id);
         delete m.dirty[x.id];
       } else if (x.why === "quota") {
         out.status = "quota";
-      } else if (rec) {
+      } else if (rec && now) {
         // refused as it is (a rule of the account's this page did not apply): not sent again until it changes
-        m.refused[x.id] = rec.version;
+        m.refused[x.id] = /** @type {number} */ (sent.get(x.id));
         delete m.dirty[x.id];
       }
     }

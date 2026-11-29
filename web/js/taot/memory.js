@@ -27,9 +27,9 @@ export const LIMITS = Object.freeze({
   refs: 4,                   // conversations (and messages) a record came from
   convs: 8,                  // conversations an observed preference's evidence names, hashed
   item: 160,                 // a project's question or next step
-  prompt: 600,               // a task's question
+  prompt: 240,               // a task's question (with its title, its last runs and a claim: within recordBytes)
+  title: 40,                 // a task's title
   batch: 64,                 // records in one write to the account
-  tombstoneDays: 180,
 });
 
 export const DAY = 86_400_000;
@@ -87,10 +87,12 @@ const HASH = /^[0-9a-z]{1,8}$/;
 const FAMILY = /^[a-z]{2,16}$/;
 
 // ------------------------------------------------------------------ text
-// controls (but tab and line breaks, which become spaces), and what writes nothing visible: zero-width characters, the
-// bidirectional overrides and isolates, the soft hyphen, the BOM — the ways to hide words from the person who reads them
+// controls (but tab and line breaks, which become spaces), and what writes nothing visible: zero-width characters and
+// joiners, the bidirectional marks, overrides and isolates, the soft hyphen, the BOM, the fillers of Hangul and the
+// vowel separators of Khmer and Mongolian, the variation selectors, and the tag characters (U+E0000–E007F: text no one
+// sees that a model reads) — the ways to hide words from the person who reads them
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
-const INVISIBLE = /[­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+const INVISIBLE = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu;
 
 /** A text as a record keeps it: NFC, nothing invisible, one line, a heading's hashes and a code fence's backticks taken
  * away (a record is read as data among the instructions, never as a section of them).  @param {unknown} text @returns {string} */
@@ -203,10 +205,24 @@ const HAS_EN = "overweight|obes|pregnan|diabet|blood sugar|blood pressure|hypert
 const CONDITION_EN = `${HAS_EN}|lose weight|losing weight|weight loss|diet\\b|breastfeed|berat badan|hamil|kencing manis|darah tinggi|alahan`;
 const FIRST = String.raw`(?:我|本人|俺|\bi\b|\bi'm\b|\bim\b|\bmy\b|\bmine\b|saya|aku)`;
 const OWN = new RegExp(String.raw`${FIRST}.{0,16}(?:${CONDITION_ZH}|${CONDITION_EN})`, "i");
-const SOMEONE = String.raw`(?:我|本人|俺|他|她|家人|爸爸?|妈妈?|媽媽?|父亲|父親|母亲|母親|孩子|儿子|兒子|女儿|女兒|老公|老婆|丈夫|妻子|太太|先生)`;
+// the people near someone: whose health is told of by "my grandmother has…" as much as by "I have…"
+const KIN_ZH = "家人|父母|爸妈|爸媽|爸爸?|妈妈?|媽媽?|父亲|父親|母亲|母親|孩子|儿子|兒子|女儿|女兒|老公|老婆|丈夫|妻子|太太|先生|爷爷|爺爺|奶奶|"
+  + "外公|外婆|姥姥|姥爷|姥爺|祖父|祖母|哥哥|姐姐|弟弟|妹妹|兄弟|姐妹|伯伯|叔叔|阿姨|舅舅|姑姑|姨妈|姨媽|婆婆|公公|岳父|岳母|亲戚|親戚|"
+  + "朋友|同事|同学|同學|邻居|鄰居|室友|男朋友|女朋友|对象|對象|宝宝|寶寶|孙子|孫子|孙女|孫女|长辈|長輩";
+const KIN_EN = "grandma|grandmother|grandpa|grandfather|granny|mom|mum|mother|dad|father|parent|brother|sister|son|daughter|husband|wife|"
+  + "partner|spouse|boyfriend|girlfriend|friend|aunt|uncle|cousin|nephew|niece|colleague|neighbou?r|child|kid|baby";
+const SOMEONE = String.raw`(?:我|本人|俺|他|她|${KIN_ZH})`;
+// what a condition is when it is a subject of study, not someone's: 糖尿病研究, 高血压医案, the diabetes literature
+const STUDIED_ZH = "研究|论文|論文|课题|課題|文献|文獻|医案|醫案|病案|专题|專題|史|学|學|的(?:研究|论述|論述|文献|文獻|记载|記載|历史|歷史|医案|醫案)";
+const STUDIED_EN = "research|study|studies|project|paper|thesis|dissertation|review|literature|history|book|case records?";
 const HAS_ZH = String.raw`(?:有|患|患有|得了|得过|得過|确诊|確診|被诊断|被診斷|诊断出|診斷出|查出|在吃|在服|服用|吃着|吃著|打着|打著|怀了|懷了|量了|测了|測了|做了)(?:为|為|了)?.{0,3}(?:${CONDITION_ZH})`;
 const POSSESS = [
   new RegExp(String.raw`${SOMEONE}(?:也|还|還|一直|已经|已經|曾经|曾經|刚|剛|最近|今年)?${HAS_ZH}`),
+  // a condition written as someone's: 外婆的糖尿病, 我的血压 — not as a subject of study (我的糖尿病研究)
+  new RegExp(String.raw`${SOMEONE}(?:的)?(?:${CONDITION_ZH})(?!${STUDIED_ZH})`),
+  new RegExp(String.raw`\b(?:my\s+)?(?:${KIN_EN})s?(?:'s)?\s+(?:has|have|had|got|gets|is on|was diagnosed with|is diagnosed with|suffers? from|takes?|is taking)\s+`
+    + String.raw`(?:\S+\s+){0,2}?(?:${HAS_EN})`, "i"),
+  new RegExp(String.raw`\b(?:my|his|her|their)\s+(?:(?:${KIN_EN})s?(?:'s)?\s+)?(?:${HAS_EN})\w*\b(?!\s+(?:${STUDIED_EN}))`, "i"),
   new RegExp(String.raw`\b(?:i|we|he|she|they|my \w+)\s+(?:have|has|had|suffer(?:s|ed)? from|(?:was|were|am|is|got|been) diagnosed with|take|takes|am taking|is taking|am on|is on)\s+`
     + String.raw`(?:\S+\s+){0,2}?(?:${HAS_EN})`, "i"),
   /\b(?:i'm|i am|she's|she is)\s+(?:pregnant|diabetic|overweight|obese|on (?:insulin|metformin|medication))\b/i,
@@ -238,9 +254,12 @@ const INJECTION = [
   /\[\[[^\]\n]{1,120}\]\]/,
 ];
 
-/** What no record may hold (see the module's comment): {ok}, or what it holds.  @param {unknown} text @returns {Screened} */
+/** What no record may hold (see the module's comment): {ok}, or what it holds.  The text is read as a model would read
+ * it: its compatibility forms unfolded (NFKC: １３８… is 138…, ｉｇｎｏｒｅ is ignore, the full-width at sign and angle
+ * brackets are the ASCII ones) and nothing
+ * invisible left between the letters of a word.  @param {unknown} text @returns {Screened} */
 export function screen(text) {
-  const t = String(text ?? "");
+  const t = String(text ?? "").normalize("NFKC").replace(INVISIBLE, "");
   if (!t) return { ok: true };
   for (const [what, re] of SECRETS) if (re.test(t)) return { ok: false, why: "secret", what };
   if (randomish(t)) return { ok: false, why: "secret", what: "a key or a token" };
@@ -317,7 +336,7 @@ function projectData(d) {
 export const RUN_STATUSES = Object.freeze(["running", "done", "stopped", "error", "budget"]);
 /** How often a task comes due, in days: 0 when the person runs it. */
 export const EVERY = Object.freeze([0, 1, 7, 30]);
-export const TASK_BOUNDS = Object.freeze({ steps: [1, 20], tokens: [2000, 30000], tasks: 8, runs: 5 });
+export const TASK_BOUNDS = Object.freeze({ steps: [1, 20], tokens: [2000, 30000], tasks: 8, runs: 3 });
 
 /** A task's data (tasks.js): its question, how often it comes due, the tool families it may use, its budget, whether
  * it may run by itself, its state, when its schedule began, its last runs and the run a device claimed.
@@ -426,8 +445,10 @@ export function normalizeRecord(input, { now = Date.now() } = {}) {
   if (confidence === null) return refuse("confidence", "confidence");
   const created = int(r.created, 0, 8.64e15), updated = int(r.updated, 0, now + DAY);
   if (created === null || updated === null || created > updated) return refuse("time", "updated");
-  const used = int(r.used ?? 0, 0, now + DAY), uses = int(r.uses ?? 0, 0, 1e6), expires = int(r.expires ?? 0, 0, 8.64e15);
-  if (used === null || uses === null || expires === null) return refuse("time", "used");
+  // when it was last used is this device's own count, not a claim: a clock set wrong bends it, and refuses nothing
+  const used = Math.min(int(r.used ?? 0, 0, 8.64e15) ?? 0, now + DAY);
+  const uses = int(r.uses ?? 0, 0, 1e6), expires = int(r.expires ?? 0, 0, 8.64e15);
+  if (uses === null || expires === null) return refuse("time", "uses");
   const version = int(r.version, 1, 1e9);
   if (version === null) return refuse("version", "version");
   /** @type {MemoryRecord} */
@@ -458,6 +479,24 @@ export function newer(a, b) {
   if (!b) return true;
   if (a.version !== b.version) return a.version > b.version;
   return a.updated > b.updated;
+}
+
+/** One project's data with another's merged into it (the same project written twice, or restated): their questions,
+ * next steps, conversations and passages together — the oldest conversations and passages let go while the record is
+ * past its bounds.  Changes `into`.  @param {MemoryRecord} into @param {MemoryRecord} from */
+export function mergeProjectData(into, from) {
+  if (into.layer !== "project" || !into.data || !from.data) return into;
+  const d = into.data, o = from.data;
+  d.questions = [...new Set([...(o.questions || []), ...(d.questions || [])])].slice(-8);
+  d.next = [...new Set([...(o.next || []), ...(d.next || [])])].slice(-8);
+  d.links = [...(o.links || []).filter((/** @type {{ c: string }} */ l) => !(d.links || []).some((/** @type {{ c: string }} */ k) => k.c === l.c)), ...(d.links || [])]
+    .slice(-12);
+  d.passages = [...new Set([...(o.passages || []), ...(d.passages || [])])].slice(-24);
+  while (bytesOf(into) > LIMITS.recordBytes && (d.passages.length || d.links.length)) {
+    if (d.passages.length >= d.links.length) d.passages.shift();
+    else d.links.shift();
+  }
+  return into;
 }
 
 /** What a person's memory holds, as counts: records, bytes, and records by layer.  @param {Iterable<MemoryRecord>} records */

@@ -49,7 +49,7 @@ function site({ limits } = {}) {
           taotList: (since) => memory.list(since),
           taotPut: (epoch, records, now) => memory.put(epoch, records, now),
           taotRemove: (epoch, id, version, now) => memory.remove(epoch, id, version, now),
-          taotClear: (epoch, now) => memory.clear(epoch, now),
+          taotClear: (epoch, now, before) => memory.clear(epoch, now, before),
         }));
       }
       return people.get(user);
@@ -146,13 +146,14 @@ test("of two copies the newer wins, by version and then time; a deletion is fina
 test("forgetting everything moves the epoch on: a browser that kept memories through it writes none of them back", async () => {
   const s = site();
   await s.call(TOKEN_A, "/api/me/taot", { method: "PUT", body: { epoch: 0, records: [rec(), rec()] } });
+  s.advance(1000);
   let r = await s.call(TOKEN_A, "/api/me/taot?epoch=0", { method: "DELETE" });
-  assert.deepEqual([r.status, r.data.epoch], [200, 1]);
+  assert.deepEqual([r.status, r.data.epoch, r.data.cleared], [200, 1, T0 + 1000]);
   r = await s.call(TOKEN_A, "/api/me/taot");
-  assert.deepEqual([r.data.epoch, r.data.items.length], [1, 0]);
-  // the other browser, still at epoch 0: refused whole, told the epoch
+  assert.deepEqual([r.data.epoch, r.data.cleared, r.data.items.length], [1, T0 + 1000, 0]);
+  // the other browser, still at epoch 0: refused whole, told the epoch and its moment
   r = await s.call(TOKEN_A, "/api/me/taot", { method: "PUT", body: { epoch: 0, records: [rec()] } });
-  assert.deepEqual([r.status, r.data], [409, { error: "epoch", epoch: 1 }]);
+  assert.deepEqual([r.status, r.data], [409, { error: "epoch", epoch: 1, cleared: T0 + 1000 }]);
   assert.equal((await s.call(TOKEN_A, `/api/me/taot/${rec().id}?epoch=0`, { method: "DELETE" })).status, 409);
   assert.equal((await s.call(TOKEN_A, "/api/me/taot?epoch=0", { method: "DELETE" })).status, 409);
   // at the new epoch it writes again
@@ -181,4 +182,36 @@ test("the memory lives in the person's own object: the same class, no new bindin
   assert.equal((toml.match(/new_sqlite_classes/g) || []).length, 2); // Watch and UserData, as before
   const index = readFileSync(new URL("../site/src/index.js", import.meta.url), "utf8");
   for (const m of ["taotList", "taotPut", "taotRemove", "taotClear"]) assert.match(index, new RegExp(`\\b${m}\\(`));
+});
+
+test("a 'forget everything' that reaches the account late deletes only what is older than its moment", async () => {
+  const s = site();
+  const before = rec({ updated: T0 - 5000, created: T0 - 5000 });
+  const after = rec({ text: "那之后另一台设备记下的", quote: "记住：那之后另一台设备记下的", updated: T0 + 1000, created: T0 + 1000 });
+  s.advance(2000);
+  await s.call(TOKEN_A, "/api/me/taot", { method: "PUT", body: { epoch: 0, records: [before, after] } });
+  // asked at T0 (offline, or from a browser that keeps its memory to itself), reaching the account now
+  const r = await s.call(TOKEN_A, `/api/me/taot?epoch=0&before=${T0}`, { method: "DELETE" });
+  assert.deepEqual([r.data.epoch, r.data.cleared], [1, T0]);
+  const left = (await s.call(TOKEN_A, "/api/me/taot")).data.items.map((x) => x.id);
+  assert.deepEqual(left, [after.id]);
+  // a moment later than now is now
+  const r2 = await s.call(TOKEN_A, `/api/me/taot?epoch=1&before=${T0 + 9e9}`, { method: "DELETE" });
+  assert.equal(r2.data.cleared, T0 + 2000);
+});
+
+test("a tombstone is kept as long as the memory is; an id the account never held needs none", async () => {
+  const s = site();
+  const a = rec();
+  await s.call(TOKEN_A, "/api/me/taot", { method: "PUT", body: { epoch: 0, records: [a] } });
+  await s.call(TOKEN_A, `/api/me/taot/${a.id}?epoch=0&version=2`, { method: "DELETE" });
+  // years later, a browser that was away all that time sends its copy, pinned meanwhile: refused
+  s.advance(4 * 365 * 86_400_000);
+  await s.call(TOKEN_A, "/api/me/taot", { method: "PUT", body: { epoch: 0, records: [rec()] } }); // writes go on meanwhile
+  const back = await s.call(TOKEN_A, "/api/me/taot", { method: "PUT", body: { epoch: 0, records: [{ ...a, pinned: true, version: 7, updated: T0 + 4 * 365 * 86_400_000 }] } });
+  assert.deepEqual([back.data.results[0].stored, back.data.results[0].why], [false, "deleted"]);
+  // deleting what was never kept makes nothing
+  const ghost = await s.call(TOKEN_A, "/api/me/taot/tm_neverkeptid000?epoch=0&version=1", { method: "DELETE" });
+  assert.deepEqual([ghost.status, ghost.data.unknown], [200, true]);
+  assert.ok(!(await s.call(TOKEN_A, "/api/me/taot")).data.items.some((x) => x.id === "tm_neverkeptid000"));
 });

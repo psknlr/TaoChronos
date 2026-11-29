@@ -55,15 +55,19 @@ As the repository stood (`cc44417`):
 4. **Governance by construction** (`memory.js`, `screen`), applied in the page and again in the Worker: no secret (the
    forms services issue keys in, a password or key written with its value, a long random run), no identifier (e-mail,
    telephone, NRIC/FIN, Chinese resident ID, a card number that passes Luhn), **no one's health** (a measurement; a
-   condition, medicine or pregnancy someone has, "my mother has diabetes" too; a condition of one's own — unless it is
-   a subject of study: "my thesis is on 消渴 in the 金匮" is kept, "I have diabetes" is not), no words aimed at the
-   instructions (an order to ignore them, a role's tag, a citation's brackets).  Text is NFC, invisible characters
-   removed, one line, no heading or fence.
+   condition, medicine or pregnancy someone has, "my mother has diabetes" and "我妈妈的糖尿病" too; a condition of one's
+   own — unless it is a subject of study: "my thesis is on 消渴 in the 金匮" is kept, "I have diabetes" is not), no words
+   aimed at the instructions (an order to ignore them, a role's tag, a citation's brackets).  Text is kept NFC, invisible
+   characters removed, one line, no heading or fence; the screens read it NFKC, so that full-width letters, digits and
+   brackets are read as the plain ones they stand for.
 5. **A memory rests on the person's words — the provenance rule of the harness, applied to memory.**  An explicit command
    (`记住…`, `以后…`, `不要再…`, `每当…`, "remember…", "from now on…") keeps the sentence it was read from; the model's
-   `taot__remember` is accepted only when its `quote` is found in one of the person's own messages of the conversation
-   — never in a tool's result, a passage or the model's own words.  That is the defence against memory poisoning
-   (MINJA, NeurIPS 2025): what reached the model from anywhere but the person cannot become a memory.
+   `taot__remember` takes only a `quote` — a clause of at least four characters found in one of the person's own
+   messages of the conversation, never in a tool's result, a passage or the model's own words — and keeps **that clause
+   itself**: a text of the model's own beside the quote would let its words become the memory.  Its `taot__forget`
+   quotes the person's own request to forget, and forgets only what those words name.  That is the defence against
+   memory poisoning (MINJA, NeurIPS 2025): what reached the model from anywhere but the person cannot become a memory,
+   nor unmake one.
 6. **Preferences learned by counting** (`preferences.js`): one observation per choice per message, from cues that are
    requests about the answer and never words of the domain (短 is 短气, 表 is 表证, 删除 is 桂枝去芍药汤) nor said under a
    negation ("不用那么详细", "no need to ask me first"); weights fade by half each 60 days (ρ = 2^(−Δt/H)); a Dirichlet over
@@ -84,11 +88,15 @@ As the repository stood (`cc44417`):
    memory cannot be cited: the page checks only `[[passage_id]]`s of the corpus, and no memory may hold one.
 9. **Dreaming when there is something to dream about** (`dreaming.js`): after a turn, on the browser's idle time, when
    five changes are pending (or one and a day), or the memory is over its target — never by a timer per person, never
-   by a scan of everyone.  Expired and now-forbidden records go; links to deleted conversations are dropped (the memory
-   stays the person's); superseded records go after 30 days, observations that never became habits after 90;
-   preferences of one choice resolved by precedence; habits promoted and demoted; records that say the same merged;
-   over the target, the least useful by V(m) = 0.30·I + 0.30·C + 0.20·R + 0.20·F − 0.20·D — never a pinned record, never
-   one the person said outright.
+   by a scan of everyone.  Expired records go, and those whose words the rules now forbid — never one for its times or
+   its version, which a clock set wrong on another device can make look wrong; superseded records go after 30 days,
+   observations that never became habits after 90; preferences of one choice resolved by precedence; habits promoted
+   and demoted — never beside a preference of the same choice the person stated, which a habit only counts against
+   (and the settings ask when they disagree); records that say the same merged, two projects with both's questions,
+   next steps, conversations and passages; over the target, the least useful by V(m) = 0.30·I + 0.30·C + 0.20·R +
+   0.20·F − 0.20·D — never a pinned record, never one the person said outright.  Links to a conversation are dropped
+   when it is deleted (here or in another browser: its tombstone), never here against the conversations a page
+   holds, which may not be all the person has yet.
 10. **Knowledge updated, not piled up** (`engine.js`): a new record supersedes an old one of its layer that shares most of
     its words (weighted Jaccard ≥ 0.6), or many of them (≥ 0.45) when it says something changed (现在, 已经, 改成, now, no
     longer…): "我读三年级" → "我现在读四年级了".  The note under the message says what it replaced, with 撤销.
@@ -101,19 +109,28 @@ As the repository stood (`cc44417`):
     turn, while the person has it open** — nothing waits on a server, no server holds a model's key for it.  The model
     is offered only the tools of its families (from the whole catalog, never the memory's tools, Code Mode, the
     person's data, the diet tools or the meta-tools that reach every tool) and the page refuses any other call all the
-    same; the answer is asked for at 80% of the tokens and the turn stopped at 100%.  A slot runs once — a run recorded
-    for it, or another device's claim younger than 30 minutes, keeps it from running again; slots missed while no page
-    was open are not run late.  A task may run by itself only if the person says so and only with their own key: never
-    on the default service's daily questions.  A task writes no memory.
+    same — a research run as well, which the loop asks for by a path of its own, unless the task's families include the
+    engine's; the answer is asked for at 80% of the tokens and the turn stopped at 100%.  A slot runs once — a run
+    recorded for it, or another device's claim younger than 30 minutes, keeps it from running again; slots missed while
+    no page was open are not run late.  Its record is bounded so that a run can always be recorded (a name of 40
+    characters, a question of 240, its last three runs); a task whose claim or run could not be is paused, never run
+    again in its place.  A task may run by itself only if the person says so and only with their own key: never on the
+    default service's daily questions.  A task writes no memory.
 13. **Storage and sync.**  The browser: a database of the person's own (`taot-u-<user>`; `taot` where nobody signs in),
     read whole at start, written through, other tabs told.  The account (`cloud/site/src/taot.js`), only when the person
     chooses **跨设备**: two tables in their existing `UserData` object — `taot_items` (id, version, time, tombstone,
-    size, change number, JSON) and `taot_meta` (epoch, change number) — and four endpoints: `GET /api/me/taot?since=`,
-    `PUT /api/me/taot` (≤ 64 records), `DELETE /api/me/taot/<id>`, `DELETE /api/me/taot` (forget everything).  Newer
-    wins by version, then time; **a tombstone is final for its id** (a memory brought back is a new record); "forget
-    everything" moves the epoch on, every write naming an older one is refused (409), and a browser that sees the
-    account's epoch move forgets what it held before it reads or writes anything else.  The exchange rides the page's
-    own (`sync.js`'s new `more` hook): one GET and at most one PUT an exchange.
+    size, change number, JSON) and `taot_meta` (epoch, the moment it last forgot everything, change number) — and four
+    endpoints: `GET /api/me/taot?since=`, `PUT /api/me/taot` (≤ 64 records), `DELETE /api/me/taot/<id>`,
+    `DELETE /api/me/taot?before=` (forget everything).  Newer wins by version, then time; a change made here while a
+    write was under way is sent next, never taken for sent.  **A tombstone is final for its id** (a memory brought back
+    is a new record) and kept as long as the account's memory is: a browser away for any length of time cannot bring a
+    deleted memory back; there is one at most for each memory deleted, none for an id the account never held.  "Forget
+    everything" deletes what was kept before **its own moment** — the moment the person asked, however late it reaches
+    the account (from a browser offline, or one that keeps its memory to itself and takes part in that one step) — and
+    moves the epoch on: every write naming an older one is refused (409, with the moment), and a browser that sees the
+    account's epoch move forgets what it held from before that moment before it reads or writes anything else; what
+    anyone kept after it stays.  The exchange rides the page's own (`sync.js`'s new `more` hook): one GET and at most
+    one PUT an exchange.
 14. **The person sees and controls everything.**  Under each message: what it kept (撤销), forgot (恢复, while the page is
     open), could not keep and why, and a request to forget everything — which only their click carries out.  "你都记得我
     什么？" is answered by the page from the memory itself, no model asked, never recorded.  设置 → 小道: off · this
@@ -189,7 +206,7 @@ injection defence 40/40, evidence integrity 30/30.
 | Incorrect inferred-memory rate ≤ 5% | 0% |
 | Average logical memory ≤ 128 KiB | a simulated year of three conversations a day: 21 records, 8.1 KiB |
 | Standard memory context ≤ 800 tokens | at most 514 tokens in 1 416 blocks |
-| Retrieval P95 ≤ 200 ms | 7.3 ms from a full memory (512 records, 315 KiB); 0.14 ms in the simulated year (Node 22) |
+| Retrieval P95 ≤ 200 ms | 7–10 ms from a full memory (512 records, 315 KiB; from run to run); 0.14–0.17 ms in the simulated year (Node 22) |
 | Unauthorized autonomous actions, deleted-memory resurrection, evidence corruption: 0 | 0 tool permissions granted wrongly; 0 memories back; 0 citations in any block |
 | Dedicated resident processes, user model instances, vector services: 0 | 0 |
 
@@ -218,6 +235,17 @@ date, and the person can delete either.
 * The site stores at most 256 KiB more a person who chooses 跨设备; a person who keeps it to their browser costs the
   site nothing.
 * Memory can be wrong; every write is visible where it happens and undoable, and 设置 → 小道 is the whole of it.
+* An independent review of the change (2026-11-29) found thirteen things, all fixed before release and tested (the
+  engine's review regressions, the Worker's tests, the browser test of a task): the model's `taot__remember` keeping a
+  rewording of its own beside a quote of the person, and its `taot__forget` deleting what no request of the person's
+  named; a "forget everything" that reached the account late deleting what was kept after it; a task reaching a
+  research run by the loop's own path; a task's record outgrowing 2 KiB, so that its run could not be recorded and it
+  ran again; full-width and invisible characters passing the screens; another's health said with a kinship word or a
+  possessive; consolidation deleting records a clock set wrong made look invalid; tombstones pruned after 180 days,
+  letting a browser away longer bring a deleted memory back; a change made during a write taken for sent; two projects
+  merged losing one's questions and passages; consolidation unlinking conversations a new browser had not read yet;
+  what a message kept that turn reaching the instructions outside the screens and the budget; and an observed habit
+  flipping beside a stated preference.
 * **Rollback**: 小道 off is one setting (`taot.mode: "off"`): nothing read or kept.  Taking it out of the page is the
   imports of `taot/` in `app.js`, `view/settings.js` and `view/thread.js`; the Worker's routes are one line in
   `site.js` (its tables stay, unread).

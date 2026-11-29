@@ -15,7 +15,7 @@
 // once: not again when a run is recorded for it, nor while another device's claim on it is younger than CLAIM_MS; a
 // slot missed while no page was open is not run late — only the current one is, once.
 
-import { clean, cut, DAY, newId, TASK_BOUNDS } from "./memory.js";
+import { clean, cut, DAY, LIMITS, newId, TASK_BOUNDS } from "./memory.js";
 
 /** @typedef {import("./memory.js").MemoryRecord} MemoryRecord */
 /** @typedef {{ slot: number, at: number, status: "running" | "done" | "stopped" | "error" | "budget", conv?: string, rounds?: number, tokens?: number }} Run */
@@ -35,11 +35,12 @@ export function newTask({ title = "", prompt, every = 7, families = ["retrieval"
   const words = clean(prompt);
   /** @param {unknown} x @param {readonly number[]} bounds */
   const clamp = (x, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(Number(x) || lo)));
+  const name = cut(clean(title) || words, LIMITS.title);
   return {
-    id: newId(now), layer: "task", key: "", value: "", text: cut(clean(title) || words, 120), scope: "global", source: "explicit",
-    quote: cut(words, 240), refs: [], confidence: 1, status: "active", pinned: false, created: now, updated: now, used: 0, uses: 0, expires: 0,
+    id: newId(now), layer: "task", key: "", value: "", text: name, scope: "global", source: "explicit",
+    quote: name, refs: [], confidence: 1, status: "active", pinned: false, created: now, updated: now, used: 0, uses: 0, expires: 0,
     version: 1,
-    data: { prompt: cut(words, 600), every: [0, 1, 7, 30].includes(Number(every)) ? Number(every) : 7,
+    data: { prompt: cut(words, LIMITS.prompt), every: [0, 1, 7, 30].includes(Number(every)) ? Number(every) : 7,
       families: [...new Set(families.filter((f) => FAMILIES.includes(f)))].sort(), steps: clamp(steps, TASK_BOUNDS.steps),
       tokens: clamp(tokens, TASK_BOUNDS.tokens), auto: auto === true, state: "active", anchor: now, runs: [] },
   };

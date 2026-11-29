@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -80,7 +81,9 @@ def _chromium():
 def test_the_memory_in_the_browser(tmp_path):
     """A person tells 小道 of their thesis: the page keeps it (and says so under the message, with 撤销), the next
     conversation's instructions carry it — between its tags, after the rules —, the model is offered the memory's tools,
-    "你都记得我什么？" is answered by the page itself (no model asked), and 设置 → 小道 shows it and deletes it."""
+    "你都记得我什么？" is answered by the page itself (no model asked), and 设置 → 小道 shows it and deletes it.  A task
+    made there that asks for a research run its tools do not allow is not offered one, nor the memory's tools, and the
+    page refuses the run when the model asks for it all the same."""
     exe = _chromium()
     if exe is None:
         pytest.skip("playwright is not installed")
@@ -160,6 +163,26 @@ def test_the_memory_in_the_browser(tmp_path):
             page.keyboard.press("Enter")
             page.wait_for_selector(".msg.assistant .verify-bar", timeout=90000)
             assert "温病学的硕士论文" not in mock.requests[n]["body"]["messages"][0]["content"]
+            # 5. a task whose tools are those of retrieval and study, asking for a research run (the scripted model asks for
+            #    one whatever it is offered): not offered it nor the memory's tools, and refused it by the page
+            page.click("#settings-btn")
+            page.click("nav.settings-nav button:has-text('小道')")
+            page.check(".settings-pane label.check:has-text('允许定时任务') input")
+            page.wait_for_selector(".taot-task-form", timeout=10000)
+            page.fill(".taot-task-form input[aria-label='任务名称']", "桂枝汤源流")
+            page.fill(".taot-task-form textarea", "做一次研究：桂枝汤的源流")
+            page.click(".taot-task-form button:has-text('添加任务')")
+            page.wait_for_selector(".taot-row button[aria-label='立即运行']", timeout=10000)
+            n = len(mock.requests)
+            page.click(".taot-row button[aria-label='立即运行']")
+            told = lambda: [m.get("content") or "" for r in mock.requests[n:] for m in r["body"].get("messages", []) if m.get("role") == "tool"]  # noqa: E731
+            deadline = time.monotonic() + 90
+            while not told() and time.monotonic() < deadline:
+                page.wait_for_timeout(200)
+            offered = {t["function"]["name"] for t in mock.requests[n]["body"].get("tools") or []}
+            assert offered and "taochronos_research" not in offered and not any(x.startswith("taot__") for x in offered), offered
+            assert any("may not run a research run" in t for t in told()), told()
+            page.wait_for_selector(".msg.assistant .verify-bar", timeout=90000)
             assert not errors, errors
             browser.close()
     finally:

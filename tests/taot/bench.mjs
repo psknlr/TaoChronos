@@ -719,7 +719,7 @@ function account() {
     return { status: out.error === "epoch" ? 409 : 200, ok: !out.error, data: out };
   };
   const browser = () => {
-    const local = { records: new Map(), meta: { epoch: null, cursor: 0, dirty: {}, deletes: {}, refused: {}, clear: false } };
+    const local = { records: new Map(), meta: { epoch: null, cursor: 0, dirty: {}, deletes: {}, refused: {}, clear: 0 } };
     local.apply = async ({ put = [], remove = [], clear = false }) => {
       if (clear) local.records.clear();
       for (const id of remove) local.records.delete(id);
@@ -773,12 +773,17 @@ async function syncEpoch(n) {
   a.keep(record(`我在研究温病${n}`));
   await exchange(ask, a);
   await exchange(ask, b);
-  a.meta.clear = true;
+  b.keep(record(`b 在那之前写下、还没同步的${n}`));
+  clock += 1000;
+  a.meta.clear = clock;
   a.records.clear();
   await exchange(ask, a);
-  b.keep(record(`b 在此期间写的${n}`));
+  // what the person kept after the moment they asked to forget everything stays — in b, and then in the account
+  clock += 1000;
+  b.keep(record(`b 在那之后写下的${n}`));
   await exchange(ask, b);
-  return (b.records.size === 0 && store.usage().records === 0) || "a browser kept what was forgotten everywhere";
+  const left = [...b.records.values()].map((r) => r.text);
+  return (left.length === 1 && left[0] === `b 在那之后写下的${n}` && store.usage().records === 1) || "a browser kept what was forgotten everywhere";
 }
 
 // ------------------------------------------------------------------ what it costs

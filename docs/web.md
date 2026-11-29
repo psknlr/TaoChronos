@@ -475,8 +475,10 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   conversation, nothing kept from one that touches the person's health or their own data.
 * **For the turn** (`retrieval.js`): the memories that bear on the question, within 800 tokens, after every rule of the
   instructions, between `<taot-memory>` tags — data, not instructions, not evidence.  The model is offered
-  `taot__remember` (accepted only when its quote is the person's own words in the conversation), `taot__recall` and
-  `taot__forget`, run by the page (`routed`); their arguments are never in a conversation record (`records.js`, `argsOf`).
+  `taot__remember` (it keeps the clause it quotes, found in the person's own messages of the conversation — never a
+  rewording of its own), `taot__recall` and `taot__forget` (it quotes the person's request to forget, and only what
+  those words name goes), run by the page (`routed`); their arguments are never in a conversation record (`records.js`,
+  `argsOf`).
 * **Under each message**: what it kept (撤销), updated, forgot (恢复) or could not keep, and why (`view/taot.js`).
 * **After it**: the memories it used counted; a project it bears on linked to it, with the passages its answer cited
   that the page found as quoted; the memory put in order on the browser's idle time when it is due (`dreaming.js`).

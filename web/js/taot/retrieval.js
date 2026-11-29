@@ -39,7 +39,7 @@ const STOP = new Set(["a", "an", "the", "and", "or", "of", "to", "in", "on", "fo
   "as", "about", "what", "which", "who", "how", "do", "does", "did", "can", "could", "would", "should", "will", "please", "tell", "give",
   "show", "find", "help", "want", "like", "know", "some", "any", "more", "most", "very", "also", "just", "not", "no", "so", "if", "then",
   "than", "there", "here", "when", "where", "why", "all", "each", "am", "im", "i'm", "let", "lets", "let's", "get", "into", "up"]);
-const WIDE_RUN = /[぀-ヿ㐀-퟿豈-﫿]+/g;
+const WIDE_RUN = /[\u3040-\u30ff\u3400-\ud7ff\uf900-\ufaff]+/g; // kana, CJK (with Hangul), compatibility ideographs
 const WORD = /[a-z0-9][a-z0-9'-]*/g;
 const UNIGRAM = 0.3;
 
@@ -116,7 +116,8 @@ export function aboutOf(r) {
 
 /** A memory's words as they go among the instructions: one line, nothing that reads as markup (memory.js refused a
  * record that holds a role's tag or a citation's brackets; this is the second line of that defence). */
-const inert = (/** @type {string} */ s) => String(s).replace(/[\r\n]+/g, " ").replace(/</g, "‹").replace(/>/g, "›").replace(/\[\[/g, "[ [").replace(/\]\]/g, "] ]").trim();
+const inert = (/** @type {string} */ s) => String(s).replace(/[\r\n\u2028\u2029]+/g, " ").replace(/[<\uff1c\ufe64\u2329\u27e8]/g, "‹")
+  .replace(/[>\uff1e\ufe65\u232a\u27e9]/g, "›").replace(/\[\[/g, "[ [").replace(/\]\]/g, "] ]").trim();
 
 const day = (/** @type {number} */ t) => (t ? new Date(t).toISOString().slice(0, 10) : "");
 
@@ -160,12 +161,13 @@ export const PREAMBLE = "## 小道 · 关于这位用户的记忆\n"
 /**
  * The memories an answer is given (see the module's comment).  `query`: the question (and what else says what the
  * conversation is about: its title); `project`: the id of the project the conversation is linked to, if any; `layers`:
- * the layers the person lets answers use (taot settings); `budget`: tokens of the whole block.
+ * the layers the person lets answers use (taot settings); `budget`: tokens of the whole block; `must`: the ids of the
+ * memories the turn's own message kept, taken first (within the budget, like any other).
  * @param {Iterable<MemoryRecord>} records
- * @param {{ query: string, now: number, project?: string, layers?: string[], budget?: number }} o
+ * @param {{ query: string, now: number, project?: string, layers?: string[], budget?: number, must?: string[] }} o
  * @returns {{ chosen: Chosen[], tokens: number, considered: number, candidates: number }}
  */
-export function select(records, { query, now, project = "", layers = ORDER, budget = BUDGET.standard }) {
+export function select(records, { query, now, project = "", layers = ORDER, budget = BUDGET.standard, must = [] }) {
   const room = Math.max(BUDGET.least, Math.min(budget, BUDGET.research));
   const scope = project ? `project:${project}` : "";
   const eligible = [...records].filter((r) => r.status === "active" && r.layer !== "task" && layers.includes(r.layer)
@@ -220,23 +222,27 @@ export function select(records, { query, now, project = "", layers = ORDER, budg
     seen.push(t);
     tokens += cost;
   };
-  for (const r of prefs) take(r, 0, scoreOf(r, 0));
-  for (const { r, R, S } of candidates) take(r, R, S);
+  for (const id of must) {
+    const r = eligible.find((x) => x.id === id);
+    if (r) take(r, relevance(q, terms(aboutOf(r))), scoreOf(r, 0));
+  }
+  for (const r of prefs) if (!chosen.some((c) => c.record.id === r.id)) take(r, 0, scoreOf(r, 0));
+  for (const { r, R, S } of candidates) if (!chosen.some((c) => c.record.id === r.id)) take(r, R, S);
   return { chosen, tokens: chosen.length ? tokens : 0, considered: eligible.length, candidates: candidates.length };
 }
 
 /** The block the instructions carry: the preamble and the chosen memories by layer, between tags no memory may hold —
- * or nothing, when none was chosen.  `fresh`: the memories this very message asked to be kept, said so (the model need
- * not keep them again).  @param {Chosen[]} chosen @param {{ fresh?: string[] }} [o] */
+ * or nothing, when none was chosen.  `fresh`: the ids of the memories this very message asked to be kept: their lines
+ * say so (the model need not keep them again).  @param {Chosen[]} chosen @param {{ fresh?: string[] }} [o] */
 export function render(chosen, { fresh = [] } = {}) {
-  if (!chosen.length && !fresh.length) return "";
+  if (!chosen.length) return "";
   const lines = [PREAMBLE, "<taot-memory>"];
   for (const layer of ORDER) {
     const of = chosen.filter((c) => c.record.layer === layer);
     if (!of.length) continue;
-    lines.push(/** @type {Record<string, string>} */ (HEADINGS)[layer], ...of.map((c) => c.line));
+    lines.push(/** @type {Record<string, string>} */ (HEADINGS)[layer],
+      ...of.map((c) => (fresh.includes(c.record.id) ? `${c.line}（本轮刚记住，已保存，不必再用 taot__remember 保存）` : c.line)));
   }
-  if (fresh.length) lines.push(`本轮刚记住（已保存，不必再用 taot__remember 保存）：${fresh.map((s) => inert(cut(s, 80))).join("；")}`);
   lines.push("</taot-memory>");
   return lines.join("\n");
 }

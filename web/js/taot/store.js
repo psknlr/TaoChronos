@@ -15,7 +15,7 @@
  * @property {Record<string, number>} dirty    records changed here and not yet in the account: their versions
  * @property {Record<string, number>} deletes  records deleted here whose tombstones the account has not had yet
  * @property {Record<string, number>} refused  records the account refused as they are (their versions): not sent again
- * @property {boolean} clear          "forget everything" done here, not yet in the account
+ * @property {number} clear           when "forget everything" was done here, not yet in the account (0: none owed)
  * @property {number} pending         changes since the memory was last put in order (dreaming.js)
  * @property {number} dreamt          when it was last put in order
  * @property {boolean} noticed        whether the person was told, once, that 小道 remembers and where to see it
@@ -42,7 +42,7 @@ let memoryMeta = null;
 export function freshMeta() {
   const r = new Uint8Array(6);
   crypto.getRandomValues(r);
-  return { epoch: null, cursor: 0, dirty: {}, deletes: {}, refused: {}, clear: false, pending: 0, dreamt: 0, noticed: false, conflicts: [],
+  return { epoch: null, cursor: 0, dirty: {}, deletes: {}, refused: {}, clear: 0, pending: 0, dreamt: 0, noticed: false, conflicts: [],
     device: Array.from(r, (b) => (b % 36).toString(36)).join("") };
 }
 

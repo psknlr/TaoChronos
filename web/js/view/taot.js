@@ -93,7 +93,10 @@ export function taotPane(d, S, ctx, redraw) {
   drop.addEventListener("change", () => { d.taotDropAccount = drop.checked; });
   const check = (k, label, help) => {
     const box = h("input", { type: "checkbox", checked: d.taot[k] !== false && (k !== "tasks" || d.taot.tasks === true) });
-    box.addEventListener("change", () => set(k, box.checked));
+    box.addEventListener("change", () => {
+      set(k, box.checked);
+      if (k === "tasks") redraw(); // the tasks' own part of the pane, shown or hidden at once
+    });
     return h("label.check", box, h("span", label, help ? h("small.muted", ` ${help}`) : null));
   };
   const u = engine.usageNow();
@@ -243,7 +246,7 @@ function tasksField(d, S, ctx, redraw) {
       h("button.icon-btn", { type: "button", title: T("删除任务"), "aria-label": T("删除任务"), on: { click: async () => { await engine.remove([t.id]); redraw(); } } }, icon("trash", "sm")));
   });
   // a new task
-  const title = h("input", { type: "text", maxLength: 120, placeholder: T("名称，例如：每周温病文献"), "aria-label": T("任务名称") });
+  const title = h("input", { type: "text", maxLength: LIMITS.title, placeholder: T("名称，例如：每周温病文献"), "aria-label": T("任务名称") });
   const prompt = h("textarea", { rows: 2, maxLength: LIMITS.prompt, placeholder: T("要问的问题，例如：检索叶天士论卫分证的原文，并与我上次整理的做比较"), "aria-label": T("任务的问题") });
   const every = h("select", { "aria-label": T("频率") }, ...EVERY().map(([v, label]) => h("option", { value: String(v), selected: v === 7 }, label)));
   const picked = new Set(["retrieval", "study"]);

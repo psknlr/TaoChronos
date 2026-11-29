@@ -102,17 +102,15 @@ export class UserData extends DurableObject {
   }
 
   taotPut(epoch, records, now) {
-    const out = this.memory.put(epoch, records, now);
-    if (!out.error) this.memory.prune(now);
-    return out;
+    return this.memory.put(epoch, records, now);
   }
 
   taotRemove(epoch, id, version, now) {
     return this.memory.remove(epoch, id, version, now);
   }
 
-  taotClear(epoch, now) {
-    return this.memory.clear(epoch, now);
+  taotClear(epoch, now, before) {
+    return this.memory.clear(epoch, now, before);
   }
 
   list(since) {

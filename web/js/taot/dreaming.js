@@ -4,30 +4,34 @@
 // is due, and runs this when the browser is idle (engine.js).  Pure: records in, the changes out.
 //
 // In order, each step on what the step before left:
-//   1. what has expired goes; so does what the rules no longer let a record hold (memory.js: screen) — a rule made
-//      stricter applies to what was kept before it;
-//   2. a conversation deleted is no longer named by the memories that came from it (they stay: what the person said
-//      is theirs, and their conversations are kept apart from it — docs/taot.md);
+//   1. what has expired goes; so does what the rules no longer let a record's words hold (memory.js: screen) — a rule
+//      made stricter applies to what was kept before it — but never a record for its times or its version, which a
+//      clock set wrong, here or on another device, can make look wrong;
+//   2. (no step: a conversation deleted is unnamed by the memories that came from it when it is deleted, by its id —
+//      engine.js, forgetConversations — never here against the list of conversations a page holds, which may not be
+//      whole: a new browser, an exchange cut short, conversations kept to another browser);
 //   3. superseded records older than 30 days go, and observed candidates that never became a habit in 90;
-//   4. of two preferences of one choice and scope, the one said outright wins over one read or observed, then the
-//      newer: the other is superseded (an explicit preference is never overruled by counting — but when the counts
-//      have come to say otherwise for long enough, the person is asked: `conflicts`);
+//   4. of two preferences of one choice and scope said or read, the one said outright wins, then the newer: the other
+//      is superseded;
 //   5. observed preferences become active when they are the person's habit, and candidates again when it fades
-//      (preferences.js: habit);
+//      (preferences.js: habit) — but never beside a preference of the same choice the person said or that was read
+//      from their words: counted then, not used, and when the habit has come to disagree the person is asked
+//      (`conflicts`);
 //   6. two records of a layer that say the same (one text, or their terms' Jaccard ≥ SAME) are one: the stronger kept
-//      (said outright before read, pinned, newer), with the other's conversations, uses and pin;
+//      (said outright before read, pinned, newer), with the other's conversations, uses and pin — and, two projects, both
+//      projects' questions, next steps, conversations and passages;
 //   7. over LIMITS.targetBytes, the least useful of what was read or observed goes first —
 //        V(m) = 0.30·I + 0.30·C + 0.20·R + 0.20·F − 0.20·D
 //      (importance, confidence, recency, uses, redundancy with the rest of its layer; the blueprint's starting weights) —
 //      never a pinned record, never one the person said outright: those only the person deletes.
 
-import { bytesOf, fingerprint, LIMITS, normalizeRecord, PRECEDENCE } from "./memory.js";
+import { bytesOf, fingerprint, LIMITS, mergeProjectData, PRECEDENCE, screen } from "./memory.js";
 import { habit } from "./preferences.js";
 import { jaccard, aboutOf, terms } from "./retrieval.js";
 
 /** @typedef {import("./memory.js").MemoryRecord} MemoryRecord */
 /** @typedef {{ key: string, explicit: string, observed: string, p: number }} Conflict */
-/** @typedef {{ expired: number, refused: number, unlinked: number, forgotten: number, superseded: number, promoted: number,
+/** @typedef {{ expired: number, refused: number, forgotten: number, superseded: number, promoted: number,
  *   demoted: number, merged: number, evicted: number, conflicts: Conflict[], bytes: number, records: number }} Report */
 
 export const DREAM = Object.freeze({ pending: 5, idleHours: 24, supersededDays: 30, candidateDays: 90 });
@@ -42,6 +46,15 @@ export function due({ pending, last, bytes }, now) {
   return pending > 0 && now - last >= DREAM.idleHours * 3_600_000;
 }
 
+/** Do a record's words still pass what no record may hold (memory.js: screen) — its text, its quote, its value, its
+ * data's words?  @param {MemoryRecord} r */
+function allowed(r) {
+  const d = r.data || {};
+  const words = [r.text, r.quote, r.value, ...(d.questions || []), ...(d.next || []), ...(d.links || []).map((/** @type {{ t: string }} */ l) => l.t),
+    ...(typeof d.prompt === "string" ? [d.prompt] : [])];
+  return words.every((w) => screen(w).ok);
+}
+
 /** How useful a memory is to keep (step 7).  @param {MemoryRecord} r @param {number} redundancy @param {number} now */
 export function utility(r, redundancy, now) {
   const I = r.pinned ? 1 : r.source === "explicit" ? 0.8 : r.source === "inferred" ? 0.6 : 0.5;
@@ -51,16 +64,15 @@ export function utility(r, redundancy, now) {
 }
 
 /**
- * The memory put in order as of `now` (see the module's comment).  `conversations`: the ids of the conversations the
- * person still has (null: unknown, and no link is dropped).  Returns the records changed (each one version more), the
- * ids of those that go, and what was done.
+ * The memory put in order as of `now` (see the module's comment).  Returns the records changed (each one version
+ * more), the ids of those that go, and what was done.
  * @param {MemoryRecord[]} records
- * @param {{ now: number, conversations?: Set<string> | null }} o
+ * @param {{ now: number }} o
  * @returns {{ upserts: MemoryRecord[], removes: string[], report: Report }}
  */
-export function consolidate(records, { now, conversations = null }) {
+export function consolidate(records, { now }) {
   /** @type {Report} */
-  const report = { expired: 0, refused: 0, unlinked: 0, forgotten: 0, superseded: 0, promoted: 0, demoted: 0, merged: 0, evicted: 0, conflicts: [],
+  const report = { expired: 0, refused: 0, forgotten: 0, superseded: 0, promoted: 0, demoted: 0, merged: 0, evicted: 0, conflicts: [],
     bytes: 0, records: 0 };
   /** @type {Map<string, MemoryRecord>} */
   const live = new Map(records.map((r) => [r.id, structuredClone(r)]));
@@ -87,20 +99,7 @@ export function consolidate(records, { now, conversations = null }) {
   // 1
   for (const r of [...live.values()]) {
     if (r.expires && r.expires <= now) drop(r.id, "expired");
-    else if (!normalizeRecord(r, { now }).ok) drop(r.id, "refused");
-  }
-  // 2
-  if (conversations) {
-    for (const r of live.values()) {
-      const refs = r.refs.filter((x) => conversations.has(x.c));
-      const links = r.layer === "project" && r.data ? r.data.links.filter((/** @type {{ c: string }} */ l) => conversations.has(l.c)) : null;
-      if (refs.length !== r.refs.length || (links && links.length !== r.data?.links.length)) {
-        r.refs = refs;
-        if (links && r.data) r.data.links = links;
-        touch(r);
-        report.unlinked += 1;
-      }
-    }
+    else if (!allowed(r)) drop(r.id, "refused");
   }
   // 3
   for (const r of [...live.values()]) {
@@ -108,10 +107,28 @@ export function consolidate(records, { now, conversations = null }) {
     if (r.status === "superseded" && now - r.updated > DREAM.supersededDays * DAY) drop(r.id, "forgotten");
     else if (r.status === "candidate" && r.source === "observed" && now - r.created > DREAM.candidateDays * DAY) drop(r.id, "forgotten");
   }
-  // 5 before 4: what is observed is decided first, so that the choice between records reads each one's state of now
+  // 5 before 4: what is observed is decided first; beside it, what was said or read of the same choice (the strongest)
+  /** @type {Map<string, MemoryRecord>} */
+  const stated = new Map();
+  for (const r of live.values()) {
+    if (r.layer !== "preference" || !r.key || r.status !== "active" || r.source === "observed") continue;
+    const k = `${r.key}|${r.scope}`;
+    const had = stated.get(k);
+    if (!had || PRECEDENCE[r.source] > PRECEDENCE[had.source] || (PRECEDENCE[r.source] === PRECEDENCE[had.source] && r.updated > had.updated)) stated.set(k, r);
+  }
   for (const r of live.values()) {
     if (r.source !== "observed" || !r.evidence || r.status === "superseded") continue;
     const h = habit(r.evidence, r.key, now, r.status === "active");
+    const said = stated.get(`${r.key}|${r.scope}`);
+    if (said) {
+      // counted, never used beside what the person said: named to them once the habit has come to disagree
+      if (h.active && h.value !== said.value) report.conflicts.push({ key: r.key, explicit: said.value, observed: h.value, p: Math.round(h.p * 1000) / 1000 });
+      if (r.status === "active") {
+        r.status = "candidate";
+        touch(r);
+      }
+      continue;
+    }
     if (h.active && (r.status !== "active" || r.value !== h.value || Math.abs(r.confidence - h.p) > 0.01)) {
       if (r.status !== "active") report.promoted += 1;
       r.status = "active";
@@ -129,24 +146,15 @@ export function consolidate(records, { now, conversations = null }) {
   /** @type {Map<string, MemoryRecord[]>} */
   const choices = new Map();
   for (const r of live.values()) {
-    if (r.layer !== "preference" || !r.key || r.status !== "active") continue;
+    if (r.layer !== "preference" || !r.key || r.status !== "active" || r.source === "observed") continue;
     const k = `${r.key}|${r.scope}`;
     choices.set(k, [...(choices.get(k) || []), r]);
   }
   for (const same of choices.values()) {
     same.sort((a, b) => PRECEDENCE[b.source] - PRECEDENCE[a.source] || b.updated - a.updated || (a.id < b.id ? -1 : 1));
-    const [win, ...rest] = same;
-    for (const r of rest) {
-      // an observed habit beside what was said outright: kept counting, as a candidate — and named when it disagrees
-      if (r.source === "observed") {
-        if (win.source === "explicit" && r.value !== win.value && r.confidence >= 0.75) {
-          report.conflicts.push({ key: r.key, explicit: win.value, observed: r.value, p: r.confidence });
-        }
-        r.status = "candidate";
-      } else {
-        r.status = "superseded";
-        report.superseded += 1;
-      }
+    for (const r of same.slice(1)) {
+      r.status = "superseded";
+      report.superseded += 1;
       touch(r);
     }
   }
@@ -178,6 +186,7 @@ export function consolidate(records, { now, conversations = null }) {
         w.uses += o.uses;
         w.used = Math.max(w.used, o.used);
         w.confidence = Math.max(w.confidence, o.confidence);
+        mergeProjectData(w, o);
         touch(w);
         drop(o.id, "merged");
       }

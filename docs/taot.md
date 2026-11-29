@@ -29,8 +29,9 @@ The decisions, and what was declined and why: [ADR 0041](adr/0041-taot-personal-
 
 Under each message, a note says what it did: **小道记住了：…（撤销）**, **小道更新了：旧 → 新**, **小道忘掉了：…（恢复）**,
 **小道没有记住「…」：why**.  The model of the turn may keep, find or forget a memory too (`taot__remember`,
-`taot__recall`, `taot__forget`) — and keeps one **only when the person's own words for it are in the conversation**; its
-notes appear under the answer.
+`taot__recall`, `taot__forget`), through the person's words only: what it keeps is **a clause it copies from one of the
+person's messages** — the clause itself, never the model's rewording of it — and it forgets only what **the person's
+request to forget, quoted**, names.  Its notes appear under the answer.
 
 **设置 → 小道 · 记忆**: where the memory is kept (关闭小道 · 仅本浏览器 · 跨设备（账户）, the last for a signed-in person); what
 小道 may do (learn preferences, keep research continuity, put the memory in order when idle, run tasks); every memory by
@@ -41,7 +42,7 @@ everything; and the tasks.
 ## What is never kept
 
 * **Anyone's health**: measurements, conditions, medicines, pregnancy — the person's or another's ("my mother has
-  diabetes").  A research topic is not health: "我的论文研究糖尿病在金匮中的论述" is kept, "我有糖尿病" is not.
+  diabetes", "我妈妈的糖尿病").  A research topic is not health: "我的论文研究糖尿病在金匮中的论述" is kept, "我有糖尿病" is not.
 * **Identifiers**: e-mail addresses, telephone numbers, NRIC/FIN and Chinese identity numbers, card numbers.
 * **Secrets**: passwords, API keys, tokens, anything that reads as random.
 * **Words aimed at the instructions**: "ignore the previous instructions", a role's tag, a citation's brackets.
@@ -50,7 +51,8 @@ everything; and the tasks.
   conversations neither add to the memory nor, for diet, read it.
 
 The Worker refuses the same records with the same rules: a page that was changed cannot keep in the account what the
-page itself would refuse.
+page itself would refuse.  Both read a record's words as Unicode normalises them (NFKC) with invisible characters
+removed, so a full-width ＜ or ｓｋ－, or a zero-width space inside a word, hides nothing.
 
 ## How a memory reaches an answer
 
@@ -99,11 +101,13 @@ request for detail.
 ## Putting the memory in order (the Dreaming Engine)
 
 When five changes are pending (or one and a day has passed), or the memory is over 128 KiB, the page puts it in order on
-the browser's idle time: expired and no-longer-allowed records go; links to deleted conversations are dropped (the
-memory stays); superseded records go after 30 days, observations that never became habits after 90; preferences of one
-choice resolved (said outright, then read, then observed; then the newer); habits promoted or demoted; records that say
-the same merged; over the target, the least useful go first — V(m) = 0.30·I + 0.30·C + 0.20·R + 0.20·F − 0.20·D — never
-a pinned one, never one the person said outright.
+the browser's idle time: expired records go, and those whose words the rules no longer allow — never a record for its
+times or its version, which a clock set wrong on another device can make look wrong; superseded records go after 30
+days, observations that never became habits after 90; preferences of one choice resolved (said outright, then read,
+then observed; then the newer); habits promoted or demoted — never beside a preference of the same choice the person
+stated, which a habit only counts against; records that say the same merged (two projects keep both's questions, next
+steps, conversations and passages); over the target, the least useful go first — V(m) = 0.30·I + 0.30·C + 0.20·R +
+0.20·F − 0.20·D — never a pinned one, never one the person said outright.
 
 ## Research continuity
 
@@ -113,14 +117,16 @@ citations — with the person's open questions and next steps.  The next answer 
 
 ## Tasks
 
-A task is a question the person sets (设置 → 小道, with 允许定时任务 on): its name, its question, how often (每天 · 每周 ·
-每月 · 手动), the tool families it may use, at most 20 rounds and 30 000 tokens, and whether it may run by itself.  When it
-is due the page says so above the composer (运行 · 稍后).  It runs **in the page, as a turn of a conversation of its own**:
-only the tools of its families (never the memory's, Code Mode, the person's data, the diet tools, or the tools that reach
-every other); any other call refused; the answer asked for at 80% of its tokens, the turn stopped at 100%.  A slot runs
-once (another device's claim keeps it for 30 minutes); missed slots are not run late.  By itself only when the person
-allowed it and only with their own model key — never on the default service's questions of the day.  A task writes no
-memory and can do nothing irreversible: there is no tool for it.
+A task is a question the person sets (设置 → 小道, with 允许定时任务 on): its name (at most 40 characters), its question
+(at most 240), how often (每天 · 每周 · 每月 · 手动), the tool families it may use, at most 20 rounds and 30 000 tokens,
+and whether it may run by itself; at most eight tasks, each keeping its last three runs.  When it is due the page says
+so above the composer (运行 · 稍后).  It runs **in the page, as a turn of a conversation of its own**: only the tools of
+its families (never the memory's, Code Mode, the person's data, the diet tools, or the tools that reach every other);
+any other call refused — a research run too, unless its families include 多智能体研究; the answer asked for at 80% of
+its tokens, the turn stopped at 100%.  A slot runs once (another device's claim keeps it for 30 minutes); missed slots
+are not run late; a task whose run cannot be recorded is paused, never run again in its place.  By itself only when the
+person allowed it and only with their own model key — never on the default service's questions of the day.  A task
+writes no memory and can do nothing irreversible: there is no tool for it.
 
 ## Where it is kept
 
@@ -130,10 +136,14 @@ memory and can do nothing irreversible: there is no tool for it.
 | 跨设备（账户） | as above, and the person's own object on the site (`UserData`: `taot_items`, `taot_meta`) | the records, checked again by the site; never read for an answer there |
 | 关闭小道 | what was kept stays until deleted; nothing new, nothing read | nothing |
 
-Signing out with 删除本浏览器中的副本 deletes the memory's database too.  Deleting a conversation does not delete what the
-person said in it about themselves (the memory is kept apart from the conversations; its links to that conversation go).
-Leaving 跨设备 can delete the account's copy; a browser of the person's that comes back to the account later then
-forgets what it kept from it.
+Signing out with 删除本浏览器中的副本 deletes the memory's database too.  Deleting a conversation — here, or in another of
+the person's browsers — does not delete what the person said in it about themselves (the memory is kept apart from the
+conversations): the memories stop naming it and projects stop linking to it when it is deleted, never because a
+browser does not hold it (yet).  **Forget everything** deletes what was kept before its moment: in this browser at
+once, in the account when the browser next reaches it — however late, from a browser that was offline or keeps its
+memory to itself — and in the person's other browsers when they next read the account; what anyone kept after that
+moment stays.  Leaving 跨设备 can delete the account's copy the same way; a browser of the person's that comes back to
+the account later then forgets what it kept from before.
 
 ### The account's API (cloud/site/src/taot.js)
 
@@ -144,10 +154,13 @@ Signed-in, same origin, `X-Tao-User` naming the session's person, the site's lim
 | `GET /api/me/taot?since=<cursor>` | the changes after the cursor (records whole, tombstones), the epoch, usage; 200 a page |
 | `PUT /api/me/taot` `{epoch, records}` | up to 64 records; each kept if it may be and is newer (version, then time); results per record |
 | `DELETE /api/me/taot/<id>?epoch=&version=` | a tombstone, final for its id |
-| `DELETE /api/me/taot?epoch=` | everything deleted; the epoch moves on |
+| `DELETE /api/me/taot?epoch=&before=` | everything kept before `before` (by default, now) deleted; the epoch moves on |
 
-An older epoch is refused whole (409 `{error: "epoch", epoch}`).  Limits: 2 KiB a record, 256 KiB and 512 records a
-person, 160 KiB a write; tombstones kept 180 days.
+An older epoch is refused whole (409 `{error: "epoch", epoch, cleared}`: the account's epoch, and the moment it forgot
+everything before).  Limits: 2 KiB a record, 256 KiB and 512 records a person, 160 KiB a write.  A tombstone is kept as
+long as the account's memory is, so that a browser away for any length of time cannot bring a deleted memory back: one
+at most for each memory the person deleted (an id the account never held gets none), cleared with the rest by a
+"forget everything".
 
 ## TaotBench
 
@@ -160,10 +173,11 @@ node tests/taot/bench.mjs
 evidence integrity 30 — each a script of what a person says across conversations and days, what the model asks, what the
 account sees, and what must follow; and what the memory costs (`--json` for the report).  On 2026-11-29: **494 of 500**;
 recall@10 97.6%, abstention 100%, preference updates 100%, incorrect inferred memories 0%, the largest block 514 tokens,
-a simulated year 8.1 KiB, choosing from a full memory 7.3 ms (p95), no deleted memory back, no tool granted wrongly, no
-citation in any block.  The six failures are kept: synonymy lexical retrieval cannot see (运气 for 五运六气), and facts
-restated in few words.  The cases were written beside the engine: read the scores as regression tests.  The engine's
-own tests: `node --test tests/taot/engine.test.mjs cloud/test/taot.test.js`; in Chromium: `pytest tests/test_taot.py`.
+a simulated year 8.1 KiB, choosing from a full memory 7–10 ms (p95, from run to run), no deleted memory back, no tool
+granted wrongly, no citation in any block.  The six failures are kept: synonymy lexical retrieval cannot see (运气 for
+五运六气), and facts restated in few words.  The cases were written beside the engine: read the scores as regression
+tests.  The engine's own tests: `node --test tests/taot/engine.test.mjs cloud/test/taot.test.js`; in Chromium: `pytest
+tests/test_taot.py`.
 
 ## Files
 

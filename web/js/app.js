@@ -514,6 +514,7 @@ async function deleteConversation(conv) {
   if (S.running?.convId === conv.id) stop();
   await store.deleteConversation(conv.id);
   sync.removed(conv.id); // and in the account, where the person's other browsers follow
+  memory.forgetConversations([conv.id]).catch(() => {}); // 小道's memories name it no more (they stay)
   S.list = S.list.filter((c) => c !== conv);
   if (S.conv === conv) newChat(); else renderSidebar();
 }
@@ -628,7 +629,7 @@ async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
       for (const t of await mydataDefs()) if (!tools.some((x) => x.name === t.name)) tools.push({ name: t.name, description: t.description, parameters: t.parameters });
     }
     // 小道: the memories this question is given, in its instructions, and the memory's own tools (never a task's)
-    recall = diet ? null : memory.instructions(conv, user.text || "", { fresh: (user.taot?.saved || []).filter((n) => !n.undone).map((n) => n.text) });
+    recall = diet ? null : memory.instructions(conv, user.text || "", { fresh: (user.taot?.saved || []).filter((n) => !n.undone).map((n) => n.id) });
     if (!diet && !task) for (const t of memory.tools(conv, { unnamed: unnamed(conv) })) if (!tools.some((x) => x.name === t.name)) tools.push(t);
     const prompt = diet ? dietPrompt : (info, change) => systemPrompt(info, change, "", recall?.block || "");
     const families = task ? new Map(catalog.tools.map((t) => [t.name, t.family])) : null;
@@ -1322,7 +1323,15 @@ function routed(runtime, turn = null) {
       const mine = isMine(name) || (name === "taochronos_call" && isMine(args?.tool));
       return (mine ? dataRuntime() : runtime).call(name, args, options);
     },
-    research: (args, options) => runtime.research(args, options),
+    // a research run is a tool of the engine family too (agent.js asks for it here, not through call): a task's turn
+    // runs one only if its families allow it
+    research(args, options) {
+      if (turn?.task && !allowTool(turn.task, "taochronos_research", "engine")) {
+        const error = `this task may not run a research run: its tools are those of ${turn.task.data.families.join(", ")}`;
+        return Promise.resolve({ ok: false, tool: "taochronos_research", error, text: `ERROR: ${error}`, summary: T("任务不允许使用这个工具"), citations: [], duration_ms: 0 });
+      }
+      return runtime.research(args, options);
+    },
   };
 }
 
@@ -2370,7 +2379,9 @@ const settingsCtx = {
       toast(T("账户中的对话暂时无法删除，请稍后再试：本浏览器中的对话没有删除"), "err", 6000);
       return;
     }
+    const ids = S.list.map((c) => c.id);
     await store.clearConversations();
+    memory.forgetConversations(ids).catch(() => {});
     S.list = [];
     el.settings.close();
     newChat();
@@ -2649,6 +2660,7 @@ function beginSync() {
           shown = true;
         }
       }
+      memory.forgetConversations(deleted).catch(() => {}); // deleted in another browser: 小道's memories name them no more
       for (const id of deleted) {
         if (S.running?.convId === id) continue;
         S.list = S.list.filter((x) => x.id !== id);
@@ -2734,7 +2746,6 @@ async function openMemory() {
   memory.taot.settings = () => S.settings.taot || {};
   memory.taot.scheduleSync = () => sync.schedule(1500);
   memory.taot.ask = sync.request;
-  memory.conversationsFrom(() => new Set(S.list.map((c) => c.id)));
   await memory.open(account.state === "in" ? account.me.user : null).catch((err) => console.error("taot", err?.name || "Error"));
   memory.taot.listeners.add(() => {
     if (memory.taot.meta.noticed || !memory.memories().some((r) => r.source !== "observed")) return;
@@ -2787,6 +2798,7 @@ async function runTask(task) {
   const fresh = memory.taot.records.get(task.id);
   if (!fresh || fresh.layer !== "task") return;
   const claimed = await memory.claimTask(fresh);
+  if (!claimed) return toast(T("这个任务无法保存运行记录，已暂停：请在 设置 → 小道 缩短它的问题"), "err", 6000);
   const slot = claimed.data.claim.slot;
   const conv = newConversation(truncate(T`小道任务 · ${fresh.text}`, 40));
   conv.taotTask = fresh.id;

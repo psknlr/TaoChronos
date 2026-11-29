@@ -1637,6 +1637,7 @@ export default {
   "小道记得这些（共 {0} 条）：": "Taot remembers these ({0} in all):",
   "已达到任务的 tokens 上限，任务停止。": "The task reached its token limit and stopped.",
   "任务不允许使用这个工具": "The task may not use this tool",
+  "这个任务无法保存运行记录，已暂停：请在 设置 → 小道 缩短它的问题": "This task's runs could not be recorded, so it was paused: shorten its question under Settings → Taot",
   "已删除账户中的记忆副本": "The memory's copy in your account was deleted",
   "账户中的记忆副本暂时无法删除：请稍后在 设置 → 小道 再试": "The memory's copy in your account could not be deleted just now: please try again later under Settings → Taot",
   "小道记住了第一条记忆：保存在本浏览器和你的账户中。可在 设置 → 小道 查看、修改或关闭。": "Taot kept its first memory, in this browser and in your account. See, change or switch it off under Settings → Taot.",

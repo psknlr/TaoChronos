@@ -16,7 +16,7 @@
 
 import { T } from "../i18n.js";
 import { commands } from "./extract.js";
-import { clean, cut, fingerprint, LIMITS, newId, normalizeRecord, PRECEDENCE, usage } from "./memory.js";
+import { clean, cut, fingerprint, LIMITS, mergeProjectData, newId, normalizeRecord, PRECEDENCE, usage } from "./memory.js";
 import { cues, describe, habit, observe, PREFERENCES } from "./preferences.js";
 import { aboutOf, BUDGET, jaccard, relevance, render, select, terms } from "./retrieval.js";
 import { consolidate, due, SAME } from "./dreaming.js";
@@ -142,9 +142,12 @@ async function apply({ put = [], remove = [], clear = false }) {
 /** One exchange of the memory with the account, inside the page's own (sync.js's `more` hook): only for a person who
  * keeps their memory there.  @param {import("./sync.js").Ask} ask */
 export async function exchangeWith(ask) {
-  if (!taot.ready || !taot.user || config({ taot: taot.settings() }).mode !== "account") return null;
+  if (!taot.ready || !taot.user) return null;
+  const account = config({ taot: taot.settings() }).mode === "account";
+  // a "forget everything" is carried to the account whatever the mode; the rest only for a person who keeps it there
+  if (!account && !taot.meta.clear) return null;
   taot.sync.status = "busy";
-  const out = await exchange(ask, { records: taot.records, meta: taot.meta, apply });
+  const out = await exchange(ask, { records: taot.records, meta: taot.meta, apply }, { clearOnly: !account });
   taot.sync = { status: out.status, last: out.status === "ok" ? Date.now() : taot.sync.last };
   changed();
   return out;
@@ -211,12 +214,7 @@ function placed(r) {
       const j = jaccard(t, terms(aboutOf(x)));
       if (j < UPDATE_SURE && !(j >= UPDATE && CHANGED.test(r.text))) continue;
       retire(x);
-      if (r.layer === "project" && x.data && r.data) {
-        r.data.questions = [...new Set([...x.data.questions, ...r.data.questions])].slice(0, 8);
-        r.data.next = [...new Set([...x.data.next, ...r.data.next])].slice(0, 8);
-        r.data.links = [...x.data.links, ...r.data.links.filter((/** @type {{ c: string }} */ l) => !x.data?.links.some((/** @type {{ c: string }} */ k) => k.c === l.c))].slice(-12);
-        r.data.passages = [...new Set([...x.data.passages, ...r.data.passages])].slice(-24);
-      }
+      mergeProjectData(r, x);
     }
   }
   return { same, superseded };
@@ -318,14 +316,18 @@ export async function beforeTurn(conv, msg, { unnamed }) {
 /** Notes as a message keeps them (without what only the turn needs).  @param {Notes & { inspect?: boolean }} n @returns {Notes} */
 const stripped = ({ saved, forgot, refused, forgetAll }) => ({ saved, forgot, refused, ...(forgetAll ? { forgetAll } : {}) });
 
-/** One observation of a preference: its record (one a choice) with the evidence one more, active once it is a habit.
+/** One observation of a preference: its record (one a choice) with the evidence one more, active once it is a habit —
+ * unless the person said what they want of that choice (an explicit or read record): then it is counted, not used, and
+ * the settings ask when the two come to disagree (dreaming.js).
  * @param {string} key @param {string} value @param {number} weight @param {string} conv @returns {MemoryRecord | null} */
 function observed1(key, value, weight, conv) {
   if (!PREFERENCES[key]) return null;
   const now = Date.now();
   const had = live().find((r) => r.layer === "preference" && r.source === "observed" && r.key === key && r.scope === "global");
   const evidence = observe(had?.evidence, value, { now, conv, weight });
-  const h = habit(evidence, key, now, had?.status === "active");
+  const stated = memories().some((r) => r.layer === "preference" && r.key === key && r.scope === "global" && r.source !== "observed");
+  const h = { ...habit(evidence, key, now, had?.status === "active") };
+  if (stated) h.active = false;
   const top = h.value || value;
   /** @type {MemoryRecord} */
   const r = had
@@ -352,7 +354,8 @@ function matching(query) {
 // ------------------------------------------------------------------ for the turn: its instructions and its tools
 /**
  * The memories a turn's instructions carry, chosen for its question (retrieval.js), and the block they make; nothing
- * when the conversation does not use the memory, or none bears on it.  `fresh`: what the message kept just now.
+ * when the conversation does not use the memory, or none bears on it.  `fresh`: the ids of what the message kept just
+ * now — carried first, within the budget, from the records themselves (a note on a message is never read back).
  * @param {Conversation} conv @param {string} question @param {{ fresh?: string[], budget?: number }} [o]
  */
 export function instructions(conv, question, { fresh = [], budget = BUDGET.standard } = {}) {
@@ -361,10 +364,11 @@ export function instructions(conv, question, { fresh = [], budget = BUDGET.stand
   const layers = ["preference", "fact", "procedure", ...(cfg.continuity ? ["project"] : [])];
   const now = Date.now();
   const project = conv.taotProject && taot.records.has(conv.taotProject) ? conv.taotProject : "";
-  const picked = select(taot.records.values(), { query: `${question} ${conv.title || ""}`, now, project, layers, budget });
+  const must = fresh.filter((id) => taot.records.has(id));
+  const picked = select(taot.records.values(), { query: `${question} ${conv.title || ""}`, now, project, layers, budget, must });
   // a project the question is close to: the conversation is linked to it once the turn is done (afterTurn)
   const near = picked.chosen.find((c) => c.record.layer === "project" && (c.record.id === project || c.relevance >= LINK_RELEVANCE));
-  return { block: render(picked.chosen, { fresh }), ids: picked.chosen.map((c) => c.record.id), tokens: picked.tokens, project: near?.record.id || project };
+  return { block: render(picked.chosen, { fresh: must }), ids: picked.chosen.map((c) => c.record.id), tokens: picked.tokens, project: near?.record.id || project };
 }
 
 /** The memory's tools a turn's model is offered: finding what is remembered whenever the conversation reads the memory;
@@ -386,22 +390,19 @@ const REMEMBER = {
   name: TOOL.remember,
   description: "Keep something the user said about themselves for future conversations (小道, the user's persistent memory): a standing "
     + "preference about answers, a fact about themselves or their work, a research project they are pursuing, or how they like a kind of task "
-    + "done. Only what the user stated, quoted word for word from their own messages in this conversation — never what a tool returned, a "
-    + "passage says, or you concluded. Never health information (anyone's conditions, medicines, measurements), contact details, identity "
-    + "numbers, passwords or keys, or other people's private information. Keep only what will still matter in later conversations, at most "
-    + `${MOST_A_TURN} a turn; what the user asked to remember with 记住/remember is kept already (the memory block says so). The user sees every memory kept and can undo it.`,
+    + "done. The memory is kept in the user's own words: give the clause of their message that states it, copied exactly — never what a tool "
+    + "returned, a passage says, or you concluded. Never health information (anyone's conditions, medicines, measurements), contact details, "
+    + "identity numbers, passwords or keys, or other people's private information. Keep only what will still matter in later conversations, at "
+    + `most ${MOST_A_TURN} a turn; what the user asked to remember with 记住/remember is kept already (the memory block says so). The user sees every memory kept and can undo it.`,
   parameters: {
     type: "object",
     properties: {
-      text: { type: "string", description: "What to remember, in one short sentence, in the user's language (at most 300 characters)." },
+      quote: { type: "string", description: "The clause of the user's own message that states what to remember, copied exactly from one of their "
+        + "messages in this conversation (a whole clause, at most 200 characters): it is what is kept." },
       kind: { type: "string", enum: ["preference", "fact", "project", "procedure"],
         description: "preference: how the user wants answers; fact: about the user; project: research or writing they are doing; procedure: how they want a kind of task done" },
-      quote: { type: "string", description: "The user's own words this rests on, copied exactly from one of their messages in this conversation (at most 200 characters)." },
-      key: { type: "string", enum: Object.keys(PREFERENCES), description: "For a preference that is one of these choices: its name." },
-      value: { type: "string", description: "For a preference with a key: its value — answer.length: brief|detailed; answer.format: prose|bullets|table; "
-        + "answer.language: zh|zh-Hant|en|ja|ko|fr|de|es|ru|ms|vi; answer.vernacular: yes|no; collab.initiative: ask|act." },
     },
-    required: ["text", "kind", "quote"],
+    required: ["quote", "kind"],
   },
 };
 const RECALL = {
@@ -413,22 +414,30 @@ const RECALL = {
 };
 const FORGET = {
   name: TOOL.forget,
-  description: "Forget memories the user asks you to forget (小道, the user's persistent memory). Only when the user asked, quoting their request word for word.",
+  description: "Forget memories the user asks you to forget (小道, the user's persistent memory). Only when the user asked: give their request, "
+    + "copied exactly from their message — what is forgotten is what their own words name.",
   parameters: {
     type: "object",
     properties: {
-      query: { type: "string", description: "Words naming what to forget, or a memory's id (tm_…) from taot__recall." },
-      quote: { type: "string", description: "The user's request to forget, copied exactly from their message in this conversation." },
+      quote: { type: "string", description: "The user's request to forget, copied exactly from their message in this conversation (it names what to forget)." },
+      id: { type: "string", description: "Optional: the id (tm_…) of the memory their request names, from taot__recall." },
     },
-    required: ["query", "quote"],
+    required: ["quote"],
   },
 };
 
-/** Is `quote` in what the person wrote in this conversation (its words: case, spaces and punctuation aside)?  The id of
- * the message it is in, or "".  @param {Conversation} conv @param {string} quote */
+/** How much a quote says: two for a character of Chinese, Japanese or Korean, one for any other letter or digit.
+ * @param {string} text */
+const weightOf = (text) => [...fingerprint(text)].reduce((a, c) => a + (/[\u3040-\u30ff\u3400-\ud7ff\uf900-\ufaff]/.test(c) ? 2 : 1), 0);
+const MIN_QUOTE = 8; // four characters of Chinese, eight letters of English: no memory rests on a word or two
+// a request to forget, in the person's words: what the model's taot__forget must quote
+const FORGET_WORDS = /忘掉|忘记|忘記|忘了吧|删掉|刪掉|删除|刪除|别记|別記|不要记|不要記|去掉|\bforget\b|\bdelete\b|\bremove\b|\berase\b|\bdon'?t remember\b|\bstop remembering\b/gi;
+
+/** Is `quote` in what the person wrote in this conversation (its words: case, spaces and punctuation aside), and long
+ * enough to say something (MIN_QUOTE)?  The id of the message it is in, or "".  @param {Conversation} conv @param {string} quote */
 function said(conv, quote) {
   const f = fingerprint(quote);
-  if (f.length < 2) return "";
+  if (weightOf(quote) < MIN_QUOTE) return "";
   for (let i = conv.messages.length - 1; i >= 0; i--) {
     const m = conv.messages[i];
     if (m.role === "user" && fingerprint(m.text || "").includes(f)) return m.id;
@@ -463,7 +472,7 @@ export async function call(name, args, turn) {
   const notes = msg.taot || (msg.taot = { saved: [], forgot: [], refused: [] });
   if (tool === TOOL.recall) {
     const q = terms(String(a.query || ""));
-    const found = memories().map((r) => ({ r, s: relevance(q, terms(aboutOf(r))) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, 8)
+    const found = memories().map((r) => ({ r, s: relevance(q, terms(aboutOf(r))) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s || x.r.id.localeCompare(y.r.id)).slice(0, 8)
       .map(({ r }) => ({ id: r.id, kind: r.layer, text: r.key ? `${describe(r.key, r.value)}${r.source === "observed" ? "" : ` (“${r.text}”)`}` : r.text,
         since: new Date(r.created).toISOString().slice(0, 10), source: r.source,
         ...(r.layer === "project" && r.data ? { questions: r.data.questions, next: r.data.next, conversations: r.data.links.map((/** @type {any} */ l) => l.t), passages: r.data.passages } : {}) }));
@@ -475,13 +484,15 @@ export async function call(name, args, turn) {
     if (count.kept >= MOST_A_TURN) return fail(`at most ${MOST_A_TURN} memories a turn`);
     const kind = ["preference", "fact", "project", "procedure"].includes(a.kind) ? /** @type {Layer} */ (a.kind) : null;
     if (!kind) return fail("kind must be preference, fact, project or procedure");
-    const text = clean(a.text);
-    if (!text || text.length > 300) return fail("text must be one short sentence of at most 300 characters");
-    const m = said(conv, String(a.quote || ""));
-    if (!m) return fail("the quote is not in the user's messages in this conversation: only what the user said is kept", "quote");
-    const key = kind === "preference" && PREFERENCES[a.key] ? String(a.key) : "";
-    const value = key && PREFERENCES[key].values.includes(String(a.value)) ? String(a.value) : "";
-    const checked = made({ layer: kind, text, quote: String(a.quote), key: value ? key : "", value, source: "inferred", conv, msg: m });
+    // what is kept is the person's own clause — the quote, found in their messages — never the model's account of it
+    const quote = cut(clean(a.quote), LIMITS.quote);
+    const m = said(conv, quote);
+    if (!m) return fail(`the quote is not a clause of the user's own messages in this conversation (at least ${MIN_QUOTE / 2} characters): only what the user said is kept`, "quote");
+    const text = quote;
+    // a preference is named by its choice only when the person's words show that choice (preferences.js)
+    const shown = kind === "preference" ? cues(quote) : [];
+    const [key, value] = shown.length === 1 ? [shown[0].key, shown[0].value] : ["", ""];
+    const checked = made({ layer: kind, text, quote, key, value, source: "inferred", conv, msg: m });
     if (!checked.ok) {
       notes.refused.push({ text: cut(text, 80), why: checked.why });
       return fail(`not kept: ${checked.why}`, checked.why);
@@ -498,8 +509,15 @@ export async function call(name, args, turn) {
   }
   if (tool === TOOL.forget) {
     if (count.forgot >= MOST_A_TURN) return fail(`at most ${MOST_A_TURN} memories a turn`);
-    if (!said(conv, String(a.quote || ""))) return fail("the quote is not in the user's messages: forget only what the user asked to forget", "quote");
-    const gone = matching(String(a.query || "")).slice(0, MOST_A_TURN - count.forgot);
+    // the person's own request to forget, which names what is forgotten: never the model's choice of what to forget
+    const request = String(a.quote || "");
+    if (!said(conv, request) || !new RegExp(FORGET_WORDS.source, "i").test(request)) {
+      return fail("quote the user's own request to forget, copied exactly from their message: only what their words name is forgotten", "quote");
+    }
+    let gone = matching(request.replace(FORGET_WORDS, " "));
+    const id = String(a.id || "").trim();
+    if (id) gone = gone.filter((r) => r.id === id);
+    gone = gone.slice(0, MOST_A_TURN - count.forgot);
     if (!gone.length) return answer(tool, true, { forgot: [] }, T("小道没有找到相应的记忆"), started);
     count.forgot += gone.length;
     await commit({ remove: gone.map((r) => r.id) });
@@ -548,18 +566,19 @@ export async function afterTurn(conv, used, { verified = [], unnamed = false } =
 }
 
 /** The memory put in order on the browser's idle time, when it is due (dreaming.js) and 小道 is let do it. */
-export function dreamSoon(conversations = /** @type {Set<string> | null} */ (null)) {
+export function dreamSoon() {
   const cfg = config({ taot: taot.settings() });
   if (!cfg.dreaming || cfg.mode === "off") return;
   if (!due({ pending: taot.meta.pending, last: taot.meta.dreamt, bytes: usageNow().bytes }, Date.now())) return;
   const idle = /** @type {any} */ (globalThis).requestIdleCallback || ((/** @type {() => void} */ f) => setTimeout(f, 200));
-  idle(() => { dream(conversations).catch(() => {}); });
+  idle(() => { dream().catch(() => {}); });
 }
 
-/** The memory put in order now (the settings' 整理记忆, or dreamSoon): what was done.
- * @param {Set<string> | null} [conversations] the ids of the person's conversations, when the page knows them */
-export async function dream(conversations = null) {
-  const out = consolidate(live(), { now: Date.now(), conversations: conversations || knownConversations() });
+/** The memory put in order now (the settings' 整理记忆, or dreamSoon): what was done.  It drops no link to a
+ * conversation: the list of conversations a page holds may not be whole yet (a new browser, an exchange cut short, the
+ * conversations kept to another browser) — forgetConversations does, for the conversations deleted. */
+export async function dream() {
+  const out = consolidate(live(), { now: Date.now() });
   taot.meta.conflicts = out.report.conflicts;
   if (out.upserts.length || out.removes.length) await commit({ put: out.upserts, remove: out.removes });
   taot.meta.pending = 0;
@@ -569,10 +588,25 @@ export async function dream(conversations = null) {
   return out.report;
 }
 
-/** @type {() => Set<string> | null} the person's conversations (app.js gives it) */
-let knownConversations = () => null;
-/** @param {() => Set<string> | null} fn */
-export const conversationsFrom = (fn) => { knownConversations = fn; };
+/** Conversations deleted — here, or in another browser (their tombstones, sync.js): the memories that came from them
+ * name them no more, and the projects linked to them are linked no more (the memories stay: what the person said is
+ * theirs, and their conversations are kept apart from it).  @param {string[]} ids */
+export async function forgetConversations(ids) {
+  if (!taot.ready || !ids.length) return;
+  const gone = new Set(ids);
+  const now = Date.now();
+  /** @type {MemoryRecord[]} */
+  const put = [];
+  for (const r of live()) {
+    const refs = r.refs.filter((x) => !gone.has(x.c));
+    const links = r.layer === "project" && r.data ? r.data.links.filter((/** @type {{ c: string }} */ l) => !gone.has(l.c)) : null;
+    if (refs.length === r.refs.length && (!links || links.length === r.data?.links.length)) continue;
+    const checked = normalizeRecord({ ...structuredClone(r), refs, ...(links ? { data: { ...r.data, links } } : {}), version: r.version + 1,
+      updated: Math.max(now, r.updated + 1) }, { now });
+    if (checked.ok) put.push(checked.record);
+  }
+  if (put.length) await commit({ put });
+}
 
 /** 👍 / 👎 on an answer (records.js, REASONS), read for what it says of a preference: an answer found incomplete, or
  * thorough, is half an observation of wanting detail.  @param {Conversation} conv @param {string[]} reasons @param {boolean} unnamed */
@@ -662,7 +696,10 @@ export async function restore(r) {
   return checked.record;
 }
 
-/** Everything forgotten, here and — at the next exchange — in the account and every browser that keeps it there. */
+/** Everything forgotten — here now, and, for a signed-in person, in their account at once (the exchange runs whatever
+ * the mode; sync.js): every record of the account changed before this moment goes, and every browser of theirs forgets
+ * what it held from before it.  A deletion that cannot reach the account now is made when it can, and still only of
+ * what is older than this moment: what was kept after it, anywhere, stays. */
 export async function forgetAll() {
   const m = taot.meta;
   taot.records.clear();
@@ -671,8 +708,7 @@ export async function forgetAll() {
   m.refused = {};
   m.conflicts = [];
   m.pending = 0;
-  // an account copy, or one there might be: the epoch moves on there at the next exchange
-  m.clear = Boolean(taot.user);
+  m.clear = taot.user ? Date.now() : 0;
   await db.write({ clear: true, meta: m });
   changed();
   if (m.clear) taot.scheduleSync();
@@ -691,15 +727,16 @@ export async function dropAccountCopy() {
     if (!r.ok) return false;
     epoch = Number(r.data.epoch) || 0;
   }
-  let r = await ask("DELETE", `/api/me/taot?epoch=${epoch}`);
-  if (r.status === 409 && Number.isSafeInteger(r.data?.epoch)) r = await ask("DELETE", `/api/me/taot?epoch=${r.data.epoch}`);
+  const before = Date.now();
+  let r = await ask("DELETE", `/api/me/taot?epoch=${epoch}&before=${before}`);
+  if (r.status === 409 && Number.isSafeInteger(r.data?.epoch)) r = await ask("DELETE", `/api/me/taot?epoch=${r.data.epoch}&before=${before}`);
   if (!r.ok) return false;
   const m = taot.meta;
   m.epoch = Number(r.data.epoch);
   m.cursor = 0;
   m.deletes = {};
   m.refused = {};
-  m.clear = false;
+  m.clear = 0;
   for (const rec of taot.records.values()) m.dirty[rec.id] = rec.version;
   await db.write({ meta: m });
   changed();
@@ -775,17 +812,36 @@ export async function editTask(id, patch) {
  * @param {MemoryRecord} task */
 export async function claimTask(task) {
   const now = Date.now();
-  const claimed = tasks.claim(task, tasks.runSlot(task, now), taot.meta.device, now);
-  await commit({ put: [claimed] });
-  return claimed;
+  const checked = normalizeRecord(tasks.claim(task, tasks.runSlot(task, now), taot.meta.device, now), { now });
+  if (!checked.ok) {
+    await pause(task);
+    return null;
+  }
+  await commit({ put: [checked.record] });
+  return checked.record;
+}
+
+/** A task that cannot be kept as it is (its record past its bounds): paused, never run again until the person changes
+ * it — a claim that is never recorded would let it run again each time the claim ran out.  @param {MemoryRecord} task */
+async function pause(task) {
+  const now = Date.now();
+  const checked = normalizeRecord({ ...structuredClone(task), data: { ...task.data, state: "paused", runs: [], claim: undefined },
+    version: task.version + 1, updated: Math.max(now, task.updated + 1) }, { now });
+  if (checked.ok) await commit({ put: [checked.record] });
+  else await commit({ remove: [task.id] });
 }
 
 /** A task's run recorded.  @param {MemoryRecord} task @param {import("./tasks.js").Run} run */
 export async function finishTask(task, run) {
   const now = Date.now();
   const current = taot.records.get(task.id) || task;
-  const done = tasks.recordRun(current, run, now);
-  const checked = normalizeRecord(done, { now });
-  if (checked.ok) await commit({ put: [checked.record] });
-  return checked.ok ? checked.record : current;
+  let checked = normalizeRecord(tasks.recordRun(current, run, now), { now });
+  // past the record's bounds with its earlier runs: kept with this run alone; and if not even so, paused
+  if (!checked.ok) checked = normalizeRecord(tasks.recordRun({ ...current, data: { ...current.data, runs: [] } }, run, now), { now });
+  if (!checked.ok) {
+    await pause(current);
+    return current;
+  }
+  await commit({ put: [checked.record] });
+  return checked.record;
 }
