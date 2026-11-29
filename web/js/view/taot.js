@@ -8,7 +8,6 @@ import { h, icon } from "../util.js";
 import { LOCALE, T } from "../i18n.js";
 import * as engine from "../taot/engine.js";
 import { LIMITS } from "../taot/memory.js";
-import { describe } from "../taot/preferences.js";
 import { FAMILIES, nextDue } from "../taot/tasks.js";
 
 /** The memories deleted while this page is open (their records), so that a note can bring one back. */
@@ -161,7 +160,7 @@ function conflictsField(redraw) {
   const list = engine.taot.meta.conflicts || [];
   if (!list.length) return null;
   return h("div.field", h("span.lb", T("要更新偏好吗？")), ...list.map((c) => h("div.taot-conflict",
-    h("span.grow", T`你设定的是“${describe(c.key, c.explicit)}”，但最近多次要求“${describe(c.key, c.observed)}”。`),
+    h("span.grow", T`你设定的是“${engine.shown(c.key, c.explicit)}”，但最近多次要求“${engine.shown(c.key, c.observed)}”。`),
     h("button.btn.secondary", { type: "button", on: { click: async () => { await engine.settleConflict(c.key, true); redraw(); } } }, T("改为后者")),
     h("button.btn.secondary", { type: "button", on: { click: async () => { await engine.settleConflict(c.key, false); redraw(); } } }, T("保持原样")))));
 }
@@ -180,10 +179,10 @@ function listField(ctx, redraw) {
 }
 
 function row(r, sources, ctx, redraw) {
-  const words = r.key && r.source === "observed" ? describe(r.key, r.value) : r.text;
+  const words = r.key && r.source === "observed" ? engine.shown(r.key, r.value) : r.text;
   const how = r.source === "observed"
     ? (r.status === "active" ? T`${sources.observed} · 约 ${Math.round(r.confidence * 100)}%` : T`观察中（${Math.round(r.confidence * 100)}%）：多次、在不同对话里出现后才会使用`)
-    : `${sources[r.source]} · ${day(r.created)}${r.key ? ` · ${describe(r.key, r.value)}` : ""}`;
+    : `${sources[r.source]} · ${day(r.created)}${r.key ? ` · ${engine.shown(r.key, r.value)}` : ""}`;
   const extra = r.layer === "project" && r.data
     ? T`关联对话 ${r.data.links.length} · 核对过的段落 ${r.data.passages.length}${r.data.questions.length ? T` · 待解决 ${r.data.questions.length}` : ""}` : "";
   const text = h("div.taot-text", words);
@@ -237,7 +236,7 @@ function tasksField(d, S, ctx, redraw) {
       : next <= now ? T("到期") : T`下次：${day(next)}`;
     return h("div.taot-row",
       h("div.grow", h("div.taot-text", t.text),
-        h("div.taot-meta", `${EVERY().find(([v]) => v === t.data.every)?.[1] || ""} · ${state} · ${t.data.families.map((f) => families[f] || f).join("、")}`
+        h("div.taot-meta", `${EVERY().find(([v]) => v === t.data.every)?.[1] || ""} · ${state} · ${t.data.families.map((f) => families[f] || f).join(T("、"))}`
           + T` · 最多 ${t.data.steps} 轮、${t.data.tokens} tokens` + (t.data.auto ? T(" · 到期自动运行") : "")
           + (last ? T` · 上次：${day(last.at)} ${runWord(last.status)}` : ""))),
       h("button.icon-btn", { type: "button", title: T("立即运行"), "aria-label": T("立即运行"), on: { click: () => ctx.taot.runTask(t) } }, icon("play", "sm")),

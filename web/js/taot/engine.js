@@ -618,6 +618,14 @@ export async function feedback(conv, reasons, unnamed) {
 }
 
 // ------------------------------------------------------------------ what the person sees and does (view/taot.js)
+/** A learned preference's words as the person reads them, in the page's language ("Answer length: short, conclusion
+ * first"); describe() gives the record's own, in Chinese, as the instructions are written.
+ * @param {string} key @param {string} value */
+export function shown(key, value) {
+  const c = PREFERENCES[key];
+  return c ? T`${T(c.label)}：${T(c.names[value] || value)}` : describe(key, value);
+}
+
 /** The page's own answer to "what do you remember about me?": the memories, by layer, with where to change them — no
  * model asked, nothing sent. */
 export function inspectReply() {
@@ -628,7 +636,7 @@ export function inspectReply() {
   for (const [layer, label] of groups) {
     const of = all.filter((r) => r.layer === layer);
     if (!of.length) continue;
-    lines.push(`**${label}**`, ...of.map((r) => `- ${r.key && r.source === "observed" ? describe(r.key, r.value) : r.text}${r.source === "observed" ? T("（从你多次的要求中推断）") : ""}`), "");
+    lines.push(`**${label}**`, ...of.map((r) => `- ${r.key && r.source === "observed" ? shown(r.key, r.value) : r.text}${r.source === "observed" ? T("（从你多次的要求中推断）") : ""}`), "");
   }
   lines.push(T("这些记忆保存在") + (config({ taot: taot.settings() }).mode === "account" ? T("本浏览器和你的账户中") : T("本浏览器中"))
     + T("，回答时只把与问题相关的几条随指令发给你所选的模型服务。在 设置 → 小道 里可以修改、删除或关闭；说“忘掉……”也可以。"));
