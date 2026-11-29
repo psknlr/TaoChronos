@@ -4,11 +4,16 @@
 // in this page (app.js drives web/js/review/pipeline.js); what the site keeps of it is its admission and what it spent.
 
 import { h, icon } from "../util.js";
-import { LOCALE, T } from "../i18n.js";
+import { LANG, LANGUAGE, LOCALE, T } from "../i18n.js";
 import { LANG_NAMES, LANGS, LENGTHS, SCOPES, STAGES, STYLES, TYPES } from "../review/config.js";
 import { GATES } from "../review/gates.js";
 import { bibtex, docx, evidenceRows, fileName, labelsFor, manuscriptOf, markdown, referencesOf, ris, xlsx } from "../review/exports.js";
 import { UNVERIFIED } from "../review/pipeline.js";
+
+// A manuscript is shown in its own language and direction (every language a review can be written in runs left to right),
+// whatever the page's; the page's own words inside it keep the page's.
+const own = (/** @type {string} */ lang) => ({ lang: lang === "zh" ? "zh-CN" : lang, dir: "ltr" });
+const ours = () => ({ lang: LANG, dir: LANGUAGE.rtl ? "rtl" : "ltr" });
 
 const TYPE = () => ({ narrative: T("叙述性综述"), critical: T("批判性综述"), traditional: T("中医药综述（古籍与现代证据）"), state_of_the_art: T("前沿综述") });
 const SCOPE = () => ({ classical_modern: T("古籍与现代文献"), modern: T("现代文献"), classical: T("古籍") });
@@ -49,7 +54,7 @@ function list(r, ctx) {
     h("button.btn.secondary.new", { type: "button", on: { click: () => ctx.home() }, class: !r.state && !r.open ? "on" : "" }, icon("plus", "sm"), T("新综述")),
     h("div.review-list-label", T("我的综述")),
     ...items.map((it) => h("button.review-item", { type: "button", class: r.state?.id === it.id || r.open?.id === it.id ? "on" : "", on: { click: () => ctx.open(it.id) } },
-      h("span.t", it.title), h("span.m", `${TYPE()[it.type] || ""} · ${STATUS()[it.status] || it.status}${it.day ? ` · ${it.day}` : ""}`))),
+      h("span.t", { dir: "auto" }, it.title), h("span.m", `${TYPE()[it.type] || ""} · ${STATUS()[it.status] || it.status}${it.day ? ` · ${it.day}` : ""}`))),
     items.length ? null : h("p.muted.small", T("还没有综述。")));
 }
 
@@ -106,7 +111,7 @@ function reviewView(s, r, ctx) {
   const status = running ? "running" : s.status;
   const sp = s.spent;
   const head = h("div.review-title",
-    h("h2", s.title || s.config.topic),
+    h("h2", { dir: "auto" }, s.title || s.config.topic),
     h("p.muted", [TYPE()[s.config.type], LANG_NAMES[s.config.language], T`${s.config.words.toLocaleString(LOCALE)} 词`, STYLE[s.config.style],
       s.config.journal || null].filter(Boolean).join(" · ")),
     h("div.review-actions",
@@ -137,7 +142,7 @@ function manuscriptTab(s, r, ctx) {
   const out = [h("h3.ms-title", m.title)];
   if (m.abstract) out.push(h("p.ms-abstract", h("b", l.abstract + l.stop), m.abstract));
   if (m.keywords.length) out.push(h("p.small.muted", l.keywords + l.colon + m.keywords.join(l.sep)));
-  if (s.issues.some((i) => i.severity === "fail")) out.push(h("div.notice", T`稿件中标有「${mark}」的句子未通过核验，须由作者处理。`));
+  if (s.issues.some((i) => i.severity === "fail")) out.push(h("div.notice", ours(), T`稿件中标有「${mark}」的句子未通过核验，须由作者处理。`));
   m.sections.forEach((sec, i) => {
     const raw = s.sections[i];
     const editing = r.editing === raw.key;
@@ -154,7 +159,7 @@ function manuscriptTab(s, r, ctx) {
   if (m.references.length) out.push(h("h4", l.references), h("ol.ms-refs", { class: s.config.style === "vancouver" || s.config.style === "gbt7714" ? "" : "plain" },
     ...m.references.map((x) => h("li", x.text))));
   if (s.status === "succeeded") out.push(h("div.ms-disclosure", ...m.disclosure.map((t) => h("p.small.muted", t))));
-  return h("article.ms", ...out);
+  return h("article.ms", own(m.language), ...out);
 }
 
 function evidenceTab(s) {
@@ -170,7 +175,7 @@ function evidenceTab(s) {
       const url = link(r);
       return h("tr", { class: s.screening[id]?.decision === "include" ? "in" : "out" },
         h("td", id), h("td", { title: s.screening[id]?.reason || "" }, decision(id)),
-        h("td", url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, r.title || "—") : r.title || "—",
+        h("td", { dir: "auto" }, url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, r.title || "—") : r.title || "—",
           r.key_findings.length ? h("ul.small", ...r.key_findings.map((f) => h("li", `“${f.quote}”`))) : null),
         h("td", r.publication_year ?? r.dynasty ?? "—"), h("td", r.study_design || "—"), h("td", r.sample_size ?? "—"), h("td.small", badges));
     }))));
@@ -235,7 +240,7 @@ function exportMenu(s, ctx) {
 function printReview(m, s) {
   const l = labelsFor(m.language);
   const numbered = s.config.style === "vancouver" || s.config.style === "gbt7714";
-  const holder = h("div#review-print", h("article.review-print", { lang: m.language === "zh" ? "zh-CN" : m.language },
+  const holder = h("div#review-print", h("article.review-print", own(m.language),
     h("h1", m.title), h("p", h("b", l.abstract + l.stop), m.abstract), h("p", h("b", l.keywords + l.colon), m.keywords.join(l.sep)),
     ...m.sections.flatMap((x) => [h("h2", `${x.number}. ${x.heading}`), ...x.text.split(/\n{2,}/).map((t) => h("p", t.trim()))]),
     h("h2", l.references), h(numbered ? "ol.refs" : "ul.refs.plain", ...m.references.map((x) => h("li", x.text))),

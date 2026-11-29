@@ -199,7 +199,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .brand .name { font-family: var(--font-serif); font-weight: 700; font-size: 17px; letter-spacing: .16em; line-height: 1.2; }
 .brand .name small { display: block; font-family: var(--font-sans); font-weight: 450; font-size: 11px; color: var(--ink-3); letter-spacing: .06em; margin-top: 1px; }
 .brand .spacer { flex: 1; }
-.side-actions { padding: 4px 12px 8px; display: grid; gap: 8px; min-width: var(--sidebar-w); }
+.side-actions { padding: 4px 12px 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: var(--sidebar-w); }
 .new-chat {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 12px; border-radius: 11px;

@@ -276,6 +276,17 @@ def test_the_review_workspace_in_the_browser(tmp_path):
             page.goto(f"{url}#/review/{review['id']}")
             page.wait_for_selector(".review-view .review-title", timeout=60000)
             assert "已完成" in page.inner_text(".review-actions .badge")
+            # in a page written right to left, the manuscript keeps its own language and direction, the page's words theirs
+            page.goto(f"{url}?lang=ar#/review/{review['id']}")
+            page.wait_for_selector(".review-view article.ms", timeout=60000)
+            page.wait_for_function("document.documentElement.dir === 'rtl'", timeout=10000)
+            assert page.get_attribute("article.ms", "dir") == "ltr" and page.get_attribute("article.ms", "lang") == "en"
+            assert page.inner_text("#new-review") == "المراجعة العلمية"
+            # and in French, whose words are longest, the sidebar's column holds its entries (no row wider than it)
+            page.goto(f"{url}?lang=fr#/review/{review['id']}")
+            page.wait_for_function("document.documentElement.lang === 'fr'", timeout=10000)
+            page.wait_for_selector(".review-view article.ms", timeout=60000)
+            assert page.evaluate("(() => { const s = document.querySelector('.side-actions'); return s.scrollWidth <= s.clientWidth; })()")
             assert not errors, errors
             browser.close()
     finally:
