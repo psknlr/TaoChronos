@@ -37,6 +37,7 @@ class FakeRelay(ThreadingHTTPServer):
         self.second_turns: list[str] = []
         self.sponsors = [{"id": 1, "model": "gpt-6-luna", "hint": "sk-…WXYZ"}]
         self.places: dict | None = None  # what GET /v1/egress says of the model service's host from each place (none: an older relay)
+        self.accounts = False  # sign-in required: a call without a person's pass is refused (docs/adr/0040-…)
         self.heaviest: int | None = None  # the most records it can hand out in a page (none: any number): more is a 500
         self.asked: list[int] = []  # the page sizes its export was asked for
 
@@ -69,7 +70,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         if url.path == "/v1/health":
-            return self._json(200, {"ok": True, "model": "Tao-R1", "models": self.server.models, "logs": True, "limits": {"per_day": 600}})
+            return self._json(200, {"ok": True, "model": "Tao-R1", "models": self.server.models, "logs": True, "limits": {"per_day": 600},
+                                    **({"accounts": True} if self.server.accounts else {})})
         if url.path == "/v1/egress":
             if self.server.places is None:
                 return self._json(404, {"error": {"message": "没有这个接口"}})
@@ -194,6 +196,22 @@ def test_a_deployment_is_checked_and_a_refused_key_explained(relay, monkeypatch)
     relay.chat_status, relay.chat_error = 503, {"message": "默认服务暂时不可用", "type": "upstream_auth"}
     with pytest.raises(SystemExit, match="api.minimax.io"):
         collect.check(relay.url, "https://chat.impf.ai", wait=5)
+
+
+def test_a_relay_that_requires_sign_in_is_checked_by_its_refusal(relay):
+    """With sign-in required the check has no person's pass: it checks that a call without one is refused, and asks no
+    model (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)."""
+    relay.accounts = True
+    relay.models = ["Tao-R1", "GPT-6 Luna"]
+    relay.chat_status, relay.chat_error = 401, {"message": "请先登录道乃久（chat.impf.ai）再使用默认服务", "type": "sign_in"}
+    checked = collect.check(relay.url, "https://chat.impf.ai", wait=5)
+    assert checked["call"] == "sign-in required" and checked["accounts"] is True and "second" not in checked
+    assert relay.second_turns == []  # the second model is not asked either
+    # a relay that says it requires sign-in and answers anyway, or fails otherwise, fails the deployment
+    for status, kind in ((200, ""), (503, "accounts_unavailable")):
+        relay.chat_status, relay.chat_error = status, {"message": "x", "type": kind}
+        with pytest.raises(SystemExit, match="requires sign-in"):
+            collect.check(relay.url, "https://chat.impf.ai", wait=5)
 
 
 def test_a_second_model_is_checked_as_the_page_asks_it(relay):

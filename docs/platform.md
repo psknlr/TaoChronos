@@ -4,7 +4,9 @@ For the owner of the Cloudflare account and of this repository: every step from 
 **api.impf.ai** answering developers' programs and **console.impf.ai** letting developers register — what to click,
 what to type, what you should see, and what to do when you see something else.
 
-* Why the platform is built as it is: [ADR 0038](adr/0038-accounts-keys-and-credits.md).
+* Why the platform is built as it is: [ADR 0038](adr/0038-accounts-keys-and-credits.md); the same accounts on
+  chat.impf.ai, passwords, and each account's own data: [ADR 0040](adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)
+  (Part 12).
 * The API as developers read it: [cloud/api/README.md](../cloud/api/README.md).
 * The rest of the deployment (the site, the full corpus, the default service) and the deploy token this guide reuses:
   [deploy.md](deploy.md).
@@ -33,6 +35,7 @@ over a day, because the sending domain's DNS and the mail tests take waiting.
 - [Part 9. Every setting](#part-9-every-setting)
 - [Part 10. Troubleshooting](#part-10-troubleshooting)
 - [Part 11. Checking it on your own computer](#part-11-checking-it-on-your-own-computer)
+- [Part 12. Sign-in on chat.impf.ai](#part-12-sign-in-on-chatimpfai)
 
 ---
 
@@ -434,8 +437,9 @@ they say "Questions: write to support@impf.ai."
 
 ## Part 6. Turnstile
 
-Turnstile stands before every step that sends mail — registering, signing in by email, changing an address — so that
-a script cannot spend the day's mail for everyone.  Registration is opened only with it.
+Turnstile stands before every step that sends mail — registering, signing in by email, changing an address — and
+before every password tried, so that a script cannot spend the day's mail for everyone or guess at passwords.
+Registration is opened only with it.
 
 ### 6.1 The widget
 
@@ -444,7 +448,10 @@ a script cannot spend the day's mail for everyone.  Registration is opened only 
 3. **Region:** *Rest of World* — the console serves Singapore and the other international regions, and the page
    loads Turnstile from `challenges.cloudflare.com`, the one host its content-security policy allows for it.  The
    region cannot be changed later.
-4. **Hostname management:** `console.impf.ai` — the console refuses a token solved on any other host.
+4. **Hostname management:** `console.impf.ai` **and `chat.impf.ai`** — the console refuses a token solved on any other
+   host, and the research assistant signs its readers in through the console (Part 12).  For a widget made before:
+   **Turnstile → the widget → Settings → Hostname management → Add hostname** → `chat.impf.ai` → **Save**.  Do this
+   *before* the site is deployed with sign-in: until then every sign-in on chat.impf.ai is refused (`turnstile`).
 5. **Widget mode:** *Managed* — most people see a checkbox at most.
 6. **Pre-clearance support:** no.
 7. **Create**, then copy the **site key** and the **secret key**.
@@ -463,8 +470,9 @@ curl -sS https://console.impf.ai/auth/config
 ```
 
 `"turnstile"` is now the site key.  The sign-in page shows the widget under the email field; sign in by email once
-(5.4) to see it pass.  The console checks each token with Cloudflare: solved for `console.impf.ai`, for this step
-(`signin`, `register` or `email_change`), within its five minutes, and used once.
+(5.4) to see it pass.  The console checks each token with Cloudflare: solved for the host the request came to
+(`console.impf.ai`, or `chat.impf.ai` through the site), for this step (`signin`, `register`, `password` or
+`email_change`), within its five minutes, and used once.
 
 ### 6.4 Turning it off again
 
@@ -667,7 +675,7 @@ No route, no workers.dev address, no preview address; the compatibility flags `e
 | `REGISTRATION` | `off` | — | written by `deploy.sh`: `open` only with `CONSOLE_REGISTRATION` = `open` and Turnstile |
 | `RP_ID` | `impf.ai` | — | the passkeys' relying party.  **Changing it makes every passkey unusable** |
 | `RP_NAME` | 道乃久 TaoChronos | — | the name a passkey dialog shows |
-| `CONSOLE_ORIGIN` | `https://console.impf.ai` | — | the page's origin: changes are taken from it alone, passkeys made for it alone (several: comma-separated) |
+| `CONSOLE_ORIGIN` | `https://console.impf.ai,https://chat.impf.ai` | — | the pages' origins: changes are taken from them alone, passkeys made for them alone (comma-separated; chat.impf.ai signs in through the console, Part 12) |
 | `MAIL_FROM` | `noreply@impf.ai` | — | the sender: on an onboarded domain, and the same as `allowed_sender_addresses` below |
 | `MAIL_FROM_NAME` | 道乃久 TaoChronos | — | the sender's name |
 | `SUPPORT_ADDRESS` | not set | — | optional (5.5) |
@@ -686,7 +694,10 @@ No route, no workers.dev address, no preview address; the compatibility flags `e
 | `SESSION_DAYS` | 30 | 0.01 | a session's longest life |
 | `SESSION_IDLE_DAYS` | 7 | 0.01 | a session's life unused |
 | `STEPUP_MINUTES` | 5 | 0.1 | how long a passkey's touch counts (live keys, removing a passkey, new recovery codes, an address change, a limit) |
-| `FRESH_MINUTES` | 10 | 0.1 | for an account without a passkey: how recent its sign-in must be to add a first passkey or change its address |
+| `FRESH_MINUTES` | 10 | 0.1 | for an account without a passkey: how recent its sign-in must be to add a first passkey, change its address, or set a password without the current one |
+| `PASSWORD_FAILURES_PER_HOUR` | 10 | 1 | wrong passwords an address an hour (sign-ins and a change's current password together); then the code |
+| `PASSWORD_TRIES_PER_NETWORK_HOUR` | 30 | 1 | password sign-ins an hour from one IPv4 address or one IPv6 /64, right or wrong |
+| `PASSWORD_TRIES_PER_WIDE_NETWORK_HOUR` | 150 | 1 | …from one IPv4 /24 or IPv6 /48 |
 | `TRIAL_CREDITS` | 0 | 0 | written by `deploy.sh` from `CONSOLE_TRIAL_CREDITS` |
 | `TRIALS_PER_DAY` | 50 | 0 | trials given a day, in all |
 | `TURNSTILE_SITE_KEY` | empty | — | written by `deploy.sh` from the variable |
@@ -811,3 +822,76 @@ cloud/console/test/run.sh
 
 No mail leaves: local workerd writes each one to a file, where the test reads its code.  Turnstile is off locally.
 The core's own tests and checks: [rust/platform/README.md](../rust/platform/README.md).
+
+---
+
+## Part 12. Sign-in on chat.impf.ai
+
+The research assistant uses the console's accounts ([ADR 0040](adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)):
+the site's Worker passes `/auth/*` and `/account/*` to the console's Worker, its corpus and each person's own data
+(`/api/me/…`, a Durable Object per person) answer a signed-in person only, and the default service (the relay) counts
+each person's free questions by their account, from a pass the console signs.  Nothing new to create: the console
+(Part 5), its mail (Part 4) and Turnstile (Part 6) are what it uses.
+
+### 12.1 Before the site is deployed with it
+
+1. **Turnstile's hostnames** — the widget lists `chat.impf.ai` beside `console.impf.ai` (6.1, step 4).  Without it,
+   every sign-in on the site is refused (`turnstile`), while the console's own pages still work.
+2. **The console first** — deployed from this version (its `CONSOLE_ORIGIN` names both origins; it answers
+   `GET /auth/pass-key` and `POST /auth/pass`): **Actions → Platform → Run workflow**.  Check:
+
+   ```bash
+   curl -sS https://console.impf.ai/auth/pass-key
+   ```
+
+   `{"alg":"Ed25519","key":"…","id":"…","version":"tp1"}`.
+
+### 12.2 The site and the relay
+
+**Actions → Site → Run workflow**, then **Actions → Relay → Run workflow**.  Each deploy step binds the console when
+the account has the `taochronos-console` Worker, and says so (`the accounts: taochronos-console (sign-in required)`);
+without it, it warns, and the site and the relay serve as before — everyone, counted by address.  The site's first
+deploy with sign-in also creates the `UserData` Durable Object class (migration `v2`).
+
+### 12.3 Check
+
+```bash
+curl -sS https://chat.impf.ai/auth/me
+```
+
+`{"error":"session"}` with status 401: the site passes sign-in to the console.
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://chat.impf.ai/api/info
+```
+
+`401`: the corpus is for signed-in people.
+
+```bash
+curl -sS https://chat-api.impf.ai/v1/health
+```
+
+`"accounts":"required"`.  Then open https://chat.impf.ai: the sign-in screen.  Register (or sign in with the account you
+made on the console), ask a question, open the page in another browser and sign in: the conversation is there.
+
+### 12.4 The switches
+
+| Where | Name | Values | What |
+|---|---|---|---|
+| `cloud/site/wrangler.toml` | `ACCOUNTS` | `required` (default), `off` | `off`: the site serves everyone again, its `/auth/*` and `/api/me/*` answer 404 (the page then asks nobody to sign in) |
+| `relay/wrangler.toml` | `ACCOUNTS` | `required` (default), `off` | `off`: the relay counts by address again.  Turn both off together: a page whose site has no accounts cannot get a pass |
+| `cloud/console/wrangler.toml` | `CONSOLE_ORIGIN` | the origins, comma-separated | chat.impf.ai must stay among them while the site signs in through the console |
+
+A password's rules and limits are the console's (9.4: `PASSWORD_*`, `FRESH_MINUTES`).  A person's data: at most
+8 MiB a conversation, 256 MiB and 5000 items in all, 64 KiB of settings, a deletion remembered 180 days
+(`cloud/site/src/account.js`, `DATA_LIMITS`).
+
+### 12.5 When it goes wrong
+
+| What you see | Why | What to do |
+|---|---|---|
+| every sign-in on chat.impf.ai says the human check failed (`turnstile`) | the widget does not list `chat.impf.ai` | 12.1, step 1 |
+| `/auth/me` on the site answers 404 `accounts_off` | the site has no `CONSOLE` binding (the console was not deployed when the site was), or `ACCOUNTS = "off"` | deploy the console, then the site again |
+| `/auth/*` on the site answers 403 `origin` | the console's `CONSOLE_ORIGIN` lacks `https://chat.impf.ai` | 9.4, and run the Platform workflow |
+| questions on the default service say to sign in although the person is signed in | the relay cannot read the console's key (`GET /auth/pass-key` failing), or the console's keyring changed | 12.1, step 2; the relay asks for the key again within five minutes |
+| the corpus answers 503 `accounts: "unavailable"` | the console Worker is failing | its logs (Part 10) |

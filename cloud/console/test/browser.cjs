@@ -1,6 +1,7 @@
 // The console in a real browser (cloud/console/test/run.sh): register with an email code and a passkey (Chromium's
 // virtual authenticator, through the DevTools protocol), keep the recovery codes, make a live key, sign out, sign in with
-// the passkey alone, look at the security page; sign in by the mailbox and a recovery code, try to move the account to
+// the passkey alone, look at the security page; another person registers with a password instead, signs in with it (a
+// wrong one counted) and changes it; sign in by the mailbox and a recovery code, try to move the account to
 // an address another person has (answered as any other: only that address's owner learns it, by mail), move it to a new
 // one; and be refused from another origin.  Each code is read from the mail local workerd wrote (its Email Service
 // stand-in), as a person reads it from their inbox.  The key it made is written to OUT, for run.sh to use against the
@@ -108,13 +109,56 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   await other.waitForSelector("#code");
   await other.fill("#code", (await codeFor("zhang.min@example.org", seen)) || "");
   await other.getByRole("button", { name: "Confirm" }).click();
+  // a password instead of a passkey: too short a one is refused before anything is sent
+  const words = "Guizhi decoction for wind strike with sweating";
+  await other.fill("#new-password-1", "too short");
+  await other.fill("#new-password-2", "too short");
+  await other.getByRole("button", { name: "Not now: sign in by email" }).click();
+  await other.waitForSelector(".msg.error");
+  check("too short a password is refused on the page", /at least 15 characters/.test(await other.textContent(".msg.error")), await other.textContent(".msg.error"));
+  await other.fill("#new-password-1", words);
+  await other.fill("#new-password-2", words);
   await other.getByRole("button", { name: "Not now: sign in by email" }).click();
   await other.waitForSelector(".stat");
-  check("another person registers, without a passkey", (await other.textContent("#who")) === "zhang.min@example.org");
+  check("another person registers, without a passkey, with a password", (await other.textContent("#who")) === "zhang.min@example.org");
+  // signed out, signed in with the address and the password: a wrong one counted, the right one taken
+  await other.click("#signout");
+  await other.waitForSelector("#pw");
+  await other.fill("#pw-email", "Zhang.Min@example.org");
+  await other.fill("#pw", "not the password at all, no");
+  await other.getByRole("button", { name: "Sign in", exact: true }).click();
+  await other.waitForSelector(".msg.error");
+  check("a wrong password says how many attempts are left", /Wrong email or password; 9 attempts left/.test(await other.textContent(".msg.error")), await other.textContent(".msg.error"));
+  await other.fill("#pw", words);
+  await other.getByRole("button", { name: "Sign in", exact: true }).click();
+  await other.waitForSelector(".stat");
+  check("signed in with the email and the password", (await other.textContent("#who")) === "zhang.min@example.org");
+  // the security page: the password set; changed, with the current one; the others' sessions ended, the owner told
+  await other.getByRole("tab", { name: "Security" }).click();
+  await other.waitForSelector("#current-password");
+  check("the security page says the password is set", /Set; changed/.test(await other.textContent("main")));
+  const newer = "Mahuang decoction for cold damage without sweating";
+  await other.fill("#current-password", "not it either, not it either");
+  await other.fill("#account-password-1", newer);
+  await other.fill("#account-password-2", newer);
+  await other.getByRole("button", { name: "Change password" }).click();
+  await other.waitForSelector("#password-out .msg.error");
+  check("a change with a wrong current password is refused", /current password is wrong/.test(await other.textContent("#password-out")), await other.textContent("#password-out"));
+  await other.fill("#current-password", words);
+  await other.fill("#account-password-1", newer);
+  await other.fill("#account-password-2", newer);
+  await other.getByRole("button", { name: "Change password" }).click();
+  await other.waitForSelector("#password-out .msg.ok");
+  check("the password changed", /Password saved/.test(await other.textContent("#password-out")), await other.textContent("#password-out"));
+  check("its owner is told by mail", /password/i.test((await mailFor("zhang.min@example.org", seen, (t) => /password/i.test(t) && /chang/i.test(t))) || ""));
+  check("the security events say so", /Password changed/.test(await other.textContent("main")) && /Password set/.test(await other.textContent("main")));
   await theirs.close();
-  // signed in by the mailbox: a passkey guards the account, so a recovery code completes it
+  // signed in by the mailbox (the sign-in tab's code form, under its password form): a passkey guards the account, so
+  // a recovery code completes it
   await page.click("#signout");
   await page.waitForSelector("text=Sign in with a passkey");
+  check("signed out, the sign-in tab asks for the address and the password first", await page.isVisible("#pw") && !(await page.isVisible("#email")));
+  await page.getByRole("button", { name: /Sign in with an email code/ }).click();
   await page.fill("#email", "li.wei@example.org");
   await page.getByRole("button", { name: "Send code" }).click();
   await page.waitForSelector("#code");

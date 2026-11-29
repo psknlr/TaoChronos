@@ -148,14 +148,35 @@ fn run(core: &Core, op: &str, b: &Json, t: i64) -> std::result::Result<Json, Fai
             core.verify(s(b, "flow"), s(b, "binding"), s(b, "code"), user.as_deref(), &here(b), t).map(verified)
         }
         "enroll_options" => core.enroll_options(s(b, "grant"), s(b, "binding"), t),
-        "complete" => core.complete(
+        "complete" => core.complete_with(
             s(b, "grant"),
             s(b, "binding"),
             b.get("credential").filter(|c| c.is_object()),
             s(b, "name"),
+            b.get("password").and_then(Json::as_str),
             &here(b),
             t,
         ),
+        // passwords: the hashes are made and checked by the Worker (it alone spends the time); the object keeps them
+        // and decides
+        "password_check" => core.password_check(s(b, "email"), s(b, "binding"), s(b, "ip"), t),
+        "password_finish" => core
+            .password_finish(
+                s(b, "attempt"),
+                s(b, "binding"),
+                b.get("right") == Some(&Json::Bool(true)),
+                b.get("rehash").and_then(Json::as_str),
+                &here(b),
+                t,
+            )
+            .map(verified),
+        "password_state" => core.password_state(s(b, "token"), b.get("checking") == Some(&Json::Bool(true)), t),
+        "grant_address" => core.grant_address(s(b, "grant"), s(b, "binding"), t),
+        "password_set" => {
+            core.password_set(s(b, "token"), s(b, "password"), b.get("current") == Some(&Json::Bool(true)), t)
+        }
+        "password_remove" => core.password_remove(s(b, "token"), b.get("current") == Some(&Json::Bool(true)), t),
+        "whoami" => core.whoami(s(b, "token"), t),
         "signin_options" => core.signin_options(t),
         "signin" => {
             core.signin(&b["credential"], &here(b), t).map(|s| json!({ "token": s.token, "session": s.public_id }))

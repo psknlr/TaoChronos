@@ -412,14 +412,19 @@ class MockRelay(ThreadingHTTPServer):
     call is refused as the relay refuses it (429, ``daily_limit``, and ``Retry-After``: the seconds to its midnight,
     here ``SPENT_FOR``).  With ``activity``, it is a relay with the site's activity ledger (security/ledger.js): its
     health says the page may name its turns, send its visitor's pass and tell a turn's end, and it takes those ends
-    (``beacons``: what the page sent to /v1/activity)."""
+    (``beacons``: what the page sent to /v1/activity).  With ``accounts``, it serves signed-in people only
+    (ACCOUNTS=required): what spends it carries a pass the console gave (``passes``, X-Tao-Account), else is refused as
+    the relay refuses it (401, ``sign_in``; ``refused``: the paths)."""
 
     daemon_threads = True
     SECRET = "relay-held-secret"
 
     def __init__(self, upstream: str, port: int = 0, logs: bool = True, feedback: bool = True, second: str = "",
-                 sponsor: bool = False, default: str = "", activity: bool = False) -> None:
+                 sponsor: bool = False, default: str = "", activity: bool = False, accounts: bool = False) -> None:
         super().__init__(("127.0.0.1", port), _RelayHandler)
+        self.accounts = accounts       # signed-in people only: a pass on each call that spends the service
+        self.passes: set[str] = set()  # the passes the console gave
+        self.refused: list[str] = []   # the calls refused for want of one
         self.activity = activity       # it has the activity ledger
         self.beacons: list[dict] = []  # the turns' ends the page told it
         self.default = default or PUBLIC_MODEL  # the model a visitor who has chosen none asks (health's `default`)
@@ -455,7 +460,8 @@ class _RelayHandler(BaseHTTPRequestHandler):
 
     def _cors(self) -> None:
         self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin") or "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, X-Tao-Turn" + (", X-Tao-Visitor" if self.server.activity else ""))
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, X-Tao-Turn" + (", X-Tao-Visitor" if self.server.activity else "")
+                         + (", X-Tao-Account" if self.server.accounts else ""))
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Expose-Headers", "Retry-After")  # as relay.js: the page reads it
         self.send_header("Vary", "Origin")
@@ -486,12 +492,18 @@ class _RelayHandler(BaseHTTPRequestHandler):
                              "logs": self.server.logs, "feedback": self.server.takes_feedback, "sponsor": self.server.takes_sponsors,
                              "max_output_tokens": 32768,
                              "limits": {"per_minute": 30, "per_day": 600, **({"questions": {second: 3}} if second else {})},
-                             **({"activity": {"turn": True, "beacon": True, "ids": "notice"}} if self.server.activity else {})})
+                             **({"activity": {"turn": True, "beacon": True, "ids": "notice"}} if self.server.activity else {}),
+                             **({"accounts": "required"} if self.server.accounts else {})})
         else:
             self._json(404, {"error": {"message": "not found"}})
 
     def do_POST(self) -> None:
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.server.accounts and self.path in ("/v1/chat/completions", "/v1/logs", "/v1/feedback", "/v1/sponsor") \
+                and self.headers.get("X-Tao-Account", "") not in self.server.passes:
+            self.server.refused.append(self.path)
+            self._json(401, {"error": {"message": "请先登录道乃久（chat.impf.ai）再使用默认服务", "type": "sign_in"}})
+            return
         if self.path == "/v1/logs":
             self.server.records.append(json.loads(raw or b"{}"))
             self.server.record_types.append(self.headers.get("Content-Type", ""))

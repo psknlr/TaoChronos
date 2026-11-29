@@ -1,6 +1,7 @@
 # ADR 0023 — Workers Paid: refusals that say so, paid work checked first, records out of the repository
 
-**Status:** accepted · 2026-10-14 · amends [ADR 0018](0018-sentinel-and-edge-rules.md) (how the site answers a refusal,
+**Status:** accepted · 2026-10-14 · amended by [ADR 0040](0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md) (where the site has accounts, its corpus answers a
+signed-in person only, before the sentinel is asked) · amends [ADR 0018](0018-sentinel-and-edge-rules.md) (how the site answers a refusal,
 and what it does when its sentinel cannot be asked) and [ADR 0012](0012-default-service-relay.md) (where the
 conversation records go)
 

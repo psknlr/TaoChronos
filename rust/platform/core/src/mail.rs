@@ -256,6 +256,44 @@ fn template(name: &str, en: bool) -> Option<(&'static str, &'static [&'static st
                 "{asked}",
             ],
         ),
+        ("password_changed", false) => (
+            "道乃久：账户密码已设置或更改",
+            &[
+                "你好，",
+                "你的道乃久账户刚刚设置或更改了密码，其他设备上的登录已全部结束。",
+                "如果这不是你本人的操作，请立即用邮箱验证码登录（{console}）重新设置密码，并检查已登录的设备。",
+                "{support}",
+                "{asked}",
+            ],
+        ),
+        ("password_changed", true) => (
+            "TaoChronos: your password was set or changed",
+            &[
+                "Hello,",
+                "The password of your TaoChronos account was just set or changed, and every other signed-in device was signed out.",
+                "If this wasn't you, sign in now with an email code ({console}), set a new password, and check your signed-in devices.",
+                "{support}",
+                "{asked}",
+            ],
+        ),
+        ("password_removed", false) => (
+            "道乃久：账户密码已删除",
+            &[
+                "你好，",
+                "你的道乃久账户刚刚删除了密码；此后用邮箱验证码或通行密钥登录。",
+                "如果这不是你本人的操作，请立即登录（{console}）检查。",
+                "{asked}",
+            ],
+        ),
+        ("password_removed", true) => (
+            "TaoChronos: your password was removed",
+            &[
+                "Hello,",
+                "The password of your TaoChronos account was just removed; from now on, sign in with an email code or a passkey.",
+                "If this wasn't you, sign in now ({console}) and check.",
+                "{asked}",
+            ],
+        ),
         ("passkey_added", false) => (
             "道乃久：账户添加了通行密钥",
             &[
@@ -316,7 +354,7 @@ fn template(name: &str, en: bool) -> Option<(&'static str, &'static [&'static st
     })
 }
 
-pub const TEMPLATES: [&str; 11] = [
+pub const TEMPLATES: [&str; 13] = [
     "register_code",
     "register_exists",
     "signin_code",
@@ -328,6 +366,8 @@ pub const TEMPLATES: [&str; 11] = [
     "passkey_added",
     "passkey_removed",
     "recovery_used",
+    "password_changed",
+    "password_removed",
 ];
 
 /// The templates whose mail carries a code.

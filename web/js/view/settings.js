@@ -12,6 +12,7 @@ import { h, icon, replace } from "../util.js";
 import { T } from "../i18n.js";
 
 const SECTIONS = [
+  ["account", T("账户"), "user"],
   ["model", T("模型"), "chip"],
   ["runtime", T("运行环境"), "server"],
   ["instructions", T("指令"), "edit"],
@@ -26,8 +27,8 @@ export function openSettings(S, ctx, section = "model") {
   const draft = structuredClone(S.settings);
   const nav = h("nav.settings-nav");
   const pane = h("div.settings-pane");
-  // 赞助 only when the site's relay takes sponsorships (its health says so)
-  const shown = () => SECTIONS.filter(([id]) => id !== "sponsor" || S.relay?.sponsor);
+  // 赞助 only when the site's relay takes sponsorships (its health says so); 账户 where its reader is signed in
+  const shown = () => SECTIONS.filter(([id]) => (id !== "sponsor" || S.relay?.sponsor) && (id !== "account" || ctx.account?.me()));
   if (!shown().some(([id]) => id === current)) current = "model";
   const go = (id) => { current = id; draw(); };
   // what the footer says of keys: a sponsored key is the one that leaves this browser, once
@@ -36,8 +37,8 @@ export function openSettings(S, ctx, section = "model") {
     foot.textContent = current === "sponsor" ? T("赞助的密钥只在提交时发送一次，不保存在本浏览器。")
       : T("密钥只保存在本浏览器，只发送给所选服务（或你的本地服务）。");
     nav.replaceChildren(...shown().map(([id, label, ic]) => h("button", { type: "button", class: id === current ? "on" : "", on: { click: () => go(id) } }, icon(ic, "sm"), label)));
-    replace(pane, ({ model: modelPane, runtime: runtimePane, instructions: instructionsPane, data: dataPane, sponsor: sponsorPane,
-      about: aboutPane }[current])(draft, S, ctx, draw, go));
+    replace(pane, ({ account: accountPane, model: modelPane, runtime: runtimePane, instructions: instructionsPane, data: dataPane,
+      sponsor: sponsorPane, about: aboutPane }[current])(draft, S, ctx, draw, go));
     pane.scrollTop = 0;
   };
   const save = () => { ctx.save(draft); dlg.close(); };
@@ -400,6 +401,87 @@ function sponsorPane(d, S, ctx) {
   ];
 }
 
+// ------------------------------------------------------------------ account (where the site has accounts: docs/adr/0040-…)
+function accountPane(d, S, ctx) {
+  const a = ctx.account;
+  const me = a.me();
+  const when = (ms) => (ms ? new Date(ms).toLocaleString() : T("还没有"));
+  // the account's copy: when it was last brought level with this browser's, and what stays here alone
+  const state = h("div.help");
+  const told = (st) => {
+    const c = a.counts();
+    state.replaceChildren(
+      h("div", st.status === "quota" ? T("账户的存储空间已满：新的对话只保存在本浏览器。") : st.status === "offline" ? T("现在连不上账户：恢复后会自动同步。")
+        : st.status === "error" ? T("上次同步没有完成，稍后会再试。") : T`上次同步：${when(st.last)}`),
+      h("div", T`本浏览器中的对话：${c.all} 个，其中 ${c.here} 个只留在本浏览器（涉及你自己的资料或健康，或是饮食对话）${c.big ? T`，${c.big} 个太大没有同步` : ""}。`));
+  };
+  told(a.sync());
+  const now = h("button.btn.secondary", { type: "button" }, icon("sync", "sm"), T("立即同步"));
+  now.addEventListener("click", async () => {
+    now.disabled = true;
+    try { told(await a.syncNow()); } finally { now.disabled = false; }
+  });
+
+  // the password: set, or changed (the current one asked for when the session is not a fresh one)
+  const pw = (label, autocomplete) => h("input", { type: "password", autocomplete, maxLength: 128, "aria-label": label, placeholder: label });
+  const current = pw(T("当前密码"), "current-password");
+  const first = pw(T("新密码（至少 15 个字符）"), "new-password");
+  const again = pw(T("再输入一次新密码"), "new-password");
+  const currentRow = h("div.connect-row", current);
+  currentRow.hidden = !me.password || me.fresh;
+  const said = h("div.help");
+  const setIt = h("button.btn", { type: "button" }, icon("key", "sm"), me.password ? T("修改密码") : T("设置密码"));
+  setIt.addEventListener("click", async () => {
+    const nfkc = (v) => String(v || "").normalize("NFKC");
+    said.className = "help err";
+    if (nfkc(first.value) !== nfkc(again.value)) return (said.textContent = T("两次输入的新密码不一样。"));
+    if ([...nfkc(first.value)].length < 15) return (said.textContent = T("密码至少 15 个字符：一句好记的话就很好，汉字也可以。"));
+    setIt.disabled = true;
+    said.className = "help";
+    said.textContent = T("请稍候…");
+    try {
+      const r = await a.setPassword(first.value, current.value);
+      if (r.ok) {
+        current.value = first.value = again.value = "";
+        said.textContent = T("密码已保存。其他浏览器上的登录已退出，并已发邮件告知你。");
+        currentRow.hidden = false;
+        setIt.replaceChildren(icon("key", "sm"), T("修改密码"));
+      } else {
+        said.className = "help err";
+        said.textContent = r.message;
+        if (r.current) currentRow.hidden = false;
+      }
+    } finally {
+      setIt.disabled = false;
+    }
+  });
+
+  const drop = h("input", { type: "checkbox" });
+  const out = h("button.btn.secondary", { type: "button" }, icon("logout", "sm"), T("退出登录"));
+  out.addEventListener("click", async () => {
+    if (drop.checked && !confirm(T("退出并删除本浏览器中你的对话、设置（含 API Key）和“我的资料”？账户中的对话不受影响；只留在本浏览器的对话会永久删除。"))) return;
+    out.disabled = true;
+    await a.signOut(drop.checked);
+  });
+
+  return [
+    h("h3", T("账户")),
+    h("p.lead", T`已登录：${me.address}。你的对话保存在账户中，在别的浏览器登录也能接着用；涉及你自己的资料或健康的对话、饮食对话只留在本浏览器。API Key 只保存在本浏览器，不进入账户。`),
+    h("div.form-grid",
+      h("div.field", h("span.lb", T("云端同步")), state, h("div.chips", now)),
+      h("div.field", h("span.lb", me.password ? T("密码（已设置）") : T("密码（未设置：现在用邮箱验证码或通行密钥登录）")),
+        currentRow, h("div.connect-row", first), h("div.connect-row", again),
+        h("div.help", T("至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。修改后，其他浏览器上的登录都会退出。")),
+        me.passkeys ? h("div.help", T("这个账户有通行密钥：修改密码前需在控制台用通行密钥确认。")) : null,
+        said, h("div.chips", setIt)),
+      h("div.field", h("span.lb", T("通行密钥、恢复码与登录设备")),
+        h("div.help", T("在道乃久开发者控制台管理，同一个账户："), h("a", { href: "https://console.impf.ai/", target: "_blank", rel: "noopener" }, "console.impf.ai"))),
+      h("div.field", h("span.lb", T("退出")),
+        h("label.check", drop, h("span", T("同时删除本浏览器中我的对话副本、设置和“我的资料”（公用电脑上建议勾选）"))),
+        h("div.chips", out))),
+  ];
+}
+
 function dataPane(d, S, ctx) {
   const file = h("input", { type: "file", accept: "application/json", hidden: true });
   file.addEventListener("change", async () => {
@@ -413,7 +495,8 @@ function dataPane(d, S, ctx) {
   const counted = ctx.activity?.status?.() || { ledger: false };
   return [
     h("h3", T("数据")),
-    h("p.lead", T("对话保存在本浏览器（IndexedDB）。换设备或清理浏览器数据前，请先导出。"),
+    h("p.lead", ctx.account?.me() ? T("对话保存在本浏览器，并同步到你的账户（见“账户”）。")
+      : T("对话保存在本浏览器（IndexedDB）。换设备或清理浏览器数据前，请先导出。"),
       collecting ? T("若你同意记录，每轮问答另记录一份到研究院的服务器（见下）；不同意则不会上传。") : T("对话不会上传。")),
     h("div.form-grid",
       collecting ? h("div.field", h("span.lb", T("对话记录（测试期间）")),

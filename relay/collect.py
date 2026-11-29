@@ -256,6 +256,19 @@ def check(relay: str, origin: str, wait: float = 240) -> dict:
     failed: list[str] = []  # each model is checked, whatever another said: one failing does not hide the others
     status, reply = _request(f"{relay}/v1/chat/completions", origin=origin, timeout=90, data={
         "model": health.get("model"), "messages": [{"role": "user", "content": "请只回复两个字：可以"}], "max_completion_tokens": 16})
+    if health.get("accounts"):
+        # sign-in required (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): this check has no
+        # person's pass, so what it checks is that a call without one is refused — the model is not asked, nor the second
+        kind = reply.get("error", {}).get("type") if isinstance(reply, dict) else ""
+        if status == 401 and kind == "sign_in":
+            out["call"] = "sign-in required"
+        else:
+            failed.append(f"the relay requires sign-in, yet a call without a pass was answered {status} {kind}")
+        out["accounts"] = True
+        if failed:
+            print(json.dumps(out, ensure_ascii=False))
+            raise SystemExit("; ".join(failed))
+        return out
     if status != 200:
         message = reply.get("error", {}).get("message") if isinstance(reply, dict) else str(reply)[:300]
         hint = ""

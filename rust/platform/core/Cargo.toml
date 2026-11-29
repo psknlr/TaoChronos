@@ -14,6 +14,8 @@ hmac.workspace = true
 p256.workspace = true
 ed25519-dalek.workspace = true
 num-bigint.workspace = true
+argon2.workspace = true
+sha1.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true

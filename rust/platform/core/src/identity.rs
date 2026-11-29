@@ -18,7 +18,13 @@
 //! * an account a passkey guards is not opened by its mailbox alone: an email sign-in then asks for a recovery code,
 //!   which ends every other session;
 //! * what changes an account's credentials or its keys asks for a passkey's touch within five minutes (`strong`); an
-//!   account with no passkey makes its first one within ten minutes of proving its address (`fresh`).
+//!   account with no passkey makes its first one within ten minutes of proving its address (`fresh`);
+//! * a password (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md) is a way in beside the
+//!   mailbox, and no stronger: an account a passkey guards is not opened by its password alone either (a recovery code
+//!   then, as after an email code); its hash (Argon2id, `password`) is made and checked by the console Worker, never
+//!   here; a wrong one counts against the address, a right one is said by the Worker that checked it; setting or
+//!   changing it asks for a sign-in within ten minutes or the current password — a passkey's touch, where passkeys
+//!   guard the account — and ends the account's other sessions.
 
 use serde_json::{Value as Json, json};
 
@@ -54,6 +60,12 @@ pub struct IdentityConfig {
     pub fresh_ms: i64,
     pub trial_credits: i64,
     pub trials_per_day: i64,
+    /// a password mistyped this many times an hour, for one address, stops its password sign-ins for the hour (its
+    /// codes and passkeys still open it)
+    pub password_failures: i64,
+    /// password sign-ins an hour from one network, and from the wider one around it
+    pub password_per_network_hour: i64,
+    pub password_per_wide_hour: i64,
 }
 
 impl IdentityConfig {
@@ -93,6 +105,9 @@ impl IdentityConfig {
             fresh_ms: (num("FRESH_MINUTES", 10.0, 0.1) * min) as i64,
             trial_credits: num("TRIAL_CREDITS", 0.0, 0.0) as i64,
             trials_per_day: num("TRIALS_PER_DAY", 50.0, 0.0) as i64,
+            password_failures: num("PASSWORD_FAILURES_PER_HOUR", 10.0, 1.0) as i64,
+            password_per_network_hour: num("PASSWORD_TRIES_PER_NETWORK_HOUR", 30.0, 1.0) as i64,
+            password_per_wide_hour: num("PASSWORD_TRIES_PER_WIDE_NETWORK_HOUR", 150.0, 1.0) as i64,
         }
     }
 }
@@ -196,6 +211,11 @@ const SCHEMA: &[&str] = &[
       trial INTEGER NOT NULL DEFAULT 0, provisioned INTEGER)",
     "CREATE TABLE IF NOT EXISTS members (org_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (org_id, user_id))",
     "CREATE INDEX IF NOT EXISTS members_user ON members (user_id)",
+    // a person's password, as its Argon2id PHC string (password.rs); and a password sign-in between its two steps (the
+    // hash given to the Worker, and what the Worker found), used once, in the browser that began it
+    "CREATE TABLE IF NOT EXISTS passwords (user_id TEXT PRIMARY KEY, phc TEXT NOT NULL, created INTEGER NOT NULL, changed INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS password_attempts (digest TEXT PRIMARY KEY, email_key TEXT NOT NULL, user_id TEXT, browser TEXT NOT NULL,
+      expires INTEGER NOT NULL)",
 ];
 
 /// The mail a flow sends, by purpose and by whether its address can be given a code.
@@ -640,6 +660,22 @@ impl<'a> Identity<'a> {
         at: &Where,
         now: i64,
     ) -> Result<NewSession, SqlError> {
+        self.open_session_as(user_id, method, strong, true, at, now)
+    }
+
+    /// A session — `fresh` when its sign-in proved the mailbox (a code, a registration, a recovery code, a passkey):
+    /// what lets an account without a passkey take its first one, move to another address, or take a password without
+    /// the current one.  A password proves no mailbox: knowing it is not to be enough to take the account from the one
+    /// whose mailbox it is.
+    fn open_session_as(
+        &self,
+        user_id: &str,
+        method: &str,
+        strong: Option<i64>,
+        fresh: bool,
+        at: &Where,
+        now: i64,
+    ) -> Result<NewSession, SqlError> {
         let token = new_secret(self.e);
         let public_id = new_id(self.e, "ses", 10);
         let version = self.user(user_id)?.map(|u| u.int("security_version")).unwrap_or(1);
@@ -648,7 +684,20 @@ impl<'a> Identity<'a> {
         self.sql.run(
             "INSERT INTO sessions (digest, public_id, user_id, created, seen, expires, method, strong, fresh, security_version, device, place)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            args![digest(&token), &public_id, user_id, now, now, now + self.cfg.session_ms, method, strong, now, version, device, place],
+            args![
+                digest(&token),
+                &public_id,
+                user_id,
+                now,
+                now,
+                now + self.cfg.session_ms,
+                method,
+                strong,
+                if fresh { now } else { 0 },
+                version,
+                device,
+                place
+            ],
         )?;
         self.sql.run(
             "DELETE FROM sessions WHERE user_id = ? AND (ended IS NOT NULL OR expires < ?) AND created < ?",
@@ -801,6 +850,33 @@ impl<'a> Identity<'a> {
         at: &Where,
         now: i64,
     ) -> Res<Json> {
+        self.complete_with(grant, binding, credential, name, None, at, now)
+    }
+
+    /// The address a registration's grant was given for, while it is usable from this browser: what the console Worker
+    /// asks before it checks a password's rules against the address and hashes it (a grant that is no longer good costs
+    /// no hash).  Nothing is changed.
+    pub fn grant_address(&self, grant: &str, binding: &str, now: i64) -> Res<Json> {
+        let g = self.usable_grant(grant, binding, "enroll", now)?.ok_or_else(|| no("grant"))?;
+        Ok(json!({ "address": g.text("address") }))
+    }
+
+    /// `complete`, with the account's password as well (its PHC string, made by the console Worker from what was
+    /// typed, after the password's rules and the breached-password check).
+    #[allow(clippy::too_many_arguments)]
+    pub fn complete_with(
+        &self,
+        grant: &str,
+        binding: &str,
+        credential: Option<&Json>,
+        name: &str,
+        password: Option<&str>,
+        at: &Where,
+        now: i64,
+    ) -> Res<Json> {
+        if password.is_some_and(|p| !p.starts_with("$argon2id$")) {
+            return Err(no("password"));
+        }
         let g = self.usable_grant(grant, binding, "enroll", now)?.ok_or_else(|| no("grant"))?;
         let (passkey, handle) = match credential {
             Some(cred) => {
@@ -839,6 +915,13 @@ impl<'a> Identity<'a> {
             args![&org_id, &user_id, now],
         )?;
         self.event(&user_id, "registered", json!({ "address": masked(&address) }), now)?;
+        if let Some(phc) = password {
+            self.sql.run(
+                "INSERT INTO passwords (user_id, phc, created, changed) VALUES (?, ?, ?, ?)",
+                args![&user_id, phc, now, now],
+            )?;
+            self.event(&user_id, "password_set", json!({}), now)?;
+        }
         let mut recovery = Vec::new();
         if let Some(p) = &passkey {
             self.insert_passkey(&user_id, p, &clean_name(name), now)?;
@@ -1138,6 +1221,230 @@ impl<'a> Identity<'a> {
     }
 
     // ---------------------------------------------------------------- what a person reads and ends of their own
+    // ---------------------------------------------------------------- passwords
+    fn password_row(&self, user_id: &str) -> Result<Option<Row>, SqlError> {
+        self.sql.row("SELECT * FROM passwords WHERE user_id = ?", args![user_id])
+    }
+
+    /// The networks a password sign-in is counted against, apart from the flows': an IPv4 address or an IPv6 /64, and
+    /// the IPv4 /24 or IPv6 /48 around it.
+    fn password_networks(&self, ip_key: &str) -> [(String, i64); 2] {
+        [
+            (format!("pn:{}", self.network(ip_key)), self.cfg.password_per_network_hour),
+            (format!("pw:{}", self.network(&wide(ip_key))), self.cfg.password_per_wide_hour),
+        ]
+    }
+
+    /// A password sign-in's first step: the hash the typed password is to be checked against — the account's, or the
+    /// decoy when the address has no active account or no password (the Worker checks either, at the same cost, and
+    /// tells `password_finish`).  Refused before any hash is given: an address whose password was mistyped too often
+    /// this hour, a network that tried too often.  → {attempt, phc}
+    pub fn password_check(&self, email: &str, binding: &str, ip_key: &str, now: i64) -> Res<Json> {
+        let email = normalize(email).ok_or_else(|| no("email"))?;
+        if !is_secret(binding) {
+            return Err(no("flow"));
+        }
+        for (key, limit) in self.password_networks(ip_key) {
+            let (ok, left) = self.allowed(&key, limit, now)?;
+            if !ok {
+                return Err(wait("network", left));
+            }
+        }
+        let failures = format!("pf:{}", email.key);
+        let (ok, left) = self.allowed(&failures, self.cfg.password_failures, now)?;
+        if !ok {
+            return Err(wait("attempts", left));
+        }
+        // counted now, as a wrong one, before the Worker checks it — attempts made at once cannot pass the limit together
+        // (this object answers one request at a time); a right one clears the count
+        self.take(&failures, HOUR, now)?;
+        let user = self.user_by_email(&email.key)?.filter(|u| u.text("status") == "active");
+        let (owner, phc) = match &user {
+            Some(u) => match self.password_row(&u.text("user_id"))? {
+                Some(p) => (Some(u.text("user_id")), p.text("phc")),
+                None => (None, crate::password::DECOY.to_string()),
+            },
+            None => (None, crate::password::DECOY.to_string()),
+        };
+        let token = new_secret(self.e);
+        self.sql.run("DELETE FROM password_attempts WHERE expires < ?", args![now])?;
+        self.sql.run(
+            "INSERT INTO password_attempts (digest, email_key, user_id, browser, expires) VALUES (?, ?, ?, ?, ?)",
+            args![digest(&token), &email.key, owner, digest(binding), now + 2 * 60_000],
+        )?;
+        for (key, _) in self.password_networks(ip_key) {
+            self.take(&key, HOUR, now)?;
+        }
+        Ok(json!({ "attempt": token, "phc": phc }))
+    }
+
+    /// A password sign-in's second step: what the Worker found.  Right, of an active account whose address is still the
+    /// one asked: a session — or, for an account a passkey guards, the grant of a second step (a recovery code), as an
+    /// email sign-in's.  Wrong, or no account, or no password: refused alike, and counted against the address.  An
+    /// attempt is used once, in the browser that began it.  `rehash`: the password's hash made again at today's cost,
+    /// when the stored one is older (the Worker had the password in hand).
+    pub fn password_finish(
+        &self,
+        attempt: &str,
+        binding: &str,
+        right: bool,
+        rehash: Option<&str>,
+        at: &Where,
+        now: i64,
+    ) -> Res<Verified> {
+        let d = digest(attempt);
+        let a = self
+            .sql
+            .row("SELECT * FROM password_attempts WHERE digest = ?", args![&d])?
+            .filter(|a| a.int("expires") > now && same(a.text("browser").as_bytes(), digest(binding).as_bytes()))
+            .ok_or_else(|| no("attempt"))?;
+        self.sql.run("DELETE FROM password_attempts WHERE digest = ?", args![&d])?;
+        let email_key = a.text("email_key");
+        let user = match a.opt_text("user_id") {
+            Some(uid) if right => {
+                self.user(&uid)?.filter(|u| u.text("status") == "active" && u.text("email_key") == email_key)
+            }
+            _ => None,
+        };
+        let Some(user) = user else {
+            // counted when the attempt began (password_check)
+            let used = self.sql.scalar("SELECT n FROM counters WHERE k = ?", args![format!("pf:{email_key}")])?;
+            return Err(Fail::No(Why {
+                reason: "password",
+                retry: None,
+                left: Some((self.cfg.password_failures - used).max(0)),
+            }));
+        };
+        let uid = user.text("user_id");
+        self.sql.run("DELETE FROM counters WHERE k = ?", args![format!("pf:{email_key}")])?;
+        if let Some(phc) = rehash.filter(|p| p.starts_with("$argon2id$")) {
+            self.sql.run("UPDATE passwords SET phc = ? WHERE user_id = ?", args![phc, &uid])?;
+        }
+        if !self.passkeys(&uid)?.is_empty() {
+            return Ok(Verified::Second(self.grant_of(&user, "second", binding, now)?)); // not by a password alone
+        }
+        self.event(&uid, "signed_in", json!({ "method": "password" }), now)?;
+        Ok(Verified::Session(self.open_session_as(&uid, "password", None, false, at, now)?))
+    }
+
+    /// A grant for an account itself, not for a flow's address (a password sign-in's second step).
+    fn grant_of(&self, user: &Row, purpose: &str, binding: &str, now: i64) -> Result<String, SqlError> {
+        let token = new_secret(self.e);
+        self.sql.run(
+            "INSERT INTO grants (digest, purpose, flow_id, email_key, address, locale, user_id, browser, created, expires)
+             VALUES (?, ?, 'password', ?, ?, ?, ?, ?, ?, ?)",
+            args![digest(&token), purpose, user.text("email_key"), user.text("address"), user.text("locale"),
+                user.text("user_id"), digest(binding), now, now + self.cfg.grant_ms],
+        )?;
+        Ok(token)
+    }
+
+    /// What changing a password asks of a session: a passkey's touch, for an account passkeys guard; else a sign-in by
+    /// its mailbox within the last minutes, or the current password typed again.
+    fn password_proof(&self, me: &Me, current_right: bool, now: i64) -> Res<()> {
+        if !self.passkeys(&me.user.text("user_id"))?.is_empty() {
+            return self.need_strong(me, now);
+        }
+        if self.fresh(me, now) || current_right { Ok(()) } else { Err(no("fresh")) }
+    }
+
+    /// A session's account and its password, for the Worker that checks the current password before a change —
+    /// refused, as a sign-in is, once the password was mistyped too often this hour (a session is no licence to guess).
+    /// `checking`: the Worker is about to check a typed one: counted now as a wrong one, as a sign-in's is (a change made
+    /// with it right clears the count).
+    pub fn password_state(&self, token: &str, checking: bool, now: i64) -> Res<Json> {
+        let me = self.me(token, now)?;
+        let uid = me.user.text("user_id");
+        let failures = format!("pf:{}", me.user.text("email_key"));
+        let (ok, left) = self.allowed(&failures, self.cfg.password_failures, now)?;
+        if !ok {
+            return Err(wait("attempts", left));
+        }
+        if checking {
+            self.take(&failures, HOUR, now)?;
+        }
+        let phc = self.password_row(&uid)?.map(|p| p.text("phc"));
+        Ok(json!({ "user": uid, "address": me.user.text("address"), "phc": phc }))
+    }
+
+    /// A password set, or changed: its proof (`password_proof`), every other session of the account ended, the owner
+    /// told by mail.
+    pub fn password_set(&self, token: &str, phc: &str, current_right: bool, now: i64) -> Res<Json> {
+        let me = self.me(token, now)?;
+        if !phc.starts_with("$argon2id$") {
+            return Err(no("password"));
+        }
+        self.password_proof(&me, current_right, now)?;
+        let uid = me.user.text("user_id");
+        if current_right {
+            self.sql.run("DELETE FROM counters WHERE k = ?", args![format!("pf:{}", me.user.text("email_key"))])?;
+        }
+        let first = self.password_row(&uid)?.is_none();
+        self.sql.run(
+            "INSERT INTO passwords (user_id, phc, created, changed) VALUES (?, ?, ?, ?)
+             ON CONFLICT(user_id) DO UPDATE SET phc = excluded.phc, changed = excluded.changed",
+            args![&uid, phc, now, now],
+        )?;
+        let ended = self.sql.scalar(
+            "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND digest <> ? AND ended IS NULL",
+            args![&uid, &me.digest],
+        )?;
+        self.sql.run(
+            "UPDATE sessions SET ended = ? WHERE user_id = ? AND digest <> ? AND ended IS NULL",
+            args![now, &uid, &me.digest],
+        )?;
+        self.event(&uid, if first { "password_set" } else { "password_changed" }, json!({ "ended": ended }), now)?;
+        self.enqueue(
+            "password_changed",
+            &me.user.text("address"),
+            &me.user.text("locale"),
+            None,
+            None,
+            json!({}),
+            now + DAY,
+            now,
+        )?;
+        Ok(json!({ "set": true, "first": first, "ended": ended }))
+    }
+
+    /// A password taken away (its mailbox and its passkeys still open the account): the same proof as a change.
+    pub fn password_remove(&self, token: &str, current_right: bool, now: i64) -> Res<Json> {
+        let me = self.me(token, now)?;
+        let uid = me.user.text("user_id");
+        if self.password_row(&uid)?.is_none() {
+            return Ok(json!({ "removed": false }));
+        }
+        self.password_proof(&me, current_right, now)?;
+        if current_right {
+            self.sql.run("DELETE FROM counters WHERE k = ?", args![format!("pf:{}", me.user.text("email_key"))])?;
+        }
+        self.sql.run("DELETE FROM passwords WHERE user_id = ?", args![&uid])?;
+        self.event(&uid, "password_removed", json!({}), now)?;
+        self.enqueue(
+            "password_removed",
+            &me.user.text("address"),
+            &me.user.text("locale"),
+            None,
+            None,
+            json!({}),
+            now + DAY,
+            now,
+        )?;
+        Ok(json!({ "removed": true }))
+    }
+
+    /// Who a session is, in a few words: for the site's Worker (which needs the person), and the page (which shows the
+    /// address and what the account can still do).
+    pub fn whoami(&self, token: &str, now: i64) -> Res<Json> {
+        let me = self.me(token, now)?;
+        let uid = me.user.text("user_id");
+        Ok(json!({
+            "user": uid, "address": me.user.text("address"), "locale": me.user.text("locale"),
+            "password": self.password_row(&uid)?.is_some(), "passkeys": self.passkeys(&uid)?.len(),
+            "method": me.session.text("method"), "strong": self.strong(&me, now), "fresh": self.fresh(&me, now),
+        }))
+    }
+
     pub fn overview(&self, token: &str, now: i64) -> Res<Json> {
         let me = self.me(token, now)?;
         let u = &me.user;
@@ -1166,8 +1473,10 @@ impl<'a> Identity<'a> {
             .map(|o| json!({ "id": o.text("org_id"), "name": o.text("name"), "kind": o.text("kind"), "role": o.text("role") }))
             .collect();
         let strong_until = me.session.opt_int("strong").map(|t| t + self.cfg.stepup_ms);
+        let password = self.password_row(&uid)?;
         Ok(json!({
             "user": { "id": uid, "address": u.text("address"), "locale": u.text("locale"), "created": u.int("created") },
+            "password": { "set": password.is_some(), "changed": password.map(|p| p.int("changed")) },
             "passkeys": passkeys, "recovery_left": self.recovery_left(&uid)?, "sessions": sessions, "orgs": orgs,
             "session": { "strong": self.strong(&me, now), "fresh": self.fresh(&me, now), "method": me.session.text("method"), "strong_until": strong_until },
         }))
@@ -1235,6 +1544,7 @@ impl<'a> Identity<'a> {
         self.sql.run("DELETE FROM ceremonies WHERE expires < ?", args![now - HOUR])?;
         self.sql.run("DELETE FROM counters WHERE until < ?", args![now])?;
         self.sql.run("DELETE FROM seen WHERE until < ?", args![now])?;
+        self.sql.run("DELETE FROM password_attempts WHERE expires < ?", args![now])?;
         self.sql
             .run("DELETE FROM outbox WHERE state NOT IN ('queued', 'sending') AND created < ?", args![now - 7 * DAY])?;
         self.sql.run(

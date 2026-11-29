@@ -152,7 +152,8 @@ export async function probeServer(url, token = "", timeout = 2500) {
   try {
     const r = await fetch(`${url.replace(/\/+$/, "")}/api/info`, { headers: tokenHeaders(token), cache: "no-store", signal: ctl.signal });
     const j = await r.json().catch(() => ({}));
-    return (r.ok && j?.name === "TaoChronos") || (r.status === 401 && Boolean(j?.token_required));
+    // a server that asks for its token, or (the site's, where it has accounts) for its reader to sign in, is one
+    return (r.ok && j?.name === "TaoChronos") || (r.status === 401 && Boolean(j?.token_required || j?.sign_in));
   } catch {
     return false;
   } finally {
@@ -473,6 +474,11 @@ export class ServerRuntime {
       // the site's own server refused this visitor (an address it restricts, or the day's reads spent): the page carries
       // on in the browser, on its public files, and says why; the server is not asked again this visit
       if (this.fallback && refusal(r, j)) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { unavailable: true, refused: j.blocked ? "blocked" : "daily" });
+      // the site's server asks who this is (the session ended): the page signs its reader in again (app.js)
+      if (r.status === 401 && j.sign_in) {
+        globalThis.dispatchEvent?.(new CustomEvent("tc:sign-in"));
+        throw Object.assign(new Error(T("登录已失效：请重新登录后再试")), { signIn: true });
+      }
       if (r.status === 401 && j.token_required) {
         throw Object.assign(new Error(this.token
           ? T("访问令牌不对：请核对 taochronos serve 启动时打印的令牌（设置 → 运行环境）")

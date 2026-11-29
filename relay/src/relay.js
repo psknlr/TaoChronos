@@ -129,6 +129,11 @@ export const DEFAULTS = {
   SPONSOR_PER_DAY: "5",                       // per visitor
   SPONSOR_KEEP: "1000",                       // kept at most: beyond, new ones are refused (none dropped)
   ALLOWED_ORIGINS: "https://chat.impf.ai,https://psknlr.github.io", // https only: the site serves no page over http
+  // sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): required — what spends the
+  // service (a chat, a record, feedback, a sponsorship) needs a signed-in person's pass (X-Tao-Account), and is counted
+  // per person; off — anyone the origins allow, counted by address.  Required takes the console Worker bound (CONSOLE,
+  // whose key checks the pass): without it, off
+  ACCOUNTS: "off",
 };
 
 export function config(env = {}) {
@@ -182,6 +187,7 @@ export function config(env = {}) {
     sponsor: String(get("SPONSOR")).toLowerCase() !== "off",
     sponsorLimits: { perMinute: 3, perDay: num("SPONSOR_PER_DAY"), total: 0 },
     sponsorKeep: num("SPONSOR_KEEP"),
+    accounts: String(get("ACCOUNTS")).trim().toLowerCase() === "required" && Boolean(env.CONSOLE),
   };
 }
 
@@ -241,7 +247,7 @@ export async function handle(request, env, deps) {
     return new Response(null, {
       status: 204,
       // (no Authorization: the page sends the relay no key, and reads nothing of it that needs one)
-      headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, X-Tao-Turn, X-Tao-Visitor",
+      headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, X-Tao-Turn, X-Tao-Visitor, X-Tao-Account",
         "Access-Control-Max-Age": "86400" },
     });
   }
@@ -256,6 +262,22 @@ export async function handle(request, env, deps) {
       const res = await serveSecurity(request, url, { prefix: "/v1/security", token: env.LOG_EXPORT_TOKEN || "", watch: deps.watch, cfg: scfg, fp: s.fp,
         now: deps.now(), cors, archived: Boolean(env.ARCHIVE) });
       if (res) return res;
+    }
+    // what spends the service is a signed-in person's, where sign-in is required: their pass, checked with the console's
+    // public key (the page's other origins — a copy of the site without sign-in — are sent to sign in at chat.impf.ai)
+    if (cfg.accounts && allowed && request.method === "POST" && SIGNED.has(url.pathname)) {
+      let account;
+      try {
+        account = await accountOf(request, deps);
+      } catch (err) {
+        console.error("accounts", err?.message || err?.name || "Error");
+        return error(503, "默认服务暂时无法核对登录，请稍后再试", "accounts_unavailable", cors, { "Retry-After": "10" });
+      }
+      if (!account) {
+        if (s) note(s, "other", 401);
+        return error(401, "请先登录道乃久（chat.impf.ai）再使用默认服务", "sign_in", cors);
+      }
+      A.account = account;
     }
     switch (`${request.method} ${url.pathname}`) {
       case "GET /v1/health": return health(env, cfg, cors, deps.now(), A);
@@ -300,11 +322,39 @@ async function sha256(text) {
 
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-/** Who is calling, for the counters: a hash of the address (an IPv6 one by its /64) and the day (the address itself is
- * kept nowhere). */
-async function caller(request, now) {
+/** Who is calling, for the counters: a signed-in person, or else a hash of the address (an IPv6 one by its /64) — and
+ * the day (neither the address nor the person's id is kept in a counter's key). */
+async function caller(request, now, account = null) {
+  if (account) return hex(await sha256(`account:${account}|${day(now)}`)).slice(0, 24);
   const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
   return hex(await sha256(`${ipKey(ip)}|${day(now)}`)).slice(0, 24);
+}
+
+/** The routes that spend the service: a signed-in person's, where sign-in is required. */
+const SIGNED = new Set(["/v1/chat/completions", "/v1/logs", "/v1/feedback", "/v1/sponsor"]);
+/** A pass (rust/platform/core/src/pass.rs): tp1.<user>.<until, Unix seconds>.<Ed25519 signature, base64url>. */
+const PASS = /^tp1\.(usr_[0-9a-z]{26})\.(\d{1,12})\.([A-Za-z0-9_-]{86})$/;
+
+function fromB64url(text) {
+  const b64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+/**
+ * The signed-in person a request's pass names (X-Tao-Account), or null: none, malformed, past its time, or not signed
+ * with the console's key.  Throws when the key cannot be had (deps.passKey: the console's public key, as a CryptoKey):
+ * that is the relay's failure, not a person signed out.
+ */
+export async function accountOf(request, deps) {
+  const m = PASS.exec(request.headers.get("X-Tao-Account") || "");
+  if (!m) return null;
+  const [, user, until, sig] = m;
+  if (Number(until) * 1000 <= deps.now()) return null;
+  const key = deps.passKey ? await deps.passKey() : null;
+  if (!key) throw new Error("no pass key");
+  const ok = await crypto.subtle.verify("Ed25519", key, fromB64url(sig), encoder.encode(`taochronos-account-pass/v1|${user}|${until}`));
+  return ok ? user : null;
 }
 
 /** Compare two secrets in constant time (both hashed first, so their lengths do not show). */
@@ -440,6 +490,8 @@ function health(env, cfg, cors, now, A) {
     // calls it takes) and, with the ledger, a turn's end in counts (POST /v1/activity) and its visitor's pass — ids:
     // whether visitors have ids at all (notice: unless they switch it off; optin: once they switch it on; off: none)
     activity: { turn: true, ...(A?.L ? { beacon: true, ids: A.lcfg.ids } : {}) },
+    // a signed-in person's pass needed for what spends the service (X-Tao-Account: the site gives it, POST /auth/pass)
+    accounts: cfg.accounts,
     limits: { per_minute: cfg.chat.perMinute, per_day: cfg.chat.perDay, tokens_per_day: cfg.chat.tokensPerDay,
       // a model counted in questions, not calls: questions per visitor per day
       ...(second ? { questions: { [second.publicModel]: second.questions.perDay } } : {}) },
@@ -513,7 +565,7 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   // the page asks for no thinking (a question about who answers): none is to reach the browser, whatever the model sends
   const noReasoning = body.thinking?.type === "disabled";
 
-  const who = await caller(request, deps.now());
+  const who = await caller(request, deps.now(), A?.account);
   // tokens charged now from the request's size (about three bytes a token), reconciled when the answer's usage is known
   const reserve = Math.ceil(raw.length / 3);
   let gate;
@@ -949,7 +1001,7 @@ async function secondChat(request, env, cfg, cors, deps, s, { body, raw, shape, 
   const o = cfg.openai;
   const payload = JSON.stringify(openaiBody(body, o.model, cfg.maxTokens, o.minOutput));
   const noReasoning = body.thinking?.type === "disabled";
-  const who = await caller(request, deps.now());
+  const who = await caller(request, deps.now(), A?.account);
   const q = await questionOf(request, body.messages);
   const reserve = Math.ceil(raw.length / 3);
   let gate;
@@ -1321,7 +1373,7 @@ async function intake(request, cfg, cors, allowed, deps, s, A, how) {
   let gate;
   try {
     // counted by what it weighs too (its bytes as sent, charged as the limiter charges a call's tokens)
-    gate = await deps.gate({ who: await caller(request, deps.now()), kind: how.kind, limits: how.limits, fp: s?.fp, a, cfg: s?.cfg,
+    gate = await deps.gate({ who: await caller(request, deps.now(), A?.account), kind: how.kind, limits: how.limits, fp: s?.fp, a, cfg: s?.cfg,
       served: how.served?.(record), reserve: new TextEncoder().encode(raw).length });
   } catch (err) {
     console.error("gate", err?.name || "Error");
@@ -1525,7 +1577,7 @@ async function sponsor(request, env, cfg, cors, allowed, deps, s, A) {
   const a = s ? assess(s.fp, { route: "sponsor", origins: cfg.origins, ownPrefix: s.cfg.ownPrefix }) : null;
   let gate;
   try {
-    gate = await deps.gate({ who: await caller(request, deps.now()), kind: "sponsor", limits: cfg.sponsorLimits, fp: s?.fp, a, cfg: s?.cfg });
+    gate = await deps.gate({ who: await caller(request, deps.now(), A?.account), kind: "sponsor", limits: cfg.sponsorLimits, fp: s?.fp, a, cfg: s?.cfg });
   } catch (err) {
     console.error("gate", err?.name || "Error");
     return error(503, "赞助暂时无法提交，请稍后再试", "sponsor_unavailable", { ...cors, "Retry-After": "60" });

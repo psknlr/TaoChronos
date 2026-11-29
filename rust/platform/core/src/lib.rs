@@ -16,6 +16,8 @@ pub mod identity;
 pub mod keys;
 pub mod mail;
 pub mod models;
+pub mod pass;
+pub mod password;
 pub mod quota;
 pub mod sql;
 pub mod time;

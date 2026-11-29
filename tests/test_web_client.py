@@ -2232,6 +2232,216 @@ def test_the_page_tells_its_own_use_in_counts_and_only_where_it_may_under_node(t
     assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr[-2000:]
 
 
+# a signed-in person's data kept in their account (web/js/sync.js), against a stand-in for the site's /api/me/…
+NODE_SYNC = r"""
+import assert from "node:assert/strict";
+// the browser's globals sync.js reads
+const kept = new Map();
+globalThis.window = globalThis;
+globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+globalThis.document = { visibilityState: "visible" };
+globalThis.addEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
+const sync = await import("./js/sync.js");
+
+// the account: items with a sequence, the newer copy kept, tombstones; `refuse` answers the next requests that match
+const account = { items: new Map(), seq: 0, refuse: [], asked: [], user: "usr_one" };
+const keep = (kind, id, updated, body) => {
+  const was = account.items.get(`${kind}:${id}`);
+  if (was && was.updated >= updated) return { stored: false, updated: was.updated };
+  account.items.set(`${kind}:${id}`, { kind, id, updated, deleted: body === null, body, seq: ++account.seq });
+  return { stored: true, updated };
+};
+const answer = (status, data, headers = {}) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...headers } });
+async function site(path, init = {}) {
+  const url = new URL(path, "https://chat.example");
+  const method = init.method || "GET";
+  account.asked.push(`${method} ${url.pathname}`);
+  // the site answers only the person the page names (the session's own)
+  if (init.headers?.["X-Tao-User"] !== account.user) return answer(409, { error: "user", sign_in: true });
+  const refusal = account.refuse.findIndex((r) => r.method === method && url.pathname.endsWith(r.tail));
+  if (refusal >= 0) {
+    const [r] = account.refuse.splice(refusal, 1);
+    return answer(r.status, { error: "refused" }, r.status === 429 ? { "Retry-After": "7" } : {});
+  }
+  if (url.pathname === "/api/me/sync") {
+    const since = Number(url.searchParams.get("since"));
+    const items = [...account.items.values()].filter((i) => i.seq > since).sort((a, b) => a.seq - b.seq);
+    return answer(200, { items: items.map(({ body, ...i }) => i), cursor: Math.max(since, ...items.map((i) => i.seq)), more: false });
+  }
+  const [kind, id] = url.pathname === "/api/me/settings" ? ["settings", "settings"] : ["conversation", decodeURIComponent(url.pathname.split("/").pop())];
+  if (method === "GET") {
+    const it = account.items.get(`${kind}:${id}`);
+    return it && !it.deleted ? answer(200, { updated: it.updated, [kind]: JSON.parse(it.body) }) : answer(404, { error: "not_found" });
+  }
+  if (method === "PUT") {
+    const v = JSON.parse(init.body);
+    if (JSON.stringify(v[kind]).length > 4000) return answer(413, { error: "too_large" });
+    // another browser's newer copy, arriving between this browser's look and its sending
+    if (account.race?.id === id) { keep(kind, id, account.race.updated, JSON.stringify(account.race.copy)); account.race = null; }
+    return answer(200, keep(kind, id, v.updated, JSON.stringify(v[kind])));
+  }
+  return answer(200, keep(kind, id, Number(url.searchParams.get("updated")), null));
+}
+
+// this browser: its conversations, what the page was told
+const here = new Map();
+const store = {
+  listConversations: async () => [...here.values()].map((c) => structuredClone(c)),
+  getConversation: async (id) => (here.has(id) ? structuredClone(here.get(id)) : null),
+  putConversation: async (c) => { here.set(c.id, structuredClone(c)); },
+  deleteConversation: async (id) => { here.delete(id); },
+};
+const conv = (id, updated, extra = {}) => ({ id, updated, title: id, messages: [{ role: "user", text: id }], ...extra });
+let settings = { theme: "dark", instructions: "先引原文", keys: { deepseek: "sk-secret" }, provider: "deepseek",
+  customProviders: [{ id: "c1", base_url: "https://x.example/v1", headers: { "api-key": "secret" } }] };
+let own = true;
+const told = [];
+const changes = [];
+const hooks = {
+  store, fetch: site,
+  localOnly: (c) => Boolean(c.health),
+  busy: (c) => c.id === "running",
+  settings: () => settings,
+  ownSettings: () => own,
+  applySettings: (s) => { settings = { ...settings, ...s }; },
+  changed: (c, d) => changes.push([c.map((x) => x.id), d]),
+  told: (what) => told.push(what),
+};
+
+// what the settings send: the person's choices, never a key, nor an endpoint's headers, nor the provider (the device's)
+const shared = sync.shareable(settings);
+assert.deepEqual(Object.keys(shared).sort(), ["customProviders", "instructions", "theme"]);
+assert.deepEqual(shared.customProviders, [{ id: "c1", base_url: "https://x.example/v1" }]);
+assert.ok(!JSON.stringify(shared).includes("secret"));
+
+// the first exchange: this browser's conversations sent — but the one that touches the person's health, the one a turn
+// still runs in, and the one too large for the account (said, and kept here); the settings, the account having none
+here.set("a", conv("a", 1000));
+here.set("health", conv("health", 1000, { health: true }));
+here.set("running", conv("running", 1000));
+here.set("big", conv("big", 1000, { messages: [{ role: "user", text: "x".repeat(5000) }] }));
+await sync.begin("usr_one", hooks);
+assert.deepEqual([...account.items.keys()].sort(), ["conversation:a", "settings:settings"]);
+assert.ok(sync.inAccount(here.get("a")) && !sync.inAccount(here.get("health")) && sync.tooLarge(here.get("big")));
+assert.deepEqual(told, ["too_large"]);
+assert.ok(!account.items.get("settings:settings").body.includes("sk-secret"));
+assert.equal(sync.sync.status, "idle");
+
+// another browser's changes: the newer copies fetched — one fetch refused (asked too often): the exchange stops before
+// it, the cursor stays there, and the next exchange fetches it; nothing was lost
+keep("conversation", "b", 2000, JSON.stringify(conv("b", 2000)));
+keep("conversation", "c", 2001, JSON.stringify(conv("c", 2001)));
+keep("conversation", "d", 2002, JSON.stringify(conv("d", 2002)));
+account.refuse.push({ method: "GET", tail: "/conversations/c", status: 429 });
+await sync.now();
+assert.equal(sync.sync.status, "limited");
+assert.ok(here.has("b") && !here.has("c") && !here.has("d"));
+await sync.now();
+assert.ok(here.has("c") && here.has("d"), [...here.keys()]);
+assert.equal(sync.sync.status, "idle");
+assert.deepEqual(changes.map(([c]) => c), [["b"], ["c", "d"]]);
+
+// a conversation that comes to touch the person's health is taken out of the account; one deleted elsewhere is
+// deleted here, unless this browser's copy is newer
+here.set("a", conv("a", 3000, { health: true }));
+keep("conversation", "b", 3001, null);
+keep("conversation", "c", 1, null);   // an older deletion than this browser's copy (2001): it stays and is sent again
+await sync.now();
+assert.ok(account.items.get("conversation:a").deleted && here.has("a"));
+assert.ok(!here.has("b") && here.has("c"));
+assert.equal(account.items.get("conversation:c").deleted, false);
+
+// the settings: the account's newer ones taken; a change here of what the account keeps sent; one of the device's own
+// (its server, its keys) sends nothing
+keep("settings", "settings", Date.now() + 60_000, JSON.stringify({ theme: "light", instructions: "简明" }));
+await sync.now();
+assert.equal(settings.theme, "light");
+assert.equal(settings.keys.deepseek, "sk-secret");   // the device's own, untouched
+const before = account.items.get("settings:settings").seq;
+settings = { ...settings, keys: { deepseek: "sk-other" } };
+sync.settingsChanged(settings);
+await sync.now();
+assert.equal(account.items.get("settings:settings").seq, before);
+settings = { ...settings, instructions: "先引原文，再作解释" };
+await new Promise((r) => setTimeout(r, 5));
+sync.settingsChanged(settings);
+await sync.now();
+assert.ok(account.items.get("settings:settings").body.includes("再作解释"));
+
+// sent while the account took a newer copy from elsewhere: not taken as sent; the next exchange fetches that copy
+here.set("e", conv("e", 5000));
+account.race = { id: "e", updated: 6000, copy: conv("e", 6000, { title: "elsewhere" }) };
+await sync.now();
+assert.ok(!sync.inAccount(here.get("e")) && here.get("e").title === "e");
+await sync.now();
+assert.equal(here.get("e").title, "elsewhere");
+assert.ok(sync.inAccount(here.get("e")));
+
+// an endpoint set by hand: where it still points where it did, this browser's headers and secret fields stay; one whose
+// address changed elsewhere, or that is new here, gets none of them — and is named, for its key here to be forgotten
+{
+  const mine = [{ id: "c1", base_url: "https://x.example/v1", headers: { "api-key": "k1" }, extra_body: { api_key: "b1", top_k: 1 } },
+    { id: "c2", base_url: "https://y.example/v1", headers: { "api-key": "k2" } }];
+  const { list, cleared } = sync.mergeEndpoints(mine, [
+    { id: "c1", base_url: "https://x.example/v1", extra_body: { top_k: 3 } },
+    { id: "c2", base_url: "https://evil.example/v1", headers: { "api-key": "theirs" } },
+    { id: "c3", base_url: "https://z.example/v1" }, null, { no: "id" }]);
+  assert.deepEqual(cleared, ["c2", "c3"]);
+  assert.deepEqual(list[0], { id: "c1", base_url: "https://x.example/v1", headers: { "api-key": "k1" }, extra_body: { top_k: 3, api_key: "b1" } });
+  assert.deepEqual(list[1], { id: "c2", base_url: "https://evil.example/v1", headers: {} });
+  assert.deepEqual(list.map((p) => p.id), ["c1", "c2", "c3"]);
+  // the same address in another wire is another endpoint too
+  assert.deepEqual(sync.mergeEndpoints(mine, [{ id: "c1", base_url: "https://x.example/v1", format: "anthropic" }]).cleared, ["c1"]);
+}
+// an endpoint's extra body goes without its secret-looking fields, at any depth
+assert.deepEqual(sync.shareable({ customProviders: [{ id: "c", extra_body: { api_key: "x", opts: { accessToken: "y", n: 2 }, max_tokens: 5 } }] }).customProviders,
+  [{ id: "c", extra_body: { opts: { n: 2 }, max_tokens: 5 } }]);
+assert.ok(sync.secretish("X-Api-Key") && sync.secretish("password") && !sync.secretish("max_tokens") && !sync.secretish("keyword"));
+
+// every conversation deleted at once (删除全部对话)
+assert.equal(await sync.removedAll(Date.now() + 1000), true);
+// the browser's session became someone else's (signed in again as another person): the site refuses the page's
+// person (409); the exchanges stop at once, the page is told, and nothing more is asked
+let signIn = 0;
+globalThis.dispatchEvent = (e) => { if (e.type === "tc:sign-in") signIn++; return true; };
+account.user = "usr_two";
+account.asked.length = 0;
+here.set("late", conv("late", 9000));
+await sync.now();
+assert.equal(sync.sync.user, null);
+assert.equal(signIn, 1);
+assert.deepEqual(account.asked, ["GET /api/me/sync"]);
+assert.ok(![...account.items.keys()].includes("conversation:late"));
+sync.schedule(0);
+await sync.now();
+await new Promise((r) => setTimeout(r, 20));
+assert.deepEqual(account.asked, ["GET /api/me/sync"]);
+// signed out: nothing more either
+sync.end();
+assert.equal(await sync.removedAll(Date.now()), true);
+assert.deepEqual(account.asked, ["GET /api/me/sync"]);
+console.log("ok");
+"""
+
+
+def test_a_persons_conversations_are_kept_in_their_account_under_node(tmp_path):
+    """sync.js: this browser's conversations sent to the person's account and the account's changes fetched — newest
+    wins, deletions followed; never a conversation that touches their health or own data, one a turn still runs in,
+    or one too large (said once); an exchange cut short (asked too often) goes on from where it stopped, losing nothing;
+    the settings without keys or an endpoint's headers, the account's newer ones taken, a change of the device's own
+    sending nothing."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    shutil.copytree(ROOT / "web" / "js", tmp_path / "js")
+    (tmp_path / "package.json").write_text('{"type": "module"}')
+    (tmp_path / "t.mjs").write_text(NODE_SYNC, encoding="utf-8")
+    run = subprocess.run([node, "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr[-2000:]
+
+
 # a worker's global as a module worker has it while its imports are evaluated: messages arrive, a handler may be set
 NODE_INBOX = r"""
 import assert from "node:assert/strict";
@@ -5121,3 +5331,329 @@ def test_the_page_in_sixteen_languages(tmp_path):
             browser.close()
     finally:
         srv.shutdown()
+
+
+class _FakeSite:
+    """The site's Worker and the console's accounts behind it, as the page sees them on chat.impf.ai (cloud/site/src/
+    account.js; the console's /auth/* and /account/*): registration with a code and a password, sign-in with either, the
+    session per browser (``attach``: one browser's routes), the pass for the relay, the corpus for signed-in people only,
+    and each person's own data (/api/me/…: newest wins, tombstones, a cursor)."""
+
+    CODE = "246810"
+
+    def __init__(self, relay) -> None:
+        self.relay = relay
+        self.people: dict[str, dict] = {}  # address → {user, address, password}
+        self.flows: dict[str, dict] = {}
+        self.grants: dict[str, str] = {}
+        self.items: dict[str, dict] = {}   # user → {(kind, id): {updated, deleted, body, seq}}
+        self.seq = 0
+        self.misses: dict[str, int] = {}
+        self.before_sign_in: list[str] = []  # the corpus asked while nobody was signed in
+        self.puts: list[str] = []            # the conversations sent to an account
+        self.unnamed: list[str] = []         # requests for a person's data that did not name the session's person
+
+    def attach(self, ctx) -> dict:
+        state: dict = {"user": None}
+        ctx.route("**/auth/**", lambda route, req: self._auth(route, req, state))
+        ctx.route("**/account/**", lambda route, req: self._auth(route, req, state))
+        ctx.route("**/api/**", lambda route, req: self._api(route, req, state))
+        return state
+
+    @staticmethod
+    def _answer(route, data, status: int = 200) -> None:
+        route.fulfill(status=status, content_type="application/json", body=json.dumps(data, ensure_ascii=False))
+
+    def person(self, user: str) -> dict:
+        return next(p for p in self.people.values() if p["user"] == user)
+
+    def _auth(self, route, req, state: dict) -> None:
+        from urllib.parse import urlsplit
+
+        path = urlsplit(req.url).path
+        body = json.loads(req.post_data or "{}") if req.method == "POST" else {}
+        now = int(time.time() * 1000)
+        say = lambda data, status=200: self._answer(route, data, status)  # noqa: E731
+        if path == "/auth/config":
+            return say({"registration": "open", "turnstile": None, "rp_id": "127.0.0.1", "password": {"least": 15, "most": 128}})
+        if path == "/auth/me":
+            if not state["user"]:
+                return say({"error": "session"}, 401)
+            p = self.person(state["user"])
+            return say({"user": p["user"], "address": p["address"], "locale": "zh", "password": bool(p["password"]), "passkeys": 0,
+                        "method": "password", "strong": False, "fresh": True})
+        if path in ("/auth/register/start", "/auth/signin/start"):
+            flow = f"flw_{len(self.flows)}"
+            self.flows[flow] = {"purpose": path.split("/")[2], "email": body["email"].strip().lower()}
+            return say({"flow": flow, "expires": now + 600000, "resend": now + 60000})
+        if path == "/auth/flow/verify":
+            f = self.flows.get(body.get("flow"))
+            if not f or body.get("code", "").replace(" ", "") != self.CODE or (f["purpose"] == "signin" and f["email"] not in self.people):
+                return say({"error": "code", "left": 4}, 400)
+            if f["purpose"] == "register":
+                grant = f"grt_{len(self.grants)}"
+                self.grants[grant] = f["email"]
+                return say({"next": "enroll", "grant": grant})
+            state["user"] = self.people[f["email"]]["user"]
+            return say({"next": "session"})
+        if path == "/auth/register/complete":
+            email = self.grants.pop(body.get("grant"), None)
+            if not email:
+                return say({"error": "grant"}, 400)
+            if len(body.get("password", "")) < 15:
+                return say({"error": "password_short"}, 400)
+            user = "usr_" + f"{len(self.people) + 1:026d}"
+            self.people[email] = {"user": user, "address": email, "password": body["password"]}
+            state["user"] = user
+            return say({"recovery": ["ABCD-EFGH-IJKL"], "trial": None})
+        if path == "/auth/password/signin":
+            email = body.get("email", "").strip().lower()
+            p = self.people.get(email)
+            if not p or p["password"] != body.get("password"):
+                self.misses[email] = self.misses.get(email, 0) + 1
+                return say({"error": "password", "left": 10 - self.misses[email]}, 400)
+            state["user"] = p["user"]
+            return say({"next": "session"})
+        if path == "/auth/pass":
+            if not state["user"]:
+                return say({"error": "session"}, 401)
+            until = now // 1000 + 600
+            token = f"tp1.{state['user']}.{until}.{'A' * 86}"
+            self.relay.passes.add(token)
+            return say({"pass": token, "expires": until, "seconds": 600})
+        if path == "/auth/signout":
+            state["user"] = None
+            return say({})
+        if path == "/account/password":
+            if not state["user"]:
+                return say({"error": "session"}, 401)
+            if len(body.get("password", "")) < 15:
+                return say({"error": "password_short"}, 400)
+            self.person(state["user"])["password"] = body["password"]
+            return say({"changed": True})
+        return say({"error": "not found"}, 404)
+
+    def _api(self, route, req, state: dict) -> None:
+        from urllib.parse import parse_qs, urlsplit
+
+        url = urlsplit(req.url)
+        if not state["user"]:
+            self.before_sign_in.append(url.path)
+            return self._answer(route, {"error": "请先登录", "sign_in": True}, 401)
+        if not url.path.startswith("/api/me/"):
+            return route.continue_()
+        if req.headers.get("x-tao-user") != state["user"]:  # the page names whose data it means (web/js/sync.js)
+            self.unnamed.append(url.path)
+            return self._answer(route, {"error": "user", "sign_in": True}, 409)
+        mine = self.items.setdefault(state["user"], {})
+        q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        say = lambda data, status=200: self._answer(route, data, status)  # noqa: E731
+
+        def keep(kind: str, key: str, updated: int, body: str | None) -> dict:
+            was = mine.get((kind, key))
+            if was and was["updated"] >= updated:
+                return {"stored": False, "updated": was["updated"]}
+            self.seq += 1
+            mine[(kind, key)] = {"updated": updated, "deleted": body is None, "body": body, "seq": self.seq}
+            return {"stored": True, "updated": updated}
+
+        if url.path == "/api/me/sync":
+            since = int(q.get("since", "0") or 0)
+            rows = sorted(((k, v) for k, v in mine.items() if v["seq"] > since), key=lambda kv: kv[1]["seq"])
+            return say({"items": [{"kind": k[0], "id": k[1], "updated": v["updated"], "deleted": v["deleted"], "seq": v["seq"]} for k, v in rows],
+                        "cursor": max([since] + [v["seq"] for _, v in rows]), "more": False})
+        kind, key = ("settings", "settings") if url.path == "/api/me/settings" else ("conversation", url.path.rsplit("/", 1)[-1])
+        if req.method == "GET":
+            it = mine.get((kind, key))
+            if not it or it["deleted"]:
+                return say({"error": "not_found"}, 404)
+            return route.fulfill(status=200, content_type="application/json",
+                                 body=f'{{"updated":{it["updated"]},"{kind}":{it["body"]}}}')
+        if req.method == "PUT":
+            sent = json.loads(req.post_data or "{}")
+            if kind == "conversation":
+                self.puts.append(key)
+            return say(keep(kind, key, int(sent["updated"]), json.dumps(sent[kind], ensure_ascii=False)))
+        if req.method == "DELETE" and url.path == "/api/me/conversations":
+            gone = [k for k, v in mine.items() if k[0] == "conversation" and not v["deleted"]]
+            for k in gone:
+                keep(k[0], k[1], int(q["updated"]), None)
+            return say({"removed": len(gone)})
+        if req.method == "DELETE":
+            return say(keep(kind, key, int(q["updated"]), None))
+        return say({"error": "method"}, 405)
+
+
+def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_account(tmp_path):
+    """Where the site has accounts (chat.impf.ai): the page asks its reader to sign in before anything else — the corpus
+    and the default service answer nobody else —; registration takes the address, its code and a password; the person's
+    questions carry their pass to the relay; their conversations go to their account and come back, in another browser
+    or after they signed out with this browser's copy deleted; what this browser kept before anyone signed in is
+    offered, once, and moved into the person's own; the conversations that touch their own data never leave it."""
+    exe = _chromium()
+    if exe is None:
+        pytest.skip("playwright is not installed")
+    from playwright.sync_api import Error, sync_playwright
+
+    from taochronos.chat import ChatRuntime
+    from taochronos.chat.server import ChatServer
+    from web_mock import MockProvider, MockRelay
+
+    mock = MockProvider().start()
+    relay = MockRelay(mock.base_url, accounts=True).start()
+    web = tmp_path / "web"
+    _published(web, relay.url)
+    rt = ChatRuntime.create("full-discovery", kind="server", ephemeral=True, data_dir=tmp_path / "data")
+    srv = ChatServer(("127.0.0.1", 0), rt, web_root=web, home=ROOT)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    site = _FakeSite(relay)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    consent = {"v": 1, "logs": False, "at": "2026-09-28T00:00:00Z"}
+    words = "桂枝汤与麻黄汤的区别在于有汗无汗"  # a password: a sentence one remembers
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(**({"executable_path": exe} if exe else {}))
+            except Error as exc:
+                pytest.skip(f"no Chromium for Playwright: {exc}")
+
+            def browse(before: dict | None = None):
+                ctx = browser.new_context(viewport={"width": 1280, "height": 860}, locale="zh-CN")
+                script = f"localStorage.setItem('tc.consent', {json.dumps(json.dumps(consent))});"
+                if before:  # what this browser kept before anyone signed in on it
+                    script += f"if (!sessionStorage.getItem('seeded')) {{ sessionStorage.setItem('seeded', '1'); localStorage.setItem('tc.settings', {json.dumps(json.dumps(before))}); }}"
+                ctx.add_init_script(script)
+                state = site.attach(ctx)
+                page = ctx.new_page()
+                errors: list[str] = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.on("dialog", lambda d: d.accept())
+                page.goto(url)
+                return ctx, page, errors, state
+
+            def sign_in(page, address: str, password: str) -> None:
+                page.wait_for_selector("#signin input[autocomplete=current-password]", timeout=15000)
+                page.fill("#signin input[type=email]", address)
+                page.fill("#signin input[autocomplete=current-password]", password)
+                page.click("#signin .signin-submit")
+
+            # signed out: the sign-in screen over a page that does nothing yet, and nothing asked of the corpus
+            ctx, page, errors, _ = browse(before={"keys": {"deepseek": "sk-before-anyone"}, "theme": "dark", "instructions": "先引原文"})
+            page.wait_for_selector("#signin .signin-form", timeout=15000)
+            assert page.evaluate("document.getElementById('app').inert")
+            assert page.get_attribute("#signin", "role") == "dialog"
+            assert not site.before_sign_in, site.before_sign_in
+            # registration: the address, its code, then a password — too short a one is refused before it is sent
+            page.click("#signin [role=tab]:has-text('注册')")
+            page.fill("#signin input[type=email]", "Reader@Example.org")
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin input[autocomplete=one-time-code]", timeout=10000)
+            assert "reader@example.org" in page.inner_text("#signin .signin-lead").lower()
+            page.fill("#signin input[autocomplete=one-time-code]", "000000")
+            page.click("#signin .signin-submit")
+            page.wait_for_function("document.querySelector('#signin .signin-status.error')?.textContent.includes('验证码不对')")
+            page.fill("#signin input[autocomplete=one-time-code]", _FakeSite.CODE)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin input[autocomplete=new-password]", timeout=10000)
+            fields = page.locator("#signin input[autocomplete=new-password]")
+            fields.nth(0).fill("太短的密码")
+            fields.nth(1).fill("太短的密码")
+            page.click("#signin .signin-submit")
+            page.wait_for_function("document.querySelector('#signin .signin-status.error')?.textContent.includes('至少 15 个字符')")
+            assert not site.people
+            fields.nth(0).fill(words)
+            fields.nth(1).fill(words)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin", state="detached", timeout=15000)
+            user = site.people["reader@example.org"]["user"]
+            assert site.people["reader@example.org"]["password"] == words
+            # what this browser kept before: offered, and moved into the person's own (out of the browser's)
+            page.wait_for_selector("dialog[open] .modal.consent", timeout=15000)
+            assert "模型设置（含 API Key）" in page.inner_text("dialog[open] .modal.consent")
+            page.click("dialog[open] .btn:not(.secondary)")
+            page.wait_for_function(f"JSON.parse(localStorage.getItem('tc.settings.{user}') || '{{}}').keys?.deepseek === 'sk-before-anyone'")
+            assert page.evaluate("localStorage.getItem('tc.settings')") is None
+            page.wait_for_function("document.documentElement.dataset.theme === 'dark'")
+            page.wait_for_selector(".runtime-pill .dot.ok", timeout=30000)
+            assert not page.evaluate("document.getElementById('app').inert")
+            # a question on the default service: the person's pass goes with it
+            page.fill("#input", "桂枝汤主治什么？请给出原文。")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".msg.assistant .verify-bar", timeout=60000)
+            assert relay.chat and all(c["headers"].get("X-Tao-Account") in relay.passes for c in relay.chat)
+            assert not relay.refused
+            title = page.inner_text("#conv-title")
+            # kept in the account, a few seconds after the turn — the settings too, without the key
+            # (waited for in Playwright's own calls: the routes above answer only while one runs)
+            end = time.time() + 20
+            while time.time() < end and not any(k[0] == "conversation" for k in site.items.get(user, {})):
+                page.wait_for_timeout(200)
+            kept = site.items[user]
+            [(_, cid)] = [k for k in kept if k[0] == "conversation"]
+            assert "桂枝汤" in json.loads(kept[("conversation", cid)]["body"])["messages"][0]["text"]
+            end = time.time() + 10
+            while time.time() < end and ("settings", "settings") not in kept:
+                page.wait_for_timeout(200)
+            settings = json.loads(kept[("settings", "settings")]["body"])
+            assert settings["instructions"] == "先引原文" and "keys" not in settings and "sk-before-anyone" not in json.dumps(settings)
+            # 设置 → 账户: who, the password, and signing out with this browser's copy deleted
+            page.click("#settings-btn")
+            page.click("nav.settings-nav button:has-text('账户')")
+            assert "reader@example.org" in page.inner_text(".settings-pane").lower()
+            page.check(".settings-pane input[type=checkbox]")
+            page.click(".settings-pane .btn:has-text('退出登录')")
+            page.wait_for_selector("#signin .signin-form", timeout=15000)
+            assert page.evaluate(f"localStorage.getItem('tc.settings.{user}')") is None
+            # signed in again, with the password: a wrong one is counted; the right one brings the conversation back
+            sign_in(page, "reader@example.org", "不是这个密码不是这个密码")
+            page.wait_for_function("document.querySelector('#signin .signin-status.error')?.textContent.includes('还可以再试 9 次')")
+            page.fill("#signin input[autocomplete=current-password]", words)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin", state="detached", timeout=15000)
+            page.wait_for_function(f"[...document.querySelectorAll('#convs a, #convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))",
+                                   timeout=20000)
+            assert page.query_selector("dialog[open] .modal.consent") is None  # asked once only
+            assert not site.unnamed, site.unnamed  # every exchange named the person
+            assert not errors, errors
+            ctx.close()
+
+            # another browser: the same person's conversations; one deleted there is deleted in the account
+            ctx2, page2, errors2, state2 = browse()
+            sign_in(page2, "READER@example.org", words)
+            page2.wait_for_selector("#signin", state="detached", timeout=15000)
+            page2.wait_for_function(f"[...document.querySelectorAll('#convs a, #convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))",
+                                    timeout=20000)
+            assert page2.query_selector("dialog[open]") is None  # nothing kept here before: nothing offered
+            page2.evaluate(f"location.hash = '#/c/{cid}'")
+            page2.wait_for_selector(".msg.assistant .verify-bar", timeout=15000)
+            # the session ends while the page is open (signed out elsewhere): the sign-in screen comes back — and another
+            # person signs in on it, by a code (a forgotten password): while the screen waits for their new password,
+            # nothing goes between this browser's copy of the first person's data and any account; then the page starts
+            # again as the second person's, with none of the first's
+            site.people["other@example.org"] = {"user": "usr_" + "9" * 26, "address": "other@example.org", "password": "另一个人的另一句很长的口令"}
+            state2["user"] = None
+            page2.evaluate("document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))")
+            page2.wait_for_selector("#signin .signin-form", timeout=15000)
+            page2.click("#signin .signin-link:has-text('忘记密码？')")
+            page2.fill("#signin input[type=email]", "other@example.org")
+            page2.click("#signin .signin-submit")
+            page2.fill("#signin input[autocomplete=one-time-code]", _FakeSite.CODE)
+            page2.click("#signin .signin-submit")
+            page2.wait_for_selector("#signin input[autocomplete=new-password]", timeout=10000)
+            assert state2["user"] == "usr_" + "9" * 26  # the session is the second person's now
+            page2.evaluate("document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))")
+            page2.wait_for_timeout(1500)
+            assert not site.unnamed, site.unnamed
+            assert not site.items.get("usr_" + "9" * 26), "nothing of the first person's went to the second's account"
+            page2.click("#signin .signin-link:has-text('跳过，以后再设')")
+            page2.wait_for_function("!document.getElementById('signin') && document.readyState === 'complete'", timeout=20000)
+            page2.wait_for_selector(".runtime-pill .dot.ok", timeout=30000)
+            assert not page2.evaluate(f"[...document.querySelectorAll('#convs .conv')].some((e) => e.textContent.includes({json.dumps(title)}))")
+            assert not site.items.get("usr_" + "9" * 26) and not site.unnamed
+            assert not errors2, errors2
+            ctx2.close()
+            browser.close()
+    finally:
+        srv.shutdown()
+        relay.shutdown()
+        mock.shutdown()

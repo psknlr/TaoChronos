@@ -353,12 +353,13 @@ def test_the_site_carries_the_licences_credits_and_not_the_book_lists(tmp_path):
 
 def test_the_worker_runs_only_for_the_pages_and_the_api():
     """On the Workers Free plan every request the Worker answers counts (100,000 a day): the site's files are served
-    without it — free and unmetered — with the headers of _headers; the pages (http → https) and the API with its own."""
+    without it — free and unmetered — with the headers of _headers; the pages (http → https), the API with its own, and
+    the sign-in it passes to the console (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)."""
     config = tomllib.loads((ROOT / "cloud" / "site" / "wrangler.toml").read_text(encoding="utf-8"))
     first = set(config["assets"]["run_worker_first"])
     pages = sorted(p.name for p in (ROOT / "web").glob("*.html"))
     # a page is asked for at its .html address and at the one without it (the assets redirect the first to the second)
-    assert pages and first == {"/api/*", *(f"/{p}" for p in pages),
+    assert pages and first == {"/api/*", "/auth/*", "/account", "/account/*", *(f"/{p}" for p in pages),
                                *("/" if p == "index.html" else f"/{p.removesuffix('.html')}" for p in pages)}
     rules = [line.strip() for line in (ROOT / "cloud" / "site" / "_headers").read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.startswith("#")]

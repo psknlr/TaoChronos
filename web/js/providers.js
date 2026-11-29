@@ -154,17 +154,38 @@ export const allProviders = (settings) => {
 /** @param {string} id @param {Settings} [settings] @returns {Provider} */
 export const providerById = (id, settings) => allProviders(settings).find((p) => p.id === id) || providers[0];
 
-/** @returns {Settings} */
-export function loadSettings() {
-  const saved = /** @type {Partial<Settings>} */ (storage.get("tc.settings", {}) || {});
+/** Where the settings are kept: the browser's own (where nobody signs in, and what was kept before anyone did here), or
+ * a signed-in person's (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md) — so that the next
+ * person to sign in on this browser finds neither the keys nor the choices of the one before. */
+export const BROWSER_SETTINGS = "tc.settings";
+let SETTINGS = BROWSER_SETTINGS;
+/** @param {string | null} user  a signed-in person, or nobody (the browser's own) */
+export const settingsKey = (user) => (user ? `${BROWSER_SETTINGS}.${user}` : BROWSER_SETTINGS);
+/** The settings kept from now on: this person's.  @param {string | null} user */
+export function useSettingsOf(user) {
+  SETTINGS = settingsKey(user);
+}
+
+/** @param {Partial<Settings> | null} [saved] the settings as kept (this person's, unless given) @returns {Settings} */
+export function loadSettings(saved = null) {
+  saved = /** @type {Partial<Settings>} */ (saved || storage.get(SETTINGS, {}) || {});
   if (saved.maxTokens === OLD_DEFAULT) delete saved.maxTokens; // the old default, kept by an older page: as outputLimit decides
   return { ...DEFAULTS, ...saved, models: { ...(saved.models || {}) }, baseUrls: { ...(saved.baseUrls || {}) }, keys: { ...(saved.keys || {}) },
     customProviders: Array.isArray(saved.customProviders) ? saved.customProviders.map((c) => ({ ...c })) : [] };
 }
 
-/** @param {Settings} settings */
-export function saveSettings(settings) {
-  storage.set("tc.settings", settings);
+/** @type {((settings: Settings) => void) | null} */
+let saved = null;
+/** What is told of each change the page saves (sync.js: the person's choices, to their account).
+ * @param {(settings: Settings) => void} fn */
+export function onSettingsSaved(fn) {
+  saved = fn;
+}
+
+/** @param {Settings} settings @param {{ quiet?: boolean }} [opts]  quiet: settings that came from the account */
+export function saveSettings(settings, { quiet = false } = {}) {
+  storage.set(SETTINGS, settings);
+  if (!quiet) saved?.(settings);
 }
 
 /** How a provider is named on the page: the default service by its own name (the page names no vendor behind it).

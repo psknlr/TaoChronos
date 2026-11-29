@@ -418,6 +418,50 @@ selected for the light and the dark surfaces and validated for colour-vision def
 light ones, a journal figure its black and white.  The model reads only the titles of the figures and tables the page
 shows (`charts_shown`, `tables_shown`), so it can point to them (见上方图 1、表 1) without spending its context on their data.
 
+## 登录与云端保存 — signing in, passwords, and the account's own data
+
+On **chat.impf.ai** the page is for signed-in people ([ADR 0040](adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)).
+The account is the developer console's (console.impf.ai, [ADR 0038](adr/0038-accounts-keys-and-credits.md)): the site's
+Worker passes `/auth/*` and `/account/*` to the console's Worker, so the session is an HttpOnly cookie of chat.impf.ai
+that no script reads, and the page asks its own origin (`web/js/account.js`).
+
+* **Before anything else** the page asks `GET /auth/me`.  Signed out (`401 session`), it shows the sign-in screen
+  (`web/js/view/signin.js`) over an inert page, and neither reads the person's conversations nor asks the site's server
+  until they have signed in.  `/auth/me` answered otherwise — a static host's 404, `taochronos serve` — means no
+  accounts: the page is what it always was, its data the browser's own.
+* **Signing in**: the address and the password; or a code mailed to the address (8 digits, ten minutes); or a passkey.
+  An account a passkey guards asks, after a password or a code, for one of its recovery codes.  **Registering**: the
+  address, its code, then a password — 15 to 128 characters, any script (a sentence one remembers), never one found in
+  a public breach (Have I Been Pwned, by the first five hex digits of its SHA-1).  **A forgotten password**: a code, then
+  a new password (the other browsers are signed out, the owner told by mail).  Turnstile stands before each step that
+  sends mail or tries a password.  Ten wrong passwords an address an hour, thirty tries a network: then the code.
+* **设置 → 账户**: who is signed in, the last sync and what stays in this browser alone, the password (set or changed, the
+  current one asked for — or, for an account a passkey guards, a passkey's touch on the console), the console for
+  passkeys and recovery codes, and signing out — with a box to delete this browser's copy (the conversations, the
+  settings and keys, 我的资料), for a shared computer.
+* **Kept in the account** (`web/js/sync.js`, the site's `/api/me/…`, one Durable Object per person): the conversations
+  and the settings that are a person's choices (models, instructions, theme, thinking, limits, endpoints set by hand
+  without their headers).  At sign-in, when the page comes back into view, every five minutes, and a few seconds after a
+  turn: what changed in the account since the page's cursor is fetched, what changed here is sent; of two copies the
+  newer wins; a deletion is a tombstone the other browsers follow; 删除全部对话 deletes them everywhere.  A conversation
+  of more than 8 MiB stays in the browser (said once); an account holds 256 MiB.
+* **Never in the account**: the model keys (the provider chosen is the device's, since its keys are), a custom
+  endpoint's headers and the secret-looking fields of its extra body, and every conversation that touches the person's
+  own data (我的资料) or health, or is a diet conversation — one that comes to touch them is taken out of the account.
+  我的资料 itself stays where it always was.  An endpoint whose address was changed in another browser loses this
+  browser's key and headers for it (they were for the old address), and the page says so.
+* **Whose data**: every exchange names the person (`X-Tao-User`); a session that has become someone else's is refused
+  (409) and the page stops exchanging until it is signed in again — as the same person it carries on, as another it
+  starts again as theirs.
+* **One browser, several people**: each person's conversations in a database of their own (`taochronos-u-<user>`), their
+  settings and keys under their own name (`tc.settings.<user>`).  What the browser kept before anyone signed in is
+  offered, once, to each person who signs in, and moved into the first one's who takes it.
+* **The default service** asks who is calling: each model call, record, feedback and sponsorship carries
+  `X-Tao-Account`, a ten-minute pass the console signs (Ed25519; the page asks for the next one two minutes before one
+  ends, and each round of a long turn carries the one current then).  The relay counts the free questions by account.
+  A session that ends while the page is open — the site or the relay answers 401 — brings the sign-in screen back; the
+  same person carries on where they were.
+
 ## 我的资料 — the user's own data
 
 A visitor may bring their own data — a clinic's prescriptions, case records, a survey, notes — as CSV, TSV, Excel

@@ -57,6 +57,15 @@ if [ -n "$deployed" ] && curl -A "$UA" -fsS -o /dev/null -H "$auth" "$api/worker
 else
   echo "::warning::the full corpus's container is not deployed: the site's API answers 503 and the page runs the 要籍语料 in the browser"
 fi
+# the accounts (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): the console Worker, when the
+# account has it — its sign-in passed on, the corpus and a person's data for a signed-in person (ACCOUNTS); without it
+# nobody signs in and the site is what it was
+if curl -A "$UA" -fsS -o /dev/null -H "$auth" "$api/workers/scripts/taochronos-console/settings" 2>/dev/null; then
+  printf '\n[[services]]\nbinding = "CONSOLE"\nservice = "taochronos-console"\n' >> wrangler.deploy.toml
+  echo "the accounts: taochronos-console (sign-in required)"
+else
+  echo "::warning::the console Worker is not deployed: nobody signs in, and the site is open as before (docs/platform.md)"
+fi
 # the D1 backup of the full corpus (docs/adr/0017-d1-backup.md): its databases (taochronos-d1-<k>, bound as D1_<k>) and,
 # once the d1 workflow has imported them all (it records the version in the KV namespace), D1_BACKUP: that version.
 # The Worker answers from them only when there is no container, and only while they hold that version.
