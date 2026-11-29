@@ -46,7 +46,7 @@ function consoleWorker({ down = false } = {}) {
 }
 
 /** The site with the console bound (or not), the corpus a plain object, each person's data a core of their own. */
-function site({ consoleBound = true, down = false, accounts, limits, limit } = {}) {
+function site({ consoleBound = true, down = false, accounts, limits, limit, ownerToken } = {}) {
   const corpus = [];
   const console_ = consoleWorker({ down });
   const env = {
@@ -54,6 +54,7 @@ function site({ consoleBound = true, down = false, accounts, limits, limit } = {
     CORPUS: { fetch: async (request) => { corpus.push({ url: request.url, headers: Object.fromEntries(request.headers) }); return Response.json({ name: "TaoChronos" }); } },
     ...(consoleBound ? { CONSOLE: console_ } : {}),
     ...(accounts ? { ACCOUNTS: accounts } : {}),
+    ...(ownerToken ? { LOG_EXPORT_TOKEN: ownerToken } : {}),
   };
   const stores = new Map();
   let t = T0;
@@ -289,4 +290,18 @@ test("an address's limit is counted before the console is asked whose a session 
   assert.equal(s.console.seen.length, asked, "a made-up session costs the console nothing once the address is over its limit");
   const fine = site({ limit: async () => true });
   assert.equal((await fine.call("/api/info", as(TOKEN_A))).status, 200);
+});
+
+test("the owner's check of a deploy passes the sign-in gate with the collector's token — its two paths only", async () => {
+  const token = "owner-collector-token-0123456789";
+  const s = site({ ownerToken: token });
+  const owner = (extra = {}) => ({ headers: { ...PAGE_FETCH, Authorization: `Bearer ${token}`, ...extra } });
+  assert.equal((await s.call("/api/info", owner())).status, 200);
+  assert.equal((await s.call("/api/call", { method: "POST", body: "{}", ...owner({ "Content-Type": "application/json" }) })).status, 200);
+  // no other path, no other token, and not a person's data
+  assert.equal((await s.call("/api/passage?id=x", owner())).status, 401);
+  assert.equal((await s.call("/api/info", { headers: { ...PAGE_FETCH, Authorization: "Bearer not-the-owners-token-at-all" } })).status, 401);
+  assert.equal((await s.call("/api/me/sync", owner())).status, 401);
+  // a site with no collector's token: nothing passes without a session
+  assert.equal((await site().call("/api/info", owner())).status, 401);
 });

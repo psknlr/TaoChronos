@@ -425,7 +425,7 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     if (s) note(s, route, 429);
     return json({ error: "请求太频繁，请稍候再试", rate_limited: true }, 429, { ...cors, "Retry-After": "60" });
   }
-  if (accountsOn(env)) {
+  if (accountsOn(env) && !(await ownersCheck(request, url, env))) {
     const user = await person(request, env, deps);
     if (user instanceof Response) return withCors(user, cors);
   }
@@ -487,6 +487,13 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
   res.headers.set("Content-Type", upstream.status >= 500 ? "application/json; charset=utf-8" : upstream.headers.get("Content-Type") || "application/json; charset=utf-8");
   for (const h of ["X-TC-Corpus", "Retry-After"]) if (upstream.headers.has(h)) res.headers.set(h, upstream.headers.get(h));
   return res;
+}
+
+/** The repository's own check of a deploy (cloud/site/deploy.sh): the API's description and one call, made with the
+ * owner's collector token (LOG_EXPORT_TOKEN, as the workflows read the records with) — what passes the sign-in gate
+ * without an account; no other path, and no other token, does. */
+async function ownersCheck(request, url, env) {
+  return (url.pathname === "/api/info" || url.pathname === "/api/call") && bearerOk(request, env.LOG_EXPORT_TOKEN || "");
 }
 
 /** The signed-in person a request is, or the answer that says why there is none: 401 to sign in, 503 when the console

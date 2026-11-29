@@ -60,8 +60,10 @@ fi
 # the accounts (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): the console Worker, when the
 # account has it — its sign-in passed on, the corpus and a person's data for a signed-in person (ACCOUNTS); without it
 # nobody signs in and the site is what it was
+accounts=0
 if curl -A "$UA" -fsS -o /dev/null -H "$auth" "$api/workers/scripts/taochronos-console/settings" 2>/dev/null; then
   printf '\n[[services]]\nbinding = "CONSOLE"\nservice = "taochronos-console"\n' >> wrangler.deploy.toml
+  grep -q '^ACCOUNTS = "off"' wrangler.deploy.toml || accounts=1
   echo "the accounts: taochronos-console (sign-in required)"
 else
   echo "::warning::the console Worker is not deployed: nobody signs in, and the site is open as before (docs/platform.md)"
@@ -142,10 +144,36 @@ test "$(curl -A "$UA" -s --max-time 30 -o /dev/null -w '%{http_code}' "http://$h
 curl -A "$UA" -fsS --max-time 30 -o /dev/null "$SITE_URL/runtime/boot.json"
 echo "$SITE_URL: HTTPS from Cloudflare, http redirected, the page and the browser runtime served"
 
+# ---------------------------------------------------------------- sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)
+# the console answers through the site (a console deployed meanwhile, by the platform workflow, is waited for), and the
+# corpus answers nobody signed out; this check passes the gate with the owner's collector token (site.js, ownersCheck)
+owner=()
+if [ "$accounts" = 1 ]; then
+  for i in $(seq 1 24); do
+    code=$(curl -A "$UA" -s -o "$work/me.json" -w '%{http_code}' --max-time 30 "$SITE_URL/auth/me" || true)
+    if [ "$code" = "401" ] && grep -q '"session"' "$work/me.json"; then break; fi
+    echo "sign-in through the console answers $code ($i)"; sleep 15
+  done
+  if ! grep -q '"session"' "$work/me.json" 2>/dev/null; then
+    echo "::error::$SITE_URL/auth/me does not reach the console's sign-in: deploy the console (the platform workflow) first, then this again (docs/platform.md, Part 12)"; exit 1
+  fi
+  code=$(curl -A "$UA" -s -o "$work/gate.json" -w '%{http_code}' --max-time 30 "$SITE_URL/api/info" || true)
+  if [ "$code" != "401" ] || ! grep -q '"sign_in"' "$work/gate.json"; then
+    echo "::error::$SITE_URL/api/info answers $code to a request with no session: the corpus is not behind sign-in"; exit 1
+  fi
+  echo "$SITE_URL: sign-in through the console, the corpus for signed-in people only"
+  token="$(printf '%s' "${LOG_EXPORT_TOKEN:-}" | tr -d '[:space:]')"
+  if [ "${#token}" -lt 16 ]; then
+    echo "::warning::no LOG_EXPORT_TOKEN: the full corpus behind sign-in is not checked from here"
+    exit 0
+  fi
+  owner=(-H "Authorization: Bearer $token")
+fi
+
 # ---------------------------------------------------------------- what its API says (this also wakes the full corpus)
 # the container starts on the first call: the first after a new image takes minutes
 for i in $(seq 1 8); do
-  code=$(curl -A "$UA" -s -o "$work/info.json" -w '%{http_code}' --max-time 240 "$SITE_URL/api/info" || true)
+  code=$(curl -A "$UA" -s -o "$work/info.json" -w '%{http_code}' --max-time 240 "${owner[@]}" "$SITE_URL/api/info" || true)
   if [ "$code" = "200" ]; then break; fi
   if [ "$code" = "503" ] && grep -q '"corpus": *"none"' "$work/info.json"; then break; fi
   echo "the full corpus answers $code ($i)"; sleep 30
@@ -163,7 +191,7 @@ assert c["kind"] == "full", c
 print(f"the full corpus{' (the D1 backup)' if info.get('backup') else ''}: {c['books']} books, {c['passages']:,} passages, "
       f"{info['tools']['offered']} tools")
 EOF
-curl -A "$UA" -fsS --max-time 300 -X POST -H "Content-Type: application/json" -H "Origin: $SITE_URL" \
+curl -A "$UA" -fsS --max-time 300 -X POST -H "Content-Type: application/json" -H "Origin: $SITE_URL" "${owner[@]}" \
   -d '{"name": "classics.search", "arguments": {"query": "桂枝汤", "k": 3}}' "$SITE_URL/api/call" -o "$work/call.json"
 python3 - "$work/call.json" <<'EOF'
 import json, sys
