@@ -430,8 +430,26 @@ const FORGET = {
  * @param {string} text */
 const weightOf = (text) => [...fingerprint(text)].reduce((a, c) => a + (/[\u3040-\u30ff\u3400-\ud7ff\uf900-\ufaff]/.test(c) ? 2 : 1), 0);
 const MIN_QUOTE = 8; // four characters of Chinese, eight letters of English: no memory rests on a word or two
-// a request to forget, in the person's words: what the model's taot__forget must quote
-const FORGET_WORDS = /忘掉|忘记|忘記|忘了吧|删掉|刪掉|删除|刪除|别记|別記|不要记|不要記|去掉|\bforget\b|\bdelete\b|\bremove\b|\berase\b|\bdon'?t remember\b|\bstop remembering\b/gi;
+// a request to forget, in the person's words — in any of the page's sixteen languages: what the model's taot__forget
+// must quote (the rules of extract.js read Chinese and English; in the other languages the model's tools are the way)
+const FORGET_WORDS = new RegExp([
+  "忘掉|忘记|忘記|忘了吧|删掉|刪掉|删除|刪除|别记|別記|不要记|不要記|去掉", // Chinese
+  "\\bforget\\b|\\bdelete\\b|\\bremove\\b|\\berase\\b|\\bdon'?t remember\\b|\\bstop remembering\\b",
+  "忘れて|忘れろ|忘れなさい|削除して|消して", // Japanese
+  "잊어|잊으|삭제|지워", // Korean
+  "ลืม|ลบ|ไม่ต้องจำ", // Thai
+  "भूल\\s*जा|हटा|मिटा", // Hindi
+  "विस्मर|मार्जय|अपनय", // Sanskrit
+  // French, Spanish, German, Russian, Arabic, Hebrew, Malay, Vietnamese: whole words
+  "(?<![\\p{L}\\p{M}])(?:oubli(?:e|ez|er)|supprim(?:e|ez|er)|effac(?:e|ez|er)"
+    + "|olvid(?:a|ad|e|en|ar)|olvíd(?:ate|alo|ala|elo|ela)|borr(?:a|ad|e|en|ar)|elimin(?:a|ad|e|en|ar)"
+    + "|vergiss|vergessen|lösch(?:e|en)?|entfern(?:e|en)?"
+    + "|забудь(?:те)?|забыть|удали(?:те|ть)?|сотри(?:те)?"
+    + "|انس[َى]?|انسي|احذف(?:ي)?|امسح(?:ي)?"
+    + "|שכח|תשכח(?:י)?|מחק|תמחק(?:י)?"
+    + "|lupakan|padam(?:kan)?|hapus(?:kan)?|buang(?:kan)?"
+    + "|quên|xóa|xoá|đừng nhớ)(?![\\p{L}\\p{M}])",
+].join("|"), "giu");
 
 /** Is `quote` in what the person wrote in this conversation (its words: case, spaces and punctuation aside), and long
  * enough to say something (MIN_QUOTE)?  The id of the message it is in, or "".  @param {Conversation} conv @param {string} quote */
@@ -511,7 +529,7 @@ export async function call(name, args, turn) {
     if (count.forgot >= MOST_A_TURN) return fail(`at most ${MOST_A_TURN} memories a turn`);
     // the person's own request to forget, which names what is forgotten: never the model's choice of what to forget
     const request = String(a.quote || "");
-    if (!said(conv, request) || !new RegExp(FORGET_WORDS.source, "i").test(request)) {
+    if (!said(conv, request) || !new RegExp(FORGET_WORDS.source, "iu").test(request)) {
       return fail("quote the user's own request to forget, copied exactly from their message: only what their words name is forgotten", "quote");
     }
     let gone = matching(request.replace(FORGET_WORDS, " "));
@@ -618,6 +636,14 @@ export async function feedback(conv, reasons, unnamed) {
 }
 
 // ------------------------------------------------------------------ what the person sees and does (view/taot.js)
+/** A learned preference's words as the person reads them, in the page's language ("Answer length: short, conclusion
+ * first"); describe() gives the record's own, in Chinese, as the instructions are written.
+ * @param {string} key @param {string} value */
+export function shown(key, value) {
+  const c = PREFERENCES[key];
+  return c ? T`${T(c.label)}：${T(c.names[value] || value)}` : describe(key, value);
+}
+
 /** The page's own answer to "what do you remember about me?": the memories, by layer, with where to change them — no
  * model asked, nothing sent. */
 export function inspectReply() {
@@ -628,7 +654,7 @@ export function inspectReply() {
   for (const [layer, label] of groups) {
     const of = all.filter((r) => r.layer === layer);
     if (!of.length) continue;
-    lines.push(`**${label}**`, ...of.map((r) => `- ${r.key && r.source === "observed" ? describe(r.key, r.value) : r.text}${r.source === "observed" ? T("（从你多次的要求中推断）") : ""}`), "");
+    lines.push(`**${label}**`, ...of.map((r) => `- ${r.key && r.source === "observed" ? shown(r.key, r.value) : r.text}${r.source === "observed" ? T("（从你多次的要求中推断）") : ""}`), "");
   }
   lines.push(T("这些记忆保存在") + (config({ taot: taot.settings() }).mode === "account" ? T("本浏览器和你的账户中") : T("本浏览器中"))
     + T("，回答时只把与问题相关的几条随指令发给你所选的模型服务。在 设置 → 小道 里可以修改、删除或关闭；说“忘掉……”也可以。"));

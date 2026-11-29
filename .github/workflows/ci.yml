@@ -64,7 +64,7 @@ jobs:
         run: REQUIRE_D1_FIXTURE=1 node --test cloud/test/site.test.js cloud/test/account.test.js cloud/test/corpus.test.js cloud/test/backup.test.js
       # 小道 · Taot (docs/taot.md): the memory's engine, the account's store of it, and TaotBench's acceptance
       - name: Taot, the persistent personal memory (web/js/taot, cloud/site/src/taot.js, tests/taot/)
-        run: node --test cloud/test/taot.test.js tests/taot/engine.test.mjs tests/taot/bench.test.mjs
+        run: node --test cloud/test/taot.test.js tests/taot/engine.test.mjs tests/taot/shown.test.mjs tests/taot/bench.test.mjs
 
   # TaoCore (rust/, docs/adr/0036-taocore.md): the kernel's own checks, under the compiler rust/rust-toolchain.toml pins
   # (rustup reads it in rust/ and below only); and the browser's module, committed, is what its source builds
