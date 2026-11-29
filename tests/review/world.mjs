@@ -176,6 +176,9 @@ export function model(faults = {}) {
           { source: "europepmc", query: "machine learning traditional Chinese medicine drug discovery", limit: 40 },
           { source: "crossref", query: "network pharmacology herbal medicine", limit: 20 },
           { source: "openalex", query: "graph neural networks herb target prediction", limit: 20 },
+          // a protocol that leans on the sparing sources: more searches of them, and larger, than a review may make
+          ...(faults.manySparing ? [1, 2, 3, 4].flatMap((k) => [{ source: "semanticscholar", query: `herbal medicine machine learning ${k}`, limit: 50 },
+            { source: "clinicaltrials", query: `herbal formula trial ${k}`, limit: 40 }]) : []),
         ] : [], classical_queries: classical ? ["桂枝汤", "消渴"] : [],
         inclusion: ["studies of computational or AI methods for traditional Chinese medicine drug discovery", "clinical trials of AI-selected TCM interventions"],
         exclusion: ["not about traditional Chinese medicine", "retracted publications"], years: { from: 2000, to: 2026 }, study_types: ["any"], languages: ["en"] }));

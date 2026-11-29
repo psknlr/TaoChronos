@@ -13,7 +13,7 @@ import { blocks, textOfBlocks } from "../../web/js/review/outline.js";
 import { DATABASES, keeps, newState, run } from "../../web/js/review/pipeline.js";
 import { proseFindings } from "../../web/js/review/prose.js";
 import { reference } from "../../web/js/review/styles.js";
-import { CONFIG, deps } from "./world.mjs";
+import { CONFIG, deps, PUBMED, SOURCES } from "./world.mjs";
 
 const T0 = Date.UTC(2026, 10, 29, 22, 0, 0);
 const TM = { ...CONFIG, type: "traditional", scope: "classical_modern" };
@@ -217,4 +217,23 @@ test("a trial registration is its registry's record: cited as a registration, li
     publication_year: 2024, journal: "Chinese Medicine", source_locations: [{ source: "semanticscholar", url: `https://www.semanticscholar.org/paper/${"a".repeat(40)}` }] });
   assert.equal(s2.identifiers.s2, "a".repeat(40));
   assert.match(reference(s2, "vancouver"), /Available from: https:\/\/www\.semanticscholar\.org\/paper\/a{40}$/);
+});
+
+test("the sparing sources are searched at most twice, 25 records a search; a seed OpenAlex's filter would misread is no seed", async () => {
+  const { s } = await review(CONFIG, { faults: { manySparing: true } });
+  assert.equal(s.status, "succeeded", JSON.stringify(s.error));
+  for (const source of ["semanticscholar", "clinicaltrials"]) {
+    const qs = s.protocol.queries.filter((q) => q.source === source);
+    assert.equal(qs.length, 2, source);
+    assert.ok(qs.every((q) => q.limit <= 25), source);
+  }
+  assert.ok(s.protocol.queries.reduce((a, q) => a + q.limit, 0) <= s.budget.candidates - 60, "the citation searching's share set aside");
+  // an included study whose DOI holds a "|": included, and kept out of the chase's seeds
+  const odd = { ...structuredClone(PUBMED[1]), ref: "pmid:31000077", identifiers: { ...PUBMED[1].identifiers, pmid: "31000077", doi: "10.1016/j.jep.2020.0|2" },
+    title: `${PUBMED[1].title}: a second cohort` };
+  const r = await review(CONFIG, { gw: { sources: { ...SOURCES, pubmed: [...PUBMED, odd] } } });
+  const id = r.s.order.find((x) => r.s.evidence[x].identifiers.pmid === "31000077");
+  assert.equal(r.s.screening[id]?.decision, "include");
+  const chased = r.w.g.asked.filter((a) => a.action === "citations");
+  assert.ok(chased.length && chased.every((a) => a.ids.every((x) => !/[|,]/.test(x)) && !a.ids.includes("10.1016/j.jep.2020.0|2")));
 });

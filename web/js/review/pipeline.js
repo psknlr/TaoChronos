@@ -97,6 +97,10 @@ const EXTRACT_BATCH = 4;
 const SECTION_EVIDENCE = 12;
 const MOST_QUERIES = 14;
 const MOST_PER_SOURCE = 4;
+/** Sources searched less: Semantic Scholar refuses most calls without a key (a refused search is still counted), and a
+ * registry of trials answers a narrower question — at most two searches of at most 25 records each. */
+const SPARING = Object.freeze({ semanticscholar: 2, clinicaltrials: 2 });
+const SPARING_LIMIT = 25;
 const CHASE_SEEDS = 25;  // included records whose citations are searched
 const CHASE_MOST = 30;   // records a citation search brings back
 /** The modern sources the protocol may search (cloud/site/src/literature.js: SOURCES). */
@@ -202,13 +206,13 @@ const RUN = {
     const seen = new Set();
     let queries = where.modern ? (Array.isArray(p?.queries) ? p.queries : []).map((/** @type {any} */ x) => ({
       source: String(x?.source || ""), query: String(x?.query || "").replace(/\s+/g, " ").trim().slice(0, 500), limit: Math.max(5, Math.min(50, Math.trunc(Number(x?.limit) || 25))),
-    })).filter((/** @type {any} */ x) => {
+    })).map((/** @type {any} */ x) => (x.source in SPARING ? { ...x, limit: Math.min(x.limit, SPARING_LIMIT) } : x)).filter((/** @type {any} */ x) => {
       // each source at most MOST_PER_SOURCE times, and no search twice: breadth across the sources
       const key = `${x.source}|${x.query.toLowerCase()}`;
       if (!SOURCES.includes(x.source) || x.query.length < 2 || seen.has(key)) return false;
       seen.add(key);
       per.set(x.source, (per.get(x.source) || 0) + 1);
-      return /** @type {number} */ (per.get(x.source)) <= MOST_PER_SOURCE;
+      return /** @type {number} */ (per.get(x.source)) <= (SPARING[/** @type {keyof typeof SPARING} */ (x.source)] ?? MOST_PER_SOURCE);
     }).slice(0, MOST_QUERIES) : [];
     // within the candidates the review may bring back, all searches together
     let total = queries.reduce((/** @type {number} */ a, /** @type {any} */ x) => a + x.limit, 0);
@@ -688,7 +692,8 @@ async function screenOpen(s, d) {
  */
 async function chase(s, d) {
   const seeds = included(s).filter((r) => r.source_type !== "classical_text" && r.source_type !== "trial_registration")
-    .map((r) => r.identifiers.openalex || r.identifiers.doi).filter((x) => typeof x === "string" && x).slice(0, CHASE_SEEDS);
+    // a DOI OpenAlex's filter would read as its own syntax (| ,) is no seed: the gateway refuses a chase that holds one
+    .map((r) => r.identifiers.openalex || r.identifiers.doi).filter((x) => typeof x === "string" && x && !/[|,]/.test(x)).slice(0, CHASE_SEEDS);
   const limit = Math.min(CHASE_MOST, Math.floor((s.budget.candidates - s.spent.candidates) / 2));
   if (!looksIn(s.config.scope).modern || !seeds.length || limit < 5) {
     s.chase = { done: true, seeds: seeds.length, found: 0, added: 0 };

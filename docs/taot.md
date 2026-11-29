@@ -230,6 +230,10 @@ only if the section keeps every citation, every number, every figure it names, i
 its independent reading finds no more wrong in it, and the problems are fewer — else the section stands as it was.
 What is left is listed under R9 for the authors.
 
+The gateway's keys, all optional, are set on the site's Worker by its deploy when the repository holds them: the
+secrets `S2_API_KEY` (Semantic Scholar refuses most calls without one; it and ClinicalTrials.gov are searched at most
+twice a review, 25 records a search) and `NCBI_API_KEY`, the variables `NCBI_EMAIL` and `CROSSREF_MAILTO`.
+
 The workspace shows the manuscript (each section editable — an edit is verified again), the evidence (every record found,
 included or excluded and why, its verification), the search log, the gates R0–R10 and what is left to resolve; and
 exports it as Markdown, Word, PDF (the browser's print), BibTeX, RIS and an Excel evidence table — each with its

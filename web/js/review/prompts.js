@@ -55,7 +55,7 @@ ${where.modern ? `Search the literature as broadly as the question allows, in th
 - semanticscholar: plain words, a few key terms;
 - clinicaltrials: condition and intervention terms, only when the question concerns clinical interventions (it holds registered trials).
 Write 8 to 14 searches: for each database you use, one broad search of the core concepts and one or two narrower ones with their synonyms
-(at most 4 for a database). Each search brings back at most 50 records; all of them together at most ${most}. The references of the included
+(at most 4 for a database; at most 2 for semanticscholar and for clinicaltrials, of at most 25 records each). Each search brings back at most 50 records; all of them together at most ${most}. The references of the included
 records and the works citing them will also be searched, after screening.` : "No modern databases: the classics only."}
 ${where.classical ? "Write searches of the classical corpus as short Chinese terms (one to four characters each)." : ""}
 Return JSON: {"databases": [string], "queries": [{"source": "pubmed"|"europepmc"|"crossref"|"openalex"|"semanticscholar"|"clinicaltrials", "query": string,

@@ -49,6 +49,10 @@ one another and opened alike, and nothing measured it.
   searching apart (the flow diagram's and the methods' "citation searching").
 * The prose's remaining problems are listed for the authors (R9, a warning); an edit can only remove words and
   repetitions, never a claim, a citation or a number.
+* Operations: Semantic Scholar refuses most calls made without a key, and a refused search is still counted against the
+  review's budget — so it, and ClinicalTrials.gov, are searched at most twice, 25 records a search.  The site's deploy
+  sets the gateway's keys on its Worker from the repository when they are given: the secrets `S2_API_KEY` and
+  `NCBI_API_KEY`, the variables `NCBI_EMAIL` and `CROSSREF_MAILTO` (cloud/site/deploy.sh); none is needed to run.
 * Tests: tests/review/manuscript.test.mjs (the figures and their counts, the prose, the structure, the editing pass and
   the edits it refuses, the exports), tests/review/engine.test.mjs (citation searching), cloud/test/review.test.js (the
   new sources and the citations action); TaotReviewBench's 500 cases still pass.
