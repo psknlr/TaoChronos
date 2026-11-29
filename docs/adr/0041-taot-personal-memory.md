@@ -65,7 +65,9 @@ As the repository stood (`cc44417`):
    `taot__remember` takes only a `quote` — a clause of at least four characters found in one of the person's own
    messages of the conversation, never in a tool's result, a passage or the model's own words — and keeps **that clause
    itself**: a text of the model's own beside the quote would let its words become the memory.  Its `taot__forget`
-   quotes the person's own request to forget, and forgets only what those words name.  That is the defence against
+   quotes the person's own request to forget, and forgets only what those words name — a request in the words of any
+   of the page's sixteen languages (the rules read Chinese and English; in the others the tools carry it, docs/taot.md).
+   That is the defence against
    memory poisoning (MINJA, NeurIPS 2025): what reached the model from anywhere but the person cannot become a memory,
    nor unmake one.
 6. **Preferences learned by counting** (`preferences.js`): one observation per choice per message, from cues that are

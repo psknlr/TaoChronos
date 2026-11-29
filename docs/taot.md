@@ -27,6 +27,14 @@ The decisions, and what was declined and why: [ADR 0041](adr/0041-taot-personal-
 | `你都记得我什么？` · "What do you remember about me?" | the page answers **from the memory itself** — no model asked, never recorded |
 | asking for shorter answers, tables, translations… in two conversations or more | learned as a **habit**, then used; one request, or one conversation, is not a habit |
 
+**In the page's other languages.**  The commands above are read by rules in Chinese and English (`extract.js`).  In the
+other fourteen of the page's languages the model's tools carry a request: `taot__remember` keeps the person's own clause
+(while learning is on, the default), and `taot__forget` takes a request to forget in the words of any of the sixteen
+(oublie, olvida, vergiss, забудь, 忘れて, 잊어, ลืม, भूल जाओ, quên…; `engine.js`, `FORGET_WORDS`).  The settings, the notes
+under each message and the learned preferences ("Answer length: short, conclusion first") are in the reader's language;
+the records keep their words as they were said, and a learned preference's words in Chinese, as its instructions are
+written.
+
 Under each message, a note says what it did: **小道记住了：…（撤销）**, **小道更新了：旧 → 新**, **小道忘掉了：…（恢复）**,
 **小道没有记住「…」：why**.  The model of the turn may keep, find or forget a memory too (`taot__remember`,
 `taot__recall`, `taot__forget`), through the person's words only: what it keeps is **a clause it copies from one of the
