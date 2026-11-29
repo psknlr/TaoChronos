@@ -151,6 +151,11 @@ export default {
       sessions,
       // a signed-in person's own data (wrangler.toml: USER_DATA); without the binding, none is kept
       userData: env.USER_DATA ? (user) => env.USER_DATA.get(env.USER_DATA.idFromName(`user-data:${user}`)) : null,
+      // their allowance object, the API Worker's (deploy.sh binds USER_QUOTA when that Worker is there): their reviews are
+      // admitted there, one a UTC day; without the binding, none is (./review.js)
+      userQuota: env.USER_QUOTA ? (user) => env.USER_QUOTA.get(env.USER_QUOTA.idFromName(`user-quota:${user}`)) : null,
+      // the literature gateway's requests (./review.js: to its four hosts only)
+      fetch: (url, init) => fetch(url, init),
       // per visitor and Cloudflare location, over a minute (wrangler.toml: [[ratelimits]]); without the binding, no limit
       limit: async (kind, key) => {
         const binding = kind === "call" ? env.CALL_LIMIT : env.READ_LIMIT;

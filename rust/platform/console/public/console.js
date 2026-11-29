@@ -75,7 +75,7 @@ const T = {
     admin_members: "成员", admin_actions: "管理操作记录", admin_done: "已完成。", act_suspend: "停止了某人的调用", act_restore: "恢复了某人的调用", act_credits: "发放了额度", act_models: "更改了模型试点",
     act_revoke_key: "撤销了一个密钥", ev_tier: "调用额度的等级改为：{tier}", ev_admin: "管理操作：{action}", e_admin: "只有控制台的管理员可以这样做。", e_user: "这不是一个账户编号。",
     e_amount: "数量应是 1 到 10,000,000 之间的整数。",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "各等级的调用额度", admin_tiers_intro: "每个等级每天可调用多少次、可同时进行多少个，适用于该等级的所有账户。在这里保存的数值取代部署时的数值，一分钟内对所有账户生效；设了自己额度的账户仍按它自己的。",
     admin_a_day: "每天", admin_at_once: "同时", admin_deployed: "部署时：每天 {n} 次，同时 {c} 个", admin_tiers_set: "由 {who} 于 {when} 设定。", admin_by_owner: "所有者令牌",
     admin_tiers_deployed_now: "现在用的是部署时的数值。", admin_save: "保存", admin_use_deployed: "恢复部署时的数值",
@@ -163,7 +163,7 @@ const T = {
     ev_tier: "Your allowance's tier is now: {tier}", ev_admin: "Administrator's step: {action}",
     e_admin: "Only the console's administrators may do this.", e_user: "That is not an account ID.",
     e_amount: "The amount is a whole number from 1 to 10,000,000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "Each tier's allowance",
     admin_tiers_intro: "Calls a day and calls at once, for every account in the tier. What you save here replaces the deploy's numbers and reaches every account within a minute; an account given its own numbers keeps them.",
     admin_a_day: "A day", admin_at_once: "At once", admin_deployed: "Deployed: {n} a day, {c} at once", admin_tiers_set: "Set by {who}, {when}.",
@@ -576,7 +576,7 @@ async function allowanceCard(orgId) {
         h("div", { class: "stat" }, t("allowance_left"), h("b", {}, String(q.remaining))),
         h("div", { class: "stat" }, t("allowance_reset"), h("b", {}, reset)),
         h("div", { class: "stat" }, t("tier"), h("b", { id: "tier" }, tierName(q.tier)))),
-      // the numbers an administrator set for this account, else the tier's (ADR 0043)
+      // the numbers an administrator set for this account, else the tier's (ADR 0044)
       h("p", { class: "muted small", id: "allowance-note" }, q.own ? t("allowance_own", { n: q.limit, c: q.concurrency })
         : q.tier === "super_vip" ? t("allowance_vip", { n: q.limit, c: q.concurrency })
         : [t("allowance_why", { n: q.limit }), q.concurrency > 1 ? t("allowance_at_once", { c: q.concurrency }) : null].filter(Boolean).join(" "))),
@@ -802,7 +802,7 @@ async function admin(panel) {
           h("td", {}, r.model ? `${r.product} · ${r.model}` : r.product), h("td", {}, t(`st_${r.state}`)), h("td", {}, r.quota_consumed ? t("yes") : t("no"))))))));
   }
 
-  /** A person's own allowance (ADR 0043): each box empty for their tier's number. */
+  /** A person's own allowance (ADR 0044): each box empty for their tier's number. */
   function ownForm(u, q, out) {
     const tier = o.allowances?.tiers?.[q.tier];
     const box = (k, least, most) => h("input", { type: "number", id: `admin-own-${k}`, min: String(least), max: String(most), step: "1",
@@ -819,7 +819,7 @@ async function admin(panel) {
         q.own ? h("button", { type: "button", id: "admin-own-clear", onclick: () => send({ limit: null, concurrency: null }) }, t("admin_own_clear")) : null));
   }
 
-  /** Each tier's allowance in place of the deploy's (ADR 0043), as the tiers' object has it now. */
+  /** Each tier's allowance in place of the deploy's (ADR 0044), as the tiers' object has it now. */
   const tiersBox = h("div", { id: "admin-tiers-box" });
   function drawTiers(a, done = null) {
     if (!a?.tiers) return tiersBox.replaceChildren();

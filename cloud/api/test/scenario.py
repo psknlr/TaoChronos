@@ -164,7 +164,7 @@ s, r, _ = ask("GET", "/v1", key=None)
 check("the service says both tiers and where its guide is", r["daily_allowance"]["tiers"]["super_vip"] == {"limit": 1000, "concurrency": 4}
       and r["documentation"] == "https://chat.impf.ai/developers", r)
 
-# ------------------------------------------------------------------ the tiers' allowances set, and a person's own (ADR 0043)
+# ------------------------------------------------------------------ the tiers' allowances set, and a person's own (ADR 0044)
 DEPLOYED = {"standard": {"limit": 5, "concurrency": 1}, "super_vip": {"limit": 1000, "concurrency": 4}}
 s, r, _ = ask("GET", "/admin/allowances", key=TOKEN)
 check("the tiers' allowances: the deploy's, set by nobody", s == 200 and r["tiers"] == DEPLOYED and r["deployed"] == DEPLOYED and r["set"] is None, (s, r))

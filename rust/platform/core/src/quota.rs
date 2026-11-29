@@ -34,7 +34,7 @@ pub struct QuotaConfig {
     /// executions of theirs in flight at once
     pub concurrency: i64,
     /// the same two for a person the console names a super VIP (its secrets' lists, ADR 0042).  These four are the
-    /// deploy's: the tiers' allowances an administrator sets take their place (`Tiers`, ADR 0043)
+    /// deploy's: the tiers' allowances an administrator sets take their place (`Tiers`, ADR 0044)
     pub vip_daily_limit: i64,
     pub vip_concurrency: i64,
     /// how long an `Idempotency-Key` names its request (and its kept response is replayed)
@@ -127,7 +127,7 @@ impl Tier {
 /// with `@` — but the tiers' allowances an administrator set: the API's and the console's Workers ask it by this name.
 pub const TIERS_OBJECT: &str = "user-quota:@tiers";
 
-/// The most an administrator may set (ADR 0043): executions a UTC day, and in flight at once.
+/// The most an administrator may set (ADR 0044): executions a UTC day, and in flight at once.
 pub const MOST_DAILY: i64 = 1_000_000;
 pub const MOST_AT_ONCE: i64 = 100;
 
@@ -155,7 +155,7 @@ impl Allowance {
 }
 
 /// The two tiers' allowances: the deploy's (the API Worker's variables), or those an administrator set, kept in one
-/// object that every person's reads (the API's `user-quota:@tiers`; ADR 0043).
+/// object that every person's reads (the API's `user-quota:@tiers`; ADR 0044).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tiers {
     pub standard: Allowance,
@@ -224,7 +224,7 @@ impl Own {
     }
 }
 
-/// A person's object's reading of the tiers' allowances (ADR 0043): what it goes by, and from when that reading counts
+/// A person's object's reading of the tiers' allowances (ADR 0044): what it goes by, and from when that reading counts
 /// — when it was asked for, or, after a failed asking, a time set back so that the next asking waits a while.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TiersReading {

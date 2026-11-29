@@ -12,7 +12,7 @@
 //!   tiers the console gave (a tier the owner's token gave by a person's id is the owner's, and left alone).
 //! * **An administrator** is a super VIP, and may also, here: see the accounts and find one (by its address or id); see
 //!   a person's allowance and latest requests, stop their executions or let them go on; set each tier's allowance (a
-//!   day's executions and at once) in place of the deploy's, or a person's own in place of their tier's (ADR 0043); see
+//!   day's executions and at once) in place of the deploy's, or a person's own in place of their tier's (ADR 0044); see
 //!   an organisation; grant it credits, let it at the models or not, revoke one of its keys.  What changes something
 //!   needs a passkey's touch within the last minutes (an administrator without a passkey: a sign-in by an email code
 //!   within ten), and is kept before it is taken in the administrators' own record — which nothing prunes, and which

@@ -165,7 +165,7 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   await other.getByRole("button", { name: "Grant credits" }).click();
   await other.waitForSelector("#admin-org-out .msg.ok");
   check("an administrator grants credits: forty and ten", (await other.textContent("#admin-available")) === "50", await other.textContent("#admin-available"));
-  // the tiers' allowances (ADR 0043): the deploy's, then the administrator's, which the person follows at once here
+  // the tiers' allowances (ADR 0044): the deploy's, then the administrator's, which the person follows at once here
   // (run.sh: TIERS_REFRESH_SECONDS 0); then the person's own numbers in place of their tier's
   const value = (sel) => other.$eval(sel, (i) => i.value);
   check("each tier's allowance: the deploy's numbers, in force", (await value("#admin-standard-limit")) === "5" && (await value("#admin-standard-concurrency")) === "1"

@@ -1,4 +1,4 @@
-# ADR 0043 — Administrators set the tiers' allowances, and a person's own
+# ADR 0044 — Administrators set the tiers' allowances, and a person's own
 
 **Status:** accepted · 2026-11-29 · amends [ADR 0039](0039-model-relay-and-daily-allowance.md) (a person's daily
 allowance) and [ADR 0042](0042-administrators-and-super-vips.md) (what the console's administrators may do)
@@ -57,6 +57,8 @@ which every execution asks before it runs (ADR 0039), and which knows its tier (
 * A person's calls at once are still bounded by each key's (`KEY_CONCURRENCY`, 2) and each organisation's
   (`ORG_CONCURRENCY`, 4): a person's number above those runs only through several keys and organisations.  The Admin
   tab says so beside the numbers.
+* The scientific reviews' allowance ([ADR 0043](0043-taot-scientific-review.md)), kept in the same object, is its own:
+  the numbers set here are the executions', and a review's operations do not read them.
 * One more object is asked, about once a minute per person at work; its failing changes nothing for a minute and then
   leaves each person on the numbers last read.
 * The developers' guide (https://chat.impf.ai/developers) says the numbers it gives are the defaults, and where to read

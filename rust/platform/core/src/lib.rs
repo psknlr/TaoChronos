@@ -19,6 +19,7 @@ pub mod models;
 pub mod pass;
 pub mod password;
 pub mod quota;
+pub mod review;
 pub mod sql;
 pub mod time;
 pub mod webauthn;

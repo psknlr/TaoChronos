@@ -35,9 +35,21 @@ SUPER_VIP_CONCURRENCY = "4"
 # these four are the deploy's: an administrator (the console's Admin tab) or the owner's token (POST /admin/allowances)
 # may set each tier's two numbers in their place, and a person's own (POST /admin/users/{user}/allowance).  Each
 # person's allowance object reads the tiers' as set at most once every TIERS_REFRESH_SECONDS
-# (docs/adr/0043-administrators-set-the-allowances.md)
+# (docs/adr/0044-administrators-set-the-allowances.md)
 TIERS_REFRESH_SECONDS = "60"
 REQUEST_RECORD_DAYS = "7"
+# 小道 · 科研综述 (Taot Scientific Review, docs/adr/0043-taot-scientific-review.md): reviews admitted a UTC day, in the
+# same object as the executions and counted apart from them — one for a standard person, TAOT_REVIEW_VIP_DAILY_LIMIT for
+# a super VIP, none while ENABLED is not "true".  On since 2026-11-29, at the owner's direction, once the automated
+# acceptance had passed (TaotReviewBench, the allowance's tests, CI); "false" stops every admission at once.  REQUIRE_AUTH and
+# RESET_TIMEZONE take one value each ("true", "UTC"): any other turns reviews off rather than weakening them.  A review's
+# window to search the literature (minutes) and what it may spend are TAOT_REVIEW_WINDOW_MINUTES and TAOT_REVIEW_MAX_*
+TAOT_REVIEW_ENABLED = "true"
+TAOT_REVIEW_DAILY_LIMIT = "1"
+TAOT_REVIEW_VIP_DAILY_LIMIT = "3"
+TAOT_REVIEW_MAX_CONCURRENT = "1"
+TAOT_REVIEW_REQUIRE_AUTH = "true"
+TAOT_REVIEW_RESET_TIMEZONE = "UTC"
 # per key a minute (exact, in the organisation's object; the edge's KEY_LIMIT below is a coarser first gate), and in
 # flight per key and per organisation
 KEY_RATE_PER_MINUTE = "60"

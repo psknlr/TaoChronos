@@ -6,12 +6,16 @@
 //! The name never holds a day, a model, a project or a key: each of those would be a second allowance.  The class is
 //! never renamed for the same reason — a new namespace would be a fresh allowance for everyone.
 //!
+//! The same object keeps the person's scientific reviews (小道 · 科研综述: tao_platform::review, ADR 0043) — their own
+//! allowance, one a UTC day for a standard person, in their own table: `review_*` operations, which the site Worker asks
+//! through its binding to this class for the person whose session it verified.
+//!
 //! One more object of the class holds no person: `user-quota:@tiers` (no person's id begins with `@`) keeps the tiers'
-//! allowances an administrator set (docs/adr/0043-administrators-set-the-allowances.md).  A person's object asks it
+//! allowances an administrator set (docs/adr/0044-administrators-set-the-allowances.md).  A person's object asks it
 //! before a step that goes by them, at most once every `TIERS_REFRESH_SECONDS` (60) and one asking at a time, waiting
 //! at most TIERS_WAIT_MS for the answer; and keeps what it read.  When that object does not answer in time, the step goes
 //! by what was read last — in memory, else in storage — else by the deploy's variables, and asks again TIERS_RETRY_MS
-//! later (tao_platform::quota::tiers_after).
+//! later (tao_platform::quota::tiers_after).  The reviews' operations do not go by them: a review's allowance is its own.
 
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
@@ -23,6 +27,7 @@ use tao_platform::accounts::{AccountConfig, Error, Outcome, refused};
 use tao_platform::quota::{
     Admission, Admit, Completion, Own, QuotaConfig, QuotaCore, Tier, Tiers, TiersReading, tiers_after, tiers_fresh,
 };
+use tao_platform::review::{ReviewAdmit, ReviewConfig, ReviewCore, Spend};
 use worker::{Delay, DurableObject, Env, Request, Response, Result, State, durable_object};
 
 /// The object that keeps the tiers' allowances an administrator set: this class's, by a name no person's has.
@@ -37,6 +42,7 @@ pub const TIERS_RETRY_MS: i64 = 30_000;
 pub struct UserQuota {
     sql: DoSql,
     cfg: QuotaConfig,
+    reviews: ReviewConfig,
     env: Env,
     /// the tiers' allowances as last read (or gone by after the tiers' object did not answer)
     tiers: RefCell<Option<TiersReading>>,
@@ -86,7 +92,15 @@ fn personal(op: &str) -> bool {
 impl DurableObject for UserQuota {
     fn new(state: State, env: Env) -> Self {
         let cfg = QuotaConfig::from_vars(|k| tao_edge::var(&env, k));
-        UserQuota { sql: DoSql(state.storage().sql()), cfg, env, tiers: RefCell::new(None), asking: Cell::new(0) }
+        let reviews = ReviewConfig::from_vars(|k| tao_edge::var(&env, k));
+        UserQuota {
+            sql: DoSql(state.storage().sql()),
+            cfg,
+            reviews,
+            env,
+            tiers: RefCell::new(None),
+            asking: Cell::new(0),
+        }
     }
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
@@ -114,7 +128,10 @@ impl DurableObject for UserQuota {
             let tiers = self.tiers_in_force(&core, kept, read, asked, refresh);
             core = core.with_tiers(tiers);
         }
-        match run(&core, &op, &body, t) {
+        let reviews = ReviewCore::new(&self.sql, &self.reviews, &core);
+        let outcome =
+            if op.starts_with("review_") { run_review(&reviews, &op, &body, t) } else { run(&core, &op, &body, t) };
+        match outcome {
             Ok(mut v) => {
                 // the tiers' allowances with the other bounds of calls at once, which no tier's numbers lift
                 if op == "tiers" || op == "set_tiers" {
@@ -124,8 +141,15 @@ impl DurableObject for UserQuota {
                 answer(200, &v, &[])
             }
             Err(Error::Refused(r)) => {
-                // a refusal carries the day's allowance as it stands, for the caller's headers
-                let quota = if personal { core.ensure().ok().and_then(|_| core.limits(t).ok()) } else { None };
+                // a refusal carries the day's allowance as it stands — the reviews' for a review's — for the caller's
+                // headers
+                let quota = if op.starts_with("review_") {
+                    reviews.limits(t).ok()
+                } else if personal {
+                    core.ensure().ok().and_then(|_| core.limits(t).ok())
+                } else {
+                    None
+                };
                 answer(
                     200,
                     &json!({ "refused": { "status": r.status, "type": r.kind, "code": r.code, "message": r.message, "retry": r.retry },
@@ -234,7 +258,7 @@ fn run(core: &QuotaCore, op: &str, b: &Json, t: i64) -> Outcome<Json> {
             core.set_tier(tier, opt_s(b, "by").unwrap_or("owner"), t)?;
             Ok(core.limits(t)?)
         }
-        // the person's own allowance, an administrator's (ADR 0043): each number in place of the tier's, or null for it
+        // the person's own allowance, an administrator's (ADR 0044): each number in place of the tier's, or null for it
         "set_allowance" => {
             let Some(own) = Own::read(b) else {
                 return Err(refused(
@@ -269,5 +293,49 @@ fn run(core: &QuotaCore, op: &str, b: &Json, t: i64) -> Outcome<Json> {
             Ok(core.tiers_view()?)
         }
         _ => Err(refused(404, "not_found", "op", "no such operation")),
+    }
+}
+
+fn int(v: &Json, k: &str) -> i64 {
+    v.get(k).and_then(Json::as_i64).unwrap_or(0)
+}
+
+/// The reviews' operations (tao_platform::review): the site Worker's, for the person whose session it verified.
+fn run_review(r: &ReviewCore, op: &str, b: &Json, t: i64) -> Outcome<Json> {
+    let id = s(b, "review_id");
+    match op {
+        "review_limits" => Ok(r.limits(t)?),
+        "review_admit" => r.admit(
+            &ReviewAdmit {
+                review_id: id,
+                idem: opt_s(b, "idem"),
+                request_hash: s(b, "request_hash"),
+                channel: s(b, "channel"),
+                summary: opt_s(b, "summary").unwrap_or("{}"),
+            },
+            t,
+        ),
+        "review_spend" => {
+            let spend = Spend {
+                input_tokens: int(b, "input_tokens"),
+                output_tokens: int(b, "output_tokens"),
+                tool_calls: int(b, "tool_calls"),
+                candidates: int(b, "candidates"),
+                fulltexts: int(b, "fulltexts"),
+                revisions: int(b, "revisions"),
+            };
+            r.spend(id, opt_s(b, "call_id"), &spend, t)
+        }
+        "review_finish" => {
+            Ok(json!({ "finished": r.finish(id, s(b, "outcome"), opt_s(b, "stage"), opt_s(b, "code"), t)? }))
+        }
+        "review_cancel" => Ok(json!({ "cancelled": r.cancel(id, t)? })),
+        "review_release" => Ok(json!({ "released": r.release(id, t)? })),
+        "review_status" => Ok(json!({ "review": r.status(id, t)? })),
+        "review_list" => {
+            Ok(json!({ "quota": r.limits(t)?, "reviews": r.list(b.get("n").and_then(Json::as_i64).unwrap_or(20), t)? }))
+        }
+        "review_hide" => Ok(json!({ "hidden": r.hide(id)? })),
+        _ => Err(tao_platform::accounts::refused(404, "not_found", "op", "no such operation")),
     }
 }

@@ -275,3 +275,10 @@ harness under evaluation, and `taochronos eval interpretive` scores the reading 
 diversity (normalised entropy), hypothesis survival, knowledge gain per round, gate outcomes — alongside
 operational ones (agents, tool calls, model calls, tokens, cost). `taochronos trace` shows the agent tree
 (round → task → agent → tool calls) and the hypothesis genealogy.
+
+Its scientific reviews (小道 · 科研综述, `web/js/review/`, [ADR 0043](adr/0043-taot-scientific-review.md)) run in the
+page too, in ten stages, with the person's model service: the site admits each one — one a UTC day, in the person's
+`UserQuota` beside their executions and counted apart from them — and its literature gateway
+(`cloud/site/src/literature.js`) searches PubMed, Europe PMC, Crossref and OpenAlex for an admitted review only, within
+its budget.  Every citation is a record a search returned; every number is in what it cites; what fails the gates R0–R10
+after two revisions is marked in the manuscript for its authors.

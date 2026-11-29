@@ -44,7 +44,7 @@ person's allowance and requests, stopping their calls, each tier's allowance and
 credits, the model pilot, revoking a key — a change needs a passkey's touch).  Setting them up:
 [docs/platform.md, Part 13](../../docs/platform.md#part-13-administrators-and-super-vips); why:
 [ADR 0042](../../docs/adr/0042-administrators-and-super-vips.md) and
-[ADR 0043](../../docs/adr/0043-administrators-set-the-allowances.md).
+[ADR 0044](../../docs/adr/0044-administrators-set-the-allowances.md).
 
 ## Checking it here
 

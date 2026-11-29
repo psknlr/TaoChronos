@@ -14,7 +14,7 @@
 //!
 //! Every execution — chat, search, verification — goes through one admission (exec.rs): the key's organisation, then
 //! the key's owner's daily allowance, five a UTC day by default (their tier's, as an administrator may set it, or their
-//! own: docs/adr/0043-administrators-set-the-allowances.md), whichever keys, projects, organisations or models it
+//! own: docs/adr/0044-administrators-set-the-allowances.md), whichever keys, projects, organisations or models it
 //! comes through.  The edge's own rate limits (per address, per key) stand before the objects; the objects' own are
 //! exact.  No CORS: a key belongs on a server, not in a page.
 
@@ -595,7 +595,7 @@ async fn admin(req: &mut Request, env: &Env, rid: &str) -> Result<Response> {
             }
         }
     };
-    // the tiers' allowances' one object (ADR 0043)
+    // the tiers' allowances' one object (ADR 0044)
     let tiers = |op: &'static str, b: Json| async move {
         let stub = user_quota::tiers_stub(env).map_err(|_| refusal(500, "internal", "internal", "no binding"))?;
         let (status, out) = call(&stub, op, &b)
@@ -632,7 +632,7 @@ async fn admin(req: &mut Request, env: &Env, rid: &str) -> Result<Response> {
         (Method::Post, ["users", user, "tier"]) => {
             person(user, "set_tier", json!({ "by": "owner", "tier": body["tier"] })).await
         }
-        // a person's own allowance by their id: each number in place of their tier's, null for the tier's (ADR 0043)
+        // a person's own allowance by their id: each number in place of their tier's, null for the tier's (ADR 0044)
         (Method::Post, ["users", user, "allowance"]) => {
             // only what the request names: one that names neither number (no body, a body unread) is refused, not
             // taken for "the tier's"

@@ -244,7 +244,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "只有控制檯的管理員可以這樣做。",
     e_user: "這不是帳戶編號。",
     e_amount: "數量須是 1 到 10,000,000 之間的整數。",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "各等級的呼叫額度",
     admin_tiers_intro: "每個等級每天可呼叫多少次、可同時進行多少個，適用於該等級的所有帳戶。在這裡儲存的數值會取代部署時的數值，一分鐘內對所有帳戶生效；設有自己額度的帳戶仍按它自己的額度。",
     admin_a_day: "每天",
@@ -506,7 +506,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "Seuls les administrateurs de la console peuvent faire cela.",
     e_user: "Ce n'est pas un identifiant de compte.",
     e_amount: "Le montant doit être un nombre entier de 1 à 10 000 000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "Quota de chaque niveau",
     admin_tiers_intro: "Appels par jour et appels simultanés, pour tous les comptes du niveau. Ce que vous enregistrez ici remplace les valeurs du déploiement et s'applique à tous les comptes en moins d'une minute ; un compte doté de ses propres valeurs les conserve.",
     admin_a_day: "Par jour",
@@ -768,7 +768,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "Solo los administradores de la consola pueden hacer esto.",
     e_user: "Eso no es un ID de cuenta.",
     e_amount: "La cantidad debe ser un número entero entre 1 y 10 000 000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "Cuota de cada nivel",
     admin_tiers_intro: "Llamadas al día y llamadas a la vez, para todas las cuentas del nivel. Lo que guardes aquí sustituye a los valores del despliegue y llega a todas las cuentas en menos de un minuto; una cuenta con valores propios los conserva.",
     admin_a_day: "Al día",
@@ -1030,7 +1030,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "Это могут делать только администраторы консоли.",
     e_user: "Это не ID аккаунта.",
     e_amount: "Количество должно быть целым числом от 1 до 10 000 000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "Квоты уровней",
     admin_tiers_intro: "Число вызовов в день и одновременных вызовов для всех аккаунтов уровня. Сохранённые здесь значения заменяют значения развёртывания и в течение минуты начинают действовать для всех аккаунтов; аккаунт с собственными значениями сохраняет их.",
     admin_a_day: "В день",
@@ -1292,7 +1292,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "لا يحق ذلك إلا لمسؤولي وحدة التحكم.",
     e_user: "هذا ليس معرّف حساب.",
     e_amount: "يجب أن يكون المقدار عددًا صحيحًا من 1 إلى 10,000,000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "حصة كل مستوى",
     admin_tiers_intro: "عدد الاستدعاءات في اليوم وفي آنٍ واحد، لكل حساب في المستوى. ما تحفظه هنا يحلّ محلّ قيم النشر ويسري على كل حساب خلال دقيقة؛ أما الحساب الذي عُيّنت له قيم خاصة به فيحتفظ بها.",
     admin_a_day: "في اليوم",
@@ -1554,7 +1554,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "Hanya pentadbir konsol boleh melakukan ini.",
     e_user: "Itu bukan ID akaun.",
     e_amount: "Jumlah mestilah nombor bulat dari 1 hingga 10,000,000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "Kuota setiap peringkat",
     admin_tiers_intro: "Bilangan panggilan sehari dan panggilan serentak, bagi setiap akaun dalam peringkat itu. Nilai yang anda simpan di sini menggantikan nilai yang ditetapkan semasa pelancaran perkhidmatan dan berkuat kuasa untuk setiap akaun dalam masa seminit; akaun yang diberi nilai tersendiri terus menggunakannya.",
     admin_a_day: "Sehari",
@@ -1816,7 +1816,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "この操作はコンソールの管理者だけが行えます。",
     e_user: "アカウント ID ではありません。",
     e_amount: "数量は 1～10,000,000 の整数で指定してください。",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "各ティアの利用枠",
     admin_tiers_intro: "ティアごとの 1 日の呼び出し回数と同時実行数で、そのティアのすべてのアカウントに適用されます。ここで保存した値はデプロイ時の値に代わり、1 分以内にすべてのアカウントに反映されます。個別の値が設定されたアカウントには、引き続きその値が適用されます。",
     admin_a_day: "1 日あたり",
@@ -2078,7 +2078,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "콘솔 관리자만 할 수 있는 작업입니다.",
     e_user: "계정 ID가 아닙니다.",
     e_amount: "수량은 1에서 10,000,000 사이의 정수여야 합니다.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "등급별 할당량",
     admin_tiers_intro: "등급별로 하루 호출 수와 동시 호출 수를 정하며, 해당 등급의 모든 계정에 적용됩니다. 여기서 저장한 값은 배포 시의 값을 대신하며 1분 안에 모든 계정에 반영됩니다. 개별 할당량이 설정된 계정에는 계속 그 값이 적용됩니다.",
     admin_a_day: "하루",
@@ -2340,7 +2340,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "Chỉ quản trị viên của bảng điều khiển mới được làm việc này.",
     e_user: "Đây không phải là mã tài khoản.",
     e_amount: "Số lượng phải là số nguyên từ 1 đến 10.000.000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "Hạn mức của từng hạng",
     admin_tiers_intro: "Số lượt gọi mỗi ngày và số lượt gọi đồng thời, áp dụng cho mọi tài khoản thuộc hạng đó. Các giá trị bạn lưu ở đây thay cho giá trị lúc triển khai và có hiệu lực với mọi tài khoản trong vòng một phút; tài khoản đã được đặt giá trị riêng vẫn giữ giá trị của mình.",
     admin_a_day: "Mỗi ngày",
@@ -2602,7 +2602,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "เฉพาะผู้ดูแลระบบของคอนโซลเท่านั้นที่ทำสิ่งนี้ได้",
     e_user: "นี่ไม่ใช่รหัสบัญชี",
     e_amount: "จำนวนต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง 10,000,000",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "โควตาของแต่ละระดับ",
     admin_tiers_intro: "จำนวนการเรียกใช้ต่อวันและจำนวนที่เรียกใช้พร้อมกันได้ สำหรับทุกบัญชีในระดับนั้น ค่าที่บันทึกที่นี่จะใช้แทนค่าที่กำหนดไว้ตอนติดตั้งใช้งาน และมีผลกับทุกบัญชีภายในหนึ่งนาที ส่วนบัญชีที่มีค่าเฉพาะของตัวเองจะยังคงใช้ค่านั้น",
     admin_a_day: "ต่อวัน",
@@ -2864,7 +2864,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "यह केवल कंसोल के प्रशासक कर सकते हैं।",
     e_user: "यह खाता आईडी नहीं है।",
     e_amount: "राशि 1 से 1,00,00,000 तक की पूर्ण संख्या होनी चाहिए।",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "हर स्तर का कोटा",
     admin_tiers_intro: "स्तर के हर खाते के लिए प्रतिदिन कॉल और एक साथ कॉल। यहाँ सहेजे गए मान डिप्लॉयमेंट के मानों की जगह लेते हैं और एक मिनट के भीतर हर खाते पर लागू हो जाते हैं; जिस खाते को उसके अपने मान दिए गए हैं, उस पर वही लागू रहते हैं।",
     admin_a_day: "प्रतिदिन",
@@ -3126,7 +3126,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "केवलं नियन्त्रणपटलस्य प्रशासकाः एतत् कर्तुं शक्नुवन्ति।",
     e_user: "अयं सदस्यतापरिचयाङ्कः न।",
     e_amount: "परिमाणं 1 तः 1,00,00,000 पर्यन्तं पूर्णाङ्कः भवेत्।",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "प्रत्येकस्य स्तरस्य नियतांशः",
     admin_tiers_intro: "प्रतिदिनम् आह्वानानि युगपत् आह्वानानि च, स्तरस्य सर्वासां सदस्यतानां कृते। अत्र यत् रक्ष्यते तत् सेवायाः स्थापनाकाले निर्धारितानां मूल्यानां स्थाने प्रचलति, एकनिमेषाभ्यन्तरे सर्वाः सदस्यताः प्राप्नोति च; यस्यै सदस्यतायै स्वकीयानि मूल्यानि दत्तानि, सा तानि एव धारयति।",
     admin_a_day: "प्रतिदिनम्",
@@ -3388,7 +3388,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "רק מנהלי המסוף רשאים לעשות זאת.",
     e_user: "זה אינו מזהה חשבון.",
     e_amount: "הכמות חייבת להיות מספר שלם בין 1 ל־10,000,000.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "המכסה של כל רמה",
     admin_tiers_intro: "קריאות ביום וקריאות בו־זמנית, לכל החשבונות ברמה. מה שנשמר כאן מחליף את ערכי הפריסה ומגיע לכל החשבונות תוך דקה; חשבון שהוגדרו לו ערכים משלו שומר עליהם.",
     admin_a_day: "ביום",
@@ -3650,7 +3650,7 @@ globalThis.TC_CONSOLE_LANGS = {
     e_admin: "Das dürfen nur die Administratoren der Konsole.",
     e_user: "Das ist keine Konto-ID.",
     e_amount: "Der Betrag muss eine ganze Zahl von 1 bis 10.000.000 sein.",
-    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0044)
     admin_tiers_title: "Kontingent je Stufe",
     admin_tiers_intro: "Aufrufe pro Tag und gleichzeitige Aufrufe, für alle Konten der Stufe. Was Sie hier speichern, ersetzt die Deployment-Werte und gilt innerhalb einer Minute für alle Konten; ein Konto mit eigenen Werten behält diese.",
     admin_a_day: "Pro Tag",

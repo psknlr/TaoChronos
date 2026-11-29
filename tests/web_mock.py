@@ -99,6 +99,96 @@ class MockProvider(ThreadingHTTPServer):
         return self
 
 
+# 小道 · 科研综述: a stage's prompt (web/js/review/prompts.js), answered as a model that keeps the rules would — from the
+# records the stage gives, its findings in their sources' own words, its sentences citing them (tests/test_review.py)
+REVIEW = "You are one stage of Taot Scientific Review"
+
+
+def _between(text: str, a: str, b: str) -> str | None:
+    i = text.find(a)
+    if i < 0:
+        return None
+    j = text.find(b, i + len(a))
+    return text[i + len(a): j if j >= 0 else None]
+
+
+def _json_between(text: str, a: str, b: str):
+    part = _between(text, a, b)
+    try:
+        return json.loads(part.strip()) if part is not None else None
+    except ValueError:
+        return None
+
+
+def _sentences(text: str) -> list[str]:
+    import re as _re
+    guarded = _re.sub(r"(\d)\.(\d)", "\\1\x00\\2", text or "")
+    return [x.replace("\x00", ".").strip() for x in _re.findall(r"[^.!?。！？]+[.!?。！？]", guarded)]
+
+
+def review_answer(user: str) -> str:
+    import re as _re
+    if user.startswith("Stage 1 —"):
+        return json.dumps({"objective": "To review how artificial intelligence supports drug discovery in traditional Chinese medicine.",
+                           "scope": "AI methods for TCM drug discovery", "population": None, "methodology": "narrative synthesis",
+                           "contribution": "a map of the evidence", "concepts": [
+                               {"term": "artificial intelligence", "synonyms": ["machine learning"], "chinese": "人工智能"},
+                               {"term": "traditional Chinese medicine", "synonyms": ["herbal medicine"], "chinese": "中医"}],
+                           "classical_terms": [], "years": {"from": 2000, "to": 2026}})
+    if user.startswith("Stage 2 —"):
+        return json.dumps({"databases": ["pubmed", "europepmc"], "queries": [
+            {"source": "pubmed", "query": "(artificial intelligence OR machine learning) AND (traditional Chinese medicine OR herbal medicine)", "limit": 20},
+            {"source": "europepmc", "query": "machine learning traditional Chinese medicine", "limit": 20}],
+            "classical_queries": [], "inclusion": ["AI or computational methods for traditional Chinese medicine drug discovery"],
+            "exclusion": ["not about traditional Chinese medicine", "retracted publications"], "years": {"from": 2000, "to": 2026},
+            "study_types": ["any"], "languages": ["en"]})
+    if user.startswith("Stage 4 —"):
+        records = _json_between(user, "<evidence>", "</evidence>") or []
+        return json.dumps({"decisions": [{"id": r["id"], "include": "Chinese medicine" in (r.get("title") or "") or "herbal" in (r.get("title") or ""),
+                                          "reason": "AI work on TCM" if "Chinese medicine" in (r.get("title") or "") else "not about TCM"} for r in records]})
+    if user.startswith("Stage 5 —"):
+        out = []
+        for rid, text in _re.findall(r'<record id="(ev_\d{6})">([\s\S]*?)</record>', user):
+            found = [x for x in _sentences(text) if _re.search(r"\d", x)][:2] or _sentences(text)[:1]
+            n = _re.search(r"(\d[\d,]*) patients", text)
+            out.append({"id": rid, "study_design": "randomized_controlled_trial" if "trial" in text.lower() else "in_silico",
+                        "population": None, "sample_size": int(n.group(1).replace(",", "")) if n else None,
+                        "findings": [{"text": x, "quote": x} for x in found], "limitations": []})
+        return json.dumps({"records": out})
+    if user.startswith("Stage 6 —"):
+        records = _json_between(user, "<evidence>", "</evidence>") or []
+        return json.dumps({"themes": [{"name": "Machine learning for herb-target prediction", "evidence": [r["id"] for r in records], "summary": "models"}],
+                           "conflicts": []})
+    if user.startswith("Stage 7 —"):
+        sections = _json_between(user, "(keep every key): ", "\nThemes:") or []
+        return json.dumps({"title": "Artificial Intelligence in Traditional Chinese Medicine Drug Discovery: A Narrative Review",
+                           "keywords": ["artificial intelligence", "traditional Chinese medicine", "drug discovery"],
+                           "sections": [{"key": x["key"], "heading": x.get("heading") or x["role"].replace("_", " ").title()} for x in sections]})
+    if user.startswith('Stage 8 — write the "Literature Search Methods"'):
+        facts = _json_between(user, "PRISMA-compliant process): ", "\nWrite paragraphs only") or {}
+        return (f"This AI-assisted narrative search covered {', '.join(facts.get('databases') or [])}. The searches returned {facts.get('records_found')} records; "
+                f"after deduplication {facts.get('after_deduplication')} remained and {facts.get('included')} were included.")
+    if user.startswith("Stage 8 — write the section"):
+        records = _json_between(user, "<evidence>", "</evidence>") or []
+        out = []
+        for r in records:
+            f = (r.get("findings") or [None])[0]
+            if f:
+                out.append(f"{f['quote'].rstrip('.')} [{r['id']}].")
+        return " ".join(out) or "Further work should examine these questions in prospective designs."
+    if user.startswith("Write the abstract"):
+        return ("Background: artificial intelligence is being applied to drug discovery in traditional Chinese medicine. Objectives: this review maps "
+                "the methods and the evidence behind them. Principal findings: machine learning models propose targets and compounds, and a few "
+                "predictions were confirmed experimentally, while clinical evidence remains limited. Conclusions: the field is promising but early, "
+                "and prospective validation is needed before clinical use. Computational predictions require experimental confirmation.")
+    if user.startswith("Stage 9 — for each numbered sentence"):
+        listed = _json_between(user, "Sentences: ", "\nReturn JSON") or []
+        return json.dumps({"verdicts": [{"i": x["i"], "verdict": "supported", "reason": ""} for x in listed]})
+    if user.startswith("Stage 9 — revise the section"):
+        return _between(user, "The section:\n", "\nReturn the whole revised section") or ""
+    return "{}"
+
+
 class _Handler(BaseHTTPRequestHandler):
     server: MockProvider
     protocol_version = "HTTP/1.1"
@@ -136,7 +226,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
         diet = any((t.get("function") or {}).get("name") == "diet__assess" for t in body.get("tools") or [])
-        if diet:
+        if said and messages[0].get("role") == "system" and REVIEW in said[0]:
+            # a stage of 小道 · 科研综述 (web/js/review/prompts.js): answered from what the stage gives
+            chunks = self._said(review_answer(asked))
+        elif diet:
             done = sum(m.get("role") == "tool" for m in messages[last_user + 1:])
             chunks = self._medicinal(done, messages) if MEDICINAL in asked else self._diet(done)
         elif body.get("tools") and answered and "长篇" in asked:

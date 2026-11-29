@@ -29,6 +29,9 @@
 //                                       data: their conversations and settings, in an object of their own (UserData)
 //   GET|PUT|DELETE /api/me/taot, DELETE /api/me/taot/<id>   their memory (小道 · Taot), in the same object: kept and
 //                                       checked, never read for an answer — that is the page's (./taot.js)
+//   GET|POST /api/me/reviews, …/reviews/<id>[/literature|spend|finish|cancel]   their scientific reviews (小道 · 科研综述):
+//                                       admitted one a UTC day by their allowance object (the API Worker's UserQuota,
+//                                       USER_QUOTA), and the literature gateway a review searches through (./review.js)
 //
 // With the console bound (and ACCOUNTS not "off"), the corpus and the person's data are for a signed-in person only:
 // a request without a session is answered 401 {sign_in: true}, and the page signs its reader in (./account.js;
@@ -60,6 +63,7 @@ import { place, serveStats, usageConfig, usageDay } from "../../../security/usag
 import { clearCookie, identify, ledgerConfig, OFF, passFor, setCookie } from "../../../security/visitor.js";
 import { ACCOUNT_PATH, accountsOn, me as personsData, proxy as accountProxy, signedIn } from "./account.js";
 import { answer as backupAnswer, ready as backupReady } from "./backup/api.js";
+import { isReviewPath, reviews as personsReviews } from "./review.js";
 import { isTaotPath, taot as personsMemory } from "./taot.js";
 
 export const DEFAULTS = {
@@ -412,6 +416,8 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     if (request.headers.get("X-Tao-User") !== user) return json({ error: "user", sign_in: true }, 409, cors);
     // their memory (小道), when the page has it to keep in the account: the same object, its own tables (./taot.js)
     if (isTaotPath(url.pathname)) return personsMemory(request, url, deps.userData(user), cors, deps.now ? deps.now() : Date.now());
+    // their scientific reviews: counted by their own allowance object, which only this verified id names (./review.js)
+    if (isReviewPath(url.pathname)) return personsReviews(request, url, deps.userQuota ? deps.userQuota(user) : null, cors, deps, env);
     return personsData(request, url, deps.userData(user), cors, deps.now ? deps.now() : Date.now());
   }
   if (!(isGet && GETS.test(url.pathname)) && !(request.method === "POST" && POSTS.test(url.pathname))) {
