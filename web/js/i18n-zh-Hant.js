@@ -1747,4 +1747,6 @@ export default {
   "协作方式": "協作方式",
   "先问清楚再做": "先問清楚再做",
   "直接去做，不必先问": "直接去做，不必先問",
+  // the developer guide (developers.html)
+  "开发者指南：用 API 调用道乃久": "開發者指南：用 API 呼叫道乃久",
 };

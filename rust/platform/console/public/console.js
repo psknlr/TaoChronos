@@ -74,7 +74,7 @@ const T = {
     admin_models_on: "加入试点", admin_models_off: "移出试点", admin_models_note: "只在 API 的 MODEL_API 为 pilot 时起作用；为 on 时，所有带 chat:completions 权限的密钥都能用模型。",
     admin_members: "成员", admin_done: "已完成。", act_suspend: "停止了某人的调用", act_restore: "恢复了某人的调用", act_credits: "发放了额度", act_models: "更改了模型试点",
     act_revoke_key: "撤销了一个密钥", ev_tier: "调用额度的等级改为：{tier}", ev_admin: "管理操作：{action}", e_admin: "只有控制台的管理员可以这样做。", e_user: "这不是一个账户编号。",
-    e_credits: "数量应是 1 到 10,000,000 之间的整数。",
+    e_amount: "数量应是 1 到 10,000,000 之间的整数。",
   },
   en: {
     brand: "TaoChronos · Console", signout: "Sign out", foot: "TaoChronos · IMPF-AI", chat: "Research assistant",
@@ -154,7 +154,7 @@ const T = {
     act_credits: "granted credits", act_models: "changed the model pilot", act_revoke_key: "revoked a key",
     ev_tier: "Your allowance's tier is now: {tier}", ev_admin: "Administrator's step: {action}",
     e_admin: "Only the console's administrators may do this.", e_user: "That is not an account ID.",
-    e_credits: "The amount is a whole number from 1 to 10,000,000.",
+    e_amount: "The amount is a whole number from 1 to 10,000,000.",
   },
 };
 

@@ -241,7 +241,7 @@ pub async fn admin(req: &Request, env: &Env, path: &str, body: &Json, token: &st
                 return refused(400, "org");
             }
             if !(1..=10_000_000).contains(&credits) {
-                return refused(400, "credits");
+                return refused(400, "amount");
             }
             let note: String = s("note").chars().take(200).collect();
             let reference = format!("admin:{admin_id}:{}", now());

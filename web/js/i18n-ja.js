@@ -1675,4 +1675,6 @@ export default {
   "协作方式": "協働の進め方",
   "先问清楚再做": "まず確認してから進める",
   "直接去做，不必先问": "確認せずにそのまま進める",
+  // the developer guide (developers.html)
+  "开发者指南：用 API 调用道乃久": "開発者ガイド：API で TaoChronos を呼び出す",
 };
