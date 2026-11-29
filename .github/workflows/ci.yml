@@ -65,6 +65,10 @@ jobs:
       # 小道 · Taot (docs/taot.md): the memory's engine, the account's store of it, and TaotBench's acceptance
       - name: Taot, the persistent personal memory (web/js/taot, cloud/site/src/taot.js, tests/taot/)
         run: node --test cloud/test/taot.test.js tests/taot/engine.test.mjs tests/taot/shown.test.mjs tests/taot/bench.test.mjs
+      # 小道 · 科研综述 (docs/taot.md, ADR 0043): the review's engine, the site's review routes and literature gateway, and
+      # TaotReviewBench's acceptance — the allowance itself is the platform job's (cargo test -p tao-platform)
+      - name: Taot Scientific Review (web/js/review, cloud/site/src/review.js, tests/review/)
+        run: node --test cloud/test/review.test.js tests/review/engine.test.mjs tests/review/bench.test.mjs
 
   # TaoCore (rust/, docs/adr/0036-taocore.md): the kernel's own checks, under the compiler rust/rust-toolchain.toml pins
   # (rustup reads it in rust/ and below only); and the browser's module, committed, is what its source builds

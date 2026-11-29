@@ -9,7 +9,8 @@ devices; it learns preferences from what they keep asking for; it keeps a projec
 next; it runs tasks they set, within limits; and it never becomes evidence.  Its engineering rule: **intelligence that
 persists, computation that does not** — no process waits for anyone, no server computes anything for an answer.
 
-The decisions, and what was declined and why: [ADR 0041](adr/0041-taot-personal-memory.md).
+The decisions, and what was declined and why: [ADR 0041](adr/0041-taot-personal-memory.md); its scientific reviews
+(小道 · 科研综述, [below](#scientific-review-小道--科研综述)): [ADR 0043](adr/0043-taot-scientific-review.md).
 
 ## Using it
 
@@ -187,6 +188,82 @@ granted wrongly, no citation in any block.  The six failures are kept: synonymy 
 tests.  The engine's own tests: `node --test tests/taot/engine.test.mjs cloud/test/taot.test.js`; in Chromium: `pytest
 tests/test_taot.py`.
 
+## Scientific Review (小道 · 科研综述)
+
+> From research questions to evidence-grounded manuscripts.
+
+**科研综述**, right below 新对话, opens the review workspace (`#/review`): the person's reviews, the day's allowance (and
+when it renews, in their own time), and a new review's form — its topic; its type (叙述性综述 · 批判性综述 ·
+中医药综述（古籍与现代证据）· 前沿综述); the manuscript's language; a target journal; 3 000, 5 000 or 6 000 words; the
+literature (古籍与现代文献 · 现代文献 · 古籍); Vancouver, APA 7, Harvard or GB/T 7714; whether it may read the memories
+that bear on its topic; and evidence verification, which cannot be turned off.  **生成科研综述** asks the site to admit
+it; the review then runs in the page, and shows its ten stages as they go:
+
+1. the question understood (R0) · 2. a protocol — the searches of each database and the criteria (R1) · 3. the
+   literature: PubMed, Europe PMC, Crossref and OpenAlex through the site's gateway, the classics through the runtime ·
+4. duplicates made one, every exclusion with its reason, the registries asked for what an aggregator alone said (R2, R3) ·
+5. the open full texts read, and from each study what it reports — each finding in its source's own words (R4) ·
+6. themes, a timeline, the disagreements · 7. the outline of its kind of review · 8. each section from its own evidence,
+   the methods from the search log alone, the abstract · 9. an independent reading of every cited sentence and the gates
+   R5–R9, at most two rounds of revision · 10. the manuscript, its references and its records.
+
+The workspace shows the manuscript (each section editable — an edit is verified again), the evidence (every record found,
+included or excluded and why, its verification), the search log, the gates R0–R10 and what is left to resolve; and
+exports it as Markdown, Word, PDF (the browser's print), BibTeX, RIS and an Excel evidence table — each with its
+disclosure.  A page closed in the middle takes the review up when opened again, without a new admission and without
+searching anything twice.  The workspace is kept in this browser; another device shows the review in the person's list
+(the site counted it), not its manuscript.
+
+**What a review holds to**, whatever its model writes:
+
+* every citation is a record a real search returned and the screening included; an id that is none is taken out;
+* every number a cited sentence states is in what it cites; the methods state the search log's numbers only;
+* a finding stands only with its source's own words; a value a source does not state stays unknown;
+* a disagreement between sources is discussed, not set side by side;
+* a classical text is historical and textual evidence — a claim resting on it alone states no clinical efficacy;
+* a sentence still wrong after two revisions is marked in the manuscript (`[unverified]`, `［待核实］` …) and listed;
+* it is an AI-assisted narrative search and review — never presented as a systematic review or as PRISMA-compliant.
+
+**The allowance**: one review a UTC day for a registered person (a super VIP: three), whatever the device, key, project or
+model; counted by their own allowance object (the API Worker's `UserQuota`) apart from the developer API's five
+executions; admitted once, and counted however it ends — a retry of the same request is the same review, a cancelled or
+deleted one stays counted.  Each review has its own budget: 300 candidate records, 60 read in detail, 30 full texts,
+100 tool calls, 200 000 input and 30 000 output tokens, two revisions, 6 000 words, and 30 minutes to search the
+literature.  The model is the person's own service (their key, or the default service with their pass); the memory is
+read only when they tick it, and only the few relevant memories go, with the instructions, to that service — never to
+the site.  Scoping and systematic reviews wait until their searches and screening can rest on genuine, complete
+records.  **Off until its release's acceptance** (`TAOT_REVIEW_ENABLED`, the API Worker's).
+
+### The review's API (cloud/site/src/review.js)
+
+| | |
+|---|---|
+| `GET /api/me/reviews` | the day's allowance (`X-Taot-Review-Limit`, `-Remaining`, `-Reset`) and the person's reviews |
+| `POST /api/me/reviews` | `Idempotency-Key`, `{config}`: 201 admitted (200: the same request, the same review), or 429 `taot_review_daily_limit_exceeded` with the limit, the count and `reset_at` |
+| `GET /api/me/reviews/<id>` | its record: its state, its day, what it spent |
+| `POST /api/me/reviews/<id>/literature` | `{call_id, action: search \| lookup \| fulltext, …}`: its budget spent, then the source asked |
+| `POST /api/me/reviews/<id>/spend` | `{call_id, input_tokens, output_tokens, revisions}`: what its model spent |
+| `POST /api/me/reviews/<id>/finish`, `/cancel`; `DELETE /api/me/reviews/<id>` | its end (a cancelled or deleted review stays counted) |
+
+Without the binding to `UserQuota`, or when it cannot be asked, nothing is admitted or fetched (503).  The allowance's
+own operations are `review_*` of `UserQuota` (`rust/platform/core/src/review.rs`).
+
+### TaotReviewBench
+
+```bash
+node tests/review/bench.mjs
+```
+
+500 deterministic cases in the proposal's proportions — literature retrieval 70, screening and deduplication 60, evidence
+extraction 70, citation authenticity 80, claim–evidence consistency 70, scientific synthesis 50, academic writing 30,
+quota and security 50, workflow recovery 20 — over the gateway's readers, the site's routes and the engine against a
+scripted model and a fixed literature (`tests/review/world.mjs`).  On 2026-11-29: 500 of 500; citation authenticity
+100%, fabricated references 0, unsupported claims left unmarked 0%, quota bypasses 0 in 17 attempts, duplicate
+executions 0 in 10 interruptions.  A scripted model and a fixed literature prove the rules hold, not that a real model
+writes a good review: that needs real runs on held-out topics, read by human reviewers.  The engine's own tests:
+`node --test tests/review/engine.test.mjs cloud/test/review.test.js`; the allowance's: `cargo test -p tao-platform review`;
+in Chromium: `pytest tests/test_taot_review.py`.
+
 ## Files
 
 | | |
@@ -201,3 +278,8 @@ tests/test_taot.py`.
 | `web/js/view/taot.js` | the notes under messages, 设置 → 小道 |
 | `cloud/site/src/taot.js` | the account's store and routes |
 | `tests/taot/`, `cloud/test/taot.test.js`, `tests/test_taot.py` | the engine's tests, TaotBench, the browser test |
+| `web/js/review/` | 科研综述: its configuration, evidence, gates, styles, outlines, prompts, pipeline, exports, store, client |
+| `web/js/view/review.js` | the review workspace |
+| `cloud/site/src/review.js`, `literature.js` | the reviews' routes and the literature gateway |
+| `rust/platform/core/src/review.rs` | the review allowance (served by `UserQuota`) |
+| `tests/review/`, `cloud/test/review.test.js`, `tests/test_taot_review.py` | the engine's tests, TaotReviewBench, the browser test |

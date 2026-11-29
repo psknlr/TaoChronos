@@ -1,0 +1,244 @@
+// @ts-check
+// 小道 · 科研综述 — a review as its authors take it away (the proposal's §12): the manuscript (Markdown, Word, a page to
+// print as PDF), its references (BibTeX, RIS), its evidence table (Excel), each with the disclosure of how it was
+// made, what the verification found and what is left for its human authors.  Made in the browser: nothing is sent.
+
+import { zip } from "../bytes.js";
+import { LANG_NAMES } from "./config.js";
+import { reference, referenceOrder, renderCitations, NUMBERED, citedIn } from "./styles.js";
+import { methodsFacts } from "./pipeline.js";
+
+/** @typedef {import("./pipeline.js").ReviewState} ReviewState */
+/** @typedef {import("./evidence.js").Evidence} Evidence */
+
+/**
+ * @typedef {object} Manuscript
+ * @property {string} title
+ * @property {string} abstract
+ * @property {string[]} keywords
+ * @property {{ number: string, heading: string, text: string }[]} sections
+ * @property {{ n: number, id: string, text: string }[]} references
+ * @property {string[]} disclosure
+ * @property {{ gate: string, severity: string, message: string }[]} issues
+ * @property {Record<string, { status: string, checked: number, problems: string[] }>} gates
+ * @property {string} language
+ */
+
+const CHINESE = (/** @type {string} */ lang) => lang === "zh" || lang === "zh-Hant";
+
+/** What its authors are told of how it was made, in its language (Chinese, or English).  @param {ReviewState} s @param {string} model */
+export function disclosure(s, model) {
+  const f = methodsFacts(s).prompt;
+  const open = s.issues.filter((i) => i.severity === "fail").length;
+  const at = new Date(s.updated).toISOString().slice(0, 10);
+  if (CHINESE(s.config.language)) {
+    const t = s.config.language === "zh-Hant";
+    return [
+      t ? `人工智慧輔助聲明：本稿由道乃久「小道 · 科研綜述」（Taot Scientific Review）於 ${at} 生成初稿，所用模型：${model}。` : `人工智能辅助声明：本稿由道乃久“小道 · 科研综述”（Taot Scientific Review）于 ${at} 生成初稿，所用模型：${model}。`,
+      t ? `文獻檢索：${f.databases.join("、") || "（無）"}，共檢得 ${f.records_found} 條，去重後 ${f.after_deduplication} 條，納入 ${f.included} 條；古籍語料 ${f.classical_passages_found} 段。每一條引用均指向一次真實檢索返回的紀錄。`
+        : `文献检索：${f.databases.join("、") || "（无）"}，共检得 ${f.records_found} 条，去重后 ${f.after_deduplication} 条，纳入 ${f.included} 条；古籍语料 ${f.classical_passages_found} 段。每一条引用均指向一次真实检索返回的记录。`,
+      t ? `核驗：${Object.values(s.gates).filter((g) => g.status === "pass").length}/${Object.keys(s.gates).length} 項通過；仍有 ${open} 處未解決（已在文中標出）。本文是 AI 輔助的敘述性檢索與綜述，並非系統綜述，未按 PRISMA 完成。`
+        : `核验：${Object.values(s.gates).filter((g) => g.status === "pass").length}/${Object.keys(s.gates).length} 项通过；仍有 ${open} 处未解决（已在文中标出）。本文是 AI 辅助的叙述性检索与综述，并非系统综述，未按 PRISMA 完成。`,
+      t ? "投稿前須由作者逐條核對引文、數據與結論，並對全文負責。" : "投稿前须由作者逐条核对引文、数据与结论，并对全文负责。",
+    ];
+  }
+  return [
+    `AI-assistance disclosure: this draft was generated on ${at} by Taot Scientific Review (TaoChronos), with the model ${model}.`,
+    `Literature: ${f.databases.join(", ") || "none"} searched — ${f.records_found} records found, ${f.after_deduplication} after deduplication, ${f.included} included; ${f.classical_passages_found} classical passages from the TaoChronos corpus. Every citation refers to a record a real search returned.`,
+    `Verification: ${Object.values(s.gates).filter((g) => g.status === "pass").length} of ${Object.keys(s.gates).length} gates passed; ${open} problem(s) remain, marked in the text. This is an AI-assisted narrative search and review, not a systematic review, and was not conducted to PRISMA.`,
+    "Its human authors must check every citation, number and conclusion before submission, and are responsible for the whole.",
+  ];
+}
+
+/** The review as a manuscript: its citations written in its style, its references in their order.  @param {ReviewState} s
+ * @param {string} model @returns {Manuscript} */
+export function manuscriptOf(s, model = "") {
+  const byId = new Map(Object.entries(s.evidence));
+  const cited = s.sections.flatMap((x) => citedIn(x.text)).filter((id, i, all) => all.indexOf(id) === i && byId.has(id));
+  const order = referenceOrder(cited, byId, s.config.style);
+  const numbers = new Map(order.map((id, i) => [id, i + 1]));
+  return {
+    title: s.title || s.config.topic,
+    abstract: s.abstract,
+    keywords: s.keywords,
+    sections: s.sections.map((x, i) => ({ number: `${i + 1}`, heading: x.heading, text: renderCitations(x.text, s.config.style, byId, numbers) })),
+    references: order.map((id, i) => ({ n: i + 1, id, text: reference(/** @type {Evidence} */ (byId.get(id)), s.config.style) })),
+    disclosure: disclosure(s, model || "—"),
+    issues: s.issues,
+    gates: s.gates,
+    language: s.config.language,
+  };
+}
+
+/** The manuscript's own headings, in its language (Chinese, or English).  @param {string} lang */
+export const labelsFor = (lang) => L(lang);
+const L = (/** @type {string} */ lang) => (CHINESE(lang) ? {
+  abstract: lang === "zh-Hant" ? "摘要" : "摘要", keywords: lang === "zh-Hant" ? "關鍵詞" : "关键词", references: lang === "zh-Hant" ? "參考文獻" : "参考文献",
+  disclosure: lang === "zh-Hant" ? "聲明" : "声明", issues: lang === "zh-Hant" ? "待作者處理的問題" : "待作者处理的问题", gates: lang === "zh-Hant" ? "核驗記錄" : "核验记录",
+} : { abstract: "Abstract", keywords: "Keywords", references: "References", disclosure: "Disclosure", issues: "Unresolved issues for the authors", gates: "Verification record" });
+
+/** @param {Manuscript} m @param {ReviewState} s */
+export function markdown(m, s) {
+  const l = L(m.language);
+  const out = [`# ${m.title}`, "", `**${l.abstract}.** ${m.abstract}`, "", `**${l.keywords}:** ${m.keywords.join("; ")}`, ""];
+  for (const x of m.sections) out.push(`## ${x.number}. ${x.heading}`, "", ...x.text.split(/\n{2,}/).flatMap((p) => [p.trim(), ""]));
+  out.push(`## ${l.references}`, "");
+  for (const r of m.references) out.push(NUMBERED.has(s.config.style) ? `${r.n}. ${r.text}` : `- ${r.text}`);
+  out.push("", `## ${l.disclosure}`, "", ...m.disclosure.flatMap((p) => [p, ""]));
+  if (m.issues.length) out.push(`## ${l.issues}`, "", ...m.issues.map((i) => `- **${i.gate}** (${i.severity}): ${i.message}`), "");
+  out.push(`## ${l.gates}`, "", "| Gate | Status | Checked | Problems |", "|---|---|---:|---|",
+    ...Object.entries(m.gates).map(([g, r]) => `| ${g} | ${r.status} | ${r.checked} | ${r.problems.slice(0, 3).join("; ").replace(/\|/g, "\\|")} |`), "");
+  return out.join("\n");
+}
+
+// ------------------------------------------------------------------ references, for a reference manager
+const bibEscape = (/** @type {string} */ s) => String(s ?? "").replace(/[\\{}]/g, (c) => `\\${c}`).replace(/[%&#$_]/g, (c) => `\\${c}`);
+/** @param {Evidence} r */
+function bibKey(r) {
+  const who = (r.authors[0]?.family || r.title || "ref").normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 20) || "ref";
+  return `${who}${r.publication_year ?? ""}_${String(r.evidence_id || "").slice(3)}`;
+}
+
+/** The cited records as BibTeX.  @param {Evidence[]} records */
+export function bibtex(records) {
+  return records.map((r) => {
+    const kind = r.source_type === "classical_text" || r.source_type === "book" ? "book" : r.source_type === "preprint" ? "misc" : "article";
+    const f = [
+      ["title", r.title], ["author", r.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join(" and ")],
+      ["year", r.publication_year], [kind === "article" ? "journal" : "publisher", r.journal], ["volume", r.volume], ["number", r.issue], ["pages", r.pages],
+      ["doi", r.identifiers.doi], ["pmid", r.identifiers.pmid], ["note", r.source_type === "classical_text" ? `TaoChronos corpus ${r.identifiers.passage_id}${r.dynasty ? `; ${r.dynasty}` : ""}` : null],
+    ].filter(([, v]) => v !== null && v !== undefined && v !== "");
+    return `@${kind}{${bibKey(r)},\n${f.map(([k, v]) => `  ${k} = {${bibEscape(String(v))}}`).join(",\n")}\n}`;
+  }).join("\n\n") + "\n";
+}
+
+/** The cited records as RIS.  @param {Evidence[]} records */
+export function ris(records) {
+  return records.map((r) => {
+    const ty = r.source_type === "classical_text" ? "ANCIENT" : r.source_type === "book" ? "BOOK" : r.source_type === "preprint" ? "UNPB" : "JOUR";
+    const lines = [`TY  - ${ty}`, `TI  - ${r.title || ""}`, ...r.authors.map((a) => `AU  - ${a.family}${a.given ? `, ${a.given}` : ""}`)];
+    if (r.publication_year) lines.push(`PY  - ${r.publication_year}`);
+    if (r.journal) lines.push(`JO  - ${r.journal}`);
+    if (r.volume) lines.push(`VL  - ${r.volume}`);
+    if (r.issue) lines.push(`IS  - ${r.issue}`);
+    if (r.pages) lines.push(`SP  - ${r.pages}`);
+    if (r.identifiers.doi) lines.push(`DO  - ${r.identifiers.doi}`);
+    if (r.identifiers.pmid) lines.push(`AN  - PMID:${r.identifiers.pmid}`);
+    if (r.identifiers.passage_id) lines.push(`AN  - ${r.identifiers.passage_id}`);
+    if (r.abstract && r.source_type !== "classical_text") lines.push(`AB  - ${r.abstract.replace(/\s+/g, " ")}`);
+    lines.push("ER  - ");
+    return lines.join("\r\n");
+  }).join("\r\n") + "\r\n";
+}
+
+/** The cited records, in reference order.  @param {Manuscript} m @param {ReviewState} s @returns {Evidence[]} */
+export const referencesOf = (m, s) => m.references.map((r) => s.evidence[r.id]).filter(Boolean);
+
+// ------------------------------------------------------------------ Word
+const x = (/** @type {unknown} */ s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, ""); // eslint-disable-line no-control-regex
+const p = (/** @type {string} */ text, style = "", bold = false) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}<w:r>${bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${x(text)}</w:t></w:r></w:p>`;
+const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="SimSun" w:cs="Times New Roman"/><w:sz w:val="24"/></w:rPr></w:rPrDefault>
+<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:jc w:val="both"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:spacing w:after="320"/></w:pPr><w:rPr><w:b/><w:sz w:val="34"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="120"/><w:jc w:val="left"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Reference"><w:name w:val="Reference"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="480" w:hanging="480"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="21"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Note"><w:name w:val="Note"/><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="20"/><w:color w:val="555555"/></w:rPr></w:style>
+</w:styles>`;
+
+/** The manuscript as a Word document (.docx).  @param {Manuscript} m @param {ReviewState} s @returns {Uint8Array} */
+export function docx(m, s) {
+  const l = L(m.language);
+  const body = [p(m.title, "Title"), p(`${l.abstract}`, "Heading1"), p(m.abstract), p(`${l.keywords}: ${m.keywords.join("; ")}`, "", true)];
+  for (const sec of m.sections) {
+    body.push(p(`${sec.number}. ${sec.heading}`, "Heading1"));
+    for (const para of sec.text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean)) body.push(p(para));
+  }
+  body.push(p(l.references, "Heading1"));
+  for (const r of m.references) body.push(p(NUMBERED.has(s.config.style) ? `${r.n}. ${r.text}` : r.text, "Reference"));
+  body.push(p(l.disclosure, "Heading1"), ...m.disclosure.map((t) => p(t, "Note")));
+  if (m.issues.length) body.push(p(l.issues, "Heading1"), ...m.issues.map((i) => p(`${i.gate} (${i.severity}): ${i.message}`, "Note")));
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body.join("")}
+<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  return zip([
+    { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>` },
+    { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>` },
+    { name: "word/_rels/document.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: "word/document.xml", data: document },
+    { name: "word/styles.xml", data: STYLES },
+  ]);
+}
+
+// ------------------------------------------------------------------ the evidence table
+/** Every record found, with what became of it: the evidence table (the supplementary record).  @param {ReviewState} s */
+export function evidenceRows(s) {
+  const head = ["evidence_id", "decision", "reason", "source_type", "title", "authors", "year", "journal", "doi", "pmid", "pmcid", "passage_id", "study_design",
+    "population", "sample_size", "findings (in the source's words)", "limitations", "full_text_read", "metadata_verified", "retraction_status", "verification_status", "found_in"];
+  const rows = s.order.map((id) => {
+    const r = s.evidence[id];
+    const sc = s.screening[id] || { decision: "", reason: "" };
+    return [id, sc.decision, sc.reason, r.source_type, r.title, r.authors.map((a) => `${a.family}${a.given ? ` ${a.given}` : ""}`).join("; "), r.publication_year, r.journal,
+      r.identifiers.doi, r.identifiers.pmid, r.identifiers.pmcid, r.identifiers.passage_id, r.study_design, r.research_population, r.sample_size,
+      r.key_findings.map((f) => `"${f.quote}"`).join(" | "), r.limitations.join(" | "), r.full_text_access ? "yes" : "no", r.metadata_verified ? "yes" : "no",
+      r.retraction_status, r.verification_status, r.source_locations.map((l) => l.source).join(", ")];
+  });
+  return [head, ...rows];
+}
+
+/** A cell as a sheet takes it: a formula's first character defused.  @param {unknown} v */
+const safe = (v) => { const s = String(v ?? ""); return /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s; };
+/** @param {number} n */
+const column = (n) => { let s = ""; for (n += 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+
+/** Rows as an Excel workbook (.xlsx): one sheet, the first row its header.  @param {unknown[][]} rows @param {string} name @returns {Uint8Array} */
+export function xlsx(rows, name = "Evidence") {
+  const sheetRows = rows.map((row, r) => `<row r="${r + 1}">${row.map((v, c) => {
+    const ref = `${column(c)}${r + 1}`;
+    if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
+    const t = safe(v);
+    return t === "" ? "" : `<c r="${ref}" t="inlineStr"${r === 0 ? ' s="1"' : ""}><is><t xml:space="preserve">${x(t.slice(0, 32_000))}</t></is></c>`;
+  }).join("")}</row>`).join("");
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${sheetRows}</sheetData></worksheet>`;
+  return zip([
+    { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: "xl/workbook.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${x(name.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: "xl/styles.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>` },
+    { name: "xl/worksheets/sheet1.xml", data: sheet },
+  ]);
+}
+
+// ------------------------------------------------------------------ to print (PDF)
+const h = (/** @type {unknown} */ s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** The manuscript as one page's HTML, to print or save as PDF (the page's print view: view/review.js).  @param {Manuscript} m @param {ReviewState} s */
+export function printHTML(m, s) {
+  const l = L(m.language);
+  const lang = m.language === "zh-Hant" ? "zh-Hant" : m.language === "zh" ? "zh-CN" : m.language;
+  return `<article class="review-print" lang="${h(lang)}"><h1>${h(m.title)}</h1><p><b>${h(l.abstract)}.</b> ${h(m.abstract)}</p><p><b>${h(l.keywords)}:</b> ${h(m.keywords.join("; "))}</p>`
+    + m.sections.map((x) => `<h2>${h(x.number)}. ${h(x.heading)}</h2>${x.text.split(/\n{2,}/).map((t) => `<p>${h(t.trim())}</p>`).join("")}`).join("")
+    + `<h2>${h(l.references)}</h2><ol class="refs${NUMBERED.has(s.config.style) ? "" : " plain"}">${m.references.map((r) => `<li>${h(r.text)}</li>`).join("")}</ol>`
+    + `<h2>${h(l.disclosure)}</h2>${m.disclosure.map((t) => `<p class="note">${h(t)}</p>`).join("")}`
+    + (m.issues.length ? `<h2>${h(l.issues)}</h2><ul>${m.issues.map((i) => `<li>${h(i.gate)} (${h(i.severity)}): ${h(i.message)}</li>`).join("")}</ul>` : "")
+    + "</article>";
+}
+
+/** A file's name: the review's title, made safe.  @param {string} title @param {string} ext */
+export const fileName = (title, ext) => `${String(title || "review").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "review"}.${ext}`; // eslint-disable-line no-control-regex
+
+export { LANG_NAMES };

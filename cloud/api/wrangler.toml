@@ -33,6 +33,17 @@ USER_EXECUTION_CONCURRENCY = "1"
 SUPER_VIP_DAILY_LIMIT = "1000"
 SUPER_VIP_CONCURRENCY = "4"
 REQUEST_RECORD_DAYS = "7"
+# 小道 · 科研综述 (Taot Scientific Review, docs/adr/0043-taot-scientific-review.md): reviews admitted a UTC day, in the
+# same object as the executions and counted apart from them — one for a standard person, TAOT_REVIEW_VIP_DAILY_LIMIT for
+# a super VIP, none while ENABLED is not "true".  Off until the release's acceptance has passed.  REQUIRE_AUTH and
+# RESET_TIMEZONE take one value each ("true", "UTC"): any other turns reviews off rather than weakening them.  A review's
+# window to search the literature (minutes) and what it may spend are TAOT_REVIEW_WINDOW_MINUTES and TAOT_REVIEW_MAX_*
+TAOT_REVIEW_ENABLED = "false"
+TAOT_REVIEW_DAILY_LIMIT = "1"
+TAOT_REVIEW_VIP_DAILY_LIMIT = "3"
+TAOT_REVIEW_MAX_CONCURRENT = "1"
+TAOT_REVIEW_REQUIRE_AUTH = "true"
+TAOT_REVIEW_RESET_TIMEZONE = "UTC"
 # per key a minute (exact, in the organisation's object; the edge's KEY_LIMIT below is a coarser first gate), and in
 # flight per key and per organisation
 KEY_RATE_PER_MINUTE = "60"

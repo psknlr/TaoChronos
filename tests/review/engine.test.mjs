@@ -1,0 +1,247 @@
+// 小道 · 科研综述's engine (web/js/review): the ten stages against a scripted world (./world.mjs) — a literature of fixed
+// records, the gateway as the site answers, the runtime's classics, and a model with the faults the gates must catch.
+// Run: node --test tests/review/engine.test.mjs
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { checkConfig, canonical } from "../../web/js/review/config.js";
+import { dedupe, fromGateway, numbersIn, quoteFound, termsOf } from "../../web/js/review/evidence.js";
+import { bibtex, docx, evidenceRows, fileName, manuscriptOf, markdown, printHTML, referencesOf, ris, xlsx } from "../../web/js/review/exports.js";
+import { claimsEfficacy, sentences, wordCount } from "../../web/js/review/gates.js";
+import { methodsFacts, newState, run, UNVERIFIED } from "../../web/js/review/pipeline.js";
+import { citedIn, reference, renderCitations } from "../../web/js/review/styles.js";
+import { CONFIG, deps, EUROPEPMC, PUBMED } from "./world.mjs";
+
+const T0 = Date.UTC(2026, 10, 29, 22, 0, 0);
+const TM = { ...CONFIG, type: "traditional", scope: "classical_modern" };
+const included = (s) => s.order.filter((id) => s.screening[id]?.decision === "include");
+const allText = (s) => s.sections.map((x) => x.text).join("\n");
+
+async function review(config = CONFIG, opts = {}, budget = {}) {
+  const w = deps(opts);
+  const s = newState("rv_test00000001", config, budget, "", T0);
+  await run(s, w.d);
+  return { s, w };
+}
+
+test("a narrative review runs its ten stages from a question to a manuscript whose every citation is a record a search returned", async () => {
+  const { s, w } = await review();
+  assert.equal(s.status, "succeeded", JSON.stringify(s.error));
+  assert.equal(s.stage, 10);
+  const cited = citedIn(allText(s));
+  assert.ok(cited.length >= 5);
+  for (const id of cited) assert.ok(included(s).includes(id), `${id} is an included record`);
+  for (const g of ["R0", "R1", "R3", "R4", "R5", "R6", "R7", "R8", "R9"]) assert.notEqual(s.gates[g].status, "fail", `${g}: ${s.gates[g].problems}`);
+  assert.equal(s.issues.filter((i) => i.severity === "fail").length, 0);
+  // the methods state the search log's numbers and no others
+  const facts = new Set(Object.values(methodsFacts(s).facts).map(String));
+  const methods = s.sections.find((x) => x.role === "methods").text;
+  for (const n of numbersIn(methods)) assert.ok(facts.has(n), `${n} is in the search log`);
+  assert.match(methods, /PubMed, Europe PMC, Crossref, OpenAlex/);
+  // what it spent is within its budget, every model call reported, every step saved
+  for (const k of ["input_tokens", "output_tokens"]) assert.ok(s.spent[k] <= s.budget[k]);
+  assert.equal(w.reports.filter((r) => r.call_id.startsWith("m-")).length, s.spent.model_calls);
+  assert.ok(w.saved.length > 15);
+  assert.ok(w.g.asked.every((a) => /^(search|lookup|fulltext)-/.test(a.call_id)), "every gateway call named");
+  // the manuscript: its references exactly what it cites, its disclosure, Vancouver's numbers
+  const m = manuscriptOf(s, "Tao-R1");
+  assert.equal(m.references.length, cited.length);
+  assert.match(m.sections[0].text, /\[\d+\]/);
+  assert.match(m.disclosure.join(" "), /not a systematic review/);
+});
+
+test("the same study found in four sources is one record, with its registry's metadata", () => {
+  const records = [fromGateway(EUROPEPMC[0]), fromGateway(PUBMED[0]), fromGateway(PUBMED[1]), fromGateway({ ...PUBMED[1], identifiers: { doi: "10.1016/J.JEP.2020.000002" }, ref: "doi:x" })];
+  const { unique, duplicates } = dedupe(records);
+  assert.equal(unique.length, 2);
+  assert.deepEqual(duplicates.map((d) => d.why), ["doi", "doi"]);
+  const one = unique[0];
+  assert.equal(one.metadata_verified, true, "PubMed's word over Europe PMC's");
+  assert.deepEqual(one.source_locations.map((l) => l.source).sort(), ["europepmc", "pubmed"]);
+  assert.match(one.abstract, /Code is available/, "the longer abstract kept");
+  assert.equal(one.identifiers.pmcid, "PMC8000001");
+});
+
+test("what the screening excludes it excludes for a reason: retracted, nothing to read, out of the years, about something else", async () => {
+  const { s } = await review();
+  const of = (pmid) => s.screening[s.order.find((id) => s.evidence[id].identifiers.pmid === String(pmid))];
+  assert.deepEqual([of(31000005).decision, of(31000005).reason], ["exclude", "retracted publication"]);
+  assert.equal(of(31000006).reason, "no abstract to screen or extract from");
+  assert.equal(of(31000007).reason, "published before the years searched");
+  assert.deepEqual([of(31000008).decision, of(31000008).by], ["exclude", "model"]);
+  for (const x of Object.values(s.screening)) if (x.decision === "exclude") assert.ok(x.reason.trim());
+});
+
+test("a finding stands only with its source's words, a sample size only if its source states it", async () => {
+  const { s } = await review(CONFIG, { faults: { misquote: true } });
+  for (const id of included(s)) {
+    const r = s.evidence[id];
+    assert.ok(r.key_findings.every((f) => !/invented/.test(f.text)), "the misquoted finding was dropped");
+    assert.equal(r.sample_size, null, "9999 is in no source");
+    assert.ok(["partial", "failed"].includes(r.verification_status));
+  }
+  assert.equal(s.gates.R4.status, "pass", "what stands, stands on its source");
+  const trial = s.evidence[s.order.find((id) => s.evidence[id].identifiers.pmid === "31000003")];
+  assert.ok(quoteFound(trial.key_findings[0].quote, trial.abstract));
+});
+
+test("a citation made up is revised away — or, the reviser stubborn, taken out and the sentence marked and listed", async () => {
+  const fixed = await review(CONFIG, { faults: { fabricate: true } });
+  assert.ok(!allText(fixed.s).includes("ev_999999"));
+  assert.equal(fixed.s.gates.R2.status === "fail", false);
+  assert.ok(fixed.s.rounds >= 1);
+  const stuck = await review(CONFIG, { faults: { fabricate: true, stubborn: true } });
+  assert.ok(!allText(stuck.s).includes("ev_999999"), "no record of that id: the citation goes");
+  assert.ok(allText(stuck.s).includes(UNVERIFIED.en));
+  assert.ok(stuck.s.issues.some((i) => i.gate === "R2" && /ev_999999/.test(i.message)));
+  assert.equal(stuck.s.rounds, 2, "two rounds at most");
+});
+
+test("a number no source states is flagged; unrevised, it stays marked and listed", async () => {
+  const { s } = await review(CONFIG, { faults: { invent: true, stubborn: true } });
+  const marked = sentences(allText(s)).filter((x) => x.includes("0.97"));
+  assert.ok(marked.length && marked.every((x) => x.includes(UNVERIFIED.en)));
+  assert.ok(s.issues.some((i) => i.gate === "R6" && /0\.97/.test(i.message)));
+  assert.equal(s.gates.R6.status, "fail");
+  const ok = await review(CONFIG, { faults: { invent: true } });
+  assert.ok(!allText(ok.s).includes("0.97"), "revised away");
+});
+
+test("an ancient text is no proof of clinical efficacy: the sentence that says so fails R9", async () => {
+  const stuck = await review(TM, { faults: { efficacy: true, stubborn: true } });
+  assert.equal(stuck.s.gates.R9.status, "fail");
+  assert.ok(stuck.s.issues.some((i) => i.gate === "R9"));
+  const fixed = await review(TM, { faults: { efficacy: true } });
+  assert.notEqual(fixed.s.gates.R9.status, "fail");
+  assert.ok(!/clinically effective/.test(allText(fixed.s)));
+  // and the classics were read through the runtime, whole
+  assert.deepEqual(fixed.w.t.asked.map(([n]) => n).sort(), ["classics.get_passage", "classics.get_passage", "classics.search", "classics.search"]);
+  const classical = included(fixed.s).map((id) => fixed.s.evidence[id]).filter((r) => r.source_type === "classical_text");
+  assert.ok(classical.length === 2 && classical.every((r) => r.full_text_access && r.metadata_verified));
+});
+
+test("a disagreement the writing leaves out fails R8, and the manuscript says so", async () => {
+  const { s } = await review(CONFIG, { faults: { skipConflict: true } });
+  assert.equal(s.conflicts.length, 1);
+  assert.equal(s.gates.R8.status, "fail");
+  assert.match(s.gates.R8.problems[0], /disagree on the benefit/);
+  assert.ok(s.gates.R10.problems.some((p) => p.startsWith("R8")));
+  const ok = await review();
+  assert.equal(ok.s.gates.R8.status, "pass");
+});
+
+test("an answer that is not JSON is asked again, once", async () => {
+  const { s, w } = await review(CONFIG, { faults: { badJSON: true } });
+  assert.equal(s.status, "succeeded");
+  assert.deepEqual(w.m.calls.slice(0, 2).map((c) => c.call), ["understand", "understandr"]);
+});
+
+test("a page closed mid-review takes it up where it was, and spends nothing twice", async () => {
+  const whole = await review();
+  const w = deps();
+  const stop = new AbortController();
+  const save = w.d.save;
+  let saves = 0;
+  w.d.save = async (s) => { await save(s); if (++saves === 3) stop.abort(); }; // after the first search was saved
+  const s = newState("rv_test00000002", CONFIG, {}, "", T0);
+  await run(s, { ...w.d, signal: stop.signal });
+  assert.deepEqual([s.status, s.stage, s.step], ["paused", 2, 1], "stopped in discovery, its first search done");
+  const resumed = structuredClone(s); // as the page reads it back
+  await run(resumed, w.d);
+  assert.equal(resumed.status, "succeeded");
+  assert.equal(resumed.order.length, whole.s.order.length, "no record found twice");
+  assert.deepEqual(w.g.spent, whole.w.g.spent, "the gateway spent what one run spends");
+  const asked = w.g.asked.map((a) => a.call_id);
+  assert.equal(new Set(asked).size, asked.length, "no call asked twice");
+  // a page that died after a search's answer and before its save: the search asked again is told so, and spends nothing
+  const lost = deps();
+  const start = newState("rv_test00000003", CONFIG, {}, "", T0);
+  await run(start, lost.d);
+  const before = { ...lost.g.spent };
+  const snapshot = structuredClone(lost.saved[2]); // saved after the first search; the others' answers were then lost
+  await run(snapshot, lost.d);
+  assert.equal(snapshot.status, "succeeded");
+  assert.deepEqual(lost.g.spent, before, "nothing spent twice");
+  assert.ok(lost.g.asked.some((a, i) => lost.g.asked.findIndex((b) => b.call_id === a.call_id) < i), "the lost calls were asked again");
+});
+
+test("the budget is kept: a model call past it stops the review where it is, with what it has", async () => {
+  const { s } = await review(CONFIG, {}, { output_tokens: 1200 });
+  assert.equal(s.status, "failed");
+  assert.equal(s.error.code, "budget");
+  assert.ok(s.question && s.protocol, "what it had stays");
+  assert.ok(s.spent.output_tokens <= 1200);
+  // a search the gateway's budget refuses ends the searching, listed — the review goes on with what it found
+  const few = await review(CONFIG, { gw: { budget: { tool_calls: 2, candidates: 300, fulltexts: 30 } } });
+  assert.equal(few.s.searches.filter((x) => x.status === "ok").length, 2);
+  assert.ok(few.s.issues.some((i) => /searching stopped: taot_review_budget_exhausted/.test(i.message)));
+  assert.ok(["succeeded", "failed"].includes(few.s.status));
+});
+
+// ------------------------------------------------------------------ the parts
+test("four styles: numbered by first citation, or by author and year — and a field no source gave is left out", () => {
+  const r = fromGateway(PUBMED[2]);
+  r.evidence_id = "ev_000001";
+  const many = { ...fromGateway(PUBMED[0]), evidence_id: "ev_000002", authors: Array.from({ length: 8 }, (_, i) => ({ family: `A${i}`, given: "B" })) };
+  assert.equal(reference(r, "vancouver"), "Zhang L, Wang XY. A randomized controlled trial of an AI-selected herbal formula for functional dyspepsia. Phytomedicine. 2022;268:113571. doi:10.1016/j.phymed.2022.000003");
+  assert.match(reference(many, "vancouver"), /^A0 B, A1 B, A2 B, A3 B, A4 B, A5 B, et al\./);
+  assert.equal(reference(r, "apa"), "Zhang, L., & Wang, X. Y. (2022). A randomized controlled trial of an AI-selected herbal formula for functional dyspepsia. Phytomedicine, 268, 113571. https://doi.org/10.1016/j.phymed.2022.000003");
+  assert.match(reference(r, "gbt7714"), /^ZHANG L, WANG X Y\. .*\[J\]\. Phytomedicine, 2022, 268: 113571\. DOI:10\.1016/);
+  assert.match(reference(r, "harvard"), /^Zhang, L\. and Wang, X\.Y\. \(2022\) 'A randomized/);
+  const bare = { ...r, journal: null, volume: null, pages: null, identifiers: { ...r.identifiers, doi: null, pmid: null } };
+  assert.equal(reference(bare, "vancouver"), "Zhang L, Wang XY. A randomized controlled trial of an AI-selected herbal formula for functional dyspepsia. 2022.");
+  const byId = new Map([["ev_000001", r], ["ev_000002", many], ["ev_000003", { ...r, evidence_id: "ev_000003" }], ["ev_000005", { ...r, evidence_id: "ev_000005" }]]);
+  const numbers = new Map([["ev_000001", 1], ["ev_000002", 2], ["ev_000003", 3], ["ev_000005", 5]]);
+  assert.equal(renderCitations("x [ev_000001; ev_000002; ev_000003; ev_000005]. y [ev_000009].", "vancouver", byId, numbers), "x [1-3,5]. y [ev_000009].");
+  assert.equal(renderCitations("x [ev_000001; ev_000002].", "apa", byId, numbers), "x (Zhang & Wang, 2022; A0 et al., 2021).");
+  assert.equal(renderCitations("x [ev_000001].", "harvard", byId, numbers), "x (Zhang and Wang 2022).");
+});
+
+test("the gates' readers: sentences, numbers, words, efficacy, length", () => {
+  assert.deepEqual(sentences("Zhang et al. found 0.91 AUC [ev_000001]. Next one! 中文句子。"), ["Zhang et al. found 0.91 AUC [ev_000001].", "Next one!", "中文句子。"]);
+  assert.deepEqual(numbersIn("In 1,204 compounds the AUC was 0.91 (35%) [ev_000012]; see Section 3."), ["1204", "0.91", "35"]);
+  assert.ok(termsOf("Deep learning models predicted targets").has("deep"));
+  assert.ok(termsOf("中医药研究").has("中医"));
+  assert.ok(claimsEfficacy("This proves the formula is clinically effective [ev_000001].", "en"));
+  assert.ok(claimsEfficacy("此方疗效确切。", "zh"));
+  assert.ok(!claimsEfficacy("The passage describes the formula's place in the canon.", "en"));
+  assert.equal(wordCount("Two words [ev_000001; ev_000002]"), 2);
+  assert.equal(wordCount("中医药"), 2);
+  assert.ok(quoteFound("“reached an AUC of 0.91”", "The model reached an AUC of 0.91 on held-out targets."));
+  assert.ok(!quoteFound("AUC", "The AUC"), "too short to say anything");
+});
+
+test("the exports open as what they say they are", async () => {
+  const { s } = await review(TM);
+  const m = manuscriptOf(s, "Tao-R1");
+  const md = markdown(m, s);
+  assert.match(md, /^# Artificial Intelligence/);
+  assert.match(md, /## References\n\n1\. /);
+  assert.match(md, /AI-assistance disclosure/);
+  const unzip = (bytes) => { const t = new TextDecoder().decode(bytes); return t; };
+  const word = unzip(docx(m, s));
+  assert.ok(word.startsWith("PK") && word.includes("word/document.xml") && word.includes("Artificial Intelligence-Driven Drug Discovery"));
+  const sheet = unzip(xlsx(evidenceRows(s)));
+  assert.ok(sheet.includes("xl/worksheets/sheet1.xml") && sheet.includes("evidence_id") && sheet.includes("retracted"));
+  const refs = referencesOf(m, s);
+  const bib = bibtex(refs);
+  assert.equal((bib.match(/^@/gm) || []).length, refs.length);
+  assert.match(bib, /doi = \{10\.1016\/j\.jep\.2021\.000001\}/);
+  assert.match(bib, /@book\{.*\n.*title = \{伤寒论\}/);
+  const r = ris(refs);
+  assert.equal((r.match(/^TY  - /gm) || []).length, refs.length);
+  assert.equal((r.match(/^ER  - /gm) || []).length, refs.length);
+  assert.match(printHTML(m, s), /^<article class="review-print" lang="en"><h1>/);
+  assert.equal(fileName('A/B: "c"?', "docx"), "A B c.docx");
+  // a cell that would be a formula is defused
+  assert.ok(new TextDecoder().decode(xlsx([["h"], ["=HYPERLINK(1)"]])).includes("'=HYPERLINK(1)"));
+});
+
+test("a configuration is checked the same in the page and the site; verification cannot be turned off", () => {
+  assert.equal(checkConfig({ ...CONFIG, verification: false }).ok, false);
+  assert.equal(checkConfig({ ...CONFIG, type: "systematic" }).ok, false);
+  const a = checkConfig(CONFIG);
+  const b = checkConfig({ ...CONFIG, topic: ` ${CONFIG.topic}\n` });
+  assert.equal(canonical(a.config), canonical(b.config));
+});

@@ -18,7 +18,7 @@ import { T } from "../i18n.js";
 import { commands } from "./extract.js";
 import { clean, cut, fingerprint, LIMITS, mergeProjectData, newId, normalizeRecord, PRECEDENCE, usage } from "./memory.js";
 import { cues, describe, habit, observe, PREFERENCES } from "./preferences.js";
-import { aboutOf, BUDGET, jaccard, relevance, render, select, terms } from "./retrieval.js";
+import { aboutOf, BUDGET, jaccard, lineOf, relevance, render, select, terms } from "./retrieval.js";
 import { consolidate, due, SAME } from "./dreaming.js";
 import * as tasks from "./tasks.js";
 import * as db from "./store.js";
@@ -352,6 +352,22 @@ function matching(query) {
 }
 
 // ------------------------------------------------------------------ for the turn: its instructions and its tools
+/**
+ * The memories that bear on a scientific review's topic (小道 · 科研综述), as plain lines for its prompts — only when the
+ * person ticked "use relevant Taot research memory" for that review, and never in a diet or private conversation's
+ * place (none of theirs is kept): preferences, facts, procedures and projects, the most relevant first, within `budget`
+ * tokens.  They go with the review's instructions to the person's model service as the author's notes — never to the
+ * site, never as evidence (web/js/review/prompts.js).  @param {string} topic @param {number} [budget]
+ */
+export function reviewContext(topic, budget = 300) {
+  if (!taot.ready || config({ taot: taot.settings() }).mode === "off") return "";
+  const picked = select(taot.records.values(), { query: topic, now: Date.now(), project: "", layers: ["preference", "fact", "procedure", "project"], budget });
+  return picked.chosen.map((c) => `- ${lineOf(c.record)}`).join("\n");
+}
+
+/** Whether the memory has anything a review could read (the form's box is offered then).  */
+export const hasMemories = () => taot.ready && config({ taot: taot.settings() }).mode !== "off" && memories().some((r) => r.layer !== "task");
+
 /**
  * The memories a turn's instructions carry, chosen for its question (retrieval.js), and the block they make; nothing
  * when the conversation does not use the memory, or none bears on it.  `fresh`: the ids of what the message kept just

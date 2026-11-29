@@ -1,0 +1,290 @@
+// 小道 · 科研综述's scripted world, for its tests and TaotReviewBench: a literature of fixed records in four sources
+// (the same study found more than once among them, a retracted one, one without an abstract, one too old, one about
+// something else, two trials that disagree), two classical passages, the site's gateway as it answers (its budget, its
+// window, a call asked again), the runtime's classics tools, and a model that answers each stage from what the stage
+// gives it — with switches for the faults the gates must catch: a citation made up, a number invented, a classical
+// text cited for efficacy, a disagreement left out, an answer that is not JSON, a reviser that changes nothing.
+
+// ------------------------------------------------------------------ the literature
+const P = (pmid, title, year, abstract, extra = {}) => ({
+  ref: `pmid:${pmid}`, source_type: extra.source_type || "journal_article", identifiers: { pmid: String(pmid), doi: extra.doi || null, pmcid: extra.pmcid || null, openalex: null },
+  title, authors: extra.authors || [{ family: "Zhang", given: "L" }, { family: "Wang", given: "XY" }], publication_year: year, journal: extra.journal || "Journal of Ethnopharmacology",
+  volume: extra.volume || "268", issue: null, pages: extra.pages || "113571", abstract, language: "eng", publication_types: extra.types || ["Journal Article"],
+  study_design: extra.design || null, full_text_available: Boolean(extra.pmcid), metadata_verified: true, retraction_status: extra.retraction || "none_reported",
+  source_locations: [{ source: "pubmed", url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/` }], provenance: { source: "pubmed", retrieved_at: "2026-11-29T22:00:00.000Z" },
+});
+
+export const PUBMED = [
+  P(31000001, "Deep learning predicts herb-target interactions in traditional Chinese medicine", 2021,
+    "We trained a deep learning model on 12,345 herb-compound-target pairs from traditional Chinese medicine databases. The model reached an AUC of 0.91 on held-out targets. Predictions for 57 compounds were confirmed in binding assays.",
+    { doi: "10.1016/j.jep.2021.000001", pmcid: "PMC8000001", design: null }),
+  P(31000002, "Network pharmacology of Huangqin decoction identifies anti-inflammatory targets in herbal medicine", 2020,
+    "Network pharmacology analysis of Huangqin decoction identified 57 active compounds and 120 targets. Enrichment analysis implicated inflammatory pathways. Validation in a mouse model reduced colitis scores.",
+    { doi: "10.1016/j.jep.2020.000002", design: null, types: ["Journal Article"] }),
+  P(31000003, "A randomized controlled trial of an AI-selected herbal formula for functional dyspepsia", 2022,
+    "In 240 patients with functional dyspepsia, symptom scores improved by 32% with the AI-selected traditional Chinese medicine formula versus 18% with placebo (P = 0.01). Adverse events were mild.",
+    { doi: "10.1016/j.phymed.2022.000003", pmcid: "PMC8000003", design: "randomized_controlled_trial", types: ["Journal Article", "Randomized Controlled Trial"], journal: "Phytomedicine" }),
+  P(31000004, "No significant benefit of an AI-selected herbal formula for functional dyspepsia in a second trial", 2023,
+    "Among 180 patients, symptom improvement with the AI-selected traditional Chinese medicine formula did not differ from placebo (21% vs 19%). The trial was limited by a short follow-up of 8 weeks.",
+    { doi: "10.1016/j.phymed.2023.000004", design: "randomized_controlled_trial", types: ["Journal Article", "Randomized Controlled Trial"], journal: "Phytomedicine" }),
+  P(31000005, "Machine learning screening of traditional Chinese medicine compounds against fibrosis", 2019,
+    "A machine learning screen of 2,400 traditional Chinese medicine compounds proposed 15 antifibrotic candidates.",
+    { retraction: "retracted", types: ["Journal Article", "Retracted Publication"] }),
+  P(31000006, "Knowledge graphs for traditional Chinese medicine drug discovery", 2024, null, {}),
+  P(31000007, "Expert systems for herbal prescription in traditional Chinese medicine", 1998,
+    "An expert system encoded 300 traditional Chinese medicine prescription rules.", {}),
+  P(31000008, "Machine learning for engine fault detection in automotive systems", 2021,
+    "A machine learning model detected engine faults with 95% accuracy in 1,000 vehicles.", { journal: "Mechanical Systems and Signal Processing" }),
+  P(31000009, "Graph neural networks for herb-target prediction in traditional Chinese medicine: a review", 2025,
+    "This review summarizes 64 studies applying graph neural networks to herb-target prediction in traditional Chinese medicine. Most studies lacked external validation.",
+    { doi: "10.1016/j.jep.2025.000009", design: "review", types: ["Journal Article", "Review"] }),
+];
+
+// the same studies again, as Europe PMC, Crossref and OpenAlex give them (dedup's work), and a preprint
+export const EUROPEPMC = [
+  { ...PUBMED[0], ref: "pmid:31000001", metadata_verified: false, source_locations: [{ source: "europepmc", url: "https://europepmc.org/article/PMC/PMC8000001" }],
+    provenance: { source: "europepmc", retrieved_at: "2026-11-29T22:00:00.000Z" }, abstract: `${PUBMED[0].abstract} Code is available.` },
+  { ...PUBMED[2], ref: "pmid:31000003", metadata_verified: false, source_locations: [{ source: "europepmc", url: "https://europepmc.org/article/PMC/PMC8000003" }],
+    provenance: { source: "europepmc", retrieved_at: "2026-11-29T22:00:00.000Z" } },
+  { ref: "doi:10.1101/2025.03.01.000010", source_type: "preprint", identifiers: { doi: "10.1101/2025.03.01.000010", pmid: null, pmcid: null, openalex: null },
+    title: "Large language models propose traditional Chinese medicine formulas: a preprint", authors: [{ family: "Li", given: "Y" }], publication_year: 2025,
+    journal: null, volume: null, issue: null, pages: null, abstract: "A large language model proposed 40 traditional Chinese medicine formulas; 12 were judged plausible by experts.",
+    language: "eng", publication_types: ["Preprint"], study_design: "preprint", full_text_available: false, metadata_verified: false, retraction_status: "none_reported",
+    source_locations: [{ source: "europepmc", url: null }], provenance: { source: "europepmc", retrieved_at: "2026-11-29T22:00:00.000Z" } },
+];
+export const CROSSREF = [
+  { ...PUBMED[1], ref: "doi:10.1016/j.jep.2020.000002", identifiers: { doi: "10.1016/j.jep.2020.000002", pmid: null, pmcid: null, openalex: null }, abstract: null,
+    publication_types: ["journal-article"], study_design: null, source_locations: [{ source: "crossref", url: "https://doi.org/10.1016/j.jep.2020.000002" }],
+    provenance: { source: "crossref", retrieved_at: "2026-11-29T22:00:00.000Z" } },
+];
+export const OPENALEX = [
+  { ...PUBMED[8], ref: "openalex:W4000000009", identifiers: { doi: "10.1016/j.jep.2025.000009", pmid: "31000009", pmcid: null, openalex: "W4000000009" }, metadata_verified: false,
+    source_locations: [{ source: "openalex", url: "https://openalex.org/W4000000009" }], provenance: { source: "openalex", retrieved_at: "2026-11-29T22:00:00.000Z" } },
+];
+export const SOURCES = { pubmed: PUBMED, europepmc: EUROPEPMC, crossref: CROSSREF, openalex: OPENALEX };
+
+export const PASSAGES = [
+  { passage_id: "shanghanlun.c012", book_id: "shanghanlun", title: "伤寒论", authors: ["张仲景"], dynasty: "东汉", year: 205, locator: "卷二·辨太阳病脉证并治上",
+    text: "太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕者，桂枝汤主之。" },
+  { passage_id: "jinkui.c101", book_id: "jinkui", title: "金匮要略", authors: ["张仲景"], dynasty: "东汉", year: 210, locator: "消渴小便不利淋病脉证并治",
+    text: "男子消渴，小便反多，以饮一斗，小便一斗，肾气丸主之。" },
+];
+
+// ------------------------------------------------------------------ the gateway, as the site answers
+/** The literature gateway of one review: its budget and window, a call asked again told so.  `fail`: sources that fail. */
+export function gateway({ budget = { tool_calls: 100, candidates: 300, fulltexts: 30 }, windowCalls = Infinity, fail = [], sources = SOURCES } = {}) {
+  const spent = { tool_calls: 0, candidates: 0, fulltexts: 0 };
+  const calls = new Map();
+  const asked = [];
+  const refuse = (status, code) => Object.assign(new Error(code), { status, code });
+  const fn = async (body) => {
+    asked.push(body);
+    if (calls.has(body.call_id)) return { ...structuredClone(calls.get(body.call_id)), repeat: true, spent: { ...spent } };
+    if (asked.length > windowCalls) throw refuse(409, "taot_review_window_closed");
+    const need = body.action === "search" ? { tool_calls: 1, candidates: body.limit } : body.action === "fulltext" ? { tool_calls: 1, fulltexts: 1 } : { tool_calls: 1 };
+    for (const [k, v] of Object.entries(need)) if (spent[k] + v > budget[k]) throw refuse(429, "taot_review_budget_exhausted");
+    for (const [k, v] of Object.entries(need)) spent[k] += v;
+    if (fail.includes(body.source)) throw refuse(502, "taot_review_upstream");
+    let out;
+    if (body.action === "search") {
+      const words = (body.query.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !["with", "from", "tiab"].includes(w));
+      const list = (sources[body.source] || []).filter((r) => words.some((w) => `${r.title} ${r.abstract || ""}`.toLowerCase().includes(w)));
+      out = { records: structuredClone(list.slice(0, body.limit)) };
+    } else if (body.action === "lookup") {
+      const want = new Set(body.ids.map(String));
+      out = { records: structuredClone(PUBMED.filter((r) => want.has(r.identifiers.pmid) || want.has(r.identifiers.doi))) };
+    } else {
+      const r = PUBMED.find((x) => x.identifiers.pmcid === body.pmcid);
+      out = { fulltext: { pmcid: body.pmcid, license: "CC BY 4.0", sections: r ? [{ title: "Abstract", text: r.abstract }, { title: "Results", text: "External validation on 1,024 compounds kept the AUC at 0.88." }] : [] } };
+    }
+    calls.set(body.call_id, out);
+    return { ...structuredClone(out), repeat: false, spent: { ...spent } };
+  };
+  return { fn, spent, asked };
+}
+
+/** The runtime's classics tools.  */
+export function tools(passages = PASSAGES) {
+  const asked = [];
+  return {
+    asked,
+    fn: async (name, args) => {
+      asked.push([name, args]);
+      if (name === "classics.search") return { hits: passages.filter((p) => p.text.includes(args.query) || p.title.includes(args.query)).map((p) => ({ ...p, text: p.text.slice(0, 120) })) };
+      if (name === "classics.get_passage") { const p = passages.find((x) => x.passage_id === args.passage_id); return p ? { text: p.text } : {}; }
+      throw new Error(`no tool ${name}`);
+    },
+  };
+}
+
+// ------------------------------------------------------------------ the model
+const between = (text, a, b) => {
+  const i = text.indexOf(a);
+  if (i < 0) return null;
+  const j = text.indexOf(b, i + a.length);
+  return text.slice(i + a.length, j < 0 ? undefined : j);
+};
+const jsonBetween = (text, a, b) => { const t = between(text, a, b); try { return t === null ? null : JSON.parse(t.trim()); } catch { return null; } };
+const sentencesOf = (t) => (String(t || "").replace(/(\d)\.(\d)/g, "$1\u0000$2").match(/[^.!?。！？]+[.!?。！？]/g) || [])
+  .map((s) => s.replace(/\u0000/g, ".").trim());
+// what a writer says between findings, claiming nothing: no number, no finding, no citation
+const NEUTRAL = ["These studies differ in their designs and in the populations they examined.", "The strength of each line of evidence depends on the design that produced it.",
+  "Computational predictions and clinical observations answer different questions and are kept apart here.", "The sections that follow take up each line of evidence in turn.",
+  "Where the studies agree, the agreement is noted; where they do not, the disagreement is discussed.", "The terminology of the classical sources is kept as they use it."];
+const TOPIC = /traditional chinese medicine|herbal|tcm|decoction|formula/i;
+const TECH = /learning|network|artificial|\bai\b|ai-selected|prediction|trial|randomized|language model|graph/i;
+
+/**
+ * A model that answers each stage from what it is given.  Faults: fabricate (a citation of ev_999999), invent (a number
+ * no source states), efficacy (a classical text cited as proof of efficacy), skipConflict, badJSON (the first JSON
+ * answer is not JSON), stubborn (the reviser changes nothing), language (the manuscript's).
+ */
+export function model(faults = {}) {
+  const calls = [];
+  let bad = faults.badJSON ? 1 : 0;
+  const answer = (text) => ({ text, usage: { input: 900, output: Math.max(20, Math.round(text.length / 4)) } });
+  const fn = async (ask, meta) => {
+    calls.push(meta);
+    const u = ask.user;
+    if (ask.json && bad > 0) { bad--; return answer("Sure! Here is what you asked for, roughly."); }
+    if (u.startsWith("Stage 1 —")) {
+      const tm = /classical/.test(u);
+      return answer(JSON.stringify({ objective: "To review how artificial intelligence supports drug discovery in traditional Chinese medicine.", scope: "AI methods for TCM drug discovery",
+        population: null, methodology: "narrative synthesis", contribution: "a map of the evidence and its gaps",
+        concepts: [{ term: "artificial intelligence", synonyms: ["machine learning", "deep learning"], chinese: "人工智能" },
+          { term: "traditional Chinese medicine", synonyms: ["herbal medicine"], chinese: "中医" }, { term: "drug discovery", synonyms: ["target prediction"], chinese: null }],
+        classical_terms: tm ? ["桂枝汤"] : [], years: { from: 2000, to: 2026 } }));
+    }
+    if (u.startsWith("Stage 2 —")) {
+      const modern = !/No modern databases/.test(u);
+      const classical = /classical corpus/.test(u);
+      return answer(JSON.stringify({ databases: modern ? ["pubmed", "europepmc", "crossref", "openalex"] : [],
+        queries: modern ? [
+          { source: "pubmed", query: "(artificial intelligence OR machine learning OR deep learning) AND (traditional Chinese medicine OR herbal medicine) AND (drug discovery OR target prediction)", limit: 50 },
+          { source: "europepmc", query: "machine learning traditional Chinese medicine drug discovery", limit: 40 },
+          { source: "crossref", query: "network pharmacology herbal medicine", limit: 20 },
+          { source: "openalex", query: "graph neural networks herb target prediction", limit: 20 },
+        ] : [], classical_queries: classical ? ["桂枝汤", "消渴"] : [],
+        inclusion: ["studies of computational or AI methods for traditional Chinese medicine drug discovery", "clinical trials of AI-selected TCM interventions"],
+        exclusion: ["not about traditional Chinese medicine", "retracted publications"], years: { from: 2000, to: 2026 }, study_types: ["any"], languages: ["en"] }));
+    }
+    if (u.startsWith("Stage 4 —")) {
+      const records = jsonBetween(u, "<evidence>", "</evidence>") || [];
+      return answer(JSON.stringify({ decisions: records.map((r) => {
+        const text = `${r.title} ${r.abstract || ""}`;
+        const yes = r.type === "classical_text" || (TOPIC.test(text) && TECH.test(text));
+        return { id: r.id, include: yes, reason: yes ? "AI or computational work on TCM" : "not about AI in traditional Chinese medicine" };
+      }) }));
+    }
+    if (u.startsWith("Stage 5 —")) {
+      const records = [...u.matchAll(/<record id="(ev_\d{6})">([\s\S]*?)<\/record>/g)].map((m) => ({ id: m[1], text: m[2] }));
+      return answer(JSON.stringify({ records: records.map(({ id, text }) => {
+        const all = sentencesOf(text);
+        const numbered = all.filter((s) => /\d/.test(s)).slice(0, 2);
+        const findings = (numbered.length ? numbered : all.slice(0, 1)).map((s) => ({ text: s, quote: s }));
+        const pop = /(\d[\d,]* (?:patients|herb-compound-target pairs|compounds|vehicles|studies))/.exec(text)?.[1] || null;
+        const n = /(\d[\d,]*) patients/.exec(text)?.[1];
+        const limitation = all.find((s) => /limited|lacked/i.test(s));
+        if (faults.misquote) findings.push({ text: "An invented finding", quote: "This sentence appears in no source whatsoever." });
+        return { id, study_design: /trial/i.test(text) ? "randomized_controlled_trial" : /mouse/.test(text) ? "animal" : /review/i.test(text) ? "review" : /[一-鿿]/.test(text) ? "classical_text" : "in_silico",
+          population: pop, sample_size: faults.misquote ? 9999 : n ? Number(n.replace(/,/g, "")) : null, findings, limitations: limitation ? [limitation] : [] };
+      }) }));
+    }
+    if (u.startsWith("Stage 6 —")) {
+      const records = jsonBetween(u, "<evidence>", "</evidence>") || [];
+      const has = (re) => records.filter((r) => re.test(`${r.title} ${(r.findings || []).map((f) => f.text).join(" ")}`)).map((r) => r.id);
+      const themes = [
+        { name: "Machine learning and target prediction", evidence: has(/learning|prediction|graph|language model/i), summary: "models that predict targets" },
+        { name: "Network pharmacology", evidence: has(/network pharmacology|decoction/i), summary: "compound-target networks" },
+        { name: "Clinical evidence for AI-selected formulas", evidence: has(/trial|patients/i), summary: "trials" },
+        { name: "Classical foundations", evidence: records.filter((r) => r.type === "classical_text").map((r) => r.id), summary: "the classics" },
+      ].filter((t) => t.evidence.length);
+      const yes = records.find((r) => /improved by 32%/.test(JSON.stringify(r)));
+      const no = records.find((r) => /did not differ/.test(JSON.stringify(r)));
+      return answer(JSON.stringify({ themes, conflicts: yes && no ? [{ a: yes.id, b: no.id, about: "the benefit of the AI-selected formula" }] : [] }));
+    }
+    if (u.startsWith("Stage 7 —")) {
+      const sections = jsonBetween(u, "(keep every key): ", "\nThemes:") || [];
+      const zh = /in 简体中文/.test(u);
+      return answer(JSON.stringify({ title: zh ? "人工智能驱动的中医药新药发现：进展、挑战与展望" : "Artificial Intelligence-Driven Drug Discovery in Traditional Chinese Medicine: Advances, Challenges, and Future Perspectives",
+        keywords: ["artificial intelligence", "traditional Chinese medicine", "drug discovery", "network pharmacology"],
+        sections: sections.map((s) => ({ key: s.key, heading: s.heading || s.role.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) })) }));
+    }
+    if (u.startsWith('Stage 8 — write the "Literature Search Methods"')) {
+      const f = jsonBetween(u, "from these facts and nothing else (every number you state must be one of them; describe it as an AI-assisted narrative search, never as a\nsystematic review or a PRISMA-compliant process): ", "\nWrite paragraphs only") || {};
+      return answer(`This AI-assisted narrative search covered ${(f.databases || []).join(", ") || "the classical corpus"}. The searches returned ${f.records_found} records and ${f.classical_passages_found} classical passages; after deduplication ${f.after_deduplication} records remained, ${f.excluded_at_screening} were excluded at screening, and ${f.included} were included. Open full texts were read for ${f.full_texts_read} of them.`);
+    }
+    if (u.startsWith("Stage 8 — write the section")) {
+      const records = jsonBetween(u, "<evidence>", "</evidence>") || [];
+      const conflicts = /disagree; discuss each disagreement[^:]*: (\[.*\])/.exec(u);
+      const out = [];
+      for (const r of records) {
+        if (r.type === "classical_text") {
+          out.push(`The classical text ${r.book} records the passage "${(r.passage || "").slice(0, 24)}" as part of its historical account [${r.id}].`);
+          if (faults.efficacy) out.push(`This passage proves that the formula is clinically effective today [${r.id}].`);
+          continue;
+        }
+        const f = (r.findings || [])[0];
+        if (f) out.push(`${f.quote.replace(/\.$/, "")} [${r.id}].`);
+        else if (r.abstract) out.push(`${sentencesOf(r.abstract)[0]?.replace(/\.$/, "") || r.title} [${r.id}].`);
+      }
+      if (conflicts && !faults.skipConflict) {
+        for (const c of JSON.parse(conflicts[1])) out.push(`The two trials disagree about the benefit of the AI-selected formula for functional dyspepsia [${c.a}; ${c.b}].`);
+      }
+      if (faults.fabricate && records.length) out.push(`A further trial confirmed the herbal formula for functional dyspepsia [ev_999999].`);
+      if (faults.invent && records.length) out.push(`The deep learning model reached an AUC of 0.97 on held-out targets [${records[0].id}].`);
+      if (!out.length) out.push("Further work should examine these questions in prospective designs with external validation.");
+      // about the length asked for, with sentences that claim nothing
+      const target = Number(/about (\d+) words/.exec(u)?.[1] || 0) * 0.8;
+      for (let k = 0; out.join(" ").split(/\s+/).length < target && k < 60; k++) out.push(NEUTRAL[k % NEUTRAL.length]);
+      return answer(out.join(" "));
+    }
+    if (u.startsWith("Write the abstract")) {
+      return answer("Background: artificial intelligence is being applied to drug discovery in traditional Chinese medicine. Objectives: this review maps the methods and the evidence behind them. Principal findings: deep learning and network pharmacology propose targets and compounds, a few predictions were confirmed in assays, and the clinical trials of AI-selected formulas disagree. Conclusions: the evidence is promising but early, and prospective validation is needed before any clinical use. The classical texts provide historical context rather than clinical proof, and the computational predictions require experimental confirmation in independent cohorts.");
+    }
+    if (u.startsWith("Stage 9 — for each numbered sentence")) {
+      const list = jsonBetween(u, "Sentences: ", "\nReturn JSON") || [];
+      const records = jsonBetween(u, "<evidence>", "</evidence>") || [];
+      const text = JSON.stringify(records).toLowerCase();
+      return answer(JSON.stringify({ verdicts: list.map(({ i, sentence }) => {
+        const words = (sentence.toLowerCase().replace(/\[[^\]]*\]/g, "").match(/[a-z]{5,}/g) || []);
+        const held = words.filter((w) => text.includes(w)).length;
+        const wrongNumber = (sentence.replace(/\[[^\]]*\]/g, "").match(/\d+(?:\.\d+)?/g) || []).some((n) => !text.includes(n));
+        const efficacy = /clinically effective|proves that/i.test(sentence);
+        return { i, verdict: wrongNumber || efficacy || (words.length > 3 && held / words.length < 0.4) ? "unsupported" : "supported", reason: wrongNumber ? "a number the sources do not state" : efficacy ? "a historical text is no clinical proof" : "" };
+      }) }));
+    }
+    if (u.startsWith("Stage 9 — revise the section")) {
+      const text = between(u, "The section:\n", "\nReturn the whole revised section");
+      const wrong = jsonBetween(u, "failed verification:\n", "\nFor each") || [];
+      if (faults.stubborn) return answer(text);
+      let out = text;
+      for (const w of wrong) out = out.replace(w.sentence, "");
+      return answer(out.replace(/\s{2,}/g, " ").trim());
+    }
+    return answer("{}");
+  };
+  return { fn, calls };
+}
+
+/** Everything a review runs with, scripted: the model, the gateway, the tools, a store in memory, a clock. */
+export function deps({ faults = {}, gw = {}, start = Date.UTC(2026, 10, 29, 22, 0, 0) } = {}) {
+  const m = model(faults);
+  const g = gateway(gw);
+  const t = tools();
+  const saved = [];
+  const reports = [];
+  let now = start;
+  return {
+    m, g, t, saved, reports,
+    d: {
+      model: m.fn, literature: g.fn, tool: t.fn,
+      report: async (x) => { reports.push(x); return { repeat: false }; },
+      save: async (s) => { saved.push(structuredClone(s)); },
+      now: () => (now += 1000),
+    },
+  };
+}
+
+export const CONFIG = { topic: "Artificial intelligence-driven drug discovery in traditional Chinese medicine", type: "narrative", language: "en",
+  journal: "Journal of Ethnopharmacology", words: 3000, scope: "modern", style: "vancouver", memory: false, verification: true };

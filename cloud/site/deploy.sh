@@ -68,6 +68,15 @@ if curl -A "$UA" -fsS -o /dev/null -H "$auth" "$api/workers/scripts/taochronos-c
 else
   echo "::warning::the console Worker is not deployed: nobody signs in, and the site is open as before (docs/platform.md)"
 fi
+# 小道 · 科研综述 (docs/adr/0043-taot-scientific-review.md): a signed-in person's allowance object — the API Worker's class,
+# where their reviews are admitted, one a UTC day — when that Worker is there; without it no review is admitted (the
+# site's routes answer 503), and whether reviews are on at all is the API Worker's TAOT_REVIEW_ENABLED
+if [ "$accounts" = "1" ] && curl -A "$UA" -fsS -o /dev/null -H "$auth" "$api/workers/scripts/taochronos-api/settings" 2>/dev/null; then
+  printf '\n[[durable_objects.bindings]]\nname = "USER_QUOTA"\nclass_name = "UserQuota"\nscript_name = "taochronos-api"\n' >> wrangler.deploy.toml
+  echo "the reviews' allowance: taochronos-api's UserQuota"
+else
+  echo "::warning::the API Worker is not deployed, or nobody signs in: no scientific review is admitted (docs/taot.md)"
+fi
 # the D1 backup of the full corpus (docs/adr/0017-d1-backup.md): its databases (taochronos-d1-<k>, bound as D1_<k>) and,
 # once the d1 workflow has imported them all (it records the version in the KV namespace), D1_BACKUP: that version.
 # The Worker answers from them only when there is no container, and only while they hold that version.
