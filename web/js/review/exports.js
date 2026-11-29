@@ -70,17 +70,35 @@ export function manuscriptOf(s, model = "") {
   };
 }
 
-/** The manuscript's own headings, in its language (Chinese, or English).  @param {string} lang */
+/** @typedef {{ abstract: string, keywords: string, references: string, disclosure: string, issues: string, gates: string,
+ *   stop: string, colon: string, sep: string }} Labels  the manuscript's own headings, and its punctuation: after the abstract's
+ *   run-in heading (stop), after a label (colon), and between keywords (sep) */
+/** @type {Readonly<Record<string, Labels>>} */
+const LABELS = Object.freeze({
+  en: { abstract: "Abstract", keywords: "Keywords", references: "References", disclosure: "Disclosure", issues: "Unresolved issues for the authors",
+    gates: "Verification record", stop: ". ", colon: ": ", sep: "; " },
+  zh: { abstract: "摘要", keywords: "关键词", references: "参考文献", disclosure: "声明", issues: "待作者处理的问题", gates: "核验记录", stop: "：", colon: "：", sep: "；" },
+  "zh-Hant": { abstract: "摘要", keywords: "關鍵詞", references: "參考文獻", disclosure: "聲明", issues: "待作者處理的問題", gates: "核驗記錄", stop: "：", colon: "：", sep: "；" },
+  ja: { abstract: "要旨", keywords: "キーワード", references: "参考文献", disclosure: "開示", issues: "著者が対応すべき未解決の問題", gates: "検証記録", stop: "：", colon: "：", sep: "、" },
+  ko: { abstract: "초록", keywords: "키워드", references: "참고문헌", disclosure: "고지 사항", issues: "저자가 해결해야 할 문제", gates: "검증 기록", stop: ": ", colon: ": ", sep: ", " },
+  fr: { abstract: "Résumé", keywords: "Mots-clés", references: "Références", disclosure: "Déclaration", issues: "Problèmes non résolus, à traiter par les auteurs",
+    gates: "Registre de vérification", stop: ". ", colon: "\u00a0: ", sep: "\u00a0; " },
+  de: { abstract: "Zusammenfassung", keywords: "Schlüsselwörter", references: "Literatur", disclosure: "Erklärung", issues: "Offene Punkte für die Autorinnen und Autoren",
+    gates: "Prüfprotokoll", stop: ". ", colon: ": ", sep: "; " },
+  es: { abstract: "Resumen", keywords: "Palabras clave", references: "Referencias", disclosure: "Declaración", issues: "Problemas pendientes para los autores",
+    gates: "Registro de verificación", stop: ". ", colon: ": ", sep: "; " },
+  ru: { abstract: "Аннотация", keywords: "Ключевые слова", references: "Список литературы", disclosure: "Заявление", issues: "Нерешённые вопросы для авторов",
+    gates: "Протокол проверки", stop: ". ", colon: ": ", sep: "; " },
+});
+/** The manuscript's own headings and punctuation, in its language (its disclosure is in Chinese, or else English).  @param {string} lang @returns {Labels} */
 export const labelsFor = (lang) => L(lang);
-const L = (/** @type {string} */ lang) => (CHINESE(lang) ? {
-  abstract: lang === "zh-Hant" ? "摘要" : "摘要", keywords: lang === "zh-Hant" ? "關鍵詞" : "关键词", references: lang === "zh-Hant" ? "參考文獻" : "参考文献",
-  disclosure: lang === "zh-Hant" ? "聲明" : "声明", issues: lang === "zh-Hant" ? "待作者處理的問題" : "待作者处理的问题", gates: lang === "zh-Hant" ? "核驗記錄" : "核验记录",
-} : { abstract: "Abstract", keywords: "Keywords", references: "References", disclosure: "Disclosure", issues: "Unresolved issues for the authors", gates: "Verification record" });
+const L = (/** @type {string} */ lang) => LABELS[lang] || LABELS.en;
 
 /** @param {Manuscript} m @param {ReviewState} s */
 export function markdown(m, s) {
   const l = L(m.language);
-  const out = [`# ${m.title}`, "", `**${l.abstract}.** ${m.abstract}`, "", `**${l.keywords}:** ${m.keywords.join("; ")}`, ""];
+  // a space after the bold's close whatever the language: CommonMark ends ** after punctuation only before a space or punctuation
+  const out = [`# ${m.title}`, "", `**${l.abstract}${l.stop.trimEnd()}** ${m.abstract}`, "", `**${l.keywords}${l.colon.trimEnd()}** ${m.keywords.join(l.sep)}`, ""];
   for (const x of m.sections) out.push(`## ${x.number}. ${x.heading}`, "", ...x.text.split(/\n{2,}/).flatMap((p) => [p.trim(), ""]));
   out.push(`## ${l.references}`, "");
   for (const r of m.references) out.push(NUMBERED.has(s.config.style) ? `${r.n}. ${r.text}` : `- ${r.text}`);
@@ -152,7 +170,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 /** The manuscript as a Word document (.docx).  @param {Manuscript} m @param {ReviewState} s @returns {Uint8Array} */
 export function docx(m, s) {
   const l = L(m.language);
-  const body = [p(m.title, "Title"), p(`${l.abstract}`, "Heading1"), p(m.abstract), p(`${l.keywords}: ${m.keywords.join("; ")}`, "", true)];
+  const body = [p(m.title, "Title"), p(l.abstract, "Heading1"), p(m.abstract), p(`${l.keywords}${l.colon}${m.keywords.join(l.sep)}`, "", true)];
   for (const sec of m.sections) {
     body.push(p(`${sec.number}. ${sec.heading}`, "Heading1"));
     for (const para of sec.text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean)) body.push(p(para));
@@ -222,20 +240,6 @@ export function xlsx(rows, name = "Evidence") {
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>` },
     { name: "xl/worksheets/sheet1.xml", data: sheet },
   ]);
-}
-
-// ------------------------------------------------------------------ to print (PDF)
-const h = (/** @type {unknown} */ s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-/** The manuscript as one page's HTML, to print or save as PDF (the page's print view: view/review.js).  @param {Manuscript} m @param {ReviewState} s */
-export function printHTML(m, s) {
-  const l = L(m.language);
-  const lang = m.language === "zh-Hant" ? "zh-Hant" : m.language === "zh" ? "zh-CN" : m.language;
-  return `<article class="review-print" lang="${h(lang)}"><h1>${h(m.title)}</h1><p><b>${h(l.abstract)}.</b> ${h(m.abstract)}</p><p><b>${h(l.keywords)}:</b> ${h(m.keywords.join("; "))}</p>`
-    + m.sections.map((x) => `<h2>${h(x.number)}. ${h(x.heading)}</h2>${x.text.split(/\n{2,}/).map((t) => `<p>${h(t.trim())}</p>`).join("")}`).join("")
-    + `<h2>${h(l.references)}</h2><ol class="refs${NUMBERED.has(s.config.style) ? "" : " plain"}">${m.references.map((r) => `<li>${h(r.text)}</li>`).join("")}</ol>`
-    + `<h2>${h(l.disclosure)}</h2>${m.disclosure.map((t) => `<p class="note">${h(t)}</p>`).join("")}`
-    + (m.issues.length ? `<h2>${h(l.issues)}</h2><ul>${m.issues.map((i) => `<li>${h(i.gate)} (${h(i.severity)}): ${h(i.message)}</li>`).join("")}</ul>` : "")
-    + "</article>";
 }
 
 /** A file's name: the review's title, made safe.  @param {string} title @param {string} ext */

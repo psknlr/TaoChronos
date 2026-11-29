@@ -249,7 +249,8 @@ def test_the_review_workspace_in_the_browser(tmp_path):
             # its manuscript: its references are what it cites, and only what the searches returned
             ms = page.inner_text(".review-tab")
             assert "Artificial Intelligence in Traditional Chinese Medicine Drug Discovery" in ms
-            assert "参考文献" in ms and "Deep learning predicts herb-target interactions" in ms
+            # an English manuscript in a Chinese page: the manuscript's own headings, the page's around them
+            assert "References" in ms and "Deep learning predicts herb-target interactions" in ms
             assert "engine fault" not in ms, "what the screening excluded is cited nowhere"
             # its evidence: every record found, with what became of it
             page.click(".review-tabs .tab:has-text('证据')")

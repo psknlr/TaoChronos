@@ -133,9 +133,10 @@ function manuscriptTab(s, r, ctx) {
   if (!s.sections.some((x) => x.text)) return h("p.muted", s.stage < 7 ? T("稿件会在拟定提纲之后逐节出现。") : "…");
   const m = manuscriptOf(s, ctx.model());
   const mark = UNVERIFIED[s.config.language] || UNVERIFIED.en;
+  const l = labelsFor(m.language); // the manuscript's own headings and punctuation, as it is exported; the page's around it
   const out = [h("h3.ms-title", m.title)];
-  if (m.abstract) out.push(h("p.ms-abstract", h("b", `${T("摘要")}　`), m.abstract));
-  if (m.keywords.length) out.push(h("p.small.muted", `${T("关键词")}：${m.keywords.join("; ")}`));
+  if (m.abstract) out.push(h("p.ms-abstract", h("b", l.abstract + l.stop), m.abstract));
+  if (m.keywords.length) out.push(h("p.small.muted", l.keywords + l.colon + m.keywords.join(l.sep)));
   if (s.issues.some((i) => i.severity === "fail")) out.push(h("div.notice", T`稿件中标有「${mark}」的句子未通过核验，须由作者处理。`));
   m.sections.forEach((sec, i) => {
     const raw = s.sections[i];
@@ -150,7 +151,7 @@ function manuscriptTab(s, r, ctx) {
           : h("button.icon-btn", { type: "button", title: T("编辑"), "aria-label": T("编辑"), on: { click: () => { r.editing = raw.key; ctx.redraw(); } } }, icon("edit", "sm"))) : null),
       editing ? area : sec.text ? h("div.ms-text", ...sec.text.split(/\n{2,}/).map((p) => h("p", p.trim()))) : h("p.muted", "…")));
   });
-  if (m.references.length) out.push(h("h4", T("参考文献")), h("ol.ms-refs", { class: s.config.style === "vancouver" || s.config.style === "gbt7714" ? "" : "plain" },
+  if (m.references.length) out.push(h("h4", l.references), h("ol.ms-refs", { class: s.config.style === "vancouver" || s.config.style === "gbt7714" ? "" : "plain" },
     ...m.references.map((x) => h("li", x.text))));
   if (s.status === "succeeded") out.push(h("div.ms-disclosure", ...m.disclosure.map((t) => h("p.small.muted", t))));
   return h("article.ms", ...out);
@@ -183,8 +184,8 @@ function logTab(s) {
     h("div.table-wrap", h("table.review-table", h("thead", h("tr", ...[T("数据库"), T("检索式"), T("结果"), T("状态")].map((x) => h("th", x)))),
       h("tbody", ...s.searches.map((x) => h("tr", h("td", x.source), h("td.mono.small", x.query), h("td", String(x.count)), h("td", x.status === "ok" ? "✓" : x.status)))))),
     s.protocol ? h("div.small",
-      h("p", h("b", `${T("纳入标准")}：`), s.protocol.inclusion.join("；")),
-      h("p", h("b", `${T("排除标准")}：`), s.protocol.exclusion.join("；"))) : null);
+      h("p", h("b", T("纳入标准") + T("：")), s.protocol.inclusion.join(T("；"))),
+      h("p", h("b", T("排除标准") + T("：")), s.protocol.exclusion.join(T("；")))) : null);
 }
 
 function gatesTab(s) {
@@ -235,7 +236,7 @@ function printReview(m, s) {
   const l = labelsFor(m.language);
   const numbered = s.config.style === "vancouver" || s.config.style === "gbt7714";
   const holder = h("div#review-print", h("article.review-print", { lang: m.language === "zh" ? "zh-CN" : m.language },
-    h("h1", m.title), h("p", h("b", `${l.abstract}. `), m.abstract), h("p", h("b", `${l.keywords}: `), m.keywords.join("; ")),
+    h("h1", m.title), h("p", h("b", l.abstract + l.stop), m.abstract), h("p", h("b", l.keywords + l.colon), m.keywords.join(l.sep)),
     ...m.sections.flatMap((x) => [h("h2", `${x.number}. ${x.heading}`), ...x.text.split(/\n{2,}/).map((t) => h("p", t.trim()))]),
     h("h2", l.references), h(numbered ? "ol.refs" : "ul.refs.plain", ...m.references.map((x) => h("li", x.text))),
     h("h2", l.disclosure), ...m.disclosure.map((t) => h("p.note", t)),

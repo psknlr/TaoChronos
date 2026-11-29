@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { checkConfig, canonical } from "../../web/js/review/config.js";
 import { dedupe, fromGateway, numbersIn, quoteFound, termsOf } from "../../web/js/review/evidence.js";
-import { bibtex, docx, evidenceRows, fileName, manuscriptOf, markdown, printHTML, referencesOf, ris, xlsx } from "../../web/js/review/exports.js";
+import { bibtex, docx, evidenceRows, fileName, labelsFor, manuscriptOf, markdown, referencesOf, ris, xlsx } from "../../web/js/review/exports.js";
 import { claimsEfficacy, sentences, wordCount } from "../../web/js/review/gates.js";
 import { methodsFacts, newState, run, UNVERIFIED } from "../../web/js/review/pipeline.js";
 import { citedIn, reference, renderCitations } from "../../web/js/review/styles.js";
@@ -232,7 +232,20 @@ test("the exports open as what they say they are", async () => {
   const r = ris(refs);
   assert.equal((r.match(/^TY  - /gm) || []).length, refs.length);
   assert.equal((r.match(/^ER  - /gm) || []).length, refs.length);
-  assert.match(printHTML(m, s), /^<article class="review-print" lang="en"><h1>/);
+  // the manuscript's own headings and punctuation, in each language it can be written in
+  assert.match(md, /^\*\*Abstract\.\*\* /m);
+  assert.match(md, /^\*\*Keywords:\*\* \S/m);
+  const zh = markdown({ ...m, language: "zh", keywords: ["中医药", "人工智能"] }, s);
+  assert.match(zh, /^\*\*摘要：\*\* /m);
+  assert.match(zh, /^\*\*关键词：\*\* 中医药；人工智能$/m);
+  assert.match(zh, /^## 参考文献$/m);
+  assert.match(markdown({ ...m, language: "fr", keywords: ["a", "b"] }, s), /^\*\*Mots-clés\u00a0:\*\* a\u00a0; b$/m);
+  for (const lang of ["en", "zh", "zh-Hant", "ja", "ko", "fr", "de", "es", "ru"]) {
+    const l = labelsFor(lang);
+    assert.ok(l.abstract && l.keywords && l.references && l.disclosure && l.issues && l.gates && l.stop && l.colon && l.sep, lang);
+    assert.ok(lang === "en" || l.references !== "References", `${lang} has its own headings`);
+  }
+  assert.equal(labelsFor("xx"), labelsFor("en"));
   assert.equal(fileName('A/B: "c"?', "docx"), "A B c.docx");
   // a cell that would be a formula is defused
   assert.ok(new TextDecoder().decode(xlsx([["h"], ["=HYPERLINK(1)"]])).includes("'=HYPERLINK(1)"));
