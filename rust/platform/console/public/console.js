@@ -60,6 +60,21 @@ const T = {
     e_password_breached: "这个密码出现在公开泄露的密码里，请换一个。", e_current: "当前密码不对。", e_mismatch: "两次输入的密码不一样。",
     e_password_attempts: "密码错误的次数太多：一小时内不能用密码登录，请改用邮箱验证码。",
     e_password_fresh: "请输入当前密码；还没有密码的，请先退出并用邮箱验证码重新登录，十分钟内即可设置。",
+    // the console's administrators and tiers (roles.rs, ADR 0042); the developer guide
+    admin: "管理", tier: "等级", tier_standard: "标准", tier_super_vip: "超级 VIP",
+    allowance_vip: "超级 VIP：每天 {n} 次，可同时进行 {c} 个；对话、证据检索和引文核验共用，按 UTC 零点（新加坡时间 08:00）重置。", dev_guide: "开发者指南",
+    dev_guide_note: "怎样调用 API：密钥、请求、额度与错误，见开发者指南。", admin_title: "管理 · 账户与角色",
+    admin_intro: "只有控制台的管理员看得到这一页。仓库的机密 PLATFORM_ADMIN_EMAILS 列出管理员，PLATFORM_SUPER_VIP_EMAILS 列出超级 VIP；管理员也是超级 VIP。改动需要通行密钥的触碰（没有通行密钥的，须在十分钟内用邮箱验证码登录过），并记入你的安全事件。",
+    admin_accounts: "账户总数", admin_new: "近 7 天注册", admin_role: "角色", admin_account: "账户", role_admin: "管理员", role_super_vip: "超级 VIP",
+    no_account: "尚未注册", admin_find: "查找账户", admin_find_hint: "邮箱地址或账户编号（usr_…）", admin_find_btn: "查找", admin_none: "没有这个账户。", admin_registered: "注册于",
+    admin_last_seen: "最近活动", admin_sessions: "有效会话", admin_passkeys: "通行密钥 {n} 个", admin_with_password: "已设密码", admin_without_password: "未设密码",
+    admin_listed_as: "名单给的等级：{tier}", admin_is_admin: "管理员", admin_suspend: "停止此人的调用", admin_restore: "恢复此人的调用", admin_suspended: "此人的调用已停止。",
+    admin_orgs: "所属组织", admin_view: "查看", admin_org_title: "组织 · {name}", admin_grant: "发放额度", admin_grant_amount: "数量", admin_grant_note: "备注（可选）",
+    admin_granted: "已发放 {n}。", admin_models: "模型试点", admin_models_state_on: "这个组织在试点名单中。", admin_models_state_off: "这个组织不在试点名单中。",
+    admin_models_on: "加入试点", admin_models_off: "移出试点", admin_models_note: "只在 API 的 MODEL_API 为 pilot 时起作用；为 on 时，所有带 chat:completions 权限的密钥都能用模型。",
+    admin_members: "成员", admin_done: "已完成。", act_suspend: "停止了某人的调用", act_restore: "恢复了某人的调用", act_credits: "发放了额度", act_models: "更改了模型试点",
+    act_revoke_key: "撤销了一个密钥", ev_tier: "调用额度的等级改为：{tier}", ev_admin: "管理操作：{action}", e_admin: "只有控制台的管理员可以这样做。", e_user: "这不是一个账户编号。",
+    e_credits: "数量应是 1 到 10,000,000 之间的整数。",
   },
   en: {
     brand: "TaoChronos · Console", signout: "Sign out", foot: "TaoChronos · IMPF-AI", chat: "Research assistant",
@@ -118,6 +133,28 @@ const T = {
     e_mismatch: "The two passwords do not match.",
     e_password_attempts: "Too many wrong passwords: password sign-in is paused for an hour. Sign in with an email code instead.",
     e_password_fresh: "Enter your current password. If you have none yet, sign out and sign in again with an email code: you can then set one within ten minutes.",
+    // the console's administrators and tiers (roles.rs, ADR 0042); the developer guide
+    admin: "Admin", tier: "Tier", tier_standard: "Standard", tier_super_vip: "Super VIP",
+    allowance_vip: "Super VIP: {n} a day, {c} at once — chat, evidence search and citation verification together, renewed at 00:00 UTC (08:00 in Singapore).",
+    dev_guide: "Developer guide", dev_guide_note: "How to call the API — keys, requests, the allowance and errors: the developer guide.",
+    admin_title: "Administration · accounts and roles",
+    admin_intro: "Only the console's administrators see this page. The repository's secret PLATFORM_ADMIN_EMAILS names the administrators, PLATFORM_SUPER_VIP_EMAILS the super VIPs; an administrator is a super VIP too. A change needs a passkey's touch (without a passkey, a sign-in with an email code in the last ten minutes), and is kept among your security events.",
+    admin_accounts: "Accounts", admin_new: "New in 7 days", admin_role: "Role", admin_account: "Account", role_admin: "Administrator",
+    role_super_vip: "Super VIP", no_account: "no account yet", admin_find: "Find an account", admin_find_hint: "Email address or account ID (usr_…)",
+    admin_find_btn: "Find", admin_none: "No such account.", admin_registered: "Registered", admin_last_seen: "Last seen",
+    admin_sessions: "Active sessions", admin_passkeys: "{n} passkeys", admin_with_password: "password set", admin_without_password: "no password",
+    admin_listed_as: "Tier the lists give: {tier}", admin_is_admin: "Administrator", admin_suspend: "Stop this person's calls",
+    admin_restore: "Let this person's calls run again", admin_suspended: "This person's calls are stopped.", admin_orgs: "Organisations",
+    admin_view: "View", admin_org_title: "Organisation · {name}", admin_grant: "Grant credits", admin_grant_amount: "Amount",
+    admin_grant_note: "Note (optional)", admin_granted: "{n} granted.", admin_models: "Model pilot",
+    admin_models_state_on: "This organisation is in the pilot.", admin_models_state_off: "This organisation is not in the pilot.",
+    admin_models_on: "Add to the pilot", admin_models_off: "Take out of the pilot",
+    admin_models_note: "This matters only while the API's MODEL_API is pilot; with on, every key with chat:completions may use the models.",
+    admin_members: "Members", admin_done: "Done.", act_suspend: "stopped a person's calls", act_restore: "let a person's calls run again",
+    act_credits: "granted credits", act_models: "changed the model pilot", act_revoke_key: "revoked a key",
+    ev_tier: "Your allowance's tier is now: {tier}", ev_admin: "Administrator's step: {action}",
+    e_admin: "Only the console's administrators may do this.", e_user: "That is not an account ID.",
+    e_credits: "The amount is a whole number from 1 to 10,000,000.",
   },
 };
 
@@ -494,11 +531,13 @@ async function dashboard(me, tab = state.tab) {
   const org = orgId ? await api("GET", `/console/org?org=${encodeURIComponent(orgId)}`) : null;
   if (render !== renders) return;
   state.org = org?.ok ? org : null;
-  const tabs = h("div", { class: "tabs", role: "tablist" }, ["overview", "keys", "usage", "security"].map((k) =>
+  const names = ["overview", "keys", "usage", "security", ...(me.admin ? ["admin"] : [])];
+  if (!names.includes(tab)) tab = state.tab = "overview";
+  const tabs = h("div", { class: "tabs", role: "tablist" }, names.map((k) =>
     h("button", { type: "button", role: "tab", "aria-selected": tab === k, onclick: () => dashboard(state.me, k) }, t(k))));
   const panel = h("div");
   show(tabs, panel);
-  const views = { overview, keys, usage, security };
+  const views = { overview, keys, usage, security, admin };
   await views[tab](panel, me, orgId);
 }
 
@@ -513,8 +552,9 @@ async function allowanceCard(orgId) {
         h("div", { class: "stat" }, t("allowance_used"), h("b", {}, `${q.used} / ${q.limit}`)),
         h("div", { class: "stat" }, t("allowance_flight"), h("b", {}, String(q.in_flight))),
         h("div", { class: "stat" }, t("allowance_left"), h("b", {}, String(q.remaining))),
-        h("div", { class: "stat" }, t("allowance_reset"), h("b", {}, reset))),
-      h("p", { class: "muted small" }, t("allowance_why", { n: q.limit }))),
+        h("div", { class: "stat" }, t("allowance_reset"), h("b", {}, reset)),
+        h("div", { class: "stat" }, t("tier"), h("b", { id: "tier" }, tierName(q.tier)))),
+      h("p", { class: "muted small" }, q.tier === "super_vip" ? t("allowance_vip", { n: q.limit, c: q.concurrency }) : t("allowance_why", { n: q.limit }))),
     requests: r.requests || [],
   };
 }
@@ -551,7 +591,8 @@ function keys(panel, me, orgId) {
   } }, h("h2", {}, t("new_key")), h("label", { for: "key-name" }, t("key_name")), name, h("label", { for: "key-env" }, t("environment")), env,
   h("div", {}, h("label", {}, t("scopes")), scopes), h("p", { class: "muted small" }, t("key_quota_note")), h("button", { type: "submit", class: "primary" }, t("create")), out);
   const list = h("div", {}, keyTable(orgId));
-  panel.append(h("section", { class: "card" }, form), h("section", { class: "card" }, h("h2", {}, t("keys")), o ? list : msg("warn", t("e_unavailable"))));
+  panel.append(h("section", { class: "card" }, form), h("section", { class: "card" }, h("h2", {}, t("keys")), o ? list : msg("warn", t("e_unavailable")),
+    h("p", { class: "muted small" }, h("a", { href: guideUrl(), id: "guide-link" }, t("dev_guide_note")))));
 }
 
 function keyTable(orgId) {
@@ -676,7 +717,118 @@ async function security(panel, me) {
       me.passkeys.length ? h("p", { class: "muted small" }, t("password_guarded")) : null, pwForm),
     h("section", { class: "card" }, h("h2", {}, t("change_email")), h("p", { class: "muted small" }, me.user.address), emailForm),
     h("section", { class: "card" }, h("h2", {}, t("events")), h("table", {}, h("tbody", {}, (events.ok ? events.events || [] : [])
-      .map((e) => h("tr", {}, h("td", { class: "small" }, when(e.ts)), h("td", {}, t(`ev_${e.kind}`))))))));
+      .map((e) => h("tr", {}, h("td", { class: "small" }, when(e.ts)),
+        h("td", {}, t(`ev_${e.kind}`, { tier: tierName(e.detail?.tier), action: e.detail?.action ? t(`act_${e.detail.action}`) : "" }))))))));
+}
+
+// ------------------------------------------------------------------ the console's administrators (roles.rs, ADR 0042)
+const tierName = (tier) => t(tier === "super_vip" ? "tier_super_vip" : "tier_standard");
+const guideUrl = () => `https://chat.impf.ai/developers?lang=${encodeURIComponent(lang)}`;
+
+async function admin(panel) {
+  const o = await api("GET", "/console/admin/overview");
+  const found = h("div", { id: "admin-person" });
+  const orgBox = h("div", { id: "admin-org" });
+  const input = h("input", { type: "text", id: "admin-q", placeholder: t("admin_find_hint"), "aria-label": t("admin_find_hint"), autocomplete: "off", spellcheck: "false" });
+  const find = async (q) => {
+    if (!q) return;
+    input.value = q;
+    const p = await api("GET", `/console/admin/person?q=${encodeURIComponent(q)}`);
+    found.replaceChildren(p.ok ? person(p) : msg("error", errorText(p)));
+  };
+  /** A change: a passkey's touch first when the session needs one; what it did, then what is now. */
+  const act = async (out, path, body, then) => {
+    const r = await withTouch(() => api("POST", path, body));
+    if (!r.ok) return out.replaceChildren(msg("error", errorText(r)));
+    await then();
+  };
+
+  function person(p) {
+    if (!p.found) return msg("warn", t("admin_none"));
+    const u = p.user;
+    const q = p.allowance?.quota;
+    const out = h("div", { id: "admin-person-out" });
+    const requests = p.allowance?.requests || [];
+    return h("div", { class: "stack" },
+      h("h3", {}, u.address), h("p", { class: "muted small" }, t("account_id", { id: u.id })),
+      h("div", { class: "stats" },
+        h("div", { class: "stat" }, t("admin_registered"), h("b", {}, when(u.created))),
+        h("div", { class: "stat" }, t("admin_last_seen"), h("b", {}, when(p.last_seen))),
+        h("div", { class: "stat" }, t("admin_sessions"), h("b", {}, String(p.sessions))),
+        h("div", { class: "stat" }, t("tier"), h("b", { id: "admin-tier" }, tierName(q?.tier || p.tier)))),
+      h("p", { class: "small" }, [t("admin_passkeys", { n: p.passkeys }), p.password ? t("admin_with_password") : t("admin_without_password"),
+        p.roles?.admin ? t("admin_is_admin") : null, t("admin_listed_as", { tier: tierName(p.roles?.listed_tier) })].filter(Boolean).join(" · ")),
+      q ? h("div", { class: "stats" },
+        h("div", { class: "stat" }, t("allowance_used"), h("b", {}, `${q.used} / ${q.limit}`)),
+        h("div", { class: "stat" }, t("allowance_flight"), h("b", {}, String(q.in_flight))),
+        h("div", { class: "stat" }, t("allowance_left"), h("b", {}, String(q.remaining)))) : null,
+      q?.suspended ? msg("error", t("admin_suspended")) : null,
+      h("div", { class: "row" }, q?.suspended
+        ? h("button", { type: "button", class: "primary", id: "admin-restore", onclick: () => act(out, "/console/admin/person/restore", { user: u.id }, () => find(u.id)) }, t("admin_restore"))
+        : h("button", { type: "button", class: "danger", id: "admin-suspend", onclick: () => act(out, "/console/admin/person/suspend", { user: u.id }, () => find(u.id)) }, t("admin_suspend"))),
+      out,
+      p.orgs?.length ? h("div", {}, h("h3", {}, t("admin_orgs")), h("div", { class: "scroll" }, h("table", {}, h("tbody", {}, p.orgs.map((g) => h("tr", {},
+        h("td", {}, g.name), h("td", {}, h("code", {}, g.id)), h("td", {}, g.role),
+        h("td", {}, h("button", { type: "button", class: "admin-view-org", onclick: () => showOrg(g.id) }, t("admin_view"))))))))) : null,
+      h("h3", {}, t("recent")), !requests.length ? h("p", { class: "muted" }, t("no_requests")) :
+        h("div", { class: "scroll" }, h("table", {}, h("tbody", {}, requests.map((r) => h("tr", {}, h("td", { class: "small" }, when(r.created)),
+          h("td", {}, r.model ? `${r.product} · ${r.model}` : r.product), h("td", {}, t(`st_${r.state}`)), h("td", {}, r.quota_consumed ? t("yes") : t("no"))))))));
+  }
+
+  async function showOrg(orgId, done = null) {
+    const g = await api("GET", `/console/admin/org?org=${encodeURIComponent(orgId)}`);
+    if (!g.ok) return orgBox.replaceChildren(h("section", { class: "card" }, msg("error", errorText(g))));
+    const out = h("div", { id: "admin-org-out" }, done ? msg("ok", done) : null);
+    const amount = h("input", { type: "number", id: "admin-credits", min: "1", max: "10000000", step: "1", required: true, placeholder: t("admin_grant_amount"), "aria-label": t("admin_grant_amount") });
+    const note = h("input", { type: "text", id: "admin-note", maxlength: "200", placeholder: t("admin_grant_note"), "aria-label": t("admin_grant_note") });
+    const access = !!g.org.model_access;
+    orgBox.replaceChildren(h("section", { class: "card", id: "admin-org-card" },
+      h("h2", {}, t("admin_org_title", { name: g.org.name })), h("p", { class: "muted small" }, t("org_id", { id: g.org.id })),
+      h("div", { class: "stats" },
+        h("div", { class: "stat" }, t("credits"), h("b", { id: "admin-available" }, String(g.credits.available))),
+        h("div", { class: "stat" }, t("held"), h("b", {}, String(g.credits.held))),
+        h("div", { class: "stat" }, t("status"), h("b", {}, g.org.status))),
+      h("h3", {}, t("admin_grant")),
+      h("form", { class: "row", onsubmit: (e) => {
+        e.preventDefault();
+        const n = Number(amount.value);
+        act(out, "/console/admin/org/credits", { org: orgId, credits: n, note: note.value.trim() }, () => showOrg(orgId, t("admin_granted", { n })));
+      } }, amount, note, h("button", { type: "submit", class: "primary" }, t("admin_grant"))),
+      h("h3", {}, t("admin_models")), h("p", { class: "small" }, t(access ? "admin_models_state_on" : "admin_models_state_off")),
+      h("p", { class: "muted small" }, t("admin_models_note")),
+      h("button", { type: "button", id: "admin-models", onclick: () => act(out, "/console/admin/org/models", { org: orgId, access: !access }, () => showOrg(orgId, t("admin_done"))) },
+        t(access ? "admin_models_off" : "admin_models_on")),
+      h("h3", {}, t("admin_members")),
+      h("div", { class: "scroll" }, h("table", {}, h("tbody", {}, (g.members || []).map((m) => h("tr", {},
+        h("td", {}, h("button", { type: "button", class: "link", onclick: () => find(m.user) }, h("code", {}, m.user))), h("td", {}, m.role), h("td", {}, m.status)))))),
+      h("h3", {}, t("keys")),
+      !(g.keys || []).length ? h("p", { class: "muted" }, t("no_keys")) : h("div", { class: "scroll" }, h("table", {},
+        h("thead", {}, h("tr", {}, [t("name"), t("shown"), t("env"), t("owner"), t("status"), ""].map((x) => h("th", {}, x)))),
+        h("tbody", {}, g.keys.map((k) => h("tr", {}, h("td", {}, k.name), h("td", {}, h("code", {}, k.shown)),
+          h("td", {}, h("span", { class: `tag ${k.environment}` }, k.environment)), h("td", { class: "small" }, k.owner ? h("code", {}, k.owner) : "—"),
+          h("td", {}, k.revoked ? h("span", { class: "tag off" }, t("revoked")) : t("active")),
+          h("td", {}, k.revoked ? null : h("button", { type: "button", class: "danger", onclick: () => act(out, "/console/admin/org/keys/revoke", { org: orgId, key: k.id },
+            () => showOrg(orgId, t("admin_done"))) }, t("revoke")))))))),
+      out));
+    orgBox.scrollIntoView?.({ block: "start" });
+  }
+
+  panel.append(
+    h("section", { class: "card" }, h("h2", {}, t("admin_title")), h("p", { class: "muted small" }, t("admin_intro")),
+      !o.ok ? msg("error", errorText(o)) : h("div", { class: "stats" },
+        h("div", { class: "stat" }, t("admin_accounts"), h("b", { id: "admin-accounts" }, String(o.accounts))),
+        h("div", { class: "stat" }, t("admin_new"), h("b", {}, String(o.new_7d)))),
+      o.ok && o.listed?.length ? h("div", { class: "scroll" }, h("table", { id: "admin-listed" },
+        h("thead", {}, h("tr", {}, [t("admin_role"), t("email"), t("admin_account"), t("tier")].map((x) => h("th", {}, x)))),
+        h("tbody", {}, o.listed.map((l) => h("tr", {},
+          h("td", {}, t(l.role === "admin" ? "role_admin" : "role_super_vip")), h("td", {}, l.address),
+          h("td", {}, l.user ? h("button", { type: "button", class: "link", onclick: () => find(l.user) }, h("code", {}, l.user)) : h("span", { class: "muted" }, t("no_account"))),
+          h("td", {}, l.user ? tierName(l.tier) : "—")))))) : null),
+    h("section", { class: "card" }, h("h2", {}, t("admin_find")),
+      h("form", { class: "row", id: "admin-find", onsubmit: (e) => { e.preventDefault(); find(input.value.trim()); } }, input,
+        h("button", { type: "submit", class: "primary" }, t("admin_find_btn"))),
+      found),
+    orgBox);
 }
 
 // ------------------------------------------------------------------ start
@@ -686,6 +838,8 @@ async function boot() {
   root.dir = language().rtl ? "rtl" : "ltr";
   document.title = t("brand");
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  const guide = document.getElementById("guide");
+  if (guide) guide.href = guideUrl();
   const menu = document.getElementById("lang");
   if (!menu.options.length) {
     for (const l of LANGUAGES) if (T[l.code]) menu.append(h("option", { value: l.code, lang: l.code === "zh" ? "zh-CN" : l.code }, l.name));

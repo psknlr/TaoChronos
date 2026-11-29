@@ -108,6 +108,8 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await page.waitForSelector(".stat");
   check("signed in again with the passkey alone", (await page.textContent("#who")) === "li.wei@example.org");
+  check("a person the lists do not name has no Admin tab", (await page.getByRole("tab", { name: "Admin" }).count()) === 0);
+  check("and the administrators' endpoints refuse her", (await (await context.request.get(new URL("/console/admin/overview", page.url()).href)).status()) === 403);
   await page.getByRole("tab", { name: "Security" }).click();
   await page.waitForSelector("text=Signed-in devices");
   const sec = await page.textContent("main");
@@ -135,6 +137,34 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   await other.getByRole("button", { name: "Not now: sign in by email" }).click();
   await other.waitForSelector(".stat");
   check("another person registers, without a passkey, with a password", (await other.textContent("#who")) === "zhang.min@example.org");
+  // zhang.min is an administrator (the test's PLATFORM_ADMIN_EMAILS, run.sh): a super VIP, with the Admin tab
+  await other.waitForSelector("#tier");
+  const vip = await other.$$eval("#allowance .stat b", (b) => b.map((x) => x.textContent));
+  check("an administrator is a super VIP: a thousand a day", vip[0] === "0 / 1000" && vip[4] === "Super VIP", vip);
+  await other.getByRole("tab", { name: "Admin" }).click();
+  await other.waitForSelector("#admin-listed");
+  check("the Admin tab: the accounts, and the listed addresses with their accounts", (await other.textContent("#admin-accounts")) === "2"
+    && /Administratorzhang\.min@example\.orgusr_[0-9a-z]+Super VIP/.test(await other.textContent("#admin-listed")), await other.textContent("#admin-listed"));
+  await other.fill("#admin-q", "LI.WEI@example.org");
+  await other.getByRole("button", { name: "Find", exact: true }).click();
+  await other.waitForSelector("#admin-suspend");
+  check("an account found by its address: standard, none of its five used", (await other.textContent("#admin-tier")) === "Standard"
+    && /0 \/ 5/.test(await other.textContent("#admin-person")), (await other.textContent("#admin-person")).slice(0, 300));
+  // changes, within the ten minutes the registration's code proved the mailbox: stopped, then let run again
+  await other.click("#admin-suspend");
+  await other.waitForSelector("#admin-restore");
+  check("an administrator stops a person's calls", /This person's calls are stopped/.test(await other.textContent("#admin-person")));
+  await other.click("#admin-restore");
+  await other.waitForSelector("#admin-suspend");
+  check("and lets them run again", !/This person's calls are stopped/.test(await other.textContent("#admin-person")));
+  // the person's organisation: ten credits granted (run.sh finds the trial's forty and these ten)
+  await other.click(".admin-view-org");
+  await other.waitForSelector("#admin-credits");
+  await other.fill("#admin-credits", "10");
+  await other.fill("#admin-note", "pilot");
+  await other.getByRole("button", { name: "Grant credits" }).click();
+  await other.waitForSelector("#admin-org-out .msg.ok");
+  check("an administrator grants credits: forty and ten", (await other.textContent("#admin-available")) === "50", await other.textContent("#admin-available"));
   // signed out, signed in with the address and the password: a wrong one counted, the right one taken
   await other.click("#signout");
   await other.waitForSelector("#pw");
@@ -147,6 +177,15 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   await other.getByRole("button", { name: "Sign in", exact: true }).click();
   await other.waitForSelector(".stat");
   check("signed in with the email and the password", (await other.textContent("#who")) === "zhang.min@example.org");
+  await other.getByRole("tab", { name: "Admin" }).click();
+  await other.waitForSelector("#admin-find");
+  await other.fill("#admin-q", "li.wei@example.org");
+  await other.getByRole("button", { name: "Find", exact: true }).click();
+  await other.waitForSelector("#admin-suspend");
+  await other.click("#admin-suspend");
+  await other.waitForSelector("#admin-person-out .msg.error");
+  check("signed in by a password, an administrator's change waits for an email code", /sign in again with an email code/.test(await other.textContent("#admin-person-out")),
+    await other.textContent("#admin-person-out"));
   // the security page: the password set; changed, with the current one; the others' sessions ended, the owner told
   await other.getByRole("tab", { name: "Security" }).click();
   await other.waitForSelector("#current-password");

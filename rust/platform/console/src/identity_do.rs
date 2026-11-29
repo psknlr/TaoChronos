@@ -30,6 +30,19 @@ fn s<'a>(v: &'a Json, k: &str) -> &'a str {
     v.get(k).and_then(Json::as_str).unwrap_or("")
 }
 
+/// A list of addresses' keys, as the Worker sends them: at most 200, each a short string.
+fn keys(v: &Json, k: &str) -> Vec<String> {
+    v.get(k)
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_str)
+        .filter(|x| !x.is_empty() && x.len() <= 320)
+        .take(200)
+        .map(str::to_string)
+        .collect()
+}
+
 fn here(b: &Json) -> Where {
     Where { device: s(b, "device").into(), place: s(b, "place").into() }
 }
@@ -211,6 +224,22 @@ fn run(core: &Core, op: &str, b: &Json, t: i64) -> std::result::Result<Json, Fai
             ))
         }
         "provisioned" => core.provisioned(s(b, "org"), t).map(|_| json!({})).map_err(Fail::from),
+        // the console's roles (ADR 0042): asked by the Worker, which alone decides who is an administrator
+        "roles_plan" => core.roles_plan(&keys(b, "admins"), &keys(b, "vips")).map_err(Fail::from),
+        "roles_applied" => {
+            for a in b.get("applied").and_then(Json::as_array).into_iter().flatten() {
+                let (user, tier) = (s(a, "user"), s(a, "tier"));
+                if user.starts_with("usr_") && matches!(tier, "standard" | "super_vip") {
+                    core.roles_applied(user, tier, t)?;
+                }
+            }
+            Ok(json!({}))
+        }
+        "admin_overview" => core.admin_overview(&keys(b, "admins"), &keys(b, "vips"), t).map_err(Fail::from),
+        "admin_person" => core.admin_person(s(b, "q"), t).map_err(Fail::from),
+        "admin_log" => {
+            core.admin_log(s(b, "admin"), s(b, "action"), &b["detail"], t).map(|_| json!({})).map_err(Fail::from)
+        }
         "first_use" => core.first_use(s(b, "turnstile"), t).map(|first| json!({ "first": first })),
         "delivery_events" => {
             let events = b.get("events").and_then(Json::as_array).cloned().unwrap_or_default();

@@ -10,7 +10,8 @@
 //!                its public key at `/auth/pass-key`)
 //!   /account/…   the person's own: password, passkeys, recovery codes, sessions, address, security events
 //!   /console/…   their organisation's: keys (a live key needs a touch), projects, usage — through the API Worker's
-//!                `Account` object (bound by script_name), after the identity object said the person is a member
+//!                `Account` object (bound by script_name), after the identity object said the person is a member;
+//!                /console/admin/… the console's administrators' (roles.rs: the secrets' lists, ADR 0042)
 //!
 //! Turnstile, when its secret is set, stands before every flow that sends mail, and before a password sign-in; its token
 //! is checked with Cloudflare and kept once (its own reuse check is eventually consistent).
@@ -21,6 +22,7 @@
 //! own (`__Host-`).  A password's hash (Argon2id) is made and checked here, never in the identity object.
 
 mod identity_do;
+mod roles;
 
 pub use identity_do::Identity;
 
@@ -62,7 +64,7 @@ fn clear_cookie(name: &str) -> String {
     format!("{name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")
 }
 
-fn identity(env: &Env) -> Result<Stub> {
+pub(crate) fn identity(env: &Env) -> Result<Stub> {
     env.durable_object("IDENTITY")?.id_from_name("identity")?.get_stub_with_location_hint("apac")
 }
 
@@ -368,6 +370,9 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
         };
     }
     let post = req.method() == Method::Post;
+    // the secrets' administrators and super VIPs: their tiers given once an instance (roles.rs)
+    let roles = roles::Roles::read(env);
+    roles::sync_once(env, &roles).await;
     match (post, path.as_str()) {
         (true, "/auth/register/start" | "/auth/signin/start") => {
             let purpose = if path.contains("register") { "register" } else { "signin" };
@@ -441,7 +446,10 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             );
             answer(200, &strip(v.clone()), &with_session(&v, new_binding))
         }
-        (false, "/auth/me") => answer(200, &go!("whoami", json!({ "token": token })), &[]),
+        (false, "/auth/me") => {
+            let me = go!("whoami", json!({ "token": token }));
+            answer(200, &roles::me(env, &roles, me).await, &[])
+        }
         (true, "/auth/pass") => {
             let me = go!("whoami", json!({ "token": token }));
             let Some(keys) = keyring(env) else { return refused(503, "unconfigured") };
@@ -497,7 +505,7 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             {
                 provision(env, &me["user"]["id"], &todo).await;
             }
-            answer(200, &me, &[])
+            answer(200, &roles::account(env, &roles, me).await, &[])
         }
         (false, "/account/events") => answer(200, &json!({ "events": go!("events", json!({ "token": token })) }), &[]),
         (true, "/account/passkeys/options") => {
@@ -555,6 +563,7 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
             answer(200, &go!("end_session", json!({ "token": token, "id": s("id") })), &[])
         }
         (true, "/account/sessions/end-others") => answer(200, &go!("end_others", json!({ "token": token })), &[]),
+        _ if path.starts_with("/console/admin/") => roles::admin(&req, env, &path, &body, &token, &roles).await,
         _ if path.starts_with("/console/") => org(&mut req, env, &path, &body, &token).await,
         _ => refused(404, "not_found"),
     }

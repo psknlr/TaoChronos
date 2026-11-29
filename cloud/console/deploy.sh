@@ -5,7 +5,8 @@
 # .github/workflows/platform.yml.  SETUP.md says what the account must have first (Email Service's sending domain, its
 # previews off).
 # Environment: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, ACCOUNT_SECRET (32+ characters); optional: CONSOLE_REGISTRATION
-# (open), CONSOLE_TRIAL_CREDITS (a whole number), TURNSTILE_SITE_KEY with TURNSTILE_SECRET.
+# (open), CONSOLE_TRIAL_CREDITS (a whole number), TURNSTILE_SITE_KEY with TURNSTILE_SECRET, PLATFORM_ADMIN_EMAILS and
+# PLATFORM_SUPER_VIP_EMAILS (addresses separated by commas: the console's administrators and super VIPs).
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f ../../rust/platform/console/build/worker/shim.mjs ] || { echo "not built: rust/platform/build.sh console" >&2; exit 1; }
@@ -38,3 +39,11 @@ printf '%s' "$secret" | npx --no -- wrangler secret put ACCOUNT_SECRET --config 
 if grep -q '^TURNSTILE_SITE_KEY = "[^"]' wrangler.deploy.toml; then
   printf '%s' "$turnstile" | npx --no -- wrangler secret put TURNSTILE_SECRET --config wrangler.deploy.toml
 fi
+# the console's administrators and super VIPs (rust/platform/console/src/roles.rs; docs/adr/0042-administrators-and-super-
+# vips.md): the repository's secrets of the same names, in one request.  A secret not set is put as "none", which names
+# nobody — so taking a secret away takes away what it gave: the console gives the standard tier back once it starts
+node -e 'const v = (k) => (process.env[k] || "").split(/[\s,;]+/).filter(Boolean).join(",") || "none";
+  process.stdout.write(JSON.stringify({ PLATFORM_ADMIN_EMAILS: v("PLATFORM_ADMIN_EMAILS"), PLATFORM_SUPER_VIP_EMAILS: v("PLATFORM_SUPER_VIP_EMAILS") }));' \
+  | npx --no -- wrangler secret bulk --config wrangler.deploy.toml
+node -e 'for (const k of ["PLATFORM_ADMIN_EMAILS", "PLATFORM_SUPER_VIP_EMAILS"])
+  console.log(`${k}: ${(process.env[k] || "").split(/[\s,;]+/).filter(Boolean).length} address(es)`);'

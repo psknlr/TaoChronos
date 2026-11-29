@@ -94,6 +94,7 @@ fn leak_code(c: &str) -> &'static str {
         "member_suspended",
         "model_access",
         "user_suspended",
+        "tier",
         "idempotency_conflict",
         "request_in_progress",
         "request_outcome_unknown",
@@ -210,10 +211,13 @@ fn service(env: &Env) -> Json {
             "citations.verify": { "path": "/v1/citations/verify", "credits": credits(Product::Verify) },
         },
         "models": if m.gate == tao_platform::accounts::ModelGate::Off { json!([]) } else { json!(m.offered.iter().map(|s| s.id).collect::<Vec<_>>()) },
-        "daily_allowance": { "limit": quota.daily_limit, "timezone": "UTC", "shared_by": ["chat.completions", "evidence.search", "citations.verify"] },
+        "daily_allowance": { "limit": quota.daily_limit, "concurrency": quota.concurrency, "timezone": "UTC",
+            "shared_by": ["chat.completions", "evidence.search", "citations.verify"],
+            "tiers": { "standard": { "limit": quota.daily_limit, "concurrency": quota.concurrency },
+                "super_vip": { "limit": quota.vip_daily_limit, "concurrency": quota.vip_concurrency } } },
         "funding": cfg.funding.name(),
         "price_version": cfg.price_version,
-        "documentation": var(env, "DOCS_URL").unwrap_or_else(|| "https://github.com/psknlr/TaoChronos/blob/main/cloud/api/README.md".into()),
+        "documentation": var(env, "DOCS_URL").unwrap_or_else(|| "https://chat.impf.ai/developers".into()),
     })
 }
 
@@ -548,19 +552,16 @@ async fn admin(req: &mut Request, env: &Env, rid: &str) -> Result<Response> {
             }
         }
     };
-    let person = |user: &str, op: &'static str| {
+    let person = |user: &str, op: &'static str, b: Json| {
         let user = user.to_string();
         async move {
             if !is_user_id(&user) {
                 return Err(refusal(404, "not_found", "user", "not a registered person's id (usr_…)"));
             }
-            let (status, out) = call(
-                &user_quota(env, &user).map_err(|_| refusal(500, "internal", "internal", "no binding"))?,
-                op,
-                &json!({ "by": "owner", "n": 50 }),
-            )
-            .await
-            .map_err(|_| refusal(503, "unavailable", "quota", "the allowance could not be asked"))?;
+            let (status, out) =
+                call(&user_quota(env, &user).map_err(|_| refusal(500, "internal", "internal", "no binding"))?, op, &b)
+                    .await
+                    .map_err(|_| refusal(503, "unavailable", "quota", "the allowance could not be asked"))?;
             match object_refusal(&out) {
                 Some(r) => Err(r),
                 None if status == 200 => Ok(out),
@@ -586,9 +587,13 @@ async fn admin(req: &mut Request, env: &Env, rid: &str) -> Result<Response> {
         }
         (Method::Post, ["orgs", org, "keys", key, "owner"]) => ask(org, "bind_key", json!({ "key": key, "user": body["user"], "by": "owner" })).await,
         (Method::Post, ["orgs", org, "keys", key, "revoke"]) => ask(org, "revoke_key", json!({ "key": key, "touched": true })).await,
-        (Method::Get, ["users", user]) => person(user, "recent").await,
-        (Method::Post, ["users", user, "suspend"]) => person(user, "suspend").await,
-        (Method::Post, ["users", user, "restore"]) => person(user, "restore").await,
+        (Method::Get, ["users", user]) => person(user, "recent", json!({ "by": "owner", "n": 50 })).await,
+        (Method::Post, ["users", user, "suspend"]) => person(user, "suspend", json!({ "by": "owner" })).await,
+        (Method::Post, ["users", user, "restore"]) => person(user, "restore", json!({ "by": "owner" })).await,
+        // a person's tier by their id (the console sets it from its secrets' lists by their address: ADR 0042)
+        (Method::Post, ["users", user, "tier"]) => {
+            person(user, "set_tier", json!({ "by": "owner", "tier": body["tier"] })).await
+        }
         _ => Err(refusal(404, "not_found", "path", "no such endpoint")),
     };
     match result {

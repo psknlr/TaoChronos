@@ -46,6 +46,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover { background: var(--accent-2); }
 button.danger { color: var(--danger); border-color: var(--danger-soft); }
 button.link { background: none; border: none; color: var(--accent); padding: 4px 6px; }
+a.link { color: var(--accent); padding: 4px 6px; text-decoration: none; font-size: .95em; }
+a.link:hover { text-decoration: underline; }
 button:disabled { opacity: .55; cursor: default; }
 .wide { width: 100%; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 16px; flex-wrap: wrap; }

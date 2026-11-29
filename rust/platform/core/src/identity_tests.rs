@@ -1082,3 +1082,65 @@ fn a_mail_is_in_chinese_for_a_chinese_page_and_in_english_for_any_other() {
         assert_eq!(locale(page), mail, "{page}");
     }
 }
+
+#[test]
+fn the_lists_roles_planned_applied_and_taken_back_and_an_administrator_finds_an_account() {
+    let w = World::new(&[]);
+    let (_, ann, _, ann_token) = w.registered("ann@example.org");
+    let (_, bob, _, _) = w.registered("bob@example.org");
+    let key = |a: &str| crate::email::normalize(a).unwrap().key;
+    let (admins, vips) = (vec![key("Ann@Example.org")], vec![key("bob@example.org"), key("nobody@example.org")]);
+    // nothing given yet: both listed accounts are planned a super VIP's tier; an address with no account, nothing
+    let plan = w.id().roles_plan(&admins, &vips).unwrap();
+    let mut planned: Vec<(String, String)> = plan["plan"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["user"].as_str().unwrap().into(), p["tier"].as_str().unwrap().into()))
+        .collect();
+    planned.sort();
+    let mut want = vec![(ann.clone(), "super_vip".to_string()), (bob.clone(), "super_vip".to_string())];
+    want.sort();
+    assert_eq!(planned, want);
+    assert_eq!(w.id().whoami(&ann_token, w.now()).unwrap()["tier"], "standard");
+    // given: nothing more to plan, and the person told among their events
+    for (user, tier) in &planned {
+        w.id().roles_applied(user, tier, w.now()).unwrap();
+    }
+    assert_eq!(w.id().roles_plan(&admins, &vips).unwrap()["plan"], json!([]));
+    assert_eq!(w.id().whoami(&ann_token, w.now()).unwrap()["tier"], "super_vip");
+    assert_eq!(w.id().events(&ann_token, w.now()).unwrap()[0]["kind"], "tier");
+    // bob taken off the lists: planned back to standard, and no longer the console's once applied
+    let plan = w.id().roles_plan(&admins, &[]).unwrap();
+    assert_eq!(plan["plan"], json!([{ "user": bob, "tier": "standard" }]));
+    w.id().roles_applied(&bob, "standard", w.now()).unwrap();
+    assert_eq!(w.id().tier_applied(&bob).unwrap(), "standard");
+    assert_eq!(w.id().roles_plan(&admins, &[]).unwrap()["plan"], json!([]));
+    // the administrators' view: the accounts, the listed addresses with theirs (and one without), and one account
+    let o = w.id().admin_overview(&admins, &vips, w.now()).unwrap();
+    assert_eq!((o["accounts"].as_i64(), o["new_7d"].as_i64()), (Some(2), Some(2)));
+    assert_eq!(
+        o["listed"][0],
+        json!({ "role": "admin", "address": "ann@example.org", "user": ann, "created": o["listed"][0]["created"], "tier": "super_vip" })
+    );
+    assert_eq!(o["listed"][2]["user"], Json::Null);
+    for q in ["BOB@example.org ", bob.as_str()] {
+        let p = w.id().admin_person(q, w.now()).unwrap();
+        assert_eq!(
+            (p["found"].as_bool(), p["user"]["id"].as_str(), p["tier"].as_str()),
+            (Some(true), Some(bob.as_str()), Some("standard")),
+            "{q}"
+        );
+        assert_eq!(p["orgs"].as_array().unwrap().len(), 1);
+        assert!(p.get("token").is_none() && !p.to_string().contains("phc"));
+    }
+    assert_eq!(w.id().admin_person("nobody@example.org", w.now()).unwrap(), json!({ "found": false }));
+    assert_eq!(w.id().admin_person("not an address", w.now()).unwrap(), json!({ "found": false }));
+    // an administrator's step, kept with their own events
+    w.id().admin_log(&ann, "suspend", &json!({ "user": bob }), w.now()).unwrap();
+    let e = &w.id().events(&ann_token, w.now()).unwrap()[0];
+    assert_eq!(
+        (e["kind"].as_str(), e["detail"]["action"].as_str(), e["detail"]["user"].as_str()),
+        (Some("admin"), Some("suspend"), Some(bob.as_str()))
+    );
+}

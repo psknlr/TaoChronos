@@ -3,7 +3,9 @@
 `https://api.impf.ai` — a model's chat, and the classics' evidence for programs: a search of the full corpus and a check
 that a quotation is where it is said to be, each answered with the passages it rests on.  A Cloudflare Worker written
 in Rust (`rust/platform/api`); why it is built as it is: [ADR 0038](../../docs/adr/0038-accounts-keys-and-credits.md),
-[ADR 0039](../../docs/adr/0039-model-relay-and-daily-allowance.md).
+[ADR 0039](../../docs/adr/0039-model-relay-and-daily-allowance.md), [ADR 0042](../../docs/adr/0042-administrators-and-super-vips.md).
+The guide for the people who call it, in the site's sixteen languages: **https://chat.impf.ai/developers** (written in
+`docs/developers/`, built by `tools/developers/build.py`).
 
 ## Keys
 
@@ -36,6 +38,11 @@ environments they come through.  Another key does not add to it.
   it, busy or unavailable; the corpus not started; a tool refusing its arguments before it ran) — the answer then says
   `nothing was counted`, and its `X-Tao-Quota-Remaining` is as before.
 * One of your requests runs at a time (`429 user_concurrency` while another does).
+
+**A super VIP** — a person the console's secrets name (`PLATFORM_SUPER_VIP_EMAILS`, or `PLATFORM_ADMIN_EMAILS`: an
+administrator is one too), or one the owner's token names by id — has `SUPER_VIP_DAILY_LIMIT` (1,000) a day and
+`SUPER_VIP_CONCURRENCY` (4) at once instead: counted the same way, through every key they own.  `GET /v1/limits` says
+which (`user_quota.tier`: `standard` or `super_vip`), and the headers below follow it.
 
 Every answer to an execution carries what is left:
 
@@ -148,7 +155,7 @@ whichever of your keys sends it.
 * Per key: 60 calls a minute, 2 in flight; per organisation: 4 in flight; per person: 1 in flight and the daily
   allowance above.
 * `GET /v1/limits`: the key, its rate, what is in flight, how calls are paid (`funding`), and its owner's `user_quota`
-  (`limit`, `used`, `in_flight`, `remaining`, `reset_at`).
+  (`tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
 * `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (scope `usage:read`): the key's project's calls, counted calls,
   failures, refusals and tokens by day, product and environment.
 * `GET /v1/requests/{id}` (scope `usage:read`): a request's record — its product, model, outcome (`succeeded`,
@@ -259,6 +266,7 @@ printf '%s' "$token" | sha256sum | cut -d' ' -f1    # → the repository variabl
 | `POST /admin/orgs/{org}/models` `{"access"}` | the organisation let in while `MODEL_API` is `pilot` |
 | `GET /admin/users/{user}` | a person's allowance and latest requests |
 | `POST /admin/users/{user}/suspend`, `…/restore` | a person's executions stopped, or let go on — through every key |
+| `POST /admin/users/{user}/tier` `{"tier"}` | a person's tier: `super_vip` or `standard` (the console gives it from its secrets' lists by address: ADR 0042) |
 
 ```bash
 curl -sS -X POST https://api.impf.ai/admin/orgs -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d '{"name": "Pilot lab", "owner": "usr_…"}'

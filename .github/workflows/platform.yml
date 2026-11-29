@@ -112,6 +112,9 @@ jobs:
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           CONSOLE_REGISTRATION: ${{ vars.CONSOLE_REGISTRATION }}
           CONSOLE_TRIAL_CREDITS: ${{ vars.CONSOLE_TRIAL_CREDITS }}
+          # the console's administrators and super VIPs, by address (docs/adr/0042-administrators-and-super-vips.md)
+          PLATFORM_ADMIN_EMAILS: ${{ secrets.PLATFORM_ADMIN_EMAILS }}
+          PLATFORM_SUPER_VIP_EMAILS: ${{ secrets.PLATFORM_SUPER_VIP_EMAILS }}
           WRANGLER_SEND_METRICS: "false"
         run: bash cloud/console/deploy.sh
       - name: Check what was deployed answers
@@ -123,4 +126,6 @@ jobs:
           echo
           if [ "$CONSOLE" = "1" ]; then
             for i in 1 2 3 4 5 6; do curl -fsS -A "taochronos-deploy/1" https://console.impf.ai/auth/config && break; sleep 10; done
+            # the console's first session request starts its roles' sync (a 401: no session is needed for that)
+            curl -sS -o /dev/null -w "\n/auth/me: %{http_code}\n" -A "taochronos-deploy/1" https://console.impf.ai/auth/me || true
           fi
