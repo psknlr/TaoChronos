@@ -6,7 +6,9 @@
 import { zip } from "../bytes.js";
 import { LANG_NAMES } from "./config.js";
 import { reference, referenceOrder, renderCitations, NUMBERED, citedIn } from "./styles.js";
-import { methodsFacts } from "./pipeline.js";
+import { DATABASES, methodsFacts } from "./pipeline.js";
+import { captionHead, flowSVG, plan } from "./figures.js";
+import { blocks } from "./outline.js";
 
 /** @typedef {import("./pipeline.js").ReviewState} ReviewState */
 /** @typedef {import("./evidence.js").Evidence} Evidence */
@@ -16,7 +18,9 @@ import { methodsFacts } from "./pipeline.js";
  * @property {string} title
  * @property {string} abstract
  * @property {string[]} keywords
- * @property {{ number: string, heading: string, text: string }[]} sections
+ * @property {{ key: string, number: string, heading: string, text: string }[]} sections
+ * @property {import("./figures.js").Figure[]} figures  numbered, each placed after its section (`after`)
+ * @property {import("./figures.js").Table[]} tables
  * @property {{ n: number, id: string, text: string }[]} references
  * @property {string[]} disclosure
  * @property {{ gate: string, severity: string, message: string }[]} issues
@@ -55,13 +59,18 @@ export function disclosure(s, model) {
 export function manuscriptOf(s, model = "") {
   const byId = new Map(Object.entries(s.evidence));
   const cited = s.sections.flatMap((x) => citedIn(x.text)).filter((id, i, all) => all.indexOf(id) === i && byId.has(id));
-  const order = referenceOrder(cited, byId, s.config.style);
+  // a study a table lists is cited by it, and so among the references (after those the text cites, in a numbered style)
+  const listed = plan(s, DATABASES).tables.flatMap((t) => t.rows.map((r) => r[0])).filter((id) => byId.has(id) && !cited.includes(id));
+  const order = referenceOrder([...cited, ...listed], byId, s.config.style);
   const numbers = new Map(order.map((id, i) => [id, i + 1]));
+  const label = (/** @type {string} */ id) => renderCitations(`[${id}]`, s.config.style, byId, numbers).replace(/^\((.*)\)$/, "$1");
+  const { figures, tables } = plan(s, DATABASES, label);
   return {
     title: s.title || s.config.topic,
     abstract: s.abstract,
     keywords: s.keywords,
-    sections: s.sections.map((x, i) => ({ number: `${i + 1}`, heading: x.heading, text: renderCitations(x.text, s.config.style, byId, numbers) })),
+    sections: s.sections.map((x, i) => ({ key: x.key, number: `${i + 1}`, heading: x.heading, text: renderCitations(x.text, s.config.style, byId, numbers) })),
+    figures, tables,
     references: order.map((id, i) => ({ n: i + 1, id, text: reference(/** @type {Evidence} */ (byId.get(id)), s.config.style) })),
     disclosure: disclosure(s, model || "—"),
     issues: s.issues,
@@ -94,12 +103,58 @@ const LABELS = Object.freeze({
 export const labelsFor = (lang) => L(lang);
 const L = (/** @type {string} */ lang) => LABELS[lang] || LABELS.en;
 
-/** @param {Manuscript} m @param {ReviewState} s */
-export function markdown(m, s) {
+/** A section's blocks, its subheadings numbered within it (2.1, 2.2 …).  @param {{ number: string, text: string }} sec */
+export function parts(sec) {
+  let k = 0;
+  return blocks(sec.text).map((b) => (b.kind === "heading" ? { ...b, number: `${sec.number}.${++k}` } : { ...b, number: "" }));
+}
+
+/** The figures and the tables placed after a section, the figures first.  @param {Manuscript} m @param {string} key
+ * @returns {(import("./figures.js").Figure | import("./figures.js").Table)[]} */
+export const placed = (m, key) => [...m.figures.filter((f) => f.after === key), ...m.tables.filter((t) => t.after === key)];
+
+/** A figure's SVG: the flow diagram's drawn here; a chart's drawn by the page (../chart.js), given.  @param {any} f @param {string} lang @param {string} [given] */
+export const figureSVG = (f, lang, given) => (f.flow ? flowSVG(f.flow, lang).svg : given || "");
+
+/** UTF-8 text as base64 (for a data: URL), the same in a browser and in Node.  @param {string} text */
+export function base64(text) {
+  const bytes = new TextEncoder().encode(text);
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += A[(n >> 18) & 63] + A[(n >> 12) & 63] + (i + 1 < bytes.length ? A[(n >> 6) & 63] : "=") + (i + 2 < bytes.length ? A[n & 63] : "=");
+  }
+  return out;
+}
+
+const cell = (/** @type {unknown} */ v) => String(v ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+/** A table in Markdown, its caption above it.  @param {any} t @param {string} lang */
+function tableMarkdown(t, lang) {
+  return [`**${captionHead("table", t.n, lang)}** ${t.caption}`, "", `| ${t.head.map(cell).join(" | ")} |`, `|${t.head.map(() => "---").join("|")}|`,
+    ...t.rows.map((/** @type {string[]} */ r) => `| ${r.map(cell).join(" | ")} |`)];
+}
+/** A figure in Markdown: its drawing (a data: URL of its SVG) and its caption under it — or, with no drawing, its data.
+ * @param {any} f @param {string} lang @param {string} [given] */
+function figureMarkdown(f, lang, given) {
+  const svg = figureSVG(f, lang, given);
+  const head = `*${captionHead("figure", f.n, lang)}* ${f.caption}`;
+  if (svg) return [`![${captionHead("figure", f.n, lang)} ${f.caption}](data:image/svg+xml;base64,${base64(svg)})`, "", head];
+  const cols = f.spec?.columns || [];
+  return [head, "", `| ${cols.map((/** @type {any} */ c) => cell(c.label)).join(" | ")} |`, `|${cols.map(() => "---").join("|")}|`,
+    ...(f.spec?.rows || []).map((/** @type {any} */ r) => `| ${cols.map((/** @type {any} */ c) => cell(r[c.key])).join(" | ")} |`)];
+}
+
+/** @param {Manuscript} m @param {ReviewState} s @param {Record<string, string>} [rendered] the charts' SVGs, by figure id (the page draws them) */
+export function markdown(m, s, rendered = {}) {
   const l = L(m.language);
   // a space after the bold's close whatever the language: CommonMark ends ** after punctuation only before a space or punctuation
   const out = [`# ${m.title}`, "", `**${l.abstract}${l.stop.trimEnd()}** ${m.abstract}`, "", `**${l.keywords}${l.colon.trimEnd()}** ${m.keywords.join(l.sep)}`, ""];
-  for (const x of m.sections) out.push(`## ${x.number}. ${x.heading}`, "", ...x.text.split(/\n{2,}/).flatMap((p) => [p.trim(), ""]));
+  for (const x of m.sections) {
+    out.push(`## ${x.number}. ${x.heading}`, "");
+    for (const b of parts(x)) out.push(b.kind === "heading" ? `### ${b.number} ${b.text}` : b.text, "");
+    for (const f of placed(m, x.key)) out.push(...(f.kind === "table" ? tableMarkdown(f, m.language) : figureMarkdown(f, m.language, rendered[f.id])), "");
+  }
   out.push(`## ${l.references}`, "");
   for (const r of m.references) out.push(NUMBERED.has(s.config.style) ? `${r.n}. ${r.text}` : `- ${r.text}`);
   out.push("", `## ${l.disclosure}`, "", ...m.disclosure.flatMap((p) => [p, ""]));
@@ -155,6 +210,33 @@ export const referencesOf = (m, s) => m.references.map((r) => s.evidence[r.id]).
 // ------------------------------------------------------------------ Word
 const x = (/** @type {unknown} */ s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, ""); // eslint-disable-line no-control-regex
+const EMU = 914400; // an inch
+/** A three-line table (a rule above, under the header, below), its caption above it.  @param {any} t @param {string} lang */
+function tableXML(t, lang) {
+  const rule = (/** @type {string} */ side, sz = 8) => `<w:${side} w:val="single" w:sz="${sz}" w:space="0" w:color="000000"/>`;
+  const run = (/** @type {string} */ text, bold = false) => `<w:r><w:rPr>${bold ? "<w:b/>" : ""}<w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${x(text)}</w:t></w:r>`;
+  const tc = (/** @type {string} */ text, head = false) => `<w:tc><w:tcPr>${head ? `<w:tcBorders>${rule("bottom", 6)}</w:tcBorders>` : ""}</w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="260" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>${run(text, head)}</w:p></w:tc>`;
+  return `${p(`${captionHead("table", t.n, lang)} ${t.caption}`, "Caption")}<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${rule("top", 12)}${rule("bottom", 12)}</w:tblBorders><w:tblLayout w:type="autofit"/></w:tblPr>`
+    + `<w:tr><w:trPr><w:tblHeader/></w:trPr>${t.head.map((/** @type {string} */ h) => tc(h, true)).join("")}</w:tr>`
+    + t.rows.map((/** @type {string[]} */ r) => `<w:tr>${r.map((c) => tc(c)).join("")}</w:tr>`).join("") + `</w:tbl>${p("")}`;
+}
+/** A figure: its picture (a PNG the page drew) at the text's width, its caption under it.  @param {any} f @param {string} lang
+ * @param {{ rid: string, id: number, width: number, height: number } | undefined} img */
+function figureXML(f, lang, img) {
+  const caption = p(`${captionHead("figure", f.n, lang)} ${f.caption}`, "Caption");
+  if (!img) {
+    // no picture to embed: the figure's data, as a table
+    const cols = f.spec?.columns || [];
+    return caption + (cols.length ? tableXML({ n: f.n, caption: "", head: cols.map((/** @type {any} */ c) => String(c.label)), rows: (f.spec?.rows || []).map((/** @type {any} */ r) => cols.map((/** @type {any} */ c) => String(r[c.key] ?? ""))) }, lang).replace(/^<w:p>.*?<\/w:p>/, "") : "");
+  }
+  const cx = Math.round(6 * EMU), cy = Math.round((cx * img.height) / img.width);
+  return `<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${img.id}" name="${x(captionHead("figure", f.n, lang))}"/>`
+    + `<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>`
+    + `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">`
+    + `<pic:nvPicPr><pic:cNvPr id="${img.id}" name="figure${f.n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${img.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>${caption}`;
+}
+
 const p = (/** @type {string} */ text, style = "", bold = false) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}<w:r>${bold ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${x(text)}</w:t></w:r></w:p>`;
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -163,35 +245,59 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:jc w:val="both"/></w:pPr></w:style>
 <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:spacing w:after="320"/></w:pPr><w:rPr><w:b/><w:sz w:val="34"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="120"/><w:jc w:val="left"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="100"/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="25"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="80" w:after="200"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Reference"><w:name w:val="Reference"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="480" w:hanging="480"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="21"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Note"><w:name w:val="Note"/><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="20"/><w:color w:val="555555"/></w:rPr></w:style>
 </w:styles>`;
 
-/** The manuscript as a Word document (.docx).  @param {Manuscript} m @param {ReviewState} s @returns {Uint8Array} */
-export function docx(m, s) {
+/**
+ * The manuscript as a Word document (.docx): its subheadings as Heading 2, its tables as Word's own (three rules), its
+ * figures as the pictures the page drew of them.
+ * @param {Manuscript} m @param {ReviewState} s @param {Record<string, { png: Uint8Array, width: number, height: number }>} [images] by figure id
+ * @returns {Uint8Array}
+ */
+export function docx(m, s, images = {}) {
   const l = L(m.language);
+  /** @type {{ name: string, data: Uint8Array }[]} */
+  const media = [];
+  /** @type {string[]} */
+  const rels = [];
   const body = [p(m.title, "Title"), p(l.abstract, "Heading1"), p(m.abstract), p(`${l.keywords}${l.colon}${m.keywords.join(l.sep)}`, "", true)];
   for (const sec of m.sections) {
     body.push(p(`${sec.number}. ${sec.heading}`, "Heading1"));
-    for (const para of sec.text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean)) body.push(p(para));
+    for (const b of parts(sec)) body.push(b.kind === "heading" ? p(`${b.number} ${b.text}`, "Heading2") : p(b.text));
+    for (const f of placed(m, sec.key)) {
+      if (f.kind === "table") { body.push(tableXML(f, m.language)); continue; }
+      const img = images[f.id];
+      let ref;
+      if (img?.png?.length) {
+        const rid = `rIdImg${media.length + 1}`;
+        media.push({ name: `word/media/figure${f.n}.png`, data: img.png });
+        rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/figure${f.n}.png"/>`);
+        ref = { rid, id: 100 + f.n, width: img.width, height: img.height };
+      }
+      body.push(figureXML(f, m.language, ref));
+    }
   }
   body.push(p(l.references, "Heading1"));
   for (const r of m.references) body.push(p(NUMBERED.has(s.config.style) ? `${r.n}. ${r.text}` : r.text, "Reference"));
   body.push(p(l.disclosure, "Heading1"), ...m.disclosure.map((t) => p(t, "Note")));
   if (m.issues.length) body.push(p(l.issues, "Heading1"), ...m.issues.map((i) => p(`${i.gate} (${i.severity}): ${i.message}`, "Note")));
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body.join("")}
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join("")}
 <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   return zip([
     { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>
 <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>` },
     { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>` },
     { name: "word/_rels/document.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${rels.join("")}</Relationships>` },
     { name: "word/document.xml", data: document },
     { name: "word/styles.xml", data: STYLES },
+    ...media,
   ]);
 }
 

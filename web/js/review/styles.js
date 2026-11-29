@@ -48,6 +48,8 @@ function authorsOf(r, style) {
 }
 
 const end = (/** @type {string} */ s) => (/[.?!。？！]$/.test(s) ? s : `${s}.`);
+/** The sources whose page is a work's own, where one with neither a DOI nor a PMID is found again. */
+const LINKED = new Set(["semanticscholar", "openalex"]);
 
 /** One reference as `style` writes it.  @param {Evidence} r @param {string} style @returns {string} */
 export function reference(r, style) {
@@ -59,29 +61,43 @@ export function reference(r, style) {
     if (style === "gbt7714") return `${who ? `${who}. ` : ""}${title}[M]${r.dynasty ? `. ${r.dynasty}` : ""}. (${where})`;
     return `${who ? `${end(who)} ` : ""}${title}${r.dynasty ? ` (${r.dynasty})` : ""}. ${where}.`;
   }
-  const authors = authorsOf(r, style);
   const y = r.publication_year;
+  const nct = r.identifiers.nct;
+  if (r.source_type === "trial_registration" && nct) {
+    // a registration: its registry, its number and where it is — never results it does not report
+    const url = `https://clinicaltrials.gov/study/${nct}`;
+    if (style === "vancouver") return `${end(title)} ClinicalTrials.gov identifier: ${nct}.${y ? ` Registered ${y}.` : ""} Available from: ${url}`;
+    if (style === "gbt7714") return `${title}[EB/OL]. ClinicalTrials.gov, ${y ?? ""}${y ? ". " : ""}${url}.`.replace(", .", ".");
+    if (style === "apa") return `ClinicalTrials.gov. (${y ?? "n.d."}). ${end(title)} (Identifier ${nct}). ${url}`;
+    return `ClinicalTrials.gov (${y ?? "n.d."}) '${title}', ${nct}. Available at: ${url}.`;
+  }
+  const authors = authorsOf(r, style);
   const vol = r.volume ? `${r.volume}${r.issue ? `(${r.issue})` : ""}` : r.issue ? `(${r.issue})` : "";
+  // a record with neither a DOI nor a PMID is found again where it was found
+  const url = !doi && !r.identifiers.pmid ? r.source_locations.find((l) => l.url && LINKED.has(l.source))?.url || "" : "";
   if (style === "vancouver") {
     const where = [r.journal ? end(r.journal) : "", y ? `${y}${vol ? `;${vol}` : ""}${r.pages ? `:${r.pages}` : ""}.` : ""].filter(Boolean).join(" ");
-    return [authors ? end(authors) : "", end(title), where, doi ? `doi:${doi}` : r.identifiers.pmid ? `PMID: ${r.identifiers.pmid}` : ""].filter(Boolean).join(" ");
+    return [authors ? end(authors) : "", end(title), where, doi ? `doi:${doi}` : r.identifiers.pmid ? `PMID: ${r.identifiers.pmid}` : url ? `Available from: ${url}` : ""]
+      .filter(Boolean).join(" ");
   }
   if (style === "gbt7714") {
-    const kind = r.source_type === "preprint" ? "[Preprint]" : "[J]";
+    const kind = r.source_type === "preprint" ? "[Preprint]" : url ? "[EB/OL]" : "[J]";
     const where = [r.journal, y, vol ? `${vol}${r.pages ? `: ${r.pages}` : ""}` : r.pages].filter(Boolean).join(", ");
-    return [authors ? `${authors}.` : "", `${title}${kind}.`, where ? `${where}.` : "", doi ? `DOI:${doi}.` : ""].filter(Boolean).join(" ");
+    return [authors ? `${authors}.` : "", `${title}${kind}.`, where ? `${where}.` : "", doi ? `DOI:${doi}.` : url ? `${url}.` : ""].filter(Boolean).join(" ");
   }
   if (style === "apa") {
     const where = [r.journal, vol, r.pages].filter(Boolean).join(", ");
-    return [authors ? end(authors) : "", `(${y ?? "n.d."}).`, end(title), where ? `${where}.` : "", doi ? `https://doi.org/${doi}` : ""].filter(Boolean).join(" ");
+    return [authors ? end(authors) : "", `(${y ?? "n.d."}).`, end(title), where ? `${where}.` : "", doi ? `https://doi.org/${doi}` : url].filter(Boolean).join(" ");
   }
   const where = [r.journal, vol, r.pages ? `pp. ${r.pages}` : ""].filter(Boolean).join(", ");
-  return [authors || "", `(${y ?? "n.d."})`, `'${title}'`, where ? `${where}.` : "", doi ? `doi:${doi}.` : ""].filter(Boolean).join(" ").replace(/' ([^.])/, "', $1");
+  return [authors || "", `(${y ?? "n.d."})`, `'${title}'`, where ? `${where}.` : "", doi ? `doi:${doi}.` : url ? `Available at: ${url}.` : ""].filter(Boolean).join(" ")
+    .replace(/' ([^.])/, "', $1");
 }
 
 /** How a source is named in the text of an author-and-year style.  @param {Evidence} r @param {string} style */
 function inText(r, style) {
   if (r.source_type === "classical_text") return `${r.title || r.identifiers.passage_id}${r.dynasty ? `, ${r.dynasty}` : ""}`;
+  if (r.source_type === "trial_registration" && r.identifiers.nct) return style === "apa" ? `${r.identifiers.nct}, ${r.publication_year ?? "n.d."}` : `${r.identifiers.nct} ${r.publication_year ?? "n.d."}`;
   const fam = r.authors.map((a) => a.family);
   const y = r.publication_year ?? "n.d.";
   const amp = style === "apa" ? "&" : "and";

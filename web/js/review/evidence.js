@@ -9,9 +9,11 @@
  * @typedef {{ text: string, quote: string, location: string | null }} Finding  what a study found, in its source's words
  * @typedef {object} Evidence
  * @property {string | null} evidence_id         ev_000001 …: the review's own number for it
- * @property {string | null} ref                  pmid:… | doi:… | openalex:… | passage:…
- * @property {string} source_type                 journal_article | review | preprint | clinical_trial | book | classical_text | retraction_notice | other
- * @property {{ doi: string | null, pmid: string | null, pmcid: string | null, openalex: string | null, passage_id: string | null }} identifiers
+ * @property {string | null} ref                  pmid:… | doi:… | openalex:… | nct:… | s2:… | passage:…
+ * @property {string} source_type                 journal_article | review | preprint | clinical_trial | trial_registration | book | classical_text |
+ *                                                retraction_notice | other
+ * @property {{ doi: string | null, pmid: string | null, pmcid: string | null, openalex: string | null, passage_id: string | null,
+ *   s2?: string | null, nct?: string | null }} identifiers   s2: Semantic Scholar's paper id; nct: a ClinicalTrials.gov registration
  * @property {string | null} title
  * @property {Author[]} authors
  * @property {number | null} publication_year
@@ -35,10 +37,25 @@
  * @property {string} verification_status         pending | verified | partial | failed
  * @property {string | null} dynasty               a classical source's period
  * @property {string | null} locator
- * @property {{ source: string, retrieved_at: string, query?: string, lookup?: boolean }[]} provenance
+ * @property {{ source: string, retrieved_at: string, query?: string, lookup?: boolean, citations?: string }[]} provenance
+ * @property {Registration} [registration]       a trial registration's record, as its registry states it
+ */
+/**
+ * @typedef {{ status: string | null, phases: string[], enrollment: number | null, allocation: string | null, conditions: string[],
+ *   interventions: string[], has_results: boolean, start: string | null }} Registration
  */
 
 const SEVERITY = { retracted: 4, concern: 3, none_reported: 1, unchecked: 0, not_applicable: 0 };
+const S2 = /^[0-9a-f]{40}$/;
+const NCT = /^NCT\d{8}$/;
+/** @param {unknown} v @param {number} most */
+const list = (v, most) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 200)).slice(0, most) : []);
+/** A registration as its registry states it; unknowns null.  @param {any} g @returns {Registration} */
+const registrationOf = (g) => ({
+  status: str(g?.status), phases: list(g?.phases, 4), enrollment: Number.isInteger(g?.enrollment) && g.enrollment >= 0 ? g.enrollment : null,
+  allocation: str(g?.allocation), conditions: list(g?.conditions, 8), interventions: list(g?.interventions, 8), has_results: g?.has_results === true,
+  start: typeof g?.start === "string" && /^\d{4}(-\d{2})?$/.test(g.start) ? g.start : null,
+});
 
 /** @param {any} v */
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -50,7 +67,8 @@ export function fromGateway(r) {
     evidence_id: null,
     ref: str(r?.ref),
     source_type: str(r?.source_type) || "other",
-    identifiers: { doi: str(id.doi), pmid: str(id.pmid), pmcid: str(id.pmcid), openalex: str(id.openalex), passage_id: null },
+    identifiers: { doi: str(id.doi), pmid: str(id.pmid), pmcid: str(id.pmcid), openalex: str(id.openalex), passage_id: null,
+      s2: S2.test(String(id.s2 || "")) ? id.s2 : null, nct: NCT.test(String(id.nct || "")) ? id.nct : null },
     title: str(r?.title),
     authors: Array.isArray(r?.authors) ? r.authors.filter((/** @type {any} */ a) => a && str(a.family)).map((/** @type {any} */ a) => ({ family: String(a.family), given: str(a.given) })) : [],
     publication_year: Number.isInteger(r?.publication_year) ? r.publication_year : null,
@@ -67,11 +85,12 @@ export function fromGateway(r) {
     full_text_available: r?.full_text_available === true,
     full_text_access: false,
     metadata_verified: r?.metadata_verified === true,
-    retraction_status: ["retracted", "concern", "none_reported", "unchecked"].includes(r?.retraction_status) ? r.retraction_status : "unchecked",
+    retraction_status: ["retracted", "concern", "none_reported", "unchecked", "not_applicable"].includes(r?.retraction_status) ? r.retraction_status : "unchecked",
     verification_status: "pending",
     dynasty: null,
     locator: null,
     provenance: r?.provenance && str(r.provenance.source) ? [{ ...r.provenance }] : [],
+    ...(str(r?.source_type) === "trial_registration" ? { registration: registrationOf(r?.registration) } : {}),
   };
 }
 
@@ -85,7 +104,7 @@ export function fromPassage(hit, at, query) {
     evidence_id: null,
     ref: `passage:${pid}`,
     source_type: "classical_text",
-    identifiers: { doi: null, pmid: null, pmcid: null, openalex: null, passage_id: pid },
+    identifiers: { doi: null, pmid: null, pmcid: null, openalex: null, passage_id: pid, s2: null, nct: null },
     title: str(hit.title) || str(hit.book_id),
     authors,
     publication_year: Number.isInteger(hit.year) ? hit.year : null,
@@ -157,8 +176,12 @@ export function termsOf(s) {
 export function numbersIn(s) {
   const t = String(s ?? "").normalize("NFKC")
     .replace(/\[(?:ev_\d{6}(?:\s*[;,]\s*)?)+\]/g, " ")         // citations
-    .replace(/\b(?:section|figure|table|fig\.|chapter)\s+\d+(?:\.\d+)*/gi, " ")
-    .replace(/^\s*\d+(?:\.\d+)+\s+|^\s*\d+\.\s+(?=\p{Lu})/gmu, " "); // a heading's number (2.1, or "2. Methods"), not a count's
+    // a figure, a table or a section the text names (in any of the manuscript's languages), not a count: "Figures 2 and 3", "图2", "рис. 1"
+    .replace(/(?<!\p{L})(?:sections?|figures?|tables?|figs?\.|chapters?|tableaux?|abbildung(?:en)?|tabellen?|figuras?|tablas?|рисун(?:ок|ке|ки|ков)|таблиц[аеыу]?|рис\.|табл\.|그림|표)\s*\d+(?:\.\d+)*(?:\s*(?:,|and|et|und|y|и|–|-)\s*\d+)*/giu, " ")
+    .replace(/[图圖図表]\s*\d+(?:\s*[、和与與と]\s*[图圖図表]?\s*\d+)*/gu, " ")
+    .replace(/^\s*\d+(?:\.\d+)+\s+|^\s*\d+\.\s+(?=\p{Lu})/gmu, " ")
+    // a number against Chinese, Japanese or Korean writing is a number all the same (纳入14项, 9건): the scripts are no letters of a word
+    .replace(/(?<=[\p{sc=Han}\p{sc=Hangul}\p{sc=Hiragana}\p{sc=Katakana}])(?=\d)|(?<=\d)(?=[\p{sc=Han}\p{sc=Hangul}\p{sc=Hiragana}\p{sc=Katakana}])/gu, " "); // a heading's number (2.1, or "2. Methods"), not a count's
   const out = [];
   for (const m of t.matchAll(/(?<![\p{L}\p{N}.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\p{L}\p{N}])/gu)) {
     out.push(m[1].replace(/,/g, "") + (m[2] ? `.${m[2]}` : ""));
@@ -182,6 +205,8 @@ export function keysOf(r) {
   if (id.pmcid) k.push(`pmcid:${id.pmcid.toUpperCase()}`);
   if (id.openalex) k.push(`openalex:${id.openalex}`);
   if (id.passage_id) k.push(`passage:${id.passage_id}`);
+  if (id.nct) k.push(`nct:${id.nct}`);
+  if (id.s2) k.push(`s2:${id.s2}`);
   const f = fingerprint(r.title);
   if (f.length >= 24) k.push(`title:${f}|${r.publication_year ?? ""}`);
   return k;
@@ -200,7 +225,8 @@ export function merge(a, b) {
   const seen = new Set();
   return {
     ...first,
-    identifiers: /** @type {Evidence["identifiers"]} */ (Object.fromEntries(Object.keys(first.identifiers).map((k) => [k, /** @type {any} */ (first.identifiers)[k] ?? /** @type {any} */ (second.identifiers)[k]]))),
+    identifiers: /** @type {Evidence["identifiers"]} */ (Object.fromEntries([...new Set([...Object.keys(first.identifiers), ...Object.keys(second.identifiers)])]
+      .map((k) => [k, /** @type {any} */ (first.identifiers)[k] ?? /** @type {any} */ (second.identifiers)[k] ?? null]))),
     title: /** @type {string | null} */ (pick("title")),
     authors: first.authors.length ? first.authors : second.authors,
     publication_year: /** @type {number | null} */ (pick("publication_year")),
@@ -219,6 +245,7 @@ export function merge(a, b) {
     retraction_status: (SEVERITY[/** @type {keyof typeof SEVERITY} */ (second.retraction_status)] ?? 0) > (SEVERITY[/** @type {keyof typeof SEVERITY} */ (first.retraction_status)] ?? 0)
       ? second.retraction_status : first.retraction_status,
     provenance: [...first.provenance, ...second.provenance].slice(0, 8),
+    ...(first.registration || second.registration ? { registration: first.registration || second.registration } : {}),
   };
 }
 

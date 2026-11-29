@@ -11,7 +11,7 @@ import { bibtex, docx, evidenceRows, fileName, labelsFor, manuscriptOf, markdown
 import { claimsEfficacy, sentences, wordCount } from "../../web/js/review/gates.js";
 import { methodsFacts, newState, run, UNVERIFIED } from "../../web/js/review/pipeline.js";
 import { citedIn, reference, renderCitations } from "../../web/js/review/styles.js";
-import { CONFIG, deps, EUROPEPMC, PUBMED } from "./world.mjs";
+import { CONFIG, deps, EUROPEPMC, PUBMED, SOURCES } from "./world.mjs";
 
 const T0 = Date.UTC(2026, 10, 29, 22, 0, 0);
 const TM = { ...CONFIG, type: "traditional", scope: "classical_modern" };
@@ -43,12 +43,60 @@ test("a narrative review runs its ten stages from a question to a manuscript who
   for (const k of ["input_tokens", "output_tokens"]) assert.ok(s.spent[k] <= s.budget[k]);
   assert.equal(w.reports.filter((r) => r.call_id.startsWith("m-")).length, s.spent.model_calls);
   assert.ok(w.saved.length > 15);
-  assert.ok(w.g.asked.every((a) => /^(search|lookup|fulltext)-/.test(a.call_id)), "every gateway call named");
+  assert.ok(w.g.asked.every((a) => /^(search|lookup|fulltext|cite)-/.test(a.call_id)), "every gateway call named");
   // the manuscript: its references exactly what it cites, its disclosure, Vancouver's numbers
   const m = manuscriptOf(s, "Tao-R1");
   assert.equal(m.references.length, cited.length);
   assert.match(m.sections[0].text, /\[\d+\]/);
   assert.match(m.disclosure.join(" "), /not a systematic review/);
+});
+
+test("citation searching: the included records' references and citing works, made one with what was found, screened, numbered after the last", async () => {
+  // the references hold a verified copy of a study already found (it must keep its number and its decision), and a new
+  // study; the citing works hold a new study and one about something else
+  const oa = (id, title, year, abstract, extra = {}) => ({ ref: `openalex:${id}`, source_type: "journal_article", identifiers: { doi: extra.doi || null, pmid: null, pmcid: null, openalex: id },
+    title, authors: [{ family: "Li", given: "Q" }], publication_year: year, journal: "Chinese Medicine", volume: "18", issue: null, pages: "41", abstract, language: "en",
+    publication_types: ["article"], study_design: null, full_text_available: false, metadata_verified: extra.verified === true, retraction_status: "none_reported",
+    source_locations: [{ source: "openalex", url: `https://openalex.org/${id}` }], provenance: { source: "openalex", retrieved_at: "2026-11-29T22:00:00.000Z", citations: extra.dir } });
+  const copy = { ...structuredClone(PUBMED[0]), metadata_verified: true, provenance: { source: "openalex", retrieved_at: "2026-11-29T22:00:00.000Z", citations: "backward" } };
+  const citations = {
+    backward: [copy, oa("W4100000001", "Graph neural networks prioritise traditional Chinese medicine compounds for drug discovery", 2021,
+      "A graph neural network ranked 3,412 traditional Chinese medicine compounds against 86 disease targets. The top 20 candidates included 9 with published activity.", { dir: "backward" })],
+    forward: [oa("W4100000002", "Machine learning guided discovery of anti-inflammatory compounds from traditional Chinese medicine", 2024,
+      "Machine learning screened 5,120 traditional Chinese medicine compounds and identified 14 anti-inflammatory candidates, 6 of which were active in cell assays.", { dir: "forward" }),
+    oa("W4100000003", "Machine learning for engine fault detection in heavy vehicles", 2023, "A model detected engine faults with 95% accuracy in 1,000 vehicles.", { dir: "forward" })],
+  };
+  // PubMed without the study: the review first holds Europe PMC's unverified copy, and the verified one leads the merge
+  const { s, w } = await review(CONFIG, { gw: { citations, sources: { ...SOURCES, pubmed: PUBMED.slice(1) } } });
+  assert.equal(s.status, "succeeded", JSON.stringify(s.error));
+  const first = w.saved.find((x) => x.stage >= 3 && x.order.length);
+  const before = first.order.find((id) => first.evidence[id].identifiers.pmid === "31000001");
+  assert.equal(first.evidence[before].metadata_verified, false);
+  const asked = w.g.asked.filter((a) => a.action === "citations");
+  assert.deepEqual(asked.map((a) => a.direction), ["backward", "forward"]);
+  assert.ok(asked.every((a) => a.ids.length >= 1 && a.ids.length <= 25 && a.limit >= 5 && a.limit <= 30));
+  assert.ok(!("query" in asked[0]) && asked[1].query, "the references are the seeds' own; the citing works are kept to the topic");
+  // the study already held: one record, its number and its decision kept
+  const held = s.order.filter((id) => s.evidence[id].identifiers.pmid === "31000001");
+  assert.equal(held.length, 1);
+  assert.equal(held[0], before, "its number kept");
+  assert.equal(s.evidence[held[0]].metadata_verified, true, "the registry's copy merged in");
+  assert.equal(s.screening[held[0]].decision, "include");
+  assert.ok(s.duplicates.some((x) => x.why === "doi" || x.why === "pmid"));
+  // the new ones: numbered after the last of the first searches, every one screened, the one about engines excluded
+  const fresh = s.order.filter((id) => ["W4100000001", "W4100000002", "W4100000003"].includes(s.evidence[id].identifiers.openalex));
+  assert.equal(fresh.length, 3);
+  assert.deepEqual(fresh, [...fresh].sort());
+  assert.ok(fresh.every((id) => s.screening[id]));
+  assert.equal(s.screening[fresh.find((id) => s.evidence[id].identifiers.openalex === "W4100000003")].decision, "exclude");
+  assert.ok(fresh.some((id) => s.screening[id].decision === "include"), "a study the citations led to is included");
+  assert.deepEqual({ ...s.chase, done: true }, { done: true, seeds: s.chase.seeds, found: 4, added: 3 });
+  // the log and the methods tell the citation searching apart from the databases'
+  const cites = s.searches.filter((x) => x.kind === "citations");
+  assert.deepEqual(cites.map((x) => x.count), [2, 2]);
+  const facts = methodsFacts(s);
+  assert.equal(facts.prompt.records_from_citation_searching, 4);
+  assert.equal(facts.prompt.records_found, s.searches.filter((x) => x.source !== "corpus" && !x.kind).reduce((a, x) => a + x.count, 0));
 });
 
 test("the same study found in four sources is one record, with its registry's metadata", () => {

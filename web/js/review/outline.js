@@ -65,3 +65,29 @@ export function sectionsFor(type, themes, words) {
 
 /** Whether a role is written from the evidence (and so must cite it).  @param {string} role */
 export const citesEvidence = (role) => !["methods", "future", "outlook"].includes(role);
+
+/** A subheading's line in a section's text: "### …" (a section of a long review in parts). */
+export const SUBHEADING = /^#{2,4}\s+(\S.*)$/;
+/**
+ * A section's text as its blocks: its subheadings ("### …" lines) and its paragraphs (separated by a blank line), in
+ * order.  What reads the text sentence by sentence reads the paragraphs only.
+ * @param {string} text @returns {{ kind: "heading" | "paragraph", text: string }[]}
+ */
+export function blocks(text) {
+  /** @type {{ kind: "heading" | "paragraph", text: string }[]} */
+  const out = [];
+  /** @type {string[]} */
+  let para = [];
+  const flush = () => { if (para.length) out.push({ kind: "paragraph", text: para.join(" ").replace(/\s+/g, " ").trim() }); para = []; };
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const m = SUBHEADING.exec(line.trim());
+    if (m) { flush(); out.push({ kind: "heading", text: m[1].replace(/^\d+(?:\.\d+)*\.?\s+/, "").trim() }); continue; }
+    if (!line.trim()) { flush(); continue; }
+    para.push(line.trim());
+  }
+  flush();
+  return out.filter((b) => b.text);
+}
+/** Blocks back into a section's text.  @param {{ kind: string, text: string }[]} list */
+export const textOfBlocks = (list) => list.map((b) => (b.kind === "heading" ? `### ${b.text}` : b.text)).join("\n\n");
+

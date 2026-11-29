@@ -1747,6 +1747,7 @@ export default {
   "强制证据核验（不可关闭）": "Mandatory evidence verification (cannot be turned off)",
   "撰写模型：{0}": "Written by: {0}",
   "小道先理解问题、制定检索方案，再检索 PubMed、Europe PMC、Crossref、OpenAlex 与古籍语料，筛选并提取证据，逐节撰写，最后由独立核验检查每一条引用、数据与论断。": "Taot first understands the question and drafts a search protocol, then searches PubMed, Europe PMC, Crossref, OpenAlex and the classical corpus, screens and extracts the evidence and writes section by section; an independent verification then checks every citation, number and claim.",
+  "检索还覆盖 Semantic Scholar 与 ClinicalTrials.gov，并追溯纳入文献的参考文献与施引文献；稿件附标准的检索流程图、研究特征表与统计图，行文经一次只改表达、不改内容的润色。": "The search also covers Semantic Scholar and ClinicalTrials.gov and follows the references of the included studies and the works citing them; the manuscript comes with a standard search flow diagram, a table of study characteristics and charts, and its prose is edited once for expression only, never for content.",
   "每一条引用都指向一次真实检索返回的文献；未通过核验的句子会在稿件中标出，交作者处理。古籍记载是历史与文献证据，不作为现代疗效的证明。": "Every citation points to a record a real search returned; sentences that fail verification are marked in the manuscript for its authors to resolve. The classical texts are historical and textual evidence, never proof of modern efficacy.",
   "范围综述与系统综述将在其检索与筛选有真实、完整的记录支撑时提供。": "Scoping and systematic reviews will come once their searches and screening can rest on genuine, complete records.",
   "这篇综述在另一台设备上生成，稿件保存在那台设备的浏览器中。": "This review was generated on another device; its manuscript is kept in that device's browser.",

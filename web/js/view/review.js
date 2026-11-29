@@ -7,7 +7,9 @@ import { h, icon } from "../util.js";
 import { LANG, LANGUAGE, LOCALE, T } from "../i18n.js";
 import { LANG_NAMES, LANGS, LENGTHS, SCOPES, STAGES, STYLES, TYPES } from "../review/config.js";
 import { GATES } from "../review/gates.js";
-import { bibtex, docx, evidenceRows, fileName, labelsFor, manuscriptOf, markdown, referencesOf, ris, xlsx } from "../review/exports.js";
+import { base64, bibtex, docx, evidenceRows, figureSVG, fileName, labelsFor, manuscriptOf, markdown, parts, placed, referencesOf, ris, xlsx } from "../review/exports.js";
+import { captionHead } from "../review/figures.js";
+import { figureSVG as chartSVG, pngAtDpi } from "../chart.js";
 import { UNVERIFIED } from "../review/pipeline.js";
 
 // A manuscript is shown in its own language and direction (every language a review can be written in runs left to right),
@@ -94,6 +96,7 @@ function form(r, ctx) {
       h("p.muted.small", T("普通用户每 UTC 日可生成一次。"), " ", T`撰写模型：${ctx.model()}`, " ",
         q?.remaining <= 0 && q?.enabled ? h("b", T`今天的次数已用完，将于 ${localTime(q.reset)} 重置。`) : null)),
     h("div.help", h("p", T("小道先理解问题、制定检索方案，再检索 PubMed、Europe PMC、Crossref、OpenAlex 与古籍语料，筛选并提取证据，逐节撰写，最后由独立核验检查每一条引用、数据与论断。")),
+      h("p", T("检索还覆盖 Semantic Scholar 与 ClinicalTrials.gov，并追溯纳入文献的参考文献与施引文献；稿件附标准的检索流程图、研究特征表与统计图，行文经一次只改表达、不改内容的润色。")),
       h("p", T("每一条引用都指向一次真实检索返回的文献；未通过核验的句子会在稿件中标出，交作者处理。古籍记载是历史与文献证据，不作为现代疗效的证明。")),
       h("p", T("范围综述与系统综述将在其检索与筛选有真实、完整的记录支撑时提供。"))));
 }
@@ -134,6 +137,51 @@ function reviewView(s, r, ctx) {
   return h("div.review-view", head, progress, spent, error, tabs, h("div.review-tab", body));
 }
 
+/** A figure's drawing: the flow diagram's own SVG, a chart drawn as a journal prints it (../chart.js), its caption apart. */
+function svgOf(f, lang) {
+  if (f.flow) return figureSVG(f, lang);
+  try { return chartSVG(f.spec, { style: "journal", caption: false, width: "onehalf" }); } catch { return ""; }
+}
+
+/** A figure in the manuscript: its drawing, its number and caption under it. */
+function figureBlock(f, lang) {
+  const svg = svgOf(f, lang);
+  return h("figure.ms-figure", svg ? h("img", { src: `data:image/svg+xml;base64,${base64(svg)}`, alt: `${captionHead("figure", f.n, lang)} ${f.caption}` }) : null,
+    h("figcaption", h("b", captionHead("figure", f.n, lang)), " ", f.caption));
+}
+
+/** A table in the manuscript, as a journal sets it (three rules), its number and caption above it. */
+function tableBlock(t, lang) {
+  return h("div.ms-table-wrap", h("p.ms-caption", h("b", captionHead("table", t.n, lang)), " ", t.caption),
+    h("div.table-wrap", h("table.ms-table", h("thead", h("tr", ...t.head.map((x) => h("th", x)))), h("tbody", ...t.rows.map((row) => h("tr", ...row.map((c) => h("td", c))))))));
+}
+
+/** A section's text, its subheadings numbered, and the figures and tables placed after it. */
+function sectionBody(m, sec, sub = "h5.ms-sub") {
+  return [...parts(sec).map((b) => (b.kind === "heading" ? h(sub, `${b.number} ${b.text}`) : h("p", b.text))),
+    ...placed(m, sec.key).map((x) => (x.kind === "table" ? tableBlock(x, m.language) : figureBlock(x, m.language)))];
+}
+
+/** The charts' drawings, by figure id, for an export that embeds them. */
+function chartsOf(m) {
+  return Object.fromEntries(m.figures.filter((f) => f.spec).map((f) => [f.id, svgOf(f, m.language)]).filter(([, svg]) => svg));
+}
+
+/** Every figure as a picture for Word (a PNG at 160 mm, 200 dpi), by figure id. */
+async function picturesOf(m) {
+  const out = {};
+  for (const f of m.figures) {
+    const svg = svgOf(f, m.language);
+    const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+    if (!svg || !box) continue;
+    try {
+      const blob = await pngAtDpi(svg, 160, 200);
+      out[f.id] = { png: new Uint8Array(await blob.arrayBuffer()), width: Number(box[1]), height: Number(box[2]) };
+    } catch { /* the figure's data stands in for it */ }
+  }
+  return out;
+}
+
 function manuscriptTab(s, r, ctx) {
   if (!s.sections.some((x) => x.text)) return h("p.muted", s.stage < 7 ? T("稿件会在拟定提纲之后逐节出现。") : "…");
   const m = manuscriptOf(s, ctx.model());
@@ -154,7 +202,7 @@ function manuscriptTab(s, r, ctx) {
           ? h("span", h("button.btn.secondary.small", { type: "button", on: { click: () => { r.editing = null; ctx.editSection(s.id, raw.key, area.value); } } }, T("保存")),
             h("button.btn.ghost.small", { type: "button", on: { click: () => { r.editing = null; ctx.redraw(); } } }, T("放弃修改")))
           : h("button.icon-btn", { type: "button", title: T("编辑"), "aria-label": T("编辑"), on: { click: () => { r.editing = raw.key; ctx.redraw(); } } }, icon("edit", "sm"))) : null),
-      editing ? area : sec.text ? h("div.ms-text", ...sec.text.split(/\n{2,}/).map((p) => h("p", p.trim()))) : h("p.muted", "…")));
+      editing ? area : sec.text ? h("div.ms-text", ...sectionBody(m, sec)) : h("p.muted", "…")));
   });
   if (m.references.length) out.push(h("h4", l.references), h("ol.ms-refs", { class: s.config.style === "vancouver" || s.config.style === "gbt7714" ? "" : "plain" },
     ...m.references.map((x) => h("li", x.text))));
@@ -224,8 +272,8 @@ function exportMenu(s, ctx) {
   const m = () => manuscriptOf(s, ctx.model());
   const title = s.title || s.config.topic;
   const kinds = [
-    ["Markdown", () => save(fileName(title, "md"), markdown(m(), s), "text/markdown;charset=utf-8")],
-    ["Word", () => save(fileName(title, "docx"), docx(m(), s), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")],
+    ["Markdown", () => { const x = m(); save(fileName(title, "md"), markdown(x, s, chartsOf(x)), "text/markdown;charset=utf-8"); }],
+    ["Word", async () => { const x = m(); save(fileName(title, "docx"), docx(x, s, await picturesOf(x)), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); }],
     [T("PDF（打印）"), () => printReview(m(), s)],
     ["BibTeX", () => save(fileName(title, "bib"), bibtex(referencesOf(m(), s)), "application/x-bibtex;charset=utf-8")],
     ["RIS", () => save(fileName(title, "ris"), ris(referencesOf(m(), s)), "application/x-research-info-systems;charset=utf-8")],
@@ -242,7 +290,7 @@ function printReview(m, s) {
   const numbered = s.config.style === "vancouver" || s.config.style === "gbt7714";
   const holder = h("div#review-print", h("article.review-print", own(m.language),
     h("h1", m.title), h("p", h("b", l.abstract + l.stop), m.abstract), h("p", h("b", l.keywords + l.colon), m.keywords.join(l.sep)),
-    ...m.sections.flatMap((x) => [h("h2", `${x.number}. ${x.heading}`), ...x.text.split(/\n{2,}/).map((t) => h("p", t.trim()))]),
+    ...m.sections.flatMap((x) => [h("h2", `${x.number}. ${x.heading}`), ...sectionBody(m, x, "h3")]),
     h("h2", l.references), h(numbered ? "ol.refs" : "ul.refs.plain", ...m.references.map((x) => h("li", x.text))),
     h("h2", l.disclosure), ...m.disclosure.map((t) => h("p.note", t)),
     ...(m.issues.length ? [h("h2", l.issues), h("ul", ...m.issues.map((i) => h("li", `${i.gate} (${i.severity}): ${i.message}`)))] : [])));
