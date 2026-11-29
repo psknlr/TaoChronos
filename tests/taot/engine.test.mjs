@@ -367,6 +367,37 @@ test("review regressions: the model keeps only the person's clause, forgets only
   assert.deepEqual([r.result.forgot.length, engine.memories().length], [1, 0]);
 });
 
+test("a request to forget in any of the page's sixteen languages: taot__forget takes the person's own words in each", async () => {
+  await engine.open(null);
+  engine.taot.settings = () => ({});
+  await engine.forgetAll();
+  const conv = { id: "c_l16", title: "Shanghan lun", messages: [] };
+  const turn = () => ({ conv, msg: { id: "m_a", role: "assistant" }, unnamed: false });
+  let n = 0;
+  const say = (text) => (conv.messages.push({ id: `m_${n++}`, role: "user", text }), text);
+  const kept = say("Shanghan lun commentaries thesis");
+  const remember = async () => assert.equal((await engine.call("taot__remember", { kind: "fact", quote: kept, text: kept }, turn())).ok, true);
+  // the rules of extract.js read Chinese and English; in the other languages the model's tools carry the request
+  for (const request of ["Oublie Shanghan lun commentaries thesis", "Olvida Shanghan lun commentaries thesis",
+    "Vergiss Shanghan lun commentaries thesis", "Забудь Shanghan lun commentaries thesis", "انسَ Shanghan lun commentaries thesis",
+    "שכח Shanghan lun commentaries thesis", "Lupakan Shanghan lun commentaries thesis", "Quên Shanghan lun commentaries thesis",
+    "Shanghan lun commentaries thesis を忘れて", "Shanghan lun commentaries thesis 잊어 줘", "ลืม Shanghan lun commentaries thesis",
+    "Shanghan lun commentaries thesis भूल जाओ", "Shanghan lun commentaries thesis विस्मर", "忘記 Shanghan lun commentaries thesis",
+    "Forget Shanghan lun commentaries thesis"]) {
+    await remember();
+    const r = await engine.call("taot__forget", { quote: say(request) }, turn());
+    assert.deepEqual([r.ok, r.result.forgot?.length, engine.memories().length], [true, 1, 0], request);
+  }
+  // words that ask nothing of the memory are no request to forget, in any language; nor is a word inside another
+  await remember();
+  for (const words of ["Merci pour la réponse détaillée", "Gracias por la respuesta, Shanghan lun", "Danke für die ausführliche Antwort",
+    "Спасибо за подробный ответ", "Terima kasih atas jawapannya", "ขอบคุณสำหรับคำตอบนะครับ", "شكرا على الإجابة المفصلة",
+    "Shanghan lun の注釈書を読んでいます", "The oubliette of Shanghan lun commentaries"]) {
+    const r = await engine.call("taot__forget", { quote: say(words) }, turn());
+    assert.deepEqual([r.ok, r.result.why, engine.memories().length], [false, "quote", 1], words);
+  }
+});
+
 test("review regressions: what a message kept goes to its turn from the records, never from a note on the message", async () => {
   await engine.open(null);
   engine.taot.settings = () => ({});
