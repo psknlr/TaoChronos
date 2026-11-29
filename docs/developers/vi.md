@@ -345,7 +345,7 @@ với chúng tôi.
 
 ## Mức sử dụng, giới hạn và bản ghi
 
-- `GET /v1/limits`: khóa của bạn, tốc độ gọi của khóa, các lệnh gọi đang chạy, cách trả phí cho lệnh gọi, và hạn mức của bạn (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: khóa của bạn, tốc độ gọi của khóa, các lệnh gọi đang chạy, cách trả phí cho lệnh gọi, và hạn mức của bạn (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (phạm vi quyền `usage:read`): số lượt gọi, lượt gọi được tính, lỗi, lượt bị từ chối và token của dự án chứa khóa, theo ngày, sản phẩm và môi trường. Cả hai ngày đều mặc định là hôm nay, theo UTC.
 - `GET /v1/requests/{id}` (phạm vi quyền `usage:read`): bản ghi của một yêu cầu, gồm sản phẩm, mô hình, kết quả (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), có được tính hay không và số token; được lưu trong bảy ngày, dành cho các khóa của chủ sở hữu yêu cầu trong tổ chức đó.
 - `GET /v1`, không cần khóa: mô tả dịch vụ, gồm các sản phẩm, mô hình, các hạng hạn mức và địa chỉ của hướng dẫn này.

@@ -259,6 +259,8 @@ for _ in range(4):
 
 额度在 **UTC 零点**（新加坡时间 08:00）重置。`GET /v1/limits` 会告诉你所在的等级。
 
+这些是默认值。服务的管理员可以更改某个等级的这两个数值，也可以给某个账户设定它自己的数值，取代其等级的数值：`GET /v1` 告诉你各等级现行的数值，`GET /v1/limits` 告诉你自己的（账户有自己的数值时，见 `own`）。
+
 - **计入额度：** 已被接纳并发往服务的请求——无论它得到回答、失败、超时，还是你在结束前离开；以及任何可能已经执行的请求（执行中连接断开、工具在运行时失败）。
 - **不计入额度：** 执行前就被拒绝的请求（请求体、权限或限制不符）；用之前的回答答复的重复请求（`Idempotency-Key`）；服务表明未执行即拒绝的请求——此时回答会写明 `nothing was counted`。
 
@@ -282,6 +284,8 @@ X-Tao-Quota-Reset: 1795910400
 | 每人同时进行 | 1 个（超级 VIP：4 个） | `429 user_concurrency` |
 | 每人每天调用次数 | 5 次（超级 VIP：1,000 次） | `429 daily_quota_exceeded` |
 | 请求体大小 | 64 KiB | `413 too_large` |
+
+上表中每人的两项是默认值：你自己的，见 `GET /v1/limits`。
 
 每个 `429` 都带有 `Retry-After`，单位为秒。
 
@@ -324,7 +328,7 @@ X-Tao-Quota-Reset: 1795910400
 
 ## 用量、限制与请求记录
 
-- `GET /v1/limits`：你的密钥、它的速率、正在进行的调用、计费方式，以及你的额度（`user_quota`：`tier`、`limit`、`concurrency`、`used`、`in_flight`、`remaining`、`reset_at`）。
+- `GET /v1/limits`：你的密钥、它的速率、正在进行的调用、计费方式，以及你的额度（`user_quota`：`tier`、`limit`、`concurrency`、`own`、`used`、`in_flight`、`remaining`、`reset_at`）。
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD`（权限 `usage:read`）：你的密钥所在项目按日、产品和环境统计的调用次数、计入额度的次数、失败、拒绝和 Token。两个日期默认都是今天（UTC）。
 - `GET /v1/requests/{id}`（权限 `usage:read`）：一次请求的记录——产品、模型、结果（`succeeded`、`failed`、`cancelled`、`unknown`、`released`）、是否计入额度及 Token 用量——保留七天，只对请求归属人在该组织中的密钥可见。
 - `GET /v1`，无需密钥：服务说明——产品、模型、额度等级以及本指南的地址。

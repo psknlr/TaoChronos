@@ -322,7 +322,7 @@ X-Tao-Quota-Reset: 1795910400
 
 ## שימוש, מגבלות ורשומות
 
-- `GET /v1/limits`: המפתח שלך, הקצב שלו, מה נמצא בביצוע, איך הקריאות משולמות, והמכסה שלך (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: המפתח שלך, הקצב שלו, מה נמצא בביצוע, איך הקריאות משולמות, והמכסה שלך (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (הרשאה `usage:read`): הקריאות של הפרויקט של המפתח שלך, הקריאות שנספרו, הכשלים, הדחיות וה־tokens, לפי יום, מוצר וסביבה. ברירת המחדל לשני התאריכים היא היום, לפי UTC.
 - `GET /v1/requests/{id}` (הרשאה `usage:read`): הרשומה של בקשה אחת — המוצר, המודל, התוצאה (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), אם נספרה, וה־tokens שלה — למשך שבעה ימים, למפתחות של הבעלים שלה בארגון שלה.
 - `GET /v1`, בלי מפתח: תיאור השירות — המוצרים, המודלים, רמות המכסה והכתובת של המדריך הזה.

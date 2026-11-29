@@ -322,7 +322,7 @@ Sama ada sesuatu kegagalan dikira dinyatakan dalam mesejnya (`nothing was counte
 
 ## Penggunaan, had dan rekod
 
-- `GET /v1/limits`: kunci anda, kadarnya, apa yang sedang berjalan, cara panggilan dibayar, dan kuota anda (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: kunci anda, kadarnya, apa yang sedang berjalan, cara panggilan dibayar, dan kuota anda (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (skop `usage:read`): panggilan, panggilan yang dikira, kegagalan, penolakan dan token bagi projek kunci anda, mengikut hari, produk dan persekitaran. Kedua-dua tarikh secara lalai ialah hari ini, dalam UTC.
 - `GET /v1/requests/{id}` (skop `usage:read`): rekod satu permintaan — produk, model, hasil (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), sama ada ia dikira dan tokennya — selama tujuh hari, untuk kunci pemiliknya dalam organisasinya.
 - `GET /v1`, tanpa kunci: penerangan perkhidmatan — produknya, model, peringkat kuota dan alamat panduan ini.

@@ -322,7 +322,7 @@ X-Tao-Quota-Reset: 1795910400
 
 ## الاستخدام والحدود والسجلات
 
-- `GET /v1/limits`: مفتاحك، ومعدّله، وما هو قيد التنفيذ، وطريقة دفع الاستدعاءات، وحصتك (`user_quota`: `tier`، `limit`، `concurrency`، `used`، `in_flight`، `remaining`، `reset_at`).
+- `GET /v1/limits`: مفتاحك، ومعدّله، وما هو قيد التنفيذ، وطريقة دفع الاستدعاءات، وحصتك (`user_quota`: `tier`، `limit`، `concurrency`، `own`، `used`، `in_flight`، `remaining`، `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (الصلاحية `usage:read`): استدعاءات مشروع مفتاحك، والاستدعاءات المحتسبة، والإخفاقات، والطلبات المرفوضة، وtokens، مقسّمةً حسب اليوم والمنتج والبيئة. والتاريخان كلاهما افتراضيًا اليوم، بتوقيت UTC.
 - `GET /v1/requests/{id}` (الصلاحية `usage:read`): سجل طلب واحد — منتجه، ونموذجه، ونتيجته (`succeeded`، `failed`، `cancelled`، `unknown`، `released`)، وما إذا كان قد احتُسب، وtokens الخاصة به — لمدة سبعة أيام، ولمفاتيح مالكه في مؤسسته.
 - `GET /v1`، دون مفتاح: وصف الخدمة — منتجاتها، ونماذجها، ومستويات الحصة، وعنوان هذا الدليل.

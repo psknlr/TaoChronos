@@ -322,7 +322,7 @@ Ob ein Fehlschlag angerechnet wurde, steht in seiner Meldung (`nothing was count
 
 ## Nutzung, Limits und Protokolle
 
-- `GET /v1/limits`: Ihr Schlüssel, seine Rate, was gerade läuft, wie Aufrufe bezahlt werden, und Ihr Kontingent (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: Ihr Schlüssel, seine Rate, was gerade läuft, wie Aufrufe bezahlt werden, und Ihr Kontingent (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (Berechtigung `usage:read`): Aufrufe, angerechnete Aufrufe, Fehlschläge, Ablehnungen und Tokens des Projekts Ihres Schlüssels, nach Tag, Produkt und Umgebung. Beide Tage sind standardmäßig heute, in UTC.
 - `GET /v1/requests/{id}` (Berechtigung `usage:read`): der Datensatz einer Anfrage – Produkt, Modell, Ergebnis (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), ob sie angerechnet wurde, und ihre Tokens –, sieben Tage lang, abrufbar mit den Schlüsseln ihres Inhabers in ihrer Organisation.
 - `GET /v1`, ohne Schlüssel: die Beschreibung des Dienstes – seine Produkte, Modelle, die Stufen des Kontingents und die Adresse dieses Handbuchs.

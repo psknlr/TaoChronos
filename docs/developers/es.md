@@ -322,7 +322,7 @@ Si un fallo se contabilizó lo indican su mensaje (`nothing was counted` o `coun
 
 ## Uso, límites y registros
 
-- `GET /v1/limits`: tu clave, su tasa, lo que está en curso, cómo se pagan las llamadas y tu cuota (`user_quota`: `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits`: tu clave, su tasa, lo que está en curso, cómo se pagan las llamadas y tu cuota (`user_quota`: `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (permiso `usage:read`): las llamadas del proyecto de tu clave, las llamadas contabilizadas, los errores, los rechazos y los tokens, por día, producto y entorno. Ambas fechas son hoy por defecto, en UTC.
 - `GET /v1/requests/{id}` (permiso `usage:read`): el registro de una solicitud —su producto, modelo, resultado (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), si se contabilizó y sus tokens—, durante siete días y para las claves de su propietario en su organización.
 - `GET /v1`, sin clave: la descripción del servicio, con sus productos, sus modelos, los niveles de la cuota y la dirección de esta guía.

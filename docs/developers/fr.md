@@ -322,7 +322,7 @@ Le message d'un échec indique s'il a été décompté (`nothing was counted` ou
 
 ## Utilisation, limites et historique
 
-- `GET /v1/limits` : votre clé, son débit, ce qui est en cours, le mode de paiement des appels, et votre quota (`user_quota` : `tier`, `limit`, `concurrency`, `used`, `in_flight`, `remaining`, `reset_at`).
+- `GET /v1/limits` : votre clé, son débit, ce qui est en cours, le mode de paiement des appels, et votre quota (`user_quota` : `tier`, `limit`, `concurrency`, `own`, `used`, `in_flight`, `remaining`, `reset_at`).
 - `GET /v1/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` (autorisation `usage:read`) : les appels du projet de votre clé, les appels décomptés, les échecs, les refus et les tokens, par jour, produit et environnement. Les deux dates valent aujourd'hui par défaut, en UTC.
 - `GET /v1/requests/{id}` (autorisation `usage:read`) : l'enregistrement d'une requête — son produit, son modèle, son résultat (`succeeded`, `failed`, `cancelled`, `unknown`, `released`), si elle a été décomptée et ses tokens —, conservé sept jours et accessible aux clés de son propriétaire dans son organisation.
 - `GET /v1`, sans clé : la description du service — ses produits, ses modèles, les niveaux du quota et l'adresse de ce guide.

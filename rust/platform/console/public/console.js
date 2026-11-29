@@ -75,6 +75,14 @@ const T = {
     admin_members: "成员", admin_actions: "管理操作记录", admin_done: "已完成。", act_suspend: "停止了某人的调用", act_restore: "恢复了某人的调用", act_credits: "发放了额度", act_models: "更改了模型试点",
     act_revoke_key: "撤销了一个密钥", ev_tier: "调用额度的等级改为：{tier}", ev_admin: "管理操作：{action}", e_admin: "只有控制台的管理员可以这样做。", e_user: "这不是一个账户编号。",
     e_amount: "数量应是 1 到 10,000,000 之间的整数。",
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    admin_tiers_title: "各等级的调用额度", admin_tiers_intro: "每个等级每天可调用多少次、可同时进行多少个，适用于该等级的所有账户。在这里保存的数值取代部署时的数值，一分钟内对所有账户生效；设了自己额度的账户仍按它自己的。",
+    admin_a_day: "每天", admin_at_once: "同时", admin_deployed: "部署时：每天 {n} 次，同时 {c} 个", admin_tiers_set: "由 {who} 于 {when} 设定。", admin_by_owner: "所有者令牌",
+    admin_tiers_deployed_now: "现在用的是部署时的数值。", admin_save: "保存", admin_use_deployed: "恢复部署时的数值",
+    admin_bounds: "每天：0 到 1,000,000 之间的整数（0 即不能调用）；同时：1 到 100。每个密钥最多同时 {k} 个、每个组织最多同时 {o} 个，这两条仍然有效。", admin_own_title: "此账户自己的额度",
+    admin_own_note: "留空的一项按等级的数值（每天 {n} 次，同时 {c} 个）。这里设的数值只属于此账户，取代其等级的数值，不论它是什么等级。", admin_own_clear: "恢复为等级的额度", act_allowance_tiers: "更改了各等级的额度",
+    act_allowance_person: "设定了某账户自己的额度", e_allowance: "每天的次数应是 0 到 1,000,000 之间的整数，同时进行的数量应是 1 到 100 之间的整数。",
+    allowance_own: "管理员为这个账户设定了自己的额度：每天 {n} 次，可同时进行 {c} 个；对话、证据检索和引文核验共用，按 UTC 零点（新加坡时间 08:00）重置。", allowance_at_once: "你的调用最多可同时进行 {c} 个。",
   },
   en: {
     brand: "TaoChronos · Console", signout: "Sign out", foot: "TaoChronos · IMPF-AI", chat: "Research assistant",
@@ -155,6 +163,20 @@ const T = {
     ev_tier: "Your allowance's tier is now: {tier}", ev_admin: "Administrator's step: {action}",
     e_admin: "Only the console's administrators may do this.", e_user: "That is not an account ID.",
     e_amount: "The amount is a whole number from 1 to 10,000,000.",
+    // the tiers' allowances and a person's own, set by an administrator (roles.rs, ADR 0043)
+    admin_tiers_title: "Each tier's allowance",
+    admin_tiers_intro: "Calls a day and calls at once, for every account in the tier. What you save here replaces the deploy's numbers and reaches every account within a minute; an account given its own numbers keeps them.",
+    admin_a_day: "A day", admin_at_once: "At once", admin_deployed: "Deployed: {n} a day, {c} at once", admin_tiers_set: "Set by {who}, {when}.",
+    admin_by_owner: "the owner's token", admin_tiers_deployed_now: "The deploy's numbers are in force.", admin_save: "Save",
+    admin_use_deployed: "Back to the deploy's numbers",
+    admin_bounds: "A day: a whole number from 0 to 1,000,000 (0: no calls); at once: from 1 to 100. Each key still runs at most {k} at once, and each organisation {o}.",
+    admin_own_title: "This account's own allowance",
+    admin_own_note: "Leave a box empty for the tier's number ({n} a day, {c} at once). Numbers set here are this account's alone, in place of its tier's, whatever its tier.",
+    admin_own_clear: "Back to the tier's", act_allowance_tiers: "changed the tiers' allowances",
+    act_allowance_person: "set an account's own allowance",
+    e_allowance: "Calls a day: a whole number from 0 to 1,000,000; calls at once: from 1 to 100.",
+    allowance_own: "An administrator set this account's own allowance: {n} a day, {c} at once — chat, evidence search and citation verification together, renewed at 00:00 UTC (08:00 in Singapore).",
+    allowance_at_once: "At most {c} of your calls run at once.",
   },
 };
 
@@ -549,12 +571,15 @@ async function allowanceCard(orgId) {
   return {
     card: h("section", { class: "card", id: "allowance" }, h("h2", {}, t("allowance")), q.suspended ? msg("error", t("allowance_off")) : null,
       h("div", { class: "stats" },
-        h("div", { class: "stat" }, t("allowance_used"), h("b", {}, `${q.used} / ${q.limit}`)),
+        h("div", { class: "stat" }, t("allowance_used"), h("b", { id: "allowance-used" }, `${q.used} / ${q.limit}`)),
         h("div", { class: "stat" }, t("allowance_flight"), h("b", {}, String(q.in_flight))),
         h("div", { class: "stat" }, t("allowance_left"), h("b", {}, String(q.remaining))),
         h("div", { class: "stat" }, t("allowance_reset"), h("b", {}, reset)),
         h("div", { class: "stat" }, t("tier"), h("b", { id: "tier" }, tierName(q.tier)))),
-      h("p", { class: "muted small" }, q.tier === "super_vip" ? t("allowance_vip", { n: q.limit, c: q.concurrency }) : t("allowance_why", { n: q.limit }))),
+      // the numbers an administrator set for this account, else the tier's (ADR 0043)
+      h("p", { class: "muted small", id: "allowance-note" }, q.own ? t("allowance_own", { n: q.limit, c: q.concurrency })
+        : q.tier === "super_vip" ? t("allowance_vip", { n: q.limit, c: q.concurrency })
+        : [t("allowance_why", { n: q.limit }), q.concurrency > 1 ? t("allowance_at_once", { c: q.concurrency }) : null].filter(Boolean).join(" "))),
     requests: r.requests || [],
   };
 }
@@ -759,9 +784,11 @@ async function admin(panel) {
       h("p", { class: "small" }, [t("admin_passkeys", { n: p.passkeys }), p.password ? t("admin_with_password") : t("admin_without_password"),
         p.roles?.admin ? t("admin_is_admin") : null, t("admin_listed_as", { tier: tierName(p.roles?.listed_tier) })].filter(Boolean).join(" · ")),
       q ? h("div", { class: "stats" },
-        h("div", { class: "stat" }, t("allowance_used"), h("b", {}, `${q.used} / ${q.limit}`)),
+        h("div", { class: "stat" }, t("allowance_used"), h("b", { id: "admin-used" }, `${q.used} / ${q.limit}`)),
+        h("div", { class: "stat" }, t("admin_at_once"), h("b", { id: "admin-concurrency" }, String(q.concurrency))),
         h("div", { class: "stat" }, t("allowance_flight"), h("b", {}, String(q.in_flight))),
         h("div", { class: "stat" }, t("allowance_left"), h("b", {}, String(q.remaining)))) : null,
+      q ? ownForm(u, q, out) : null,
       q?.suspended ? msg("error", t("admin_suspended")) : null,
       h("div", { class: "row" }, q?.suspended
         ? h("button", { type: "button", class: "primary", id: "admin-restore", onclick: () => act(out, "/console/admin/person/restore", { user: u.id }, () => find(u.id)) }, t("admin_restore"))
@@ -774,6 +801,65 @@ async function admin(panel) {
         h("div", { class: "scroll" }, h("table", {}, h("tbody", {}, requests.map((r) => h("tr", {}, h("td", { class: "small" }, when(r.created)),
           h("td", {}, r.model ? `${r.product} · ${r.model}` : r.product), h("td", {}, t(`st_${r.state}`)), h("td", {}, r.quota_consumed ? t("yes") : t("no"))))))));
   }
+
+  /** A person's own allowance (ADR 0043): each box empty for their tier's number. */
+  function ownForm(u, q, out) {
+    const tier = o.allowances?.tiers?.[q.tier];
+    const box = (k, least, most) => h("input", { type: "number", id: `admin-own-${k}`, min: String(least), max: String(most), step: "1",
+      value: q.own?.[k] ?? "", placeholder: tier ? String(tier[k]) : "", "aria-label": t(k === "limit" ? "admin_a_day" : "admin_at_once") });
+    const limit = box("limit", 0, 1000000);
+    const atOnce = box("concurrency", 1, 100);
+    const read = (el) => (el.value.trim() === "" ? null : Number(el.value));
+    const send = (body) => act(out, "/console/admin/person/allowance", { user: u.id, ...body }, () => find(u.id));
+    return h("div", { class: "stack", id: "admin-own" }, h("h3", {}, t("admin_own_title")),
+      h("p", { class: "muted small" }, t("admin_own_note", { n: tier?.limit ?? "—", c: tier?.concurrency ?? "—" })),
+      h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); send({ limit: read(limit), concurrency: read(atOnce) }); } },
+        h("label", { for: "admin-own-limit" }, t("admin_a_day")), limit, h("label", { for: "admin-own-concurrency" }, t("admin_at_once")), atOnce,
+        h("button", { type: "submit", class: "primary", id: "admin-own-save" }, t("admin_save")),
+        q.own ? h("button", { type: "button", id: "admin-own-clear", onclick: () => send({ limit: null, concurrency: null }) }, t("admin_own_clear")) : null));
+  }
+
+  /** Each tier's allowance in place of the deploy's (ADR 0043), as the tiers' object has it now. */
+  const tiersBox = h("div", { id: "admin-tiers-box" });
+  function drawTiers(a, done = null) {
+    if (!a?.tiers) return tiersBox.replaceChildren();
+    o.allowances = a;
+    const out = h("div", { id: "admin-tiers-out" }, done ? msg("ok", done) : null);
+    const names = ["standard", "super_vip"];
+    const boxes = Object.fromEntries(names.map((tier) => [tier, ["limit", "concurrency"].map((k) => h("input", { type: "number", id: `admin-${tier}-${k}`,
+      min: k === "limit" ? "0" : "1", max: k === "limit" ? "1000000" : "100", step: "1", required: true, value: String(a.tiers[tier][k]),
+      "aria-label": `${tierName(tier)} · ${t(k === "limit" ? "admin_a_day" : "admin_at_once")}` }))]));
+    const save = async (body) => {
+      const r = await withTouch(() => api("POST", "/console/admin/allowances", body));
+      if (!r.ok) return out.replaceChildren(msg("error", errorText(r)));
+      drawTiers({ ...r, at_once_also: r.at_once_also ?? a.at_once_also }, t("admin_done"));
+    };
+    const who = !a.set ? "" : a.set.by === "owner" ? t("admin_by_owner") : String(a.set.by || "").replace(/^admin:/, "");
+    tiersBox.replaceChildren(h("section", { class: "card", id: "admin-tiers" },
+      h("h2", {}, t("admin_tiers_title")), h("p", { class: "muted small" }, t("admin_tiers_intro")),
+      h("form", { class: "stack", onsubmit: (e) => {
+        e.preventDefault();
+        save(Object.fromEntries(names.map((tier) => [tier, { limit: Number(boxes[tier][0].value), concurrency: Number(boxes[tier][1].value) }])));
+      } },
+      h("div", { class: "scroll" }, h("table", {},
+        h("thead", {}, h("tr", {}, [t("tier"), t("admin_a_day"), t("admin_at_once"), ""].map((x) => h("th", {}, x)))),
+        h("tbody", {}, names.map((tier) => h("tr", {}, h("td", {}, tierName(tier)), h("td", {}, boxes[tier][0]), h("td", {}, boxes[tier][1]),
+          h("td", { class: "small muted" }, t("admin_deployed", { n: a.deployed[tier].limit, c: a.deployed[tier].concurrency }))))))),
+      h("p", { class: "muted small" }, t("admin_bounds", { k: a.at_once_also?.key ?? "—", o: a.at_once_also?.organisation ?? "—" })),
+      h("p", { class: "small", id: "admin-tiers-state" }, a.set ? t("admin_tiers_set", { who, when: when(a.set.at) }) : t("admin_tiers_deployed_now")),
+      h("div", { class: "row" }, h("button", { type: "submit", class: "primary", id: "admin-tiers-save" }, t("admin_save")),
+        a.set ? h("button", { type: "button", id: "admin-tiers-deployed", onclick: () => save({ deployed: true }) }, t("admin_use_deployed")) : null),
+      out)));
+  }
+
+  /** What an administrator's step was about, as its record keeps it. */
+  const stepDetail = (d) => {
+    if (!d) return "";
+    if (d.standard && d.super_vip) return ["standard", "super_vip"].map((tier) => `${tierName(tier)} ${d[tier].limit}/${d[tier].concurrency}`).join(" · ");
+    if (d.deployed) return t("admin_use_deployed");
+    const own = "limit" in d || "concurrency" in d ? `${d.limit ?? "—"}/${d.concurrency ?? "—"}` : null;
+    return [d.user, d.org, d.key, d.credits, own].filter((x) => x !== undefined && x !== null).join(" · ");
+  };
 
   async function showOrg(orgId, done = null) {
     const g = await api("GET", `/console/admin/org?org=${encodeURIComponent(orgId)}`);
@@ -837,13 +923,15 @@ async function admin(panel) {
       o.ok && o.actions?.length ? h("div", {}, h("h3", {}, t("admin_actions")), h("div", { class: "scroll" }, h("table", { id: "admin-actions" },
         h("tbody", {}, o.actions.map((a) => h("tr", {}, h("td", { class: "small" }, when(a.ts)), h("td", { class: "small" }, a.address || a.admin),
           h("td", {}, t(`act_${a.action}`) + (a.detail?.failed ? ` · ${t("failed")}` : "")),
-          h("td", { class: "small" }, h("code", {}, [a.detail?.user, a.detail?.org, a.detail?.key, a.detail?.credits].filter((x) => x !== undefined && x !== null).join(" · ")))))))))
+          h("td", { class: "small" }, h("code", {}, stepDetail(a.detail)))))))))
         : null),
+    tiersBox,
     h("section", { class: "card" }, h("h2", {}, t("admin_find")),
       h("form", { class: "row", id: "admin-find", onsubmit: (e) => { e.preventDefault(); find(input.value.trim()); } }, input,
         h("button", { type: "submit", class: "primary" }, t("admin_find_btn"))),
       found),
     orgBox);
+  if (o.ok) drawTiers(o.allowances);
 }
 
 // ------------------------------------------------------------------ start
