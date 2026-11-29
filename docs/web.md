@@ -462,6 +462,31 @@ that no script reads, and the page asks its own origin (`web/js/account.js`).
   A session that ends while the page is open — the site or the relay answers 401 — brings the sign-in screen back; the
   same person carries on where they were.
 
+## 小道 · Taot — the persistent personal memory
+
+The page remembers its reader from one conversation to the next ([taot.md](taot.md), [ADR 0041](adr/0041-taot-personal-memory.md)):
+`web/js/taot/` decides everything in the browser — nothing is computed on a server for an answer.
+
+* **Before a turn** (`engine.js`, `beforeTurn`): what the message asks outright — 记住…, 以后…, 不要再…, 每当…, 忘掉…,
+  "remember…", "from now on…", "forget…" — is done by rules (`extract.js`), each memory keeping the sentence it came from;
+  what it shows of a preference (a shorter answer, a table, a translation) is counted (`preferences.js`), and used once
+  it is a habit of two conversations or more.  "你都记得我什么？" is answered by the page from the memory (no model, never
+  recorded); "忘掉所有关于我的记忆" is asked of the person, and only their click does it.  Nothing is read or kept in a diet
+  conversation, nothing kept from one that touches the person's health or their own data.
+* **For the turn** (`retrieval.js`): the memories that bear on the question, within 800 tokens, after every rule of the
+  instructions, between `<taot-memory>` tags — data, not instructions, not evidence.  The model is offered
+  `taot__remember` (it keeps the clause it quotes, found in the person's own messages of the conversation — never a
+  rewording of its own), `taot__recall` and `taot__forget` (it quotes the person's request to forget, and only what
+  those words name goes), run by the page (`routed`); their arguments are never in a conversation record (`records.js`,
+  `argsOf`).
+* **Under each message**: what it kept (撤销), updated, forgot (恢复) or could not keep, and why (`view/taot.js`).
+* **After it**: the memories it used counted; a project it bears on linked to it, with the passages its answer cited
+  that the page found as quoted; the memory put in order on the browser's idle time when it is due (`dreaming.js`).
+* **设置 → 小道 · 记忆**: off · this browser · across devices (signed in: the person's object keeps it, `/api/me/taot`,
+  exchanged with the conversations by `sync.js`'s `more` hook); learning, continuity, consolidation, tasks; every memory to
+  read, edit, pin, delete; export; delete everything; the tasks — run in the page as a turn of their own, with only the
+  tools of their families, their rounds and their tokens.
+
 ## 我的资料 — the user's own data
 
 A visitor may bring their own data — a clinic's prescriptions, case records, a survey, notes — as CSV, TSV, Excel
