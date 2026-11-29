@@ -26,7 +26,9 @@ export const FAMILIES = Object.freeze(["retrieval", "study", "knowledge", "analy
 // what no task is given, whatever its families say: the memory's own tools (a task writes no memory), Code Mode, the
 // person's data and the diet tools (theirs to run, in a conversation of their own), and the two meta-tools that reach
 // every tool by name
-const NEVER = /^(?:taot__|mydata__|diet__|research__run_code$|taochronos_call$|taochronos_catalog$)/;
+// never a task's: the memory's, the person's data, the diet tools, Code Mode, the meta-tools — and anything of a scientific
+// review's (a review is admitted by the person's own click, once a UTC day: web/js/review, never by a task)
+const NEVER = /^(?:taot__|taot_review|review__|mydata__|diet__|research__run_code$|taochronos_call$|taochronos_catalog$)/;
 
 /** A new task, as the person set it (the settings, view/taot.js): its title, its question and its limits, within
  * TASK_BOUNDS.  @param {{ title?: string, prompt: string, every?: number, families?: string[], steps?: number, tokens?: number, auto?: boolean, quote?: string }} t

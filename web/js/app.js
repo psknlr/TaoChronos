@@ -29,6 +29,11 @@ import * as memory from "./taot/engine.js";
 import * as memoryStore from "./taot/store.js";
 import { allowTool } from "./taot/tasks.js";
 import { memoryNotes } from "./view/taot.js";
+import * as reviews from "./review/pipeline.js";
+import * as reviewStore from "./review/store.js";
+import { reviewClient } from "./review/client.js";
+import { checkConfig as checkReview } from "./review/config.js";
+import { renderReview } from "./view/review.js";
 import { said, showSignIn } from "./view/signin.js";
 import {
   $, bare, clip, copyText, dateGroup, debounce, download, downloadBlob, fmtMs, h, icon, moveBar, passageLabel, progressBar, replace, returnedText, sleep,
@@ -66,6 +71,10 @@ const S = {
   passages: new Map(),
   verify: new Map(),
   stick: true,
+  // 小道 · 科研综述 (docs/taot.md): its workspace — shown in the main area or not, the review open (or one another device
+  // ran), the person's reviews, the day's allowance, the one running in this page
+  review: { active: false, state: null, open: null, list: [], quota: null, quotaError: false, running: null, live: null, controller: null, done: null,
+    tab: "manuscript", editing: null, starting: false, pendingKey: null, draft: null, last: storage.get("tc.review.last", null) },
 };
 
 const el = {
@@ -77,7 +86,7 @@ const el = {
   attachments: $("#attachments"),
   attachData: $("#attach-data"), dataFile: $("#data-file"),
   hint: $("#hint"), drawer: $("#drawer"), scrim: $("#scrim"), settings: $("#settings"), report: $("#report"), consent: $("#consent"),
-  feedback: $("#feedback"), newDiet: $("#new-diet"), disclaimer: $(".disclaimer"),
+  feedback: $("#feedback"), newDiet: $("#new-diet"), disclaimer: $(".disclaimer"), newReview: $("#new-review"),
 };
 
 const mobile = () => matchMedia("(max-width: 980px)").matches;
@@ -488,6 +497,7 @@ async function openConversation(id) {
   const busy = await heldNow();
   if (settleCalls(conv, busy) || renamed) store.putConversation(conv).catch(() => {});
   runtimeSwitch?.then(() => followAgain(conv, busy), () => {});
+  S.review.active = false;
   S.conv = conv;
   S.ui.editing = null;
   S.drawer.pid = null;
@@ -498,6 +508,7 @@ async function openConversation(id) {
 }
 
 function newChat(mode = null) {
+  S.review.active = false;
   S.conv = null;
   S.ui.mode = mode === DIET_MODE ? DIET_MODE : null;
   S.ui.editing = null;
@@ -1606,10 +1617,18 @@ function renderAll() {
 
 function renderLayout() {
   el.app.classList.toggle("drawer-open", S.drawer.open);
+  // the review's workspace in the main area: no composer under it (review.css)
+  el.app.classList.toggle("reviewing", S.review.active);
+  el.newReview?.classList.toggle("on", S.review.active);
   el.toggleDrawer.classList.toggle("on", S.drawer.open);
 }
 
 function renderMain() {
+  if (S.review.active) {
+    renderReview(el.inner, S, reviewCtx);
+    renderTopbar();
+    return;
+  }
   const keep = el.thread.scrollTop;
   renderThread(el.inner, S.conv, threadCtx);
   el.thread.scrollTop = keep;
@@ -1643,6 +1662,11 @@ function renderTopbar() {
   replace(el.modelChip, h("img.seal", { src: "assets/logo.svg", alt: "" }), h("span.nm", shown), warn ? h("span.tag", T("未配置")) : null, icon("chevdown", "sm"));
   el.modelChip.title = `${ASSISTANT} · ${modelLabel(p)}${warn ? T(" · 尚未配置 API Key") : ""}`;
   el.modelChip.setAttribute("aria-label", T`${ASSISTANT} 的模型设置`);
+  if (S.review.active) {
+    el.title.textContent = T("小道 · 科研综述");
+    document.title = `${T("小道 · 科研综述")} · ${AGENT}`;
+    return;
+  }
   el.title.textContent = S.conv?.title || "";
   document.title = S.conv?.title ? `${S.conv.title} · ${AGENT}` : T`${AGENT} · 中医古籍研究智能体`;
 }
@@ -2364,6 +2388,7 @@ const settingsCtx = {
         if (S.data.list.length) await dataRuntime().clearData().catch(() => {});
         await store.dropDatabase(store.personsDatabase(user));
         await memoryStore.dropDatabase(memoryStore.personsDatabase(user));
+        await reviewStore.dropReviews(user);
         storage.remove(settingsKey(user));
         storage.remove(`tc.sync.${user}`);
       }
@@ -2467,6 +2492,11 @@ function wireChrome() {
   el.hint.before(el.modelPick);
   el.newChat.addEventListener("click", () => newChat());
   el.newChatTop.addEventListener("click", () => newChat());
+  // 小道 · 科研综述, its own place below 新对话
+  if (el.newReview) {
+    el.newReview.querySelector("#new-review-icon")?.replaceWith(icon("scroll"));
+    el.newReview.addEventListener("click", () => openReviews(null));
+  }
   if (el.newDiet) {
     el.newDiet.querySelector("#new-diet-icon")?.replaceWith(icon("leaf"));
     el.newDiet.addEventListener("click", () => newChat(DIET_MODE));
@@ -2514,10 +2544,15 @@ function wireChrome() {
     }
   });
   addEventListener("hashchange", () => {
+    const r = REVIEW_ROUTE.exec(location.hash);
+    if (r) {
+      if (!S.review.active || (r[1] || null) !== (S.review.state?.id || S.review.open?.id || null)) openReviews(r[1] || null);
+      return;
+    }
     const m = /^#\/c\/(.+)$/.exec(location.hash);
     if (m && m[1] !== S.conv?.id) openConversation(m[1]);
   });
-  addEventListener("beforeunload", (e) => { if (S.running) { e.preventDefault(); e.returnValue = ""; } });
+  addEventListener("beforeunload", (e) => { if (S.running || S.review.running) { e.preventDefault(); e.returnValue = ""; } });
 }
 
 // ------------------------------------------------------------------ start
@@ -2565,6 +2600,8 @@ async function main() {
   addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkTasks(); });
   const m = /^#\/c\/(.+)$/.exec(location.hash);
   S.conv = m ? S.list.find((c) => c.id === m[1]) || null : null;
+  const rv = REVIEW_ROUTE.exec(location.hash);
+  if (rv) await openReviews(rv[1] || null);
   renderAll();
   scrollToBottom(false);
   if (account.state === "in") {
@@ -2817,6 +2854,233 @@ async function runTask(task) {
     tokens: (msg.usage?.input || 0) + (msg.usage?.output || 0) });
   checkTasks();
 }
+
+// ------------------------------------------------------------------ 小道 · 科研综述 (docs/taot.md, ADR 0043)
+// A review runs in this page (review/pipeline.js), with the person's model service as a chat does, the site's literature
+// gateway for the modern literature and the runtime's corpus for the classics; the site admits it (one a UTC day: its
+// allowance object) and counts what it spends.  Its workspace is kept in this browser (review/store.js).
+const REVIEW_ROUTE = /^#\/review(?:\/(rv_[a-z0-9]{8,40}))?$/;
+let reviewApi = null;
+
+/** The site's review routes for the person signed in (review/client.js); null where nobody is. */
+function reviewsApi() {
+  if (account.state !== "in") return null;
+  if (reviewApi?.user !== account.me.user) {
+    reviewApi = { ...reviewClient({ user: account.me.user, onSignIn: () => dispatchEvent(new CustomEvent("tc:sign-in")) }), user: account.me.user };
+  }
+  return reviewApi;
+}
+
+const reviewRender = () => { if (S.review.active) renderMain(); };
+
+/** The workspace in the main area: the review `id`, or the person's reviews and a new one's form. */
+async function openReviews(id = null) {
+  S.review.active = true;
+  S.review.editing = null;
+  closeSidebarOnMobile();
+  reviewStore.useReviewsOf(account.state === "in" ? account.me.user : null);
+  // the review running in this page is shown as it goes (its own object), any other as it was saved
+  S.review.state = !id ? null : S.review.live?.id === id ? S.review.live : await reviewStore.loadReview(id);
+  // one a page left running when it closed: taken up when the person asks
+  if (S.review.state?.status === "running" && S.review.running !== id) S.review.state.status = "paused";
+  S.review.open = null;
+  const want = id ? `#/review/${id}` : "#/review";
+  if (location.hash !== want) location.hash = want;
+  renderAll();
+  await refreshReviews();
+  if (id && !S.review.state) {
+    S.review.open = S.review.list.find((x) => x.id === id) || null;
+    if (!S.review.open) return openReviews(null);
+  }
+  renderAll();
+}
+
+/** The person's reviews (this browser's, and those the site counted from another device) and the day's allowance. */
+async function refreshReviews() {
+  const local = await reviewStore.listReviews().catch(() => []);
+  let server = [];
+  const api = reviewsApi();
+  if (api) {
+    const r = await api.list();
+    S.review.quotaError = !r.ok && r.status !== 404;
+    S.review.quota = r.ok ? r.data.quota : null;
+    if (r.ok) server = r.data.reviews || [];
+  }
+  const day = (t) => new Date(t).toISOString().slice(0, 10);
+  const items = local.map((st) => ({ id: st.id, title: st.title || st.config.topic, type: st.config.type,
+    status: S.review.running === st.id ? "running" : st.status === "running" ? "paused" : st.status, day: day(st.created) }));
+  for (const x of server) if (!items.some((i) => i.id === x.id)) items.push({ id: x.id, title: x.summary?.title || x.id, type: x.summary?.type, status: "elsewhere", day: x.day });
+  S.review.list = items;
+}
+
+/** One model call of a review's, with the person's model service as a chat's (their own key, or the default service with
+ * their pass): the whole review is one turn to the service.  @returns {Promise<{ text: string, usage: { input: number, output: number } }>} */
+async function reviewModel(ask, reviewId, signal) {
+  const provider = activeProvider(S.settings);
+  if (provider.relay) {
+    const named = Boolean(S.relay?.activity?.turn) || Number(relayQuestions()[provider.model]) > 0;
+    provider.headers = { ...(provider.headers || {}), ...telemetry.turnHeaders(reviewId, { named, unnamed: true }) };
+    if (account.state === "in") {
+      await acct.relayPass();
+      Object.defineProperty(provider.headers, "X-Tao-Account", { enumerable: true, configurable: true, get: () => acct.passNow() || "" });
+    }
+  }
+  const texts = [];
+  let usage = { input: 0, output: 0 };
+  await runTurn({
+    provider, settings: { ...S.settings, thinking: false, maxSteps: 1, maxTokens: ask.maxTokens }, route: routeFor(), runtime: NO_RUNTIME, tools: [],
+    system: ask.system, history: [], user: { text: ask.user, images: [] }, signal, sink: [],
+    hooks: { assistant: (res) => texts.push(res.text || ""), usage: (u) => { usage = { input: u.input || 0, output: u.output || 0 }; } },
+  });
+  return { text: texts.join(""), usage };
+}
+
+/** A new review: admitted by the site (one a UTC day), then run.  The same click asked again keeps its key: the same review. */
+async function startReview(config) {
+  const checked = checkReview(config);
+  if (!checked.ok) return toast(T("研究主题至少 8 个字"));
+  const api = reviewsApi();
+  if (!api) return signInAgain();
+  if (S.review.running) return toast(T("一篇综述正在进行，请等它结束"));
+  if (needsKey()) {
+    toast(T`请先为 ${ASSISTANT} 配置底层模型的 API Key`);
+    openSettings(S, settingsCtx, "model");
+    return;
+  }
+  S.review.starting = true;
+  reviewRender();
+  S.review.pendingKey ||= uid("rvk_");
+  const r = await api.admit(checked.config, S.review.pendingKey);
+  S.review.starting = false;
+  if (!r.ok) {
+    const code = r.data?.error?.code;
+    if (code === "taot_review_daily_limit_exceeded") toast(T`今天的次数已用完，将于 ${new Date((r.reset || 0) * 1000).toLocaleString(LOCALE)} 重置。`, "err", 6000);
+    else if (code === "taot_review_disabled") toast(T("科研综述暂未开放"), "err", 5000);
+    else if (code === "taot_review_concurrency") toast(T("一篇综述正在进行，请等它结束"), "err", 5000);
+    else if (code === "idempotency_conflict") { S.review.pendingKey = null; toast(T("无法连接本站，请稍后再试"), "err", 5000); }
+    else toast(T("无法连接本站，请稍后再试"), "err", 5000);
+    await refreshReviews();
+    reviewRender();
+    return;
+  }
+  S.review.pendingKey = null;
+  S.review.quota = r.data.quota || S.review.quota;
+  const { topic, ...last } = checked.config;
+  S.review.last = last;
+  storage.set("tc.review.last", last);
+  const id = r.data.review.id;
+  let state = await reviewStore.loadReview(id); // the same request admitted before: the same review, taken up
+  if (!state) {
+    const context = checked.config.memory ? memory.reviewContext(topic) : "";
+    state = reviews.newState(id, checked.config, r.data.quota?.budget || {}, context, Date.now());
+    await reviewStore.saveReview(state);
+  }
+  S.review.state = state;
+  S.review.draft = null;
+  if (location.hash !== `#/review/${id}`) location.hash = `#/review/${id}`;
+  runReview(state);
+}
+
+/** Run (or take up) a review in this page, to its end or a stop. */
+function runReview(state) {
+  const api = reviewsApi();
+  if (!api) return signInAgain();
+  if (S.review.running) return toast(T("一篇综述正在进行，请等它结束"));
+  const controller = new AbortController();
+  S.review.running = state.id;
+  S.review.live = state;
+  S.review.controller = controller;
+  if (state.status === "running") state.status = "paused";
+  S.review.state = state;
+  refreshReviews().then(reviewRender);
+  const done = (async () => {
+    let runtime = null;
+    if (state.config.scope !== "modern") runtime = await turnRuntime().catch(() => null);
+    await reviews.run(state, {
+      model: (ask) => reviewModel(ask, state.id, controller.signal),
+      literature: (body) => api.literature(state.id, body),
+      tool: async (name, args) => {
+        if (!runtime) throw new Error(T("运行环境不可用"));
+        const out = await runtime.call(name, args, { signal: controller.signal });
+        if (!out?.ok) throw new Error(out?.error || name);
+        return out.result || {};
+      },
+      report: (x) => api.spend(state.id, x),
+      save: (st) => reviewStore.saveReview(st),
+      now: () => Date.now(),
+      progress: () => { if (S.review.state?.id === state.id) reviewRender(); },
+      signal: controller.signal,
+    });
+  })().catch((err) => { console.error("review", err?.name || "Error"); })
+    .finally(async () => {
+      S.review.running = null;
+      S.review.live = null;
+      S.review.controller = null;
+      if (state.status === "succeeded") await api.finish(state.id, "succeeded", "assembly");
+      else if (state.status === "failed") await api.finish(state.id, "failed", state.error?.stage, state.error?.code);
+      await refreshReviews();
+      reviewRender();
+      if (state.status === "succeeded") toast(T("科研综述已完成"));
+      else if (state.status === "failed") toast(T("综述没有完成：已完成的部分保留"), "err", 5000);
+    });
+  S.review.done = done;
+  reviewRender();
+}
+
+/** The review `id` stopped in this page, and its stop awaited.  @param {string} id */
+async function stopReview(id) {
+  if (S.review.running !== id) return;
+  S.review.controller?.abort();
+  await S.review.done;
+}
+
+const reviewCtx = {
+  accounts: () => account.state !== "none",
+  signedIn: () => account.state === "in",
+  signIn: () => signInAgain(),
+  model: () => { const p = activeProvider(S.settings); return p.relay ? p.model || ASSISTANT : modelLabel(p); },
+  defaultLanguage: () => (LANG === "zh" || LANG === "zh-Hant" || LANG === "ja" || LANG === "ko" || LANG === "fr" || LANG === "de" || LANG === "es" || LANG === "ru" ? LANG : "en"),
+  memoryAvailable: () => memory.hasMemories(),
+  running: (id) => S.review.running === id,
+  toast,
+  redraw: reviewRender,
+  home: () => openReviews(null),
+  open: (id) => openReviews(id),
+  start: (config) => startReview(config),
+  resume: async (id) => {
+    const st = S.review.state?.id === id ? S.review.state : await reviewStore.loadReview(id);
+    if (!st) return;
+    if (st.status === "failed") { st.status = "paused"; st.error = null; }
+    runReview(st);
+  },
+  stop: () => stopReview(S.review.running),
+  cancel: async (id) => {
+    await stopReview(id);
+    await reviewsApi()?.cancel(id);
+    const st = S.review.state?.id === id ? S.review.state : await reviewStore.loadReview(id);
+    if (st) { st.status = "cancelled"; st.updated = Date.now(); await reviewStore.saveReview(st); }
+    await refreshReviews();
+    reviewRender();
+  },
+  remove: async (id) => {
+    await stopReview(id);
+    await reviewsApi()?.remove(id);
+    await reviewStore.deleteReview(id);
+    openReviews(null);
+  },
+  editSection: async (id, key, text) => {
+    const st = S.review.state;
+    if (!st || st.id !== id || S.review.running === id) return;
+    const sec = st.sections.find((x) => x.key === key);
+    if (!sec) return;
+    sec.text = String(text || "").trim();
+    reviews.reverify(st, [key]);
+    st.updated = Date.now();
+    await reviewStore.saveReview(st);
+    reviewRender();
+    toast(T("已保存，并重新核验"));
+  },
+};
 
 main().catch((err) => {
   console.error(err);

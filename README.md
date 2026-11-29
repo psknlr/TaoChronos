@@ -713,6 +713,7 @@ distribution-policy.yaml   发布策略：仓库里每个路径的类别（公�
 web/                       网页对话客户端（原生 ES 模块，无构建步骤）：对话、流式渲染、引文核对、证据 · 研究 · 工具台、设置；
                            js/worker.js 内置运行环境：在 Web Worker 中用 Pyodide 运行 TaoChronos
   js/taot/                 小道 · Taot 个人记忆：记录与规则、偏好学习、检索、整理、任务、同步
+  js/review/               小道 · 科研综述：证据记录、核验关口 R0–R10、十个阶段、引文格式与导出
 agents/                    16 个 AgentSpec（YAML）；agents/core/ 四个 V2 核心智能体
 skills/                    SKILL.md 能力包（含 source-criticism 治学方法）；skills/manifests/ 十五项 V2 技能清单（S01–S15）
 profiles/                  配置画像：full-discovery、full-corpus、classics-basic、formula-discovery、historical-disease、claude、minimax、poe、litellm
