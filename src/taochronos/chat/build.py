@@ -218,9 +218,10 @@ def fetch_pyodide(dest: Path, *, base: str = PYODIDE_CDN, packages: list[str] = 
 
 
 # the pages a search engine may index (sitemap.xml), by their addresses without .html (the site redirects those)
-# the pages search engines are pointed to; the attribution page (the credits the texts' licences ask for) is not one of
-# them — it travels with the site, kept out of search (noindex), linked once from the about page
-PAGES = ("", "about")
+# the pages search engines are pointed to — the research assistant, the about page and the developer guide; the
+# attribution page (the credits the texts' licences ask for) is not one of them — it travels with the site, kept out of
+# search (noindex), linked once from the about page
+PAGES = ("", "about", "developers")
 
 
 # crawlers that gather pages only to train models: asked here to stay away, and refused by name at the edge

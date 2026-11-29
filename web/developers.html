@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="zh-CN" data-titles>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>道乃久开发者接口 · 开发者指南</title>
+<!-- written by tools/developers/build.py from docs/developers/<language>.md: edit those, then run it -->
+<meta name="description" content="道乃久（TaoChronos）开发者接口指南 · The TaoChronos API's developer guide: keys, Chat Completions with Tao-R1, evidence search, citation verification, the daily allowance, limits and errors.">
+<link rel="canonical" href="https://chat.impf.ai/developers">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/developers.css">
+<script src="js/about-lang.js"></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="./"><img src="assets/logo.svg" alt="" width="24" height="24"><span>道乃久 · TaoChronos</span></a></header>
+<nav class="langs" aria-label="语言 · Language"><a href="?lang=zh" data-lang="zh" lang="zh-CN">简体中文</a> <a href="?lang=en" data-lang="en" lang="en">English</a></nav>
+<main data-lang="zh" lang="zh-CN" data-title="道乃久开发者接口 · 开发者指南">
+<h1>道乃久开发者接口 · 开发者指南</h1>
+<p>道乃久开发者接口（<code>https://api.impf.ai</code>）为你的程序提供三项能力：<strong>Tao-R1</strong>——面向中医古籍的推理模型，采用与 OpenAI 兼容的 Chat Completions 格式；对古籍全量语料的<strong>证据检索</strong>；以及<strong>引文核验</strong>——核对一段引文是否确在所称之处。每一条证据回答都附有它所依据的原文段落。</p>
+<p>本指南介绍如何获取密钥、发起调用、每日调用额度与各项限制、错误处理以及最佳实践。下文所有路径都位于基础地址 <code>https://api.impf.ai/v1</code> 之下。</p>
+<nav class="toc" aria-label="道乃久开发者接口 · 开发者指南"><ol><li><a href="#zh-1">五分钟上手</a></li><li><a href="#zh-2">密钥与鉴权</a></li><li><a href="#zh-3">快速开始</a></li><li><a href="#zh-9">对话补全</a></li><li><a href="#zh-11">模型列表</a></li><li><a href="#zh-12">证据检索</a></li><li><a href="#zh-13">引文核验</a></li><li><a href="#zh-14">每日调用额度</a></li><li><a href="#zh-15">各项限制</a></li><li><a href="#zh-16">安全地重发请求</a></li><li><a href="#zh-17">错误</a></li><li><a href="#zh-18">用量、限制与请求记录</a></li><li><a href="#zh-19">最佳实践</a></li><li><a href="#zh-20">数据与隐私</a></li><li><a href="#zh-21">帮助</a></li></ol></nav>
+<h2 id="zh-1">五分钟上手</h2>
+<ol><li>在 <a href="https://console.impf.ai">console.impf.ai</a> 用邮箱注册：验证码会发到你的邮箱。之后可以添加通行密钥或设置密码。</li><li>打开 <strong>API 密钥</strong>，新建一个密钥：起个名字，选择 <strong>测试</strong> 或 <strong>正式</strong>，保留你需要的权限。创建正式密钥需要用通行密钥确认。密钥<strong>只显示一次</strong>：请当场复制。</li><li>把密钥保存在你的服务器上，例如放在环境变量里。</li><li>发起第一次调用。</li><li>查看今天还剩多少额度。</li></ol>
+<pre dir="ltr"><code class="language-bash">export TAO_API_KEY="tao_live_…"</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/chat/completions \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "Tao-R1", "messages": [{"role": "user", "content": "桂枝汤主治何证？"}]}'</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/limits -H "Authorization: Bearer $TAO_API_KEY"</code></pre>
+<p class="note">接口不返回 CORS 头，网页无法直接调用它。请从你的服务器调用；不要把密钥放进网页、应用安装包或代码仓库。</p>
+<h2 id="zh-2">密钥与鉴权</h2>
+<p>每次调用都在 <code>Authorization</code> 头里带上密钥：<code>Authorization: Bearer tao_live_…</code>。</p>
+<ul><li>密钥形如 <code>tao_live_…</code> 或 <code>tao_test_…</code>。两者都消耗你的每日额度；“环境”只是供你自己区分的标签，在按积分计费的部署中只有正式密钥消耗积分。</li><li>密钥属于你所在组织的某个项目，也属于你——它的<strong>归属人</strong>：用它发起的调用记在你的额度上。多建一个密钥不会增加额度。</li><li>密钥的最后七个字符是校验码：输错或被截断的密钥会立即被拒绝（<code>401 invalid_key</code>）。</li><li>在控制台撤销密钥（正式密钥需要用通行密钥确认）。已撤销的密钥立即失效（<code>401 revoked_key</code>）。</li></ul>
+<p>密钥的权限在创建时选定：</p>
+<div class="table"><table><thead><tr><th>权限</th><th>允许调用</th></tr></thead><tbody><tr><td><code>chat:completions</code></td><td><code>POST /v1/chat/completions</code></td></tr><tr><td><code>models:read</code></td><td><code>GET /v1/models</code></td></tr><tr><td><code>evidence:search</code></td><td><code>POST /v1/evidence/search</code></td></tr><tr><td><code>citations:verify</code></td><td><code>POST /v1/citations/verify</code></td></tr><tr><td><code>usage:read</code></td><td><code>GET /v1/usage</code> 和 <code>GET /v1/requests/{id}</code></td></tr></tbody></table></div>
+<p>超出密钥权限的调用会被拒绝（<code>403 scope</code>）。</p>
+<h2 id="zh-3">快速开始</h2>
+<h3 id="zh-4">curl</h3>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/evidence/search \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "桂枝汤 汗出 恶风", "k": 5}'</code></pre>
+<h3 id="zh-5">Python：使用 OpenAI SDK</h3>
+<p>任何 Chat Completions 客户端都可以把本接口作为基础地址。</p>
+<pre dir="ltr"><code class="language-python">import os
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+answer = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "桂枝汤主治何证？"}],
+    max_tokens=2048,
+)
+print(answer.choices[0].message.content)</code></pre>
+<h3 id="zh-6">Python：流式输出</h3>
+<pre dir="ltr"><code class="language-python">stream = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "麻黄汤与桂枝汤何别？"}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="", flush=True)</code></pre>
+<h3 id="zh-7">JavaScript 或 TypeScript（Node 18+、Deno、Workers）</h3>
+<pre dir="ltr"><code class="language-ts">const res = await fetch("https://api.impf.ai/v1/chat/completions", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.TAO_API_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }),
+});
+if (!res.ok) throw new Error(`${res.status} ${(await res.json()).error.code}`);
+const answer = await res.json();
+console.log(answer.choices[0].message.content);
+console.log(res.headers.get("X-Tao-Quota-Remaining"), "calls left today");</code></pre>
+<h3 id="zh-8">Python：只用标准库</h3>
+<pre dir="ltr"><code class="language-python">import json, os, urllib.request
+
+def tao(path, body):
+    req = urllib.request.Request(
+        f"https://api.impf.ai{path}", data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {os.environ['TAO_API_KEY']}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.load(r)
+
+hits = tao("/v1/evidence/search", {"query": "桂枝汤 汗出 恶风", "k": 5})
+for c in hits["data"]["citations"]:
+    print(c["passage_id"])</code></pre>
+<h2 id="zh-9">对话补全</h2>
+<p><code>POST /v1/chat/completions</code>（权限 <code>chat:completions</code>）：模型对话，采用 Chat Completions 格式。接口接受该格式中有文档说明的一个子集，并严格读取：不接受的字段会被拒绝（<code>400 unsupported_field</code>），绝不会被悄悄忽略。</p>
+<pre dir="ltr"><code class="language-json">{
+  "model": "Tao-R1",
+  "messages": [
+    { "role": "system", "content": "Answer with the passages you rely on." },
+    { "role": "user", "content": "桂枝汤主治何证？" }
+  ],
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "stream": false
+}</code></pre>
+<div class="table"><table><thead><tr><th>字段</th><th>取值</th><th>说明</th></tr></thead><tbody><tr><td><code>model</code></td><td><code>Tao-R1</code></td><td><code>GET /v1/models</code> 列出你的密钥可以调用的模型</td></tr><tr><td><code>messages</code></td><td>1 到 64 条</td><td>角色为 <code>system</code>、<code>user</code>、<code>assistant</code>、<code>tool</code>；内容为文本，或文本片段（<code>{"type": "text", "text": …}</code>）；不支持图片</td></tr><tr><td><code>max_tokens</code> 或 <code>max_completion_tokens</code></td><td>1 到 8,192</td><td>两者都不给时为 4,096；Tao-R1 的推理也计入其中</td></tr><tr><td><code>temperature</code></td><td>0 到 1</td><td>0 表示随机性最小</td></tr><tr><td><code>top_p</code></td><td>大于 0，至多 1</td><td></td></tr><tr><td><code>stop</code></td><td>1 到 4 段文本</td><td></td></tr><tr><td><code>stream</code>、<code>stream_options.include_usage</code></td><td></td><td>服务器推送事件（SSE）；要求时在最后一个事件里附上用量</td></tr><tr><td><code>tools</code>（1 到 32 个函数）、<code>tool_choice</code></td><td></td><td>由你的程序执行工具，并把结果发回</td></tr><tr><td><code>n</code></td><td>1</td><td>每次请求一个回答</td></tr></tbody></table></div>
+<p>回答是一个 <code>chat.completion</code> 对象（流式时为一系列 <code>chat.completion.chunk</code> 事件），其中 <code>"model": "Tao-R1"</code>，<code>"id"</code> 为本次请求的编号，与响应头 <code>X-Request-Id</code> 相同。回答只含协议规定的字段——角色、内容、工具调用、推理、结束原因和用量——因此其中的消息可以原样发回。</p>
+<p><strong>推理。</strong> Tao-R1 先推理再作答。推理内容在助手消息的 <code>reasoning_details</code> 中（格式名为 <code>Tao-…</code>）。在工具调用循环里，请把助手消息连同它的 <code>reasoning_details</code> 在下一轮原样发回。</p>
+<p><strong>流式。</strong> 流由一系列 <code>data:</code> 事件组成，以 <code>data: [DONE]</code> 结束。开始后才出错的流，以一个 <code>{"error": {…}}</code> 事件结束。</p>
+<h3 id="zh-10">工具调用</h3>
+<p>模型可以请你的程序执行某个工具；你的程序执行后把结果发回。每一轮都是一次请求，各计一次：一个问题、一次检索加最后的回答，共计三次请求。</p>
+<pre dir="ltr"><code class="language-python">import json, os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+tools = [{"type": "function", "function": {
+    "name": "search_classics",
+    "description": "Search the classical texts of Chinese medicine",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+
+def search_classics(query):
+    res = client.post("/evidence/search", body={"query": query, "k": 5}, cast_to=httpx.Response)
+    return res.json()["data"]["text"]
+
+messages = [{"role": "user", "content": "桂枝汤出自何书？主治何证？请引原文。"}]
+for _ in range(4):
+    reply = client.chat.completions.create(model="Tao-R1", messages=messages, tools=tools)
+    message = reply.choices[0].message
+    messages.append(message.model_dump(exclude_none=True))  # as it came, its reasoning included
+    if not message.tool_calls:
+        print(message.content)
+        break
+    for call in message.tool_calls:
+        result = search_classics(**json.loads(call.function.arguments))
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": result})</code></pre>
+<h2 id="zh-11">模型列表</h2>
+<p><code>GET /v1/models</code>（权限 <code>models:read</code>）列出你的密钥可以调用的模型。它不计入额度。</p>
+<pre dir="ltr"><code class="language-json">{
+  "object": "list",
+  "data": [{
+    "id": "Tao-R1", "object": "model",
+    "capabilities": { "streaming": true, "tools": true, "reasoning": true },
+    "limits": { "max_output_tokens": 8192, "default_output_tokens": 4096, "max_messages": 64 }
+  }]
+}</code></pre>
+<h2 id="zh-12">证据检索</h2>
+<p><code>POST /v1/evidence/search</code>（权限 <code>evidence:search</code>）在古籍全量语料中检索，并返回找到的原文段落。</p>
+<pre dir="ltr"><code class="language-json">{ "query": "桂枝汤 汗出 恶风", "k": 10, "after": 200, "before": 1600, "books": ["伤寒论"] }</code></pre>
+<div class="table"><table><thead><tr><th>字段</th><th>取值</th><th>说明</th></tr></thead><tbody><tr><td><code>query</code></td><td>文本，1 到 500 字符</td><td>一个问题、若干检索词或一句短语</td></tr><tr><td><code>k</code></td><td>1 到 50，默认 10</td><td>返回多少段</td></tr><tr><td><code>after</code>、<code>before</code></td><td>年份，−5000 到 5000</td><td>只返回年代在此范围内的段落</td></tr><tr><td><code>books</code></td><td>1 到 20 个书名</td><td>只在这些书中检索</td></tr></tbody></table></div>
+<h2 id="zh-13">引文核验</h2>
+<p><code>POST /v1/citations/verify</code>（权限 <code>citations:verify</code>）先逐字查找一段引文，再在异体字归一后查找，并说明它在哪里。</p>
+<pre dir="ltr"><code class="language-json">{ "quote": "太阳之为病，脉浮，头项强痛而恶寒。", "passage_id": "shanghanlun:1" }</code></pre>
+<p><code>quote</code> 为 1 到 2,000 字符；<code>passage_id</code> 可选，指明这段引文据称出自何处。</p>
+<p>检索与核验的回答格式相同：</p>
+<pre dir="ltr"><code class="language-json">{
+  "id": "req_…",
+  "object": "evidence.search",
+  "created": 1795824000,
+  "data": {
+    "result": { "…": "the tool's own result" },
+    "citations": [{ "passage_id": "…" }],
+    "summary": "…",
+    "text": "the result, compacted for a language model"
+  },
+  "usage": { "credits": 0, "environment": "live", "price_version": "p…" }
+}</code></pre>
+<p><code>data.result</code> 是语料工具自身的结果，结构随工具而定。<code>data.text</code> 是同一结果为大语言模型压缩后的文本，如果你要交给模型阅读，可以直接使用。</p>
+<h2 id="zh-14">每日调用额度</h2>
+<p>每位注册用户有一份每日额度，由对话、证据检索和引文核验共用，不论调用来自其名下哪个密钥、项目、组织或模型：</p>
+<div class="table"><table><thead><tr><th>等级</th><th>每天</th><th>同时进行</th></tr></thead><tbody><tr><td>标准（所有人）</td><td>5</td><td>1</td></tr><tr><td>超级 VIP（由服务的管理员指定）</td><td>1,000</td><td>4</td></tr></tbody></table></div>
+<p>额度在 <strong>UTC 零点</strong>（新加坡时间 08:00）重置。<code>GET /v1/limits</code> 会告诉你所在的等级。</p>
+<ul><li><strong>计入额度：</strong> 已被接纳并发往服务的请求——无论它得到回答、失败、超时，还是你在结束前离开；以及任何可能已经执行的请求（执行中连接断开、工具在运行时失败）。</li><li><strong>不计入额度：</strong> 执行前就被拒绝的请求（请求体、权限或限制不符）；用之前的回答答复的重复请求（<code>Idempotency-Key</code>）；服务表明未执行即拒绝的请求——此时回答会写明 <code>nothing was counted</code>。</li></ul>
+<p>每一次计入额度的回答都会附上剩余额度：</p>
+<pre dir="ltr"><code class="language-text">X-Tao-Quota-Limit: 5
+X-Tao-Quota-Remaining: 3
+X-Tao-Quota-Reset: 1795910400</code></pre>
+<p><code>X-Tao-Quota-Reset</code> 是下一个 UTC 零点的 Unix 秒数。额度用完时返回 <code>429 daily_quota_exceeded</code>，<code>Retry-After</code> 头给出到 UTC 零点的秒数。</p>
+<h2 id="zh-15">各项限制</h2>
+<div class="table"><table><thead><tr><th>限制</th><th>数值</th><th>拒绝时的代码</th></tr></thead><tbody><tr><td>每个密钥的调用次数</td><td>每分钟 60 次</td><td><code>429 rate</code></td></tr><tr><td>每个密钥同时进行</td><td>2 个</td><td><code>429 concurrency</code></td></tr><tr><td>每个组织同时进行</td><td>4 个</td><td><code>429 concurrency</code></td></tr><tr><td>每人同时进行</td><td>1 个（超级 VIP：4 个）</td><td><code>429 user_concurrency</code></td></tr><tr><td>每人每天调用次数</td><td>5 次（超级 VIP：1,000 次）</td><td><code>429 daily_quota_exceeded</code></td></tr><tr><td>请求体大小</td><td>64 KiB</td><td><code>413 too_large</code></td></tr></tbody></table></div>
+<p>每个 <code>429</code> 都带有 <code>Retry-After</code>，单位为秒。</p>
+<h2 id="zh-16">安全地重发请求</h2>
+<p>在 POST 请求中加上 <code>Idempotency-Key</code> 头，值为 1 到 255 个可见字符。同一个键、同一个请求，在一天之内、同一项目与环境中，会得到第一次的回答（<code>Idempotent-Replayed: true</code>），并且只计一次，无论由你的哪个密钥发出。</p>
+<div class="table"><table><thead><tr><th>情形</th><th>回答</th></tr></thead><tbody><tr><td>同一个键用于另一个请求</td><td><code>422 idempotency_conflict</code></td></tr><tr><td>第一次请求仍在进行</td><td><code>409 request_in_progress</code>，并带 <code>Retry-After: 1</code></td></tr><tr><td>第一次请求结束时结果未知</td><td><code>409 request_outcome_unknown</code>：不会再执行一次</td></tr><tr><td>第一次请求是流式的</td><td><code>409 stream_replay_unavailable</code>：流既不保留，也不会再执行一次</td></tr><tr><td>第一次请求在执行前就被拒绝</td><td>重发的请求会执行</td></tr></tbody></table></div>
+<p>每个新请求用一个新的键；重试同一个请求时用同一个键。</p>
+<h2 id="zh-17">错误</h2>
+<p>错误以 JSON 返回，包含请求编号和一个 <code>error</code> 对象：</p>
+<pre dir="ltr"><code class="language-json">{ "id": "req_…", "error": { "type": "rate_limit", "code": "daily_quota_exceeded", "message": "your daily allowance of 5 requests is spent; it renews at 00:00 UTC" } }</code></pre>
+<div class="table"><table><thead><tr><th>状态码</th><th><code>type</code></th><th>部分 <code>code</code></th><th>可否重试</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td><code>json</code>、<code>field</code>、<code>unsupported_field</code>、<code>unsupported_content</code>、<code>type</code>、<code>length</code>、<code>range</code>、<code>value</code>、<code>idempotency_key</code></td><td>否：请修正请求</td></tr><tr><td>401</td><td><code>authentication</code></td><td><code>missing_key</code>、<code>invalid_key</code>、<code>revoked_key</code>、<code>expired_key</code></td><td>否：请修正密钥</td></tr><tr><td>402</td><td><code>insufficient_credits</code></td><td><code>credits</code>、<code>project_limit</code></td><td>补充积分后</td></tr><tr><td>403</td><td><code>permission</code></td><td><code>scope</code>、<code>user_binding_required</code>、<code>member_suspended</code>、<code>user_suspended</code>、<code>model_access</code></td><td>否</td></tr><tr><td>404</td><td><code>not_found</code></td><td><code>model_not_found</code>、<code>request</code>、<code>path</code></td><td>否</td></tr><tr><td>409</td><td><code>conflict</code></td><td><code>request_in_progress</code>、<code>request_outcome_unknown</code>、<code>stream_replay_unavailable</code></td><td>仅 <code>request_in_progress</code>，等 <code>Retry-After</code> 之后</td></tr><tr><td>413</td><td><code>invalid_request</code></td><td><code>too_large</code></td><td>否</td></tr><tr><td>422</td><td><code>invalid_request</code></td><td><code>tool_refused</code>、<code>idempotency_conflict</code></td><td>否</td></tr><tr><td>429</td><td><code>rate_limit</code></td><td><code>daily_quota_exceeded</code>、<code>user_concurrency</code>、<code>rate</code>、<code>concurrency</code>、<code>address</code>、<code>model_busy</code></td><td>可以，等 <code>Retry-After</code> 之后</td></tr><tr><td>502、503、504</td><td><code>unavailable</code></td><td><code>model_error</code>、<code>model_unavailable</code>、<code>model_timeout</code>、<code>model_stalled</code>、<code>tool_failed</code>、<code>corpus</code>、<code>corpus_timeout</code></td><td>可以，并逐次延长等待</td></tr></tbody></table></div>
+<p>失败是否计入额度，写在错误消息里（<code>nothing was counted</code> 或 <code>counted</code>），也体现在 <code>X-Tao-Quota-Remaining</code> 中。每个回答都带有 <code>X-Request-Id</code>：请记录下来，联系我们时请提供它。</p>
+<h2 id="zh-18">用量、限制与请求记录</h2>
+<ul><li><code>GET /v1/limits</code>：你的密钥、它的速率、正在进行的调用、计费方式，以及你的额度（<code>user_quota</code>：<code>tier</code>、<code>limit</code>、<code>concurrency</code>、<code>used</code>、<code>in_flight</code>、<code>remaining</code>、<code>reset_at</code>）。</li><li><code>GET /v1/usage?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code>（权限 <code>usage:read</code>）：你的密钥所在项目按日、产品和环境统计的调用次数、计入额度的次数、失败、拒绝和 Token。两个日期默认都是今天（UTC）。</li><li><code>GET /v1/requests/{id}</code>（权限 <code>usage:read</code>）：一次请求的记录——产品、模型、结果（<code>succeeded</code>、<code>failed</code>、<code>cancelled</code>、<code>unknown</code>、<code>released</code>）、是否计入额度及 Token 用量——保留七天，只对请求归属人在该组织中的密钥可见。</li><li><code>GET /v1</code>，无需密钥：服务说明——产品、模型、额度等级以及本指南的地址。</li></ul>
+<h2 id="zh-19">最佳实践</h2>
+<ul><li>密钥只放在服务器上。每个服务或环境用一个密钥，这样撤销其中一个不会影响其他服务。</li><li>重试 POST 请求时，带上同一个 <code>Idempotency-Key</code>：这样重试既不会执行两次，也不会计两次。</li><li>只重试之后可能成功的错误——<code>429</code> 和 <code>5xx</code>——按回答给出的 <code>Retry-After</code> 等待，或采用带随机抖动的指数退避。不要重试 <code>400</code>、<code>401</code>、<code>403</code> 或 <code>422</code>。</li><li>留意 <code>X-Tao-Quota-Remaining</code>，并让工具调用循环尽量短：每一轮都是一次请求。</li><li>长回答请用流式输出，让你的用户边生成边看到。</li><li>把结果为 <code>unknown</code> 的请求视为已计入额度：它确实已计入。</li><li>引用回答所依据的原文段落：<code>data.citations</code> 和 <code>passage_id</code> 指明每一段的出处。</li></ul>
+<h2 id="zh-20">数据与隐私</h2>
+<ul><li>每次请求保留七天的内容：产品、模型、结果、是否计入额度和 Token 用量。不保留任何提示或回答；唯一的例外是带幂等键的请求的回答，保留一天，用于答复其重复请求。</li><li>对话消息经私有网关发送给模型服务商以生成回答。与之同去的没有你的任何其他信息：没有密钥、没有 Cookie、没有请求头。</li><li>回答是关于古籍的研究材料，不构成医疗建议。</li></ul>
+<h2 id="zh-21">帮助</h2>
+<p>联系我们时，请提供该次调用的 <code>X-Request-Id</code>，以及你的账户编号和组织编号——两者都显示在控制台中。控制台还会显示你的额度、最近的请求和按日用量。</p>
+</main>
+<main data-lang="en" lang="en" data-title="TaoChronos API · Developer guide">
+<h1>TaoChronos API · Developer guide</h1>
+<p>The TaoChronos API at <code>https://api.impf.ai</code> gives your programs three things: <strong>Tao-R1</strong>, a reasoning model for the classics of Chinese medicine, in the OpenAI-compatible Chat Completions format; <strong>evidence search</strong> over the full corpus of classical texts; and <strong>citation verification</strong>, which checks that a quotation is where it is said to be. Every evidence answer comes with the passages it rests on.</p>
+<p>This guide covers getting a key, making calls, the daily allowance and the limits, errors, and good practice. Every path below is under the base URL <code>https://api.impf.ai/v1</code>.</p>
+<nav class="toc" aria-label="TaoChronos API · Developer guide"><ol><li><a href="#en-1">Get started in five minutes</a></li><li><a href="#en-2">Keys and authentication</a></li><li><a href="#en-3">Quickstart</a></li><li><a href="#en-9">Chat completions</a></li><li><a href="#en-11">Models</a></li><li><a href="#en-12">Evidence search</a></li><li><a href="#en-13">Citation verification</a></li><li><a href="#en-14">The daily allowance</a></li><li><a href="#en-15">Limits</a></li><li><a href="#en-16">Repeating a request safely</a></li><li><a href="#en-17">Errors</a></li><li><a href="#en-18">Usage, limits and records</a></li><li><a href="#en-19">Good practice</a></li><li><a href="#en-20">Data and privacy</a></li><li><a href="#en-21">Help</a></li></ol></nav>
+<h2 id="en-1">Get started in five minutes</h2>
+<ol><li>Register at <a href="https://console.impf.ai">console.impf.ai</a> with your email address: a code is sent to it. You can add a passkey or a password afterwards.</li><li>Open <strong>API keys</strong> and create a key: give it a name, choose <strong>test</strong> or <strong>live</strong>, and keep the scopes you need. A live key asks for your passkey's touch. The key is shown <strong>once</strong>: copy it then.</li><li>Keep the key on your server, for example in an environment variable.</li><li>Make your first call.</li><li>See what is left of today's allowance.</li></ol>
+<pre dir="ltr"><code class="language-bash">export TAO_API_KEY="tao_live_…"</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/chat/completions \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "Tao-R1", "messages": [{"role": "user", "content": "桂枝汤主治何证？"}]}'</code></pre>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/limits -H "Authorization: Bearer $TAO_API_KEY"</code></pre>
+<p class="note">The API sends no CORS headers, so a web page cannot call it. Call it from your server, and never put a key in a web page, an app's bundle or a repository.</p>
+<h2 id="en-2">Keys and authentication</h2>
+<p>Every call carries a key in the <code>Authorization</code> header: <code>Authorization: Bearer tao_live_…</code>.</p>
+<ul><li>A key looks like <code>tao_live_…</code> or <code>tao_test_…</code>. Both spend your daily allowance; the environment is a label for your own use, and only a live key spends credits where calls are paid in credits.</li><li>A key belongs to a project of your organisation and to you, its <strong>owner</strong>: its calls spend your allowance. Another key does not add to it.</li><li>A key's last seven characters are a checksum: a mistyped or truncated key is refused at once (<code>401 invalid_key</code>).</li><li>Revoke a key in the console (a live key needs your passkey's touch). A revoked key is refused at once (<code>401 revoked_key</code>).</li></ul>
+<p>A key's scopes are chosen when it is made:</p>
+<div class="table"><table><thead><tr><th>Scope</th><th>Allows</th></tr></thead><tbody><tr><td><code>chat:completions</code></td><td><code>POST /v1/chat/completions</code></td></tr><tr><td><code>models:read</code></td><td><code>GET /v1/models</code></td></tr><tr><td><code>evidence:search</code></td><td><code>POST /v1/evidence/search</code></td></tr><tr><td><code>citations:verify</code></td><td><code>POST /v1/citations/verify</code></td></tr><tr><td><code>usage:read</code></td><td><code>GET /v1/usage</code> and <code>GET /v1/requests/{id}</code></td></tr></tbody></table></div>
+<p>A call outside its key's scopes is refused (<code>403 scope</code>).</p>
+<h2 id="en-3">Quickstart</h2>
+<h3 id="en-4">curl</h3>
+<pre dir="ltr"><code class="language-bash">curl -sS https://api.impf.ai/v1/evidence/search \
+  -H "Authorization: Bearer $TAO_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "桂枝汤 汗出 恶风", "k": 5}'</code></pre>
+<h3 id="en-5">Python, with the OpenAI SDK</h3>
+<p>Any Chat Completions client takes the API as its base URL.</p>
+<pre dir="ltr"><code class="language-python">import os
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+answer = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "桂枝汤主治何证？"}],
+    max_tokens=2048,
+)
+print(answer.choices[0].message.content)</code></pre>
+<h3 id="en-6">Python, streaming</h3>
+<pre dir="ltr"><code class="language-python">stream = client.chat.completions.create(
+    model="Tao-R1",
+    messages=[{"role": "user", "content": "麻黄汤与桂枝汤何别？"}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="", flush=True)</code></pre>
+<h3 id="en-7">JavaScript or TypeScript (Node 18+, Deno, Workers)</h3>
+<pre dir="ltr"><code class="language-ts">const res = await fetch("https://api.impf.ai/v1/chat/completions", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${process.env.TAO_API_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }),
+});
+if (!res.ok) throw new Error(`${res.status} ${(await res.json()).error.code}`);
+const answer = await res.json();
+console.log(answer.choices[0].message.content);
+console.log(res.headers.get("X-Tao-Quota-Remaining"), "calls left today");</code></pre>
+<h3 id="en-8">Python, the standard library alone</h3>
+<pre dir="ltr"><code class="language-python">import json, os, urllib.request
+
+def tao(path, body):
+    req = urllib.request.Request(
+        f"https://api.impf.ai{path}", data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {os.environ['TAO_API_KEY']}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.load(r)
+
+hits = tao("/v1/evidence/search", {"query": "桂枝汤 汗出 恶风", "k": 5})
+for c in hits["data"]["citations"]:
+    print(c["passage_id"])</code></pre>
+<h2 id="en-9">Chat completions</h2>
+<p><code>POST /v1/chat/completions</code> (scope <code>chat:completions</code>): the model's chat, in the Chat Completions format. The API takes a documented subset of the format and reads it strictly: a field it does not take is refused (<code>400 unsupported_field</code>), never silently ignored.</p>
+<pre dir="ltr"><code class="language-json">{
+  "model": "Tao-R1",
+  "messages": [
+    { "role": "system", "content": "Answer with the passages you rely on." },
+    { "role": "user", "content": "桂枝汤主治何证？" }
+  ],
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "stream": false
+}</code></pre>
+<div class="table"><table><thead><tr><th>Field</th><th>Values</th><th>Notes</th></tr></thead><tbody><tr><td><code>model</code></td><td><code>Tao-R1</code></td><td><code>GET /v1/models</code> lists the models your key may call</td></tr><tr><td><code>messages</code></td><td>1 to 64</td><td>roles <code>system</code>, <code>user</code>, <code>assistant</code>, <code>tool</code>; text, or text parts (<code>{"type": "text", "text": …}</code>); no images</td></tr><tr><td><code>max_tokens</code> or <code>max_completion_tokens</code></td><td>1 to 8,192</td><td>4,096 when neither is given; Tao-R1's reasoning counts against it</td></tr><tr><td><code>temperature</code></td><td>0 to 1</td><td>0 is the least randomness</td></tr><tr><td><code>top_p</code></td><td>above 0, up to 1</td><td></td></tr><tr><td><code>stop</code></td><td>1 to 4 texts</td><td></td></tr><tr><td><code>stream</code>, <code>stream_options.include_usage</code></td><td></td><td>server-sent events; the usage in the last event when asked</td></tr><tr><td><code>tools</code> (1 to 32 functions), <code>tool_choice</code></td><td></td><td>your program runs the tools and sends back their results</td></tr><tr><td><code>n</code></td><td>1</td><td>one answer a request</td></tr></tbody></table></div>
+<p>The answer is a <code>chat.completion</code> object (or, when streaming, <code>chat.completion.chunk</code> events) with <code>"model": "Tao-R1"</code> and <code>"id"</code> set to your request's id, the same as the <code>X-Request-Id</code> header. It carries the protocol's fields only — role, content, tool calls, reasoning, finish reason and usage — so its message can be given back exactly as it came.</p>
+<p><strong>Reasoning.</strong> Tao-R1 reasons before it answers. Its reasoning comes in <code>reasoning_details</code> on the assistant's message (formats named <code>Tao-…</code>). In a tool loop, give the assistant's message back with its <code>reasoning_details</code> in the next turn.</p>
+<p><strong>Streams.</strong> A stream is a series of <code>data:</code> events ending with <code>data: [DONE]</code>. A stream that fails after it began ends with an event <code>{"error": {…}}</code>.</p>
+<h3 id="en-10">Tool calls</h3>
+<p>The model may ask your program to run a tool; your program runs it and sends back the result. Each round is one request, and each counts once: a question, a search and the final answer is three requests.</p>
+<pre dir="ltr"><code class="language-python">import json, os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(base_url="https://api.impf.ai/v1", api_key=os.environ["TAO_API_KEY"])
+tools = [{"type": "function", "function": {
+    "name": "search_classics",
+    "description": "Search the classical texts of Chinese medicine",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+
+def search_classics(query):
+    res = client.post("/evidence/search", body={"query": query, "k": 5}, cast_to=httpx.Response)
+    return res.json()["data"]["text"]
+
+messages = [{"role": "user", "content": "桂枝汤出自何书？主治何证？请引原文。"}]
+for _ in range(4):
+    reply = client.chat.completions.create(model="Tao-R1", messages=messages, tools=tools)
+    message = reply.choices[0].message
+    messages.append(message.model_dump(exclude_none=True))  # as it came, its reasoning included
+    if not message.tool_calls:
+        print(message.content)
+        break
+    for call in message.tool_calls:
+        result = search_classics(**json.loads(call.function.arguments))
+        messages.append({"role": "tool", "tool_call_id": call.id, "content": result})</code></pre>
+<h2 id="en-11">Models</h2>
+<p><code>GET /v1/models</code> (scope <code>models:read</code>) lists the models your key may call. It counts nothing against your allowance.</p>
+<pre dir="ltr"><code class="language-json">{
+  "object": "list",
+  "data": [{
+    "id": "Tao-R1", "object": "model",
+    "capabilities": { "streaming": true, "tools": true, "reasoning": true },
+    "limits": { "max_output_tokens": 8192, "default_output_tokens": 4096, "max_messages": 64 }
+  }]
+}</code></pre>
+<h2 id="en-12">Evidence search</h2>
+<p><code>POST /v1/evidence/search</code> (scope <code>evidence:search</code>) searches the full corpus of classical texts and answers with the passages it found.</p>
+<pre dir="ltr"><code class="language-json">{ "query": "桂枝汤 汗出 恶风", "k": 10, "after": 200, "before": 1600, "books": ["伤寒论"] }</code></pre>
+<div class="table"><table><thead><tr><th>Field</th><th>Values</th><th>Notes</th></tr></thead><tbody><tr><td><code>query</code></td><td>text, 1 to 500 characters</td><td>a question, terms or a phrase</td></tr><tr><td><code>k</code></td><td>1 to 50, default 10</td><td>how many passages</td></tr><tr><td><code>after</code>, <code>before</code></td><td>years, −5000 to 5000</td><td>only passages dated within</td></tr><tr><td><code>books</code></td><td>1 to 20 titles</td><td>only these works</td></tr></tbody></table></div>
+<h2 id="en-13">Citation verification</h2>
+<p><code>POST /v1/citations/verify</code> (scope <code>citations:verify</code>) looks for a quotation verbatim, then after normalising variant characters, and says where it is.</p>
+<pre dir="ltr"><code class="language-json">{ "quote": "太阳之为病，脉浮，头项强痛而恶寒。", "passage_id": "shanghanlun:1" }</code></pre>
+<p><code>quote</code> is 1 to 2,000 characters; <code>passage_id</code> is optional and names where the quotation is said to be.</p>
+<p>Search and verification answer alike:</p>
+<pre dir="ltr"><code class="language-json">{
+  "id": "req_…",
+  "object": "evidence.search",
+  "created": 1795824000,
+  "data": {
+    "result": { "…": "the tool's own result" },
+    "citations": [{ "passage_id": "…" }],
+    "summary": "…",
+    "text": "the result, compacted for a language model"
+  },
+  "usage": { "credits": 0, "environment": "live", "price_version": "p…" }
+}</code></pre>
+<p><code>data.result</code> is the corpus tool's own result, and its shape follows the tool. <code>data.text</code> is the same result compacted for a language model, should you hand it to one.</p>
+<h2 id="en-14">The daily allowance</h2>
+<p>Each registered person has one daily allowance, shared by chat, evidence search and citation verification, whichever of their keys, projects, organisations or models the calls come through:</p>
+<div class="table"><table><thead><tr><th>Tier</th><th>A day</th><th>At once</th></tr></thead><tbody><tr><td>Standard (everyone)</td><td>5</td><td>1</td></tr><tr><td>Super VIP (named by the service's administrators)</td><td>1,000</td><td>4</td></tr></tbody></table></div>
+<p>The allowance renews at <strong>00:00 UTC</strong> (08:00 in Singapore). <code>GET /v1/limits</code> tells your tier.</p>
+<ul><li><strong>Counted:</strong> a request admitted and sent to the service, whether it answers, fails, runs out of time or you leave before its end; and any request that may have run (a connection that failed under it, a tool that failed while it ran).</li><li><strong>Not counted:</strong> a request refused before it runs (its body, its scope, a limit); a repeat answered from before (<code>Idempotency-Key</code>); a request the service says it refused without running it — the answer then says <code>nothing was counted</code>.</li></ul>
+<p>Every answer to a counted request carries what is left:</p>
+<pre dir="ltr"><code class="language-text">X-Tao-Quota-Limit: 5
+X-Tao-Quota-Remaining: 3
+X-Tao-Quota-Reset: 1795910400</code></pre>
+<p><code>X-Tao-Quota-Reset</code> is the next 00:00 UTC in Unix seconds. A spent allowance is <code>429 daily_quota_exceeded</code>, with a <code>Retry-After</code> header that runs until midnight UTC.</p>
+<h2 id="en-15">Limits</h2>
+<div class="table"><table><thead><tr><th>Limit</th><th>Value</th><th>Refusal</th></tr></thead><tbody><tr><td>calls per key</td><td>60 a minute</td><td><code>429 rate</code></td></tr><tr><td>in flight per key</td><td>2</td><td><code>429 concurrency</code></td></tr><tr><td>in flight per organisation</td><td>4</td><td><code>429 concurrency</code></td></tr><tr><td>in flight per person</td><td>1 (super VIP: 4)</td><td><code>429 user_concurrency</code></td></tr><tr><td>calls per person a day</td><td>5 (super VIP: 1,000)</td><td><code>429 daily_quota_exceeded</code></td></tr><tr><td>a request's body</td><td>64 KiB</td><td><code>413 too_large</code></td></tr></tbody></table></div>
+<p>Every <code>429</code> carries <code>Retry-After</code>, in seconds.</p>
+<h2 id="en-16">Repeating a request safely</h2>
+<p>Send an <code>Idempotency-Key</code> header, of 1 to 255 visible characters, with a POST. The same key with the same request, within a day, in the same project and environment, is answered with the first answer (<code>Idempotent-Replayed: true</code>) and counted once, whichever of your keys sends it.</p>
+<div class="table"><table><thead><tr><th>Case</th><th>Answer</th></tr></thead><tbody><tr><td>another request under the same key</td><td><code>422 idempotency_conflict</code></td></tr><tr><td>the first is still running</td><td><code>409 request_in_progress</code>, with <code>Retry-After: 1</code></td></tr><tr><td>the first ended without a known outcome</td><td><code>409 request_outcome_unknown</code>: it is not run again</td></tr><tr><td>the first was a stream</td><td><code>409 stream_replay_unavailable</code>: a stream is neither kept nor run again</td></tr><tr><td>the first was refused before it ran</td><td>the repeat runs</td></tr></tbody></table></div>
+<p>Use a new key for each new request, and the same key when you retry the same request.</p>
+<h2 id="en-17">Errors</h2>
+<p>An error is JSON with the request's id and an <code>error</code> object:</p>
+<pre dir="ltr"><code class="language-json">{ "id": "req_…", "error": { "type": "rate_limit", "code": "daily_quota_exceeded", "message": "your daily allowance of 5 requests is spent; it renews at 00:00 UTC" } }</code></pre>
+<div class="table"><table><thead><tr><th>Status</th><th><code>type</code></th><th>Some <code>code</code>s</th><th>Retry?</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td><code>json</code>, <code>field</code>, <code>unsupported_field</code>, <code>unsupported_content</code>, <code>type</code>, <code>length</code>, <code>range</code>, <code>value</code>, <code>idempotency_key</code></td><td>no: fix the request</td></tr><tr><td>401</td><td><code>authentication</code></td><td><code>missing_key</code>, <code>invalid_key</code>, <code>revoked_key</code>, <code>expired_key</code></td><td>no: fix the key</td></tr><tr><td>402</td><td><code>insufficient_credits</code></td><td><code>credits</code>, <code>project_limit</code></td><td>after adding credits</td></tr><tr><td>403</td><td><code>permission</code></td><td><code>scope</code>, <code>user_binding_required</code>, <code>member_suspended</code>, <code>user_suspended</code>, <code>model_access</code></td><td>no</td></tr><tr><td>404</td><td><code>not_found</code></td><td><code>model_not_found</code>, <code>request</code>, <code>path</code></td><td>no</td></tr><tr><td>409</td><td><code>conflict</code></td><td><code>request_in_progress</code>, <code>request_outcome_unknown</code>, <code>stream_replay_unavailable</code></td><td><code>request_in_progress</code> only, after <code>Retry-After</code></td></tr><tr><td>413</td><td><code>invalid_request</code></td><td><code>too_large</code></td><td>no</td></tr><tr><td>422</td><td><code>invalid_request</code></td><td><code>tool_refused</code>, <code>idempotency_conflict</code></td><td>no</td></tr><tr><td>429</td><td><code>rate_limit</code></td><td><code>daily_quota_exceeded</code>, <code>user_concurrency</code>, <code>rate</code>, <code>concurrency</code>, <code>address</code>, <code>model_busy</code></td><td>yes, after <code>Retry-After</code></td></tr><tr><td>502, 503, 504</td><td><code>unavailable</code></td><td><code>model_error</code>, <code>model_unavailable</code>, <code>model_timeout</code>, <code>model_stalled</code>, <code>tool_failed</code>, <code>corpus</code>, <code>corpus_timeout</code></td><td>yes, with a backoff</td></tr></tbody></table></div>
+<p>Whether a failure was counted is in its message (<code>nothing was counted</code>, or <code>counted</code>) and in <code>X-Tao-Quota-Remaining</code>. Every answer carries <code>X-Request-Id</code>: log it, and quote it when you write to us.</p>
+<h2 id="en-18">Usage, limits and records</h2>
+<ul><li><code>GET /v1/limits</code>: your key, its rate, what is in flight, how calls are paid, and your allowance (<code>user_quota</code>: <code>tier</code>, <code>limit</code>, <code>concurrency</code>, <code>used</code>, <code>in_flight</code>, <code>remaining</code>, <code>reset_at</code>).</li><li><code>GET /v1/usage?from=YYYY-MM-DD&amp;to=YYYY-MM-DD</code> (scope <code>usage:read</code>): your key's project's calls, counted calls, failures, refusals and tokens by day, product and environment. Both days default to today, in UTC.</li><li><code>GET /v1/requests/{id}</code> (scope <code>usage:read</code>): one request's record — its product, model, outcome (<code>succeeded</code>, <code>failed</code>, <code>cancelled</code>, <code>unknown</code>, <code>released</code>), whether it was counted and its tokens — for seven days, to its owner's keys of its organisation.</li><li><code>GET /v1</code>, with no key: the service's description — its products, models, the allowance's tiers and this guide's address.</li></ul>
+<h2 id="en-19">Good practice</h2>
+<ul><li>Keep keys on your server. Use one key per service or environment, so that you can revoke one without stopping the others.</li><li>When you retry a POST, send the same <code>Idempotency-Key</code>: a retry then never runs twice nor counts twice.</li><li>Retry only what may succeed later — <code>429</code> and <code>5xx</code> — after the <code>Retry-After</code> it gives, or with an exponential backoff and some jitter. Do not retry a <code>400</code>, <code>401</code>, <code>403</code> or <code>422</code>.</li><li>Watch <code>X-Tao-Quota-Remaining</code>, and keep tool loops short: each round is a request.</li><li>Stream long answers, so that your users see them as they come.</li><li>Treat an <code>unknown</code> outcome as counted: it was.</li><li>Quote the passages an answer rests on: <code>data.citations</code> and <code>passage_id</code> say where each one is.</li></ul>
+<h2 id="en-20">Data and privacy</h2>
+<ul><li>Kept for each request, for seven days: its product, model, outcome, whether it was counted, and its tokens. No prompt and no answer is kept, except an idempotent request's answer, for a day, to answer its repeat.</li><li>Chat messages are sent, through a private gateway, to the model's provider to be answered. Nothing else of yours goes with them: no key, no cookie, no header.</li><li>The answers are research material about classical texts, not medical advice.</li></ul>
+<h2 id="en-21">Help</h2>
+<p>When you write to us, give the <code>X-Request-Id</code> of the call, and your account ID and organisation ID — both are shown in the console. The console also shows your allowance, your latest requests and your usage by day.</p>
+</main>
+</body>
+</html>

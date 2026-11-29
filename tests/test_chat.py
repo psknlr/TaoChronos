@@ -631,7 +631,7 @@ def test_the_site_build_is_deterministic_and_complete(tmp_path):
     for agent in ("GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "Applebot-Extended", "meta-externalagent", "Amazonbot"):
         assert not rules.can_fetch(agent, "https://chat.impf.ai/"), agent
     sitemap = (site / "sitemap.xml").read_text(encoding="utf-8")
-    assert re.findall(r"<loc>(.*?)</loc>", sitemap) == ["https://chat.impf.ai/", "https://chat.impf.ai/about"]
+    assert re.findall(r"<loc>(.*?)</loc>", sitemap) == ["https://chat.impf.ai/", "https://chat.impf.ai/about", "https://chat.impf.ai/developers"]
 
 
 def test_home_zip_carries_the_alias_layer_and_nothing_of_a_local_one():

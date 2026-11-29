@@ -562,6 +562,8 @@ function aboutPane(d, S) {
           S.relay?.ok && S.relay.feedback ? T("你在回答下给出的评价（有帮助 / 有问题）和反馈，只在你提交时发送；对话内容只在你勾选附上时随之发送。") : null,
           S.relay?.ok && S.relay.activity?.beacon ? T("本站另以匿名编号统计访问与提问的次数（不含问题和回答，不保存网络地址），可在“设置 → 数据”里关闭或删除。") : null))),
       h("div.muted", { style: { fontSize: "13px", lineHeight: "1.8" } },
-        T`${AGENT} · ${ASSISTANT} · ${AGENT_EN} ${info?.version || "?"} · ${PUBLISHED_BY} · 运行环境 ${info?.runtime === "server" ? S.runtime?.label || T("服务") : T("内置")}`)),
+        T`${AGENT} · ${ASSISTANT} · ${AGENT_EN} ${info?.version || "?"} · ${PUBLISHED_BY} · 运行环境 ${info?.runtime === "server" ? S.runtime?.label || T("服务") : T("内置")}`),
+      // the developer guide (developers.html, in the site's sixteen languages): the API for programs
+      h("div", h("a", { href: "developers", target: "_blank", rel: "noopener" }, T("开发者指南：用 API 调用道乃久")))),
   ];
 }
