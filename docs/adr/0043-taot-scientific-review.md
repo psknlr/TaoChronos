@@ -4,7 +4,8 @@
 counts their scientific reviews, apart from their executions), [ADR 0041](0041-taot-personal-memory.md) (a review reads the
 memory only when the person ticks it for that review), [ADR 0040](0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)
 (the site's `/api/me/` gains the reviews' routes) and [ADR 0034](0034-what-the-site-ships.md) (the site ships `js/review/`).
-Off by default: `TAOT_REVIEW_ENABLED = "false"` until the release's acceptance has passed.
+Switched on in production on 2026-11-29 at the owner's direction (`TAOT_REVIEW_ENABLED = "true"`), once the automated
+acceptance had passed — see *Not done here*.
 
 ## Context
 
@@ -160,7 +161,10 @@ routes and gateway: nine (`cloud/test/review.test.js`); the engine: fifteen; the
 * **The bench is no evaluation of reviews.**  Its model is scripted, its literature fixed and its cases written beside
   the engine: it proves the rules hold, not that a real model writes a good review of real literature.  That needs
   real runs on held-out topics, read by independent human reviewers.
-* **Deployment.**  Reviews are off (`TAOT_REVIEW_ENABLED = "false"`); turning them on waits on the release's acceptance.
+* **Acceptance by people.**  Reviews were merged switched off and switched on in production the same day, at the
+  owner's direction, once the automated acceptance had passed: TaotReviewBench's 500 cases, the allowance's tests in
+  Rust and on the site, the workspace in Chromium, CI.  What the bench cannot give (above) is still to come; until it
+  has, a manuscript is a draft its authors must check, as its disclosure tells them.
 * Phases 2–4 of the proposal, and the sources above.
 
 ## Consequences

@@ -639,7 +639,7 @@ A value below its least, or not a number, is ignored and the default applies.
 | `SUPER_VIP_DAILY_LIMIT` | 1000 | 0 (at most 1000000) | the same, a day, for a super VIP (Part 13) |
 | `SUPER_VIP_CONCURRENCY` | 4 | 1 (at most 100) | a super VIP's executions in flight at once |
 | `REQUEST_RECORD_DAYS` | 7 | 2 (at most 90) | how long a request's record (its status, the console's list) is kept |
-| `TAOT_REVIEW_ENABLED` | `false` | — | `true`: scientific reviews (小道 · 科研综述, ADR 0043) are admitted at all — off until the release's acceptance |
+| `TAOT_REVIEW_ENABLED` | `true` | — | `true`: scientific reviews (小道 · 科研综述, ADR 0043) are admitted at all — on since 2026-11-29; unset or anything else, none is |
 | `TAOT_REVIEW_DAILY_LIMIT`, `TAOT_REVIEW_VIP_DAILY_LIMIT` | 1, 3 | 0 (at most 100, 1000) | a person's reviews a UTC day, standard and super VIP — counted in the same `UserQuota` as the executions, apart from them |
 | `TAOT_REVIEW_MAX_CONCURRENT`, `TAOT_REVIEW_WINDOW_MINUTES` | 1, 30 | 1, 5 | a person's reviews running at once; how long after its admission a review may search the literature |
 | `TAOT_REVIEW_REQUIRE_AUTH`, `TAOT_REVIEW_RESET_TIMEZONE` | `true`, `UTC` | — | the only values these take: any other turns reviews off |

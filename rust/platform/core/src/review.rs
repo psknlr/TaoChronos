@@ -48,7 +48,7 @@ pub struct Budget {
 
 #[derive(Debug, Clone)]
 pub struct ReviewConfig {
-    /// `TAOT_REVIEW_ENABLED` = "true": reviews are admitted at all.  Off by default — until the release's acceptance
+    /// `TAOT_REVIEW_ENABLED` = "true": reviews are admitted at all.  Off when unset or anything else (cloud/api/wrangler.toml sets it)
     pub enabled: bool,
     /// why reviews are off although asked on: a setting that would take a guarantee away
     pub misconfigured: Option<&'static str>,

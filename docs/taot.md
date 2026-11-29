@@ -232,7 +232,8 @@ deleted one stays counted.  Each review has its own budget: 300 candidate record
 literature.  The model is the person's own service (their key, or the default service with their pass); the memory is
 read only when they tick it, and only the few relevant memories go, with the instructions, to that service — never to
 the site.  Scoping and systematic reviews wait until their searches and screening can rest on genuine, complete
-records.  **Off until its release's acceptance** (`TAOT_REVIEW_ENABLED`, the API Worker's).
+records.  **On since 2026-11-29**, once its automated acceptance had passed (`TAOT_REVIEW_ENABLED = "true"`, the API
+Worker's: `"false"` stops every admission at once, and the site's `TAOT_REVIEW_GATEWAY = "off"` all literature).
 
 ### The review's API (cloud/site/src/review.js)
 
