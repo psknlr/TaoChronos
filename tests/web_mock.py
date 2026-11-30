@@ -507,15 +507,20 @@ class MockRelay(ThreadingHTTPServer):
     health says the page may name its turns, send its visitor's pass and tell a turn's end, and it takes those ends
     (``beacons``: what the page sent to /v1/activity).  With ``accounts``, it serves signed-in people only
     (ACCOUNTS=required): what spends it carries a pass the console gave (``passes``, X-Tao-Account), else is refused as
-    the relay refuses it (401, ``sign_in``; ``refused``: the paths)."""
+    the relay refuses it (401, ``sign_in``; ``refused``: the paths).  With ``guests`` besides, a guest's pass the console
+    gave (``guest_passes``, X-Tao-Guest) lets one question through — the calls of its first turn — and the next is refused
+    so (docs/adr/0045-a-guests-first-question.md)."""
 
     daemon_threads = True
     SECRET = "relay-held-secret"
 
     def __init__(self, upstream: str, port: int = 0, logs: bool = True, feedback: bool = True, second: str = "",
-                 sponsor: bool = False, default: str = "", activity: bool = False, accounts: bool = False) -> None:
+                 sponsor: bool = False, default: str = "", activity: bool = False, accounts: bool = False, guests: bool = False) -> None:
         super().__init__(("127.0.0.1", port), _RelayHandler)
         self.accounts = accounts       # signed-in people only: a pass on each call that spends the service
+        self.guests = guests           # and a guest's one question, with a guest's pass
+        self.guest_passes: set[str] = set()      # the guests' passes the console gave
+        self.guest_turns: dict[str, str] = {}    # a guest's pass → the turn of its one question
         self.passes: set[str] = set()  # the passes the console gave
         self.refused: list[str] = []   # the calls refused for want of one
         self.activity = activity       # it has the activity ledger
@@ -554,7 +559,7 @@ class _RelayHandler(BaseHTTPRequestHandler):
     def _cors(self) -> None:
         self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin") or "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Accept, X-Tao-Turn" + (", X-Tao-Visitor" if self.server.activity else "")
-                         + (", X-Tao-Account" if self.server.accounts else ""))
+                         + (", X-Tao-Account" if self.server.accounts else "") + (", X-Tao-Guest" if self.server.guests else ""))
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Expose-Headers", "Retry-After")  # as relay.js: the page reads it
         self.send_header("Vary", "Origin")
@@ -586,7 +591,8 @@ class _RelayHandler(BaseHTTPRequestHandler):
                              "max_output_tokens": 32768,
                              "limits": {"per_minute": 30, "per_day": 600, **({"questions": {second: 3}} if second else {})},
                              **({"activity": {"turn": True, "beacon": True, "ids": "notice"}} if self.server.activity else {}),
-                             **({"accounts": True} if self.server.accounts else {})})  # as relay.js says it
+                             **({"accounts": True} if self.server.accounts else {}),
+                             **({"guests": {"per_network": 1, "per_day": 200}} if self.server.guests else {})})  # as relay.js says it
         else:
             self._json(404, {"error": {"message": "not found"}})
 
@@ -594,9 +600,17 @@ class _RelayHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.server.accounts and self.path in ("/v1/chat/completions", "/v1/logs", "/v1/feedback", "/v1/sponsor") \
                 and self.headers.get("X-Tao-Account", "") not in self.server.passes:
-            self.server.refused.append(self.path)
-            self._json(401, {"error": {"message": "请先登录道乃久（chat.impf.ai）再使用默认服务", "type": "sign_in"}})
-            return
+            guest = self.headers.get("X-Tao-Guest", "")
+            if self.server.guests and self.path == "/v1/chat/completions" and guest in self.server.guest_passes:
+                turn = self.headers.get("X-Tao-Turn", "") or "unnamed"
+                if self.server.guest_turns.setdefault(guest, turn) != turn:  # a second question: register
+                    self.server.refused.append("guest " + self.path)
+                    self._json(401, {"error": {"message": "访客的免费问题已经问过了：注册并登录道乃久后即可继续提问", "type": "sign_in"}})
+                    return
+            else:
+                self.server.refused.append(self.path)
+                self._json(401, {"error": {"message": "请先登录道乃久（chat.impf.ai）再使用默认服务", "type": "sign_in"}})
+                return
         if self.path == "/v1/logs":
             self.server.records.append(json.loads(raw or b"{}"))
             self.server.record_types.append(self.headers.get("Content-Type", ""))

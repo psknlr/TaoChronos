@@ -15,6 +15,7 @@
 // signal that it may give way to the calls behind it (no one waits for it but a research run going on by itself).  The
 // browser's worker runs one call at a time; a server, a few.
 
+import { guestNow } from "./account.js";
 import { LANG, T } from "./i18n.js";
 import { LIMITS, aborted, limit, pause, until } from "./limits.js";
 /**
@@ -468,7 +469,10 @@ export class ServerRuntime {
     if (outer?.aborted) ctl.abort();
     else outer?.addEventListener("abort", stop, { once: true });
     try {
-      const r = await until(fetch(this.url + path, { ...init, headers: { ...tokenHeaders(this.token), ...(init.headers || {}) }, signal: ctl.signal }), ctl.signal);
+      // a guest's one question carries their pass to the site's corpus (account.js; docs/adr/0045-a-guests-first-question.md)
+      const guest = guestNow();
+      const r = await until(fetch(this.url + path, { ...init, headers: { ...tokenHeaders(this.token), ...(guest ? { "X-Tao-Guest": guest } : {}),
+        ...(init.headers || {}) }, signal: ctl.signal }), ctl.signal);
       const j = await until(r.json(), ctl.signal).catch((err) => { if (ctl.signal.aborted) throw err; return {}; });
       if ([502, 503, 504].includes(r.status)) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { unavailable: true });
       // the site's own server refused this visitor (an address it restricts, or the day's reads spent): the page carries

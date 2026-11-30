@@ -548,6 +548,8 @@ async function send(text, images = []) {
       return;
     }
     if (heldBack()) return; // the question stays where it was typed
+    // a guest: their one question, after the check — or, asked already, the sign-in screen (the question stays typed)
+    if (account.state === "guest" && !(await guestGate())) return;
   }
   const diet = S.conv ? isDietMode(S.conv) : S.ui.mode === DIET_MODE;
   // a diet conversation is never recorded: there is nothing to ask consent for
@@ -613,6 +615,10 @@ async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
     if (account.state === "in") {
       await acct.relayPass();
       Object.defineProperty(provider.headers, "X-Tao-Account", { enumerable: true, configurable: true, get: () => acct.passNow() || "" });
+    } else if (account.state === "guest") {
+      // a guest's one question: their guest's pass, the question's half hour long (docs/adr/0045-a-guests-first-question.md)
+      provider.guest = true;
+      Object.defineProperty(provider.headers, "X-Tao-Guest", { enumerable: true, configurable: true, get: () => acct.guestNow() || "" });
     }
   }
   msg.provider = provider.id;
@@ -771,6 +777,7 @@ async function resumeAnswer(msgId) {
   const conv = S.conv;
   const msg = conv?.messages.at(-1);
   if (!msg || msg.id !== msgId || !canResume(msg) || heldBack()) return;
+  if (account.state === "guest" && !acct.guestNow()) return void guestSignIn(); // a guest's question, taken up while its pass lasts
   const resume = msg.wire;
   // what a round whose reply did not come whole had shown goes: the answer is asked for again
   if (Number.isFinite(msg.heard)) msg.segments = msg.segments.filter((s) => !(s.round > msg.heard));
@@ -1207,6 +1214,7 @@ function answerNow(msgId) {
 async function regenerate(msgId) {
   const conv = S.conv;
   if (!conv || S.running || heldBack()) return;
+  if (account.state === "guest") return void guestSignIn(); // another question: a guest's one is asked
   const idx = conv.messages.findIndex((m) => m.id === msgId);
   if (idx < 1) return;
   conv.messages.splice(idx);
@@ -1221,6 +1229,7 @@ async function regenerate(msgId) {
 async function submitEdit(msgId, text) {
   const conv = S.conv;
   if (!conv || S.running || heldBack()) return;
+  if (account.state === "guest") return void guestSignIn(); // another question: a guest's one is asked
   text = text.trim();
   if (!text) return;
   const idx = conv.messages.findIndex((m) => m.id === msgId);
@@ -2017,10 +2026,13 @@ async function checkRelay(timeouts) {
   // a relay that serves signed-in people only, seen from a page where nobody signs in (a copy of the site elsewhere):
   // not this page's to use — its visitors use their own keys
   // (its health says `accounts: true` — or "required", as a relay may word it)
-  if (j?.ok && (j.accounts === true || j.accounts === "required") && account.state !== "in") j = null;
+  // (a guest's page uses it for their one question, where it takes guests: docs/adr/0045-a-guests-first-question.md)
+  const guest = account.state === "guest";
+  if (j?.ok && (j.accounts === true || j.accounts === "required") && account.state !== "in" && !(guest && j.guests)) j = null;
   if (j?.ok) {
-    Object.assign(S.relay, { ok: true, model: j.model, models: j.models, default: j.default, logs: Boolean(j.logs), feedback: Boolean(j.feedback),
-      sponsor: Boolean(j.sponsor), limits: j.limits, maxOutput: Number(j.max_output_tokens) || null,
+    // a guest's question is neither recorded nor rated, and a guest sponsors nothing: those are a signed-in person's
+    Object.assign(S.relay, { ok: true, model: j.model, models: j.models, default: j.default, logs: Boolean(j.logs) && !guest, feedback: Boolean(j.feedback) && !guest,
+      sponsor: Boolean(j.sponsor) && !guest, guests: j.guests && typeof j.guests === "object" ? j.guests : null, limits: j.limits, maxOutput: Number(j.max_output_tokens) || null,
       activity: j.activity && typeof j.activity === "object" ? j.activity : null }); // what the page may send of its own use (telemetry.js)
   }
   delete S.relay.pending;
@@ -2608,6 +2620,7 @@ async function main() {
     beginSync();
     offerBrowsersOwn().catch(() => {});
   } else if (!(await store.persistent())) toast(T("此浏览器无法保存对话（隐私模式？）：关闭页面后对话将丢失"), "", 5000);
+  renderGuest(); // a guest: the one question they may ask, or that registering lets them go on
   el.input.focus();
 }
 
@@ -2618,6 +2631,14 @@ async function main() {
 async function signInFirst() {
   const state = await acct.probe();
   if (state === "none") return;
+  // a visitor who has not registered may ask one question first (docs/adr/0045-a-guests-first-question.md): the page is
+  // theirs as a guest's — this browser's own database and settings, as before anyone signed in here — and stays so after
+  // their question, to read; the next question asks them to register or sign in
+  if (state === "out" && !account.trouble && (await acct.loadConfig()).guest) {
+    account.state = "guest";
+    addEventListener("tc:sign-in", signInAgain);
+    return;
+  }
   if (state === "out") await showSignIn({ note: account.trouble ? said({ ok: false, status: 503, error: "unavailable" }) : "" });
   const user = account.me.user;
   store.useDatabase(store.personsDatabase(user));
@@ -2632,6 +2653,8 @@ let signingIn = null;
  * the same person carries on where they were; another starts the page again as theirs. */
 function signInAgain() {
   if (account.state === "none" || signingIn) return;
+  // a guest: their one question is asked, or the site would not take it — registering lets them go on
+  if (account.state === "guest") return void guestSignIn();
   signingIn = (async () => {
     const was = account.me?.user;
     // still this person (a pass that had ended, asked for again): nothing else to do
@@ -2648,6 +2671,50 @@ function signInAgain() {
     beginSync();
     acct.relayPass();
   })().finally(() => { signingIn = null; });
+}
+
+// ------------------------------------------------------------------ a guest's one question (docs/adr/0045-a-guests-first-question.md)
+/** The note above the question box for a guest: the one question they may ask without an account, then that registering
+ * lets them go on — this conversation kept in their account.  `checking`: Turnstile's box, while its check runs. */
+function renderGuest(checking = null) {
+  let note = document.getElementById("guest");
+  if (account.state !== "guest") return note?.remove();
+  if (!note) {
+    note = h("div#guest.notice.guest", { role: "status" });
+    el.composer.prepend(note);
+  }
+  const text = checking ? T("正在确认你不是机器人…")
+    : acct.guestAsked() ? T("注册并登录后即可继续提问，这个对话也会保存到你的账户。")
+    : T("无需注册，你可以先问一个问题；之后请注册并登录，继续提问。");
+  replace(note, h("span.guest-text", text), checking || h("button.btn.guest-signin", { type: "button", onclick: () => guestSignIn("") }, T("登录 / 注册")));
+}
+
+let guestSigning = null;
+/** The sign-in screen for a guest: "not now" closes it, and they read on; signed in or registered, the page starts again
+ * as theirs — their own database, this browser's conversations offered to their account (offerBrowsersOwn).
+ * @param {string} [note] */
+function guestSignIn(note = T("你已经问过一个免费问题了：注册并登录后即可继续提问。")) {
+  guestSigning ||= showSignIn({ note, later: true })
+    .then((me) => { if (me) location.reload(); })
+    .finally(() => { guestSigning = null; });
+  return guestSigning;
+}
+
+/** May a guest's question go: their one — Turnstile's check passed, a guest's pass for it — or, asked already (or the
+ * default service, which it would use, takes no guest), the sign-in screen.  false: the question stays where it was. */
+async function guestGate() {
+  const asked = acct.guestAsked();
+  if (asked || (activeProvider(S.settings).relay && !S.relay?.guests)) {
+    guestSignIn(asked ? undefined : T("注册并登录后即可提问。"));
+    return false;
+  }
+  const box = h("div.guest-check");
+  renderGuest(box);
+  const got = await acct.guestPass(box, LANG);
+  renderGuest();
+  if (typeof got === "string") return true;
+  toast(said(got), "err", 6000);
+  return false;
 }
 
 /** This person's conversations and settings, kept in their account as well as here, from now on (sync.js). */
@@ -2825,6 +2892,7 @@ function checkTasks() {
 /** A task of 小道's run now, as the turn of a conversation of its own: claimed first (the person's other devices then
  * leave its slot alone), its run recorded after.  @param {any} task */
 async function runTask(task) {
+  if (account.state === "guest") return; // 小道's tasks are a signed-in person's
   if (S.running) return toast(T("请等当前回答结束后再运行任务"));
   if (needsKey()) {
     toast(T`请先为 ${ASSISTANT} 配置底层模型的 API Key`);

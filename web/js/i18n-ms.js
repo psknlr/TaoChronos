@@ -1799,4 +1799,13 @@ export default {
   "导出…": "Eksport…",
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Ulasan saintifik: daripada persoalan kajian kepada ulasan yang disokong bukti",
   "科研综述": "Ulasan saintifik",
+  // a guest's one question (docs/adr/0045-a-guests-first-question.md)
+  "正在确认你不是机器人…": "Memastikan anda bukan robot…",
+  "注册并登录后即可继续提问，这个对话也会保存到你的账户。": "Daftar dan log masuk untuk terus bertanya; sembang ini juga akan disimpan dalam akaun anda.",
+  "无需注册，你可以先问一个问题；之后请注册并登录，继续提问。": "Anda boleh bertanya satu soalan tanpa mendaftar; selepas itu, daftar dan log masuk untuk terus bertanya.",
+  "登录 / 注册": "Log masuk / Daftar",
+  "你已经问过一个免费问题了：注册并登录后即可继续提问。": "Anda sudah bertanya soalan percuma anda: daftar dan log masuk untuk terus bertanya.",
+  "注册并登录后即可提问。": "Daftar dan log masuk untuk bertanya.",
+  "访客只能问一个问题：注册并登录后即可继续提问。": "Pelawat hanya boleh bertanya satu soalan: daftar dan log masuk untuk terus bertanya.",
+  "暂不登录": "Bukan sekarang",
 };

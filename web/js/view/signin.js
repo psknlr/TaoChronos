@@ -71,8 +71,9 @@ function field(/** @type {string} */ label, /** @type {Record<string, any>} */ a
 }
 
 /**
- * The sign-in screen, over the page, until its reader is signed in: resolves with who they are (account.me).
- * @param {{ note?: string }} [opts]  a word to show first (a session that ended)
+ * The sign-in screen, over the page, until its reader is signed in: resolves with who they are (account.me) — or, for a
+ * guest who chose "not now" (`later`: docs/adr/0045-a-guests-first-question.md), with null.
+ * @param {{ note?: string, later?: boolean }} [opts]  a word to show first (a session that ended, a guest's question asked)
  * @returns {Promise<acct.Me | null>}
  */
 export function showSignIn(opts = {}) {
@@ -107,7 +108,12 @@ export function showSignIn(opts = {}) {
         h("h1#signin-title.signin-title", title),
         ...parts,
         status,
-        h("p.signin-foot", T("同一个账户也用于开发者控制台 console.impf.ai。登录后，你的对话保存在账户中，换个浏览器也能接着用；涉及你自己的资料或健康的对话只留在本机。")));
+        h("p.signin-foot", T("同一个账户也用于开发者控制台 console.impf.ai。登录后，你的对话保存在账户中，换个浏览器也能接着用；涉及你自己的资料或健康的对话只留在本机。")),
+        opts.later ? h("button.btn-ghost.signin-later", { type: "button", onclick: () => {
+          root.remove();
+          if (app) app.inert = false;
+          resolve(null);
+        } }, T("暂不登录")) : null);
       show(opts.note || "", opts.note ? "note" : "");
       opts.note = "";
       card.querySelector("input")?.focus();

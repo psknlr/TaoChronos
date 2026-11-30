@@ -438,7 +438,7 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     if (s) note(s, route, 429);
     return json({ error: "请求太频繁，请稍候再试", rate_limited: true }, 429, { ...cors, "Retry-After": "60" });
   }
-  if (accountsOn(env) && !(await ownersCheck(request, url, env))) {
+  if (accountsOn(env) && !(await ownersCheck(request, url, env)) && !openToGuests(request, url, env)) {
     // a guest asking their one question (docs/adr/0045-a-guests-first-question.md): the corpus read and called for it,
     // with the guest's pass the console signed — otherwise a signed-in person's
     const guest = await guestOf(request, url, env, deps);
@@ -515,16 +515,21 @@ async function ownersCheck(request, url, env) {
   return (url.pathname === "/api/info" || url.pathname === "/api/call") && bearerOk(request, env.LOG_EXPORT_TOKEN || "");
 }
 
-/** What a guest's pass opens (docs/adr/0045-a-guests-first-question.md): the corpus read and called for one question — no
- * research run, no session of one, no person's data. */
-const GUEST_ROUTES = new Set(["GET /api/info", "GET /api/catalog", "GET /api/passage", "POST /api/call"]);
+/** What a guest's pass opens (docs/adr/0045-a-guests-first-question.md): the corpus read and called for one question —
+ * its tools, its research run — never a person's data. */
+const GUEST_ROUTE = /^(?:GET \/api\/(?:info|catalog|passage|research\/[A-Za-z0-9_.:-]{1,100}|session\/[A-Za-z0-9_.:-]{1,100})|POST \/api\/(?:call|research|research\/[A-Za-z0-9_.:-]{1,100}\/(?:cancel|resume)))$/;
+
+const guestsOn = (env) => String(env.GUESTS ?? "on").trim().toLowerCase() !== "off";
+
+/** Where guests may ask, the corpus's description answers anyone: a guest's page starts with it, before it has a pass. */
+const openToGuests = (request, url, env) => guestsOn(env) && request.method === "GET" && url.pathname === "/api/info";
 
 /** The guest a request's guest's pass names, on a route it opens (null: none — the request is then a person's to make;
  * GUESTS "off": guests' passes open nothing here), or the answer that says the site cannot check one now (503: the
  * console's key cannot be had — the site's failure, not a guest refused). */
 async function guestOf(request, url, env, deps) {
   const text = request.headers.get("X-Tao-Guest");
-  if (!text || String(env.GUESTS ?? "on").trim().toLowerCase() === "off" || !GUEST_ROUTES.has(`${request.method} ${url.pathname}`)) return null;
+  if (!text || !guestsOn(env) || !GUEST_ROUTE.test(`${request.method} ${url.pathname}`)) return null;
   try {
     return await passHolder(text, "guest", async () => (deps.passKey ? deps.passKey() : consolePassKey(env)), deps.now ? deps.now() : Date.now());
   } catch (err) {

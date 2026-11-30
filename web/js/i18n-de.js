@@ -1795,4 +1795,13 @@ export default {
   "导出…": "Exportieren…",
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Übersichtsarbeit: von der Forschungsfrage zur evidenzgestützten Übersichtsarbeit",
   "科研综述": "Übersichtsarbeit",
+  // a guest's one question (docs/adr/0045-a-guests-first-question.md)
+  "正在确认你不是机器人…": "Wir prüfen, dass Sie kein Roboter sind …",
+  "注册并登录后即可继续提问，这个对话也会保存到你的账户。": "Registrieren Sie sich und melden Sie sich an, um weiter zu fragen – dieser Chat wird auch in Ihrem Konto gespeichert.",
+  "无需注册，你可以先问一个问题；之后请注册并登录，继续提问。": "Sie können eine Frage ohne Registrierung stellen; danach registrieren Sie sich und melden sich an, um weiter zu fragen.",
+  "登录 / 注册": "Anmelden / Registrieren",
+  "你已经问过一个免费问题了：注册并登录后即可继续提问。": "Sie haben Ihre kostenlose Frage bereits gestellt: Registrieren Sie sich und melden Sie sich an, um weiter zu fragen.",
+  "注册并登录后即可提问。": "Registrieren Sie sich und melden Sie sich an, um Fragen zu stellen.",
+  "访客只能问一个问题：注册并登录后即可继续提问。": "Als Gast können Sie nur eine Frage stellen: Registrieren Sie sich und melden Sie sich an, um weiter zu fragen.",
+  "暂不登录": "Nicht jetzt",
 };

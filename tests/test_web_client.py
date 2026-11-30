@@ -5347,12 +5347,16 @@ class _FakeSite:
     """The site's Worker and the console's accounts behind it, as the page sees them on chat.impf.ai (cloud/site/src/
     account.js; the console's /auth/* and /account/*): registration with a code and a password, sign-in with either, the
     session per browser (``attach``: one browser's routes), the pass for the relay, the corpus for signed-in people only,
-    and each person's own data (/api/me/…: newest wins, tombstones, a cursor)."""
+    and each person's own data (/api/me/…: newest wins, tombstones, a cursor).  With ``guest``, a visitor's one question
+    before they register (docs/adr/0045-a-guests-first-question.md): a guest's pass (/auth/guest), the corpus answering
+    its question with it, and the corpus's description answering anyone."""
 
     CODE = "246810"
 
-    def __init__(self, relay) -> None:
+    def __init__(self, relay, guest: bool = False) -> None:
         self.relay = relay
+        self.guest = guest
+        self.guest_api: list[str] = []      # the corpus asked with a guest's pass
         self.people: dict[str, dict] = {}  # address → {user, address, password}
         self.flows: dict[str, dict] = {}
         self.grants: dict[str, str] = {}
@@ -5385,7 +5389,15 @@ class _FakeSite:
         now = int(time.time() * 1000)
         say = lambda data, status=200: self._answer(route, data, status)  # noqa: E731
         if path == "/auth/config":
-            return say({"registration": "open", "turnstile": None, "rp_id": "127.0.0.1", "password": {"least": 15, "most": 128}})
+            return say({"registration": "open", "turnstile": None, "rp_id": "127.0.0.1", "password": {"least": 15, "most": 128},
+                        **({"guest": True} if self.guest else {})})
+        if path == "/auth/guest":
+            if not self.guest:
+                return say({"error": "guests_off"}, 404)
+            until = now // 1000 + 1800
+            token = f"tg1.gst_{len(self.relay.guest_passes) + 1:026d}.{until}.{'G' * 86}"
+            self.relay.guest_passes.add(token)
+            return say({"pass": token, "expires": until, "seconds": 1800})
         if path == "/auth/me":
             if not state["user"]:
                 return say({"error": "session"}, 401)
@@ -5448,6 +5460,17 @@ class _FakeSite:
 
         url = urlsplit(req.url)
         if not state["user"]:
+            # what the site's gate stands before: its corpus and a person's data (cloud/site/src/site.js); its activity
+            # ledger, and what it does not serve at all, are answered before it
+            gated = url.path.startswith("/api/me/") or any(url.path == c or url.path.startswith(c + "/") for c in (
+                "/api/info", "/api/catalog", "/api/passage", "/api/call", "/api/research", "/api/session"))
+            if self.guest and not gated:
+                return route.continue_()
+            if self.guest and req.method == "GET" and url.path == "/api/info":  # where guests may ask: anyone's
+                return route.continue_()
+            if self.guest and req.headers.get("x-tao-guest", "") in self.relay.guest_passes and not url.path.startswith("/api/me/"):
+                self.guest_api.append(url.path)
+                return route.continue_()
             self.before_sign_in.append(url.path)
             return self._answer(route, {"error": "请先登录", "sign_in": True}, 401)
         if not url.path.startswith("/api/me/"):
@@ -5662,6 +5685,115 @@ def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_acc
             assert not site.items.get("usr_" + "9" * 26) and not site.unnamed
             assert not errors2, errors2
             ctx2.close()
+            browser.close()
+    finally:
+        srv.shutdown()
+        relay.shutdown()
+        mock.shutdown()
+
+
+def test_a_guest_asks_one_question_and_registers_to_ask_the_next(tmp_path):
+    """Where the site takes guests (docs/adr/0045-a-guests-first-question.md): a visitor who has not registered reads the
+    page and asks one question — its calls carry a guest's pass to the relay and to the corpus —; the next question opens
+    the sign-in screen and is not sent, and "not now" leaves them to read on with what they typed kept; registering from
+    the note brings the page back as theirs, with the guest's conversation offered into their account."""
+    exe = _chromium()
+    if exe is None:
+        pytest.skip("playwright is not installed")
+    from playwright.sync_api import Error, sync_playwright
+
+    from taochronos.chat import ChatRuntime
+    from taochronos.chat.server import ChatServer
+    from web_mock import MockProvider, MockRelay
+
+    mock = MockProvider().start()
+    relay = MockRelay(mock.base_url, accounts=True, guests=True, activity=True).start()
+    web = tmp_path / "web"
+    _published(web, relay.url)
+    rt = ChatRuntime.create("full-discovery", kind="server", ephemeral=True, data_dir=tmp_path / "data")
+    srv = ChatServer(("127.0.0.1", 0), rt, web_root=web, home=ROOT)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    site = _FakeSite(relay, guest=True)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    consent = {"v": 1, "logs": False, "at": "2026-09-28T00:00:00Z"}
+    words = "桂枝汤与麻黄汤的区别在于有汗无汗"
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(**({"executable_path": exe} if exe else {}))
+            except Error as exc:
+                pytest.skip(f"no Chromium for Playwright: {exc}")
+            ctx = browser.new_context(viewport={"width": 1280, "height": 860}, locale="zh-CN")
+            ctx.add_init_script(f"localStorage.setItem('tc.consent', {json.dumps(json.dumps(consent))});")
+            site.attach(ctx)
+            page = ctx.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("dialog", lambda d: d.accept())
+            page.goto(url)
+            # a guest: the page, not the sign-in screen, and the one question they may ask
+            page.wait_for_selector("#guest .guest-text", timeout=15000)
+            page.wait_for_timeout(1500)  # what the page asks as it starts: none of it opens the sign-in screen
+            assert page.query_selector("#signin") is None
+            assert "先问一个问题" in page.inner_text("#guest")
+            assert not page.evaluate("document.getElementById('app').inert")
+            page.wait_for_selector(".runtime-pill .dot.ok", timeout=30000)
+            # the one question: each of its calls carries the guest's pass, to the relay and to the corpus
+            page.fill("#input", "桂枝汤主治什么？请给出原文。")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".msg.assistant .verify-bar", timeout=60000)
+            assert relay.chat and all(c["headers"].get("X-Tao-Guest") in relay.guest_passes for c in relay.chat)
+            assert len(relay.guest_passes) == 1 and not relay.refused, relay.refused
+            assert site.guest_api and not site.before_sign_in, (site.guest_api, site.before_sign_in)
+            assert page.evaluate("localStorage.getItem('tc.guest')") == "asked"
+            assert "注册并登录后即可继续提问" in page.inner_text("#guest")
+            # the next question: the sign-in screen — nothing sent, what was typed kept
+            asked = len(relay.chat)
+            page.fill("#input", "麻黄汤又主治什么？")
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#signin .signin-form", timeout=15000)
+            assert "已经问过一个免费问题" in page.inner_text("#signin .signin-status")
+            assert len(relay.chat) == asked
+            # not now: the screen goes, the answer is there to read, the question still typed
+            page.click("#signin .signin-later")
+            page.wait_for_selector("#signin", state="detached", timeout=10000)
+            assert page.input_value("#input") == "麻黄汤又主治什么？"
+            assert not page.evaluate("document.getElementById('app').inert")
+            assert page.query_selector(".msg.assistant .verify-bar") is not None
+            # registering from the note: the page starts again as the person's, the guest's conversation offered to them
+            page.click("#guest .guest-signin")
+            page.wait_for_selector("#signin .signin-form", timeout=15000)
+            page.click("#signin [role=tab]:has-text('注册')")
+            page.fill("#signin input[type=email]", "guest@example.org")
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin input[autocomplete=one-time-code]", timeout=10000)
+            page.fill("#signin input[autocomplete=one-time-code]", _FakeSite.CODE)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("#signin input[autocomplete=new-password]", timeout=10000)
+            fields = page.locator("#signin input[autocomplete=new-password]")
+            fields.nth(0).fill(words)
+            fields.nth(1).fill(words)
+            page.click("#signin .signin-submit")
+            page.wait_for_selector("dialog[open] .modal.consent", timeout=20000)
+            user = site.people["guest@example.org"]["user"]
+            page.click("dialog[open] .btn:not(.secondary)")
+            end = time.time() + 20
+            while time.time() < end and not any(k[0] == "conversation" for k in site.items.get(user, {})):
+                page.wait_for_timeout(200)
+            [(_, cid)] = [k for k in site.items[user] if k[0] == "conversation"]
+            assert "桂枝汤" in json.loads(site.items[user][("conversation", cid)]["body"])["messages"][0]["text"]
+            assert page.query_selector("#guest") is None, "signed in: no guest's note"
+            # and the question they had typed now goes, with their pass (a conversation of its own: the page started again)
+            page.wait_for_selector(".runtime-pill .dot.ok", timeout=30000)
+            page.fill("#input", "麻黄汤又主治什么？")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".msg.assistant .verify-bar", timeout=60000)
+            end = time.time() + 20
+            while time.time() < end and not any(c["headers"].get("X-Tao-Account") in relay.passes for c in relay.chat[asked:]):
+                page.wait_for_timeout(200)
+            assert any(c["headers"].get("X-Tao-Account") in relay.passes for c in relay.chat[asked:])
+            assert not any(c["headers"].get("X-Tao-Guest") for c in relay.chat[asked:]), "a person's question carries no guest's pass"
+            assert not errors, errors
             browser.close()
     finally:
         srv.shutdown()
