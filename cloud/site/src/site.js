@@ -515,9 +515,9 @@ async function ownersCheck(request, url, env) {
   return (url.pathname === "/api/info" || url.pathname === "/api/call") && bearerOk(request, env.LOG_EXPORT_TOKEN || "");
 }
 
-/** What a guest's pass opens (docs/adr/0045-a-guests-first-question.md): the corpus read and called for one question —
- * its tools, its research run — never a person's data. */
-const GUEST_ROUTE = /^(?:GET \/api\/(?:info|catalog|passage|research\/[A-Za-z0-9_.:-]{1,100}|session\/[A-Za-z0-9_.:-]{1,100})|POST \/api\/(?:call|research|research\/[A-Za-z0-9_.:-]{1,100}\/(?:cancel|resume)))$/;
+/** What a guest's pass opens (docs/adr/0045-a-guests-first-question.md): the corpus read and called for one question's
+ * tools — no research run (a queue all share, which a pass taken for no question could fill), never a person's data. */
+const GUEST_ROUTE = /^(?:GET \/api\/(?:info|catalog|passage)|POST \/api\/call)$/;
 
 const guestsOn = (env) => String(env.GUESTS ?? "on").trim().toLowerCase() !== "off";
 

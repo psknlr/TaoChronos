@@ -599,6 +599,9 @@ async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
   const release = hold(msg.id); // a page opened meanwhile leaves the turn to this one (settleCalls)
   renderComposer();
   const provider = activeProvider(S.settings);
+  // a guest's one question is the default model's, whatever the service offers besides (docs/adr/0045-…): it takes no
+  // other model's question of a guest
+  if (account.state === "guest" && provider.relay && S.relay?.model) provider.model = S.relay.model;
   // the default service by its own model names only (Tao-R1, or the second model it offers by its public name)
   msg.model = provider.relay ? provider.model || ASSISTANT : provider.model;
   if (provider.relay && provider.model && provider.model !== ASSISTANT) msg.publicModel = true; // a name the service gave: kept (publicConversation)
@@ -640,8 +643,10 @@ async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
     const catalog = runtime === NO_RUNTIME ? { tools: [] } : await (diet ? getCatalog(S.settings.toolMode).catch(() => ({ tools: [] }))
       : getCatalog(task ? "all" : S.settings.toolMode));
     // a diet conversation: its own tools, run in this page, and the corpus search to quote a classic
-    const tools = diet ? [...DIET_TOOLS, ...toolDefs(catalog).filter((t) => DIET_CLASSICS.test(t.name))]
-      : task ? toolDefs({ tools: catalog.tools.filter((t) => allowTool(task, t.name, t.family)) }) : toolDefs(catalog);
+    const tools = (diet ? [...DIET_TOOLS, ...toolDefs(catalog).filter((t) => DIET_CLASSICS.test(t.name))]
+      : task ? toolDefs({ tools: catalog.tools.filter((t) => allowTool(task, t.name, t.family)) }) : toolDefs(catalog))
+      // a guest's question: the corpus's tools, not a research run — the site runs none for a guest (docs/adr/0045-…)
+      .filter((t) => account.state !== "guest" || t.name !== "taochronos_research");
     if (!diet && !task && (S.data.list.length || personal(conv))) { // the 我的资料 tools, while there is data to read
       for (const t of await mydataDefs()) if (!tools.some((x) => x.name === t.name)) tools.push({ name: t.name, description: t.description, parameters: t.parameters });
     }
@@ -2653,8 +2658,8 @@ let signingIn = null;
  * the same person carries on where they were; another starts the page again as theirs. */
 function signInAgain() {
   if (account.state === "none" || signingIn) return;
-  // a guest: their one question is asked, or the site would not take it — registering lets them go on
-  if (account.state === "guest") return void guestSignIn();
+  // a guest: their one question is asked, or the relay or the site would not take it — registering lets them go on
+  if (account.state === "guest") return void guestSignIn(T("注册并登录后即可继续提问，这个对话也会保存到你的账户。"));
   signingIn = (async () => {
     const was = account.me?.user;
     // still this person (a pass that had ended, asked for again): nothing else to do

@@ -144,6 +144,15 @@ export function unreachable(url) {
 /** @param {string} token @returns {Record<string, string>} */
 const tokenHeaders = (token) => (token ? { "X-TC-Token": token } : {});
 
+/** Is `url` this page's own origin (the site's server, as `""` or its full address)? @param {string | undefined} url */
+function sameOrigin(url) {
+  try {
+    return typeof location !== "undefined" && new URL(url || "/", location.href).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+
 /** Is a TaoChronos server answering at `url`?  A quick look: the page uses the browser runtime when none answers.
  * @param {string} url */
 export async function probeServer(url, token = "", timeout = 2500) {
@@ -469,8 +478,9 @@ export class ServerRuntime {
     if (outer?.aborted) ctl.abort();
     else outer?.addEventListener("abort", stop, { once: true });
     try {
-      // a guest's one question carries their pass to the site's corpus (account.js; docs/adr/0045-a-guests-first-question.md)
-      const guest = guestNow();
+      // a guest's one question carries their pass to the site's own corpus — this page's origin's, no other server's
+      // (account.js; docs/adr/0045-a-guests-first-question.md)
+      const guest = sameOrigin(this.url) ? guestNow() : null;
       const r = await until(fetch(this.url + path, { ...init, headers: { ...tokenHeaders(this.token), ...(guest ? { "X-Tao-Guest": guest } : {}),
         ...(init.headers || {}) }, signal: ctl.signal }), ctl.signal);
       const j = await until(r.json(), ctl.signal).catch((err) => { if (ctl.signal.aborted) throw err; return {}; });

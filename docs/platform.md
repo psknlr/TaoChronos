@@ -893,9 +893,10 @@ made on the console), ask a question, open the page in another browser and sign 
 | `cloud/site/wrangler.toml` | `ACCOUNTS` | `required` (default), `off` | `off`: the site serves everyone again, its `/auth/*` and `/api/me/*` answer 404 (the page then asks nobody to sign in) |
 | `relay/wrangler.toml` | `ACCOUNTS` | `required` (default), `off` | `off`: the relay counts by address again.  Turn both off together: a page whose site has no accounts cannot get a pass |
 | `cloud/console/wrangler.toml` | `CONSOLE_ORIGIN` | the origins, comma-separated | chat.impf.ai must stay among them while the site signs in through the console |
-| `cloud/console/wrangler.toml`, `cloud/site/wrangler.toml`, `relay/wrangler.toml` | `GUESTS` | `on` (default), `off` | a visitor's one question before they register ([ADR 0045](adr/0045-a-guests-first-question.md)); `off` on any of the three closes it there |
+| `cloud/console/wrangler.toml`, `cloud/site/wrangler.toml`, `relay/wrangler.toml` | `GUESTS` | `on` (default), `off` | a visitor's one question before they register ([ADR 0045](adr/0045-a-guests-first-question.md)); `off` on any of the three closes it there.  The console's deploy turns its own off while Turnstile is not set (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET`): a guest's pass is given only behind Turnstile |
 | `relay/wrangler.toml` | `GUEST_QUESTIONS_PER_NETWORK`, `GUEST_QUESTIONS_PER_DAY` | `1`, `200` | guests' questions a network a day, and all guests' a day (0: no guests) |
 | `relay/wrangler.toml` | `GUEST_CALLS_PER_QUESTION`, `GUEST_TOKENS_PER_QUESTION` | `40`, `800000` | what a guest's one question may spend (0: no guests) |
+| `relay/wrangler.toml` | `GUEST_CALLS_PER_DAY`, `GUEST_TOKENS_PER_DAY` | `2000`, `40000000` | all guests' model calls and tokens a day, counted apart from signed-in people's (0: no guests) |
 
 A password's rules and limits are the console's (9.4: `PASSWORD_*`, `FRESH_MINUTES`).  A person's data: at most
 8 MiB a conversation, 256 MiB and 5000 items in all, 64 KiB of settings, a deletion remembered 180 days

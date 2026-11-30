@@ -328,16 +328,15 @@ test("a guest's pass opens the corpus for one question â€” its reads and calls â
   const until = Math.floor(T0 / 1000) + 1800;
   const pass = await p.guest(GUEST, until);
   const as_guest = (extra = {}) => ({ headers: { ...PAGE_FETCH, "X-Tao-Guest": pass, ...extra } });
-  for (const path of ["/api/info", "/api/catalog", "/api/passage?id=x", "/api/research/job_1", "/api/session/s_1"]) {
-    assert.equal((await s.call(path, as_guest())).status, 200, path);
-  }
-  for (const path of ["/api/call", "/api/research", "/api/research/job_1/cancel"]) {
-    assert.equal((await s.call(path, { method: "POST", body: "{}", ...as_guest({ "Content-Type": "application/json" }) })).status, 200, path);
-  }
+  for (const path of ["/api/info", "/api/catalog", "/api/passage?id=x"]) assert.equal((await s.call(path, as_guest())).status, 200, path);
+  assert.equal((await s.call("/api/call", { method: "POST", body: "{}", ...as_guest({ "Content-Type": "application/json" }) })).status, 200);
   assert.equal(s.console.seen.length, 0, "no session was asked of the console");
   assert.equal(s.corpus.at(-1).headers["x-tao-guest"], undefined, "the pass does not reach the corpus");
-  // a person's own data: never a guest's
-  assert.equal((await s.call("/api/me/sync", as_guest())).status, 401);
+  // a research run (a queue all share) and a person's own data: never a guest's
+  for (const path of ["/api/research", "/api/research/job_1/cancel"]) {
+    assert.equal((await s.call(path, { method: "POST", body: "{}", ...as_guest({ "Content-Type": "application/json" }) })).status, 401, path);
+  }
+  for (const path of ["/api/research/job_1", "/api/session/s_1", "/api/me/sync"]) assert.equal((await s.call(path, as_guest())).status, 401, path);
   // the corpus's description answers anyone where guests may ask (a guest's page starts with it, before it has a pass);
   // nothing else does
   assert.equal((await s.call("/api/info", { headers: PAGE_FETCH })).status, 200);

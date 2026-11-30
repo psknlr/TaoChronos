@@ -27,6 +27,14 @@ if [ "${CONSOLE_REGISTRATION:-}" = "open" ]; then
     echo "::warning::CONSOLE_REGISTRATION is open but Turnstile is not set (TURNSTILE_SITE_KEY, TURNSTILE_SECRET): registration stays closed"
   fi
 fi
+# a guest's one question on the website (docs/adr/0045-a-guests-first-question.md) only with Turnstile before its pass:
+# without it, any script could take guests' passes as fast as the console signs them
+if [ "$turnstile_on" = 1 ]; then
+  echo "guests: on"
+else
+  sed -i 's/^GUESTS = "on"$/GUESTS = "off"/' wrangler.deploy.toml
+  echo "::warning::Turnstile is not set (TURNSTILE_SITE_KEY, TURNSTILE_SECRET): no guest's question (GUESTS off)"
+fi
 if [[ "${CONSOLE_TRIAL_CREDITS:-}" =~ ^[0-9]{1,9}$ ]]; then
   sed -i "s/^TRIAL_CREDITS = \"0\"$/TRIAL_CREDITS = \"$CONSOLE_TRIAL_CREDITS\"/" wrangler.deploy.toml
 fi

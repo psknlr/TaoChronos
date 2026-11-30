@@ -442,7 +442,8 @@ that no script reads, and the page asks its own origin (`web/js/account.js`).
   then the visitor has the page as a guest's and may ask **one question** without registering.  It passes Turnstile's
   check (mostly unseen), takes a guest's pass (`POST /auth/guest`, half an hour) and carries it to the relay
   (`X-Tao-Guest`) and the site's corpus; the browser keeps that it was asked (`tc.guest`), and the relay counts it — one a
-  pass, one a network a day, two hundred guests' a day.  The next question opens the sign-in screen (its "not now" lets
+  pass, one a network a day, two hundred guests' a day.  It is the default model's question, with the corpus's tools but
+  no research run (a signed-in person's).  The next question opens the sign-in screen (its "not now" lets
   them read on, what they typed kept); registering or signing in starts the page again as theirs, with the guest's
   conversation offered into their account.  `/auth/me` answered otherwise — a static host's 404, `taochronos serve` — means no
   accounts: the page is what it always was, its data the browser's own.

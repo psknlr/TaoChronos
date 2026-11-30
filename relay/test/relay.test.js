@@ -2002,3 +2002,52 @@ test("the guest's pass the console's Rust signs is the one this relay reads (one
   const after = relay({ env: GUEST_ENV, passKey: async () => key, now: () => 1_795_900_000_000 });
   assert.equal((await after.call("/v1/chat/completions", ASK({ "X-Tao-Guest": GUEST_PASS }))).status, 401, "its time passed");
 });
+
+test("a client's own name for a turn makes no second pass's question the first's: the network counts passes", async () => {
+  const c = await console2();
+  const r = relay({ env: GUEST_ENV, passKey: async () => c.key, now: NOON });
+  const until = Math.floor(NOON() / 1000) + 1800;
+  const ask = async (guest, headers) => {
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Guest": await guestPass(c, guest, until), "CF-Connecting-IP": "203.0.113.20", ...headers }));
+    await res.text();
+    return res.status;
+  };
+  assert.equal(await ask(GUEST, { "X-Tao-Turn": "same" }), 200);
+  assert.equal(await ask(GUEST2, { "X-Tao-Turn": "same" }), 401, "another pass, the same turn's name, the same network");
+  assert.equal(await ask("gst_" + "e".repeat(26), {}), 401, "another pass, no turn named (the same question's text)");
+});
+
+test("guests' calls are counted apart: they never spend what signed-in people share, and their own day's are bounded", async () => {
+  const c = await console2();
+  const until = Math.floor(NOON() / 1000) + 1800;
+  const r = relay({ env: { ...GUEST_ENV, TOTAL_PER_DAY: "2", GUEST_CALLS_PER_DAY: "3" }, passKey: async () => c.key, now: NOON });
+  const guest = async (pass, ip, turn) => {
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Guest": pass, "X-Tao-Turn": turn, "CF-Connecting-IP": ip }));
+    const text = await res.text();
+    return res.status === 200 ? 200 : `${res.status} ${JSON.parse(text).error.type}`;
+  };
+  const one = await guestPass(c, GUEST, until);
+  assert.equal(await guest(one, "203.0.113.30", "a"), 200);
+  assert.equal(await guest(one, "203.0.113.30", "a"), 200);
+  assert.equal(await guest(one, "203.0.113.30", "a"), 200, "past the service's total of two: a guest's calls are not counted in it");
+  assert.equal(await guest(await guestPass(c, GUEST2, until), "198.51.100.30", "b"), "401 sign_in", "all guests' three calls of the day spent");
+  for (const user of [PERSON, OTHER]) {
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": await c.pass(user, until) }));
+    await res.text();
+    assert.equal(res.status, 200, "signed-in people's two of the day are theirs");
+  }
+});
+
+test("a guest whose network changes as they read on is not stopped mid-answer, nor is the new network's question spent", async () => {
+  const c = await console2();
+  const until = Math.floor(NOON() / 1000) + 1800;
+  const r = relay({ env: GUEST_ENV, passKey: async () => c.key, now: NOON });
+  const call = async (guest, ip, turn) => {
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Guest": await guestPass(c, guest, until), "X-Tao-Turn": turn, "CF-Connecting-IP": ip }));
+    await res.text();
+    return res.status;
+  };
+  assert.equal(await call(GUEST, "203.0.113.40", "q"), 200, "the question, from home");
+  assert.equal(await call(GUEST, "198.51.100.40", "q"), 200, "a round of it, from the phone's network");
+  assert.equal(await call(GUEST2, "198.51.100.40", "q2"), 200, "that network's own guest question is still there");
+});

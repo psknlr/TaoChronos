@@ -143,14 +143,17 @@ export const DEFAULTS = {
   ACCOUNTS: "off",
   // a guest's one question, where sign-in is required (docs/adr/0045-a-guests-first-question.md): a guest's pass
   // (X-Tao-Guest) lets one question of the default model through — one a pass; GUEST_QUESTIONS_PER_NETWORK a network
-  // (an IPv4 address, an IPv6 /64) a day, whoever asks from it; GUEST_QUESTIONS_PER_DAY all guests together; and that
-  // one question's model calls and tokens at most (its tool rounds: a person's day is not a guest's).  "off", or any
+  // (an IPv4 address, an IPv6 /64) a day, whoever asks from it; GUEST_QUESTIONS_PER_DAY all guests together; that one
+  // question's model calls and tokens at most (its tool rounds: a person's day is not a guest's); and all guests' calls
+  // and tokens of the day, counted apart from signed-in people's — guests never spend what they share.  "off", or any
   // of these 0: none
   GUESTS: "on",
   GUEST_QUESTIONS_PER_NETWORK: "1",
   GUEST_QUESTIONS_PER_DAY: "200",
   GUEST_CALLS_PER_QUESTION: "40",
   GUEST_TOKENS_PER_QUESTION: "800000",
+  GUEST_CALLS_PER_DAY: "2000",
+  GUEST_TOKENS_PER_DAY: "40000000",
 };
 
 export function config(env = {}) {
@@ -208,9 +211,10 @@ export function config(env = {}) {
     // a guest's one question: only where sign-in is required (elsewhere anyone the origins allow may ask), and none
     // when any of its bounds is 0 (in the counters, a bound of 0 would be none at all)
     guests: ((g) => (String(get("ACCOUNTS")).trim().toLowerCase() === "required" && Boolean(env.CONSOLE) && String(get("GUESTS")).trim().toLowerCase() !== "off"
-      && g.perNetwork > 0 && g.total > 0 && g.calls > 0 && g.tokens > 0 ? g : null))({
+      && Object.values(g).every((v) => v > 0) ? g : null))({
       perNetwork: Math.floor(num("GUEST_QUESTIONS_PER_NETWORK")) || 0, total: Math.floor(num("GUEST_QUESTIONS_PER_DAY")) || 0,
-      calls: Math.floor(num("GUEST_CALLS_PER_QUESTION")) || 0, tokens: Math.floor(num("GUEST_TOKENS_PER_QUESTION")) || 0 }),
+      calls: Math.floor(num("GUEST_CALLS_PER_QUESTION")) || 0, tokens: Math.floor(num("GUEST_TOKENS_PER_QUESTION")) || 0,
+      callsTotal: Math.floor(num("GUEST_CALLS_PER_DAY")) || 0, tokensTotal: Math.floor(num("GUEST_TOKENS_PER_DAY")) || 0 }),
   };
 }
 
@@ -613,8 +617,10 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   const noReasoning = body.thinking?.type === "disabled";
 
   const who = await caller(request, deps.now(), A?.account, A?.guest);
-  // a guest's one question: counted by their pass and by their network, and among all guests' of the day
+  // a guest's one question: counted by their pass and by their network, and among all guests' of the day; their calls
+  // and tokens of a kind of their own, apart from what signed-in people share
   const guestQuestions = A?.guest ? await guestLimits(request, body.messages, who, cfg, deps.now()) : null;
+  const kind = guestQuestions ? "guest" : "chat";
   // tokens charged now from the request's size (about three bytes a token), reconciled when the answer's usage is known
   const reserve = Math.ceil(raw.length / 3);
   let gate;
@@ -622,9 +628,11 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
     // the call is counted with the gate's round trip for the owner's daily counts (security/usage.js): its day, its place,
     // and whether it is a question or a tool round of one
     const usage = s ? { day: usageDay(deps.now(), usageConfig(env).offset), ...place(s.fp), turn: Boolean(shape?.turn) } : null;
-    // a guest's calls and tokens are their one question's, under the day's totals of everyone's
-    const limits = guestQuestions ? { ...cfg.chat, perDay: cfg.guests.calls, tokensPerDay: cfg.guests.tokens } : cfg.chat;
-    gate = await deps.gate({ who, kind: "chat", limits, fp: s?.fp, a, shape, cfg: s?.cfg, reserve, usage,
+    // a guest's calls and tokens are their one question's, under all guests' of the day
+    const limits = guestQuestions
+      ? { perMinute: cfg.chat.perMinute, perDay: cfg.guests.calls, total: cfg.guests.callsTotal, tokensPerDay: cfg.guests.tokens, totalTokens: cfg.guests.tokensTotal }
+      : cfg.chat;
+    gate = await deps.gate({ who, kind, limits, fp: s?.fp, a, shape, cfg: s?.cfg, reserve, usage,
       ...(guestQuestions ? { question: guestQuestions } : {}),
       activity: await activityOf(request, A, { who, messages: body.messages, model: cfg.publicModel }) });
   } catch (err) {
@@ -640,7 +648,7 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   // what was reserved; an answer that never reports stays charged its reserve)
   const spend = (usage) => {
     const tokens = (Number(usage?.prompt_tokens) || 0) + (Number(usage?.completion_tokens) || 0);
-    if (tokens > 0) deps.defer(deps.spend(who, "chat", tokens - (gate.reserved || 0)));
+    if (tokens > 0) deps.defer(deps.spend(who, kind, tokens - (gate.reserved || 0)));
   };
 
   return relayed({ url: `${cfg.upstream}/chat/completions`, key: env.MINIMAX_API_KEY, payload, request, cors, view: cfg, spend, noReasoning, deps,
@@ -1056,19 +1064,23 @@ const GUEST_REFUSALS = {
   no_question: "访客只能问一个问题：注册并登录道乃久后即可继续提问",
   day: "访客的这个问题用量已到上限：注册并登录道乃久后即可继续",
   tokens: "访客的这个问题用量已到上限：注册并登录道乃久后即可继续",
+  total: "今天的访客免费问题已经用完：注册并登录道乃久后即可继续提问",
+  total_tokens: "今天的访客免费问题已经用完：注册并登录道乃久后即可继续提问",
 };
 
-/** A guest's question, as the counters weigh it (gate.js: each a question of LimiterCore's): one a guest's pass, ever —
- * its pass lives half an hour; GUEST_QUESTIONS_PER_NETWORK a network a day, whoever asks from it; and all guests'
- * questions of the day (GUEST_QUESTIONS_PER_DAY).  A call of the same turn (a tool round, the self-check) is the same
- * question. */
+/** A guest's question, as the counters weigh it (gate.js: each a question of LimiterCore's): one a guest's pass — its
+ * turn, all its rounds (a pass lives half an hour; at 00:00 UTC every day's count starts anew, the network's with it);
+ * among all guests' questions of the day (GUEST_QUESTIONS_PER_DAY); and, when a pass asks its question, one of its
+ * network's GUEST_QUESTIONS_PER_NETWORK of the day — counted by the pass, not by a turn the client names, so that no
+ * client's name for a turn makes a second pass's question the first's; and not asked again for that question's later
+ * rounds, so that a guest whose network changes as they read on is not stopped mid-answer. */
 async function guestLimits(request, messages, who, cfg, now) {
   const q = await questionOf(request, messages);
   const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
   const network = hex(await sha256(`guest-net:${ipKey(ip)}|${day(now)}`)).slice(0, 24);
   return [
     { who, kind: "guest-q", limits: { perDay: 1, total: cfg.guests.total }, id: q.id, turn: q.turn },
-    { who: network, kind: "guest-net-q", limits: { perDay: cfg.guests.perNetwork, total: 0 }, id: q.id, turn: q.turn },
+    { who: network, kind: "guest-net-q", limits: { perDay: cfg.guests.perNetwork, total: 0 }, id: who, turn: q.turn, whenNew: true },
   ];
 }
 

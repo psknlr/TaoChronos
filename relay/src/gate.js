@@ -56,7 +56,12 @@ export async function gateCall(stores, { who, kind, limits, fp, a, shape, status
   if (served && !(fp ? core.wasServed(keys, now) : core.served(who, served, now))) return { ok: false, reason: "not_served", retry: 0, watch: w };
   // a model limited in questions: one question (the second model's), or several each of its own caller (a guest's: theirs,
   // their network's) — all must let the call through, and each is counted once it is let through
-  const asks = (Array.isArray(question) ? question : question ? [question] : []).map((q) => core.question(q.who || who, q, now));
+  // (one marked `whenNew` is asked only when the one before it is a question asked now, not one already counted)
+  const asks = [];
+  for (const q of Array.isArray(question) ? question : question ? [question] : []) {
+    if (q.whenNew && asks.length && !asks.at(-1).commit) continue;
+    asks.push(core.question(q.who || who, q, now));
+  }
   const no = asks.find((q) => !q.ok);
   if (no) return refused(no);
   const gate = core.hit(who, kind, limits, now, reserve);

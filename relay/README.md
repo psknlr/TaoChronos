@@ -35,8 +35,10 @@
 网页先过 Turnstile，再向控制台取一张访客通行证（`POST /auth/guest`；`tg1.<gst_…>.<到期>.<签名>`，同一把密钥、另一段签名文字，半小时），
 随这个问题的每次调用带上 `X-Tao-Guest`。中转只放行默认模型的 `/v1/chat/completions`，一个问题（一轮，含它的工具调用）计一次：每张通行证一个；
 每个网络（IPv4 地址、IPv6 /64）每天 `GUEST_QUESTIONS_PER_NETWORK`（1）个；全体访客每天 `GUEST_QUESTIONS_PER_DAY`（200）个；
-这个问题最多 `GUEST_CALLS_PER_QUESTION`（40）次模型调用、`GUEST_TOKENS_PER_QUESTION`（800000）个 token。超出的一律答 401 `sign_in`，
-网页随即请访客注册登录。`/health` 的 `guests` 说明这些上限；`GUESTS = "off"` 或任一上限为 0 时没有访客问题。
+这个问题最多 `GUEST_CALLS_PER_QUESTION`（40）次模型调用、`GUEST_TOKENS_PER_QUESTION`（800000）个 token；全体访客每天最多
+`GUEST_CALLS_PER_DAY`（2000）次调用、`GUEST_TOKENS_PER_DAY`（40000000）个 token——与已登录的人分开计数，访客用不掉他们的额度。
+超出的一律答 401 `sign_in`，网页随即请访客注册登录。`/health` 的 `guests` 说明这些上限；`GUESTS = "off"` 或任一上限为 0 时没有访客问题。
+控制台没有配置 Turnstile 时，部署会把它的 `GUESTS` 改成 `off`：不发访客通行证。
 
 `ACCOUNTS = "off"`，或没有绑定控制台时，照旧按地址计数：
 

@@ -5694,9 +5694,11 @@ def test_the_site_signs_its_reader_in_and_keeps_their_conversations_in_their_acc
 
 def test_a_guest_asks_one_question_and_registers_to_ask_the_next(tmp_path):
     """Where the site takes guests (docs/adr/0045-a-guests-first-question.md): a visitor who has not registered reads the
-    page and asks one question — its calls carry a guest's pass to the relay and to the corpus —; the next question opens
-    the sign-in screen and is not sent, and "not now" leaves them to read on with what they typed kept; registering from
-    the note brings the page back as theirs, with the guest's conversation offered into their account."""
+    page and asks one question — its calls carry a guest's pass to the relay and to the corpus, ask the default model
+    (while the service offers another by default, which takes no guest's question) and offer it no research run —; the
+    next question opens the sign-in screen and is not sent, and "not now" leaves them to read on with what they typed
+    kept; registering from the note brings the page back as theirs, with the guest's conversation offered into their
+    account."""
     exe = _chromium()
     if exe is None:
         pytest.skip("playwright is not installed")
@@ -5707,7 +5709,7 @@ def test_a_guest_asks_one_question_and_registers_to_ask_the_next(tmp_path):
     from web_mock import MockProvider, MockRelay
 
     mock = MockProvider().start()
-    relay = MockRelay(mock.base_url, accounts=True, guests=True, activity=True).start()
+    relay = MockRelay(mock.base_url, accounts=True, guests=True, activity=True, second="GPT-6 Luna", default="GPT-6 Luna").start()
     web = tmp_path / "web"
     _published(web, relay.url)
     rt = ChatRuntime.create("full-discovery", kind="server", ephemeral=True, data_dir=tmp_path / "data")
@@ -5744,6 +5746,10 @@ def test_a_guest_asks_one_question_and_registers_to_ask_the_next(tmp_path):
             page.wait_for_selector(".msg.assistant .verify-bar", timeout=60000)
             assert relay.chat and all(c["headers"].get("X-Tao-Guest") in relay.guest_passes for c in relay.chat)
             assert len(relay.guest_passes) == 1 and not relay.refused, relay.refused
+            # the default model's question, the corpus's tools without a research run (the site runs none for a guest)
+            assert all(c["body"].get("model") == "Tao-R1" for c in relay.chat), [c["body"].get("model") for c in relay.chat]
+            offered = {t.get("function", t).get("name") for c in relay.chat for t in c["body"].get("tools") or []}
+            assert "classics__search" in offered and "taochronos_research" not in offered, sorted(offered)
             assert site.guest_api and not site.before_sign_in, (site.guest_api, site.before_sign_in)
             assert page.evaluate("localStorage.getItem('tc.guest')") == "asked"
             assert "注册并登录后即可继续提问" in page.inner_text("#guest")
