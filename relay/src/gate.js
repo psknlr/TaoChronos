@@ -27,7 +27,8 @@ export const eventOf = (act, w, now, extra = {}) => envelope({ type: act.type ||
 
 /**
  * stores: {core (LimiterCore), watch (WatchCore), usage (UsageCore), ledger (LedgerCore)}.  args: what the relay asks
- * (relay.js) — who, kind, limits, fp, a, shape, status, cfg, served, reserve, usage, question — and `activity`:
+ * (relay.js) — who, kind, limits, fp, a, shape, status, cfg, served, reserve, usage, question (one, or a list, each with
+ * its own `who` where it is not the call's) — and `activity`:
  *
  *   {key, explicit, turn, turnMs}                    which turn the call belongs to (a keyed digest of the page's name
  *                                                    for it, or of what was asked), whether the page named it, and
@@ -53,11 +54,14 @@ export async function gateCall(stores, { who, kind, limits, fp, a, shape, status
   if (w?.blocked) return refused({ ok: false, reason: "blocked", retry: w.retry });
   const keys = fp ? [await WatchCore.who(fp.ip, cfg, now), await WatchCore.who(fp.ip, cfg, now - 86400000)] : [];
   if (served && !(fp ? core.wasServed(keys, now) : core.served(who, served, now))) return { ok: false, reason: "not_served", retry: 0, watch: w };
-  const q = question ? core.question(who, question, now) : null;
-  if (q && !q.ok) return refused(q);
+  // a model limited in questions: one question (the second model's), or several each of its own caller (a guest's: theirs,
+  // their network's) — all must let the call through, and each is counted once it is let through
+  const asks = (Array.isArray(question) ? question : question ? [question] : []).map((q) => core.question(q.who || who, q, now));
+  const no = asks.find((q) => !q.ok);
+  if (no) return refused(no);
   const gate = core.hit(who, kind, limits, now, reserve);
   if (!gate.ok) return refused(gate);
-  q?.commit?.();
+  for (const q of asks) q.commit?.();
   if (!ANSWERS.has(kind)) return { ...gate, watch: w };
   if (keys.length) core.markServed(keys[0], now);
   // the turn this call belongs to: its first call is its question

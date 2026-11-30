@@ -1882,3 +1882,123 @@ test("the pass the console's Rust signs is the one this relay reads (one vector,
   const after = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => key, now: () => 1_795_900_000_000 });
   assert.equal((await after.call("/v1/chat/completions", ASK({ "X-Tao-Account": PASS }))).status, 401, "its time passed");
 });
+
+// ------------------------------------------------------------------ a guest's one question (docs/adr/0045-a-guests-first-question.md)
+const GUEST = "gst_" + "c".repeat(26);
+const GUEST2 = "gst_" + "d".repeat(26);
+
+/** The console's guest's pass, as rust/platform/core/src/pass.rs signs it: its own words, under the same key. */
+async function guestPass(c, guest, until) {
+  const sig = await crypto.subtle.sign("Ed25519", c.pair.privateKey, new TextEncoder().encode(`taochronos-guest-pass/v1|${guest}|${until}`));
+  return `tg1.${guest}.${until}.${b64url(new Uint8Array(sig))}`;
+}
+
+async function console2() {
+  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const pass = async (user, until) => {
+    const sig = await crypto.subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(`taochronos-account-pass/v1|${user}|${until}`));
+    return `tp1.${user}.${until}.${b64url(new Uint8Array(sig))}`;
+  };
+  return { key: pair.publicKey, pass, pair };
+}
+
+const GUEST_ENV = { ACCOUNTS: "required", CONSOLE: {}, PER_MINUTE: "100" };
+const NOON = () => Date.UTC(2026, 8, 28, 12, 0, 0);
+
+test("a guest's pass lets one question through — all its rounds — and the next is a sign-in", async () => {
+  const c = await console2();
+  const r = relay({ env: GUEST_ENV, passKey: async () => c.key, now: NOON });
+  const until = Math.floor(NOON() / 1000) + 1800;
+  const health = await (await r.call("/v1/health")).json();
+  assert.deepEqual(health.guests, { per_network: 1, per_day: 200 });
+  const pre = await r.call("/v1/chat/completions", { method: "OPTIONS", headers: { Origin: PAGE, "Access-Control-Request-Headers": "x-tao-guest" } });
+  assert.match(pre.headers.get("Access-Control-Allow-Headers"), /X-Tao-Guest/);
+  const pass = await guestPass(c, GUEST, until);
+  const ask = async (turn, headers = {}) => {
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Guest": pass, "X-Tao-Turn": turn, "CF-Connecting-IP": "203.0.113.9", ...headers }));
+    const text = await res.text();
+    return { status: res.status, type: res.status === 200 ? null : JSON.parse(text).error.type };
+  };
+  assert.deepEqual(await ask("t1"), { status: 200, type: null }, "the question");
+  assert.deepEqual(await ask("t1"), { status: 200, type: null }, "a tool round of it");
+  assert.deepEqual(await ask("t2"), { status: 401, type: "sign_in" }, "a second question: register");
+  assert.equal(r.calls.length, 2, "the model was asked for the question's two rounds only");
+  // a record, feedback and a sponsorship stay a signed-in person's; the second model too
+  for (const path of ["/v1/logs", "/v1/feedback", "/v1/sponsor"]) {
+    assert.equal((await r.call(path, { method: "POST", headers: { Origin: PAGE, "Content-Type": "text/plain", "X-Tao-Guest": pass }, body: "{}" })).status, 401, path);
+  }
+  const luna = relay({ env: { ...GUEST_ENV, OPENAI_API_KEY: "sk-test" }, passKey: async () => c.key, now: NOON });
+  const second = await luna.call("/v1/chat/completions", { method: "POST", headers: { Origin: PAGE, "Content-Type": "application/json", "X-Tao-Guest": pass },
+    body: JSON.stringify({ model: "GPT-6 Luna", messages: [{ role: "user", content: "桂枝汤主治何证？" }] }) });
+  assert.equal(second.status, 401);
+  assert.equal((await second.json()).error.type, "sign_in");
+  assert.equal(luna.calls.length, 0);
+  // what is no guest's pass: past its time, another key's, a person's pass shown as a guest's, a guest's as a person's
+  const other = await console2();
+  for (const bad of [await guestPass(c, GUEST2, Math.floor(NOON() / 1000) - 1), await guestPass(other, GUEST2, until),
+    await c.pass(PERSON, until), pass.replace(GUEST, GUEST2), "tg1.x.1.y"]) {
+    assert.equal((await r.call("/v1/chat/completions", ASK({ "X-Tao-Guest": bad, "CF-Connecting-IP": "198.51.100.1" }))).status, 401, bad);
+  }
+  assert.equal((await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": pass, "CF-Connecting-IP": "198.51.100.2" }))).status, 401, "a guest's pass is no person's");
+});
+
+test("one guest question a network a day, and the day's guests' questions in all", async () => {
+  const c = await console2();
+  let now = NOON();
+  const r = relay({ env: { ...GUEST_ENV, GUEST_QUESTIONS_PER_DAY: "2" }, passKey: async () => c.key, now: () => now });
+  const until = () => Math.floor(now / 1000) + 1800;
+  let n = 0;
+  const ask = async (ip) => {
+    const pass = await guestPass(c, `gst_${String(++n).padStart(26, "0")}`, until());
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Guest": pass, "X-Tao-Turn": `q${n}`, "CF-Connecting-IP": ip }));
+    await res.text();
+    return res.status;
+  };
+  assert.equal(await ask("203.0.113.1"), 200);
+  assert.equal(await ask("203.0.113.1"), 401, "another guest's pass from the same network, the same day");
+  assert.equal(await ask("2001:db8:1:2::1"), 200);
+  assert.equal(await ask("2001:db8:1:2::99"), 401, "the same IPv6 /64");
+  assert.equal(await ask("198.51.100.3"), 401, "the day's guests' questions are spent");
+  now += 86400000;
+  assert.equal(await ask("203.0.113.1"), 200, "a new day");
+  // a signed-in person is none of this: their own day
+  const person = await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": await c.pass(PERSON, until()), "CF-Connecting-IP": "203.0.113.1" }));
+  assert.equal(person.status, 200);
+  await person.text();
+});
+
+test("a guest's one question is bounded in calls; guests off, or a bound of 0, is none", async () => {
+  const c = await console2();
+  const until = Math.floor(NOON() / 1000) + 1800;
+  const r = relay({ env: { ...GUEST_ENV, GUEST_CALLS_PER_QUESTION: "2" }, passKey: async () => c.key, now: NOON });
+  const pass = await guestPass(c, GUEST, until);
+  const round = async () => {
+    const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Guest": pass, "X-Tao-Turn": "long", "CF-Connecting-IP": "203.0.113.5" }));
+    const text = await res.text();
+    return res.status === 200 ? 200 : `${res.status} ${JSON.parse(text).error.type}`;
+  };
+  assert.equal(await round(), 200);
+  assert.equal(await round(), 200);
+  assert.equal(await round(), "401 sign_in", "past its calls: register to go on");
+  for (const env of [{ GUESTS: "off" }, { GUEST_QUESTIONS_PER_NETWORK: "0" }, { GUEST_QUESTIONS_PER_DAY: "0" }]) {
+    const off = relay({ env: { ...GUEST_ENV, ...env }, passKey: async () => c.key, now: NOON });
+    assert.equal((await (await off.call("/v1/health")).json()).guests, null, JSON.stringify(env));
+    assert.equal((await off.call("/v1/chat/completions", ASK({ "X-Tao-Guest": pass }))).status, 401, JSON.stringify(env));
+  }
+  // without sign-in required, nobody needs a pass, and no guest is counted as one
+  const open = relay({ env: {} });
+  assert.equal((await (await open.call("/v1/health")).json()).guests, null);
+});
+
+test("the guest's pass the console's Rust signs is the one this relay reads (one vector, both sides)", async () => {
+  // rust/platform/core/src/pass.rs: vector::PUBLIC and vector::GUEST_PASS, from a keyring of a fixed secret
+  const PUBLIC = "HWwyTcV5NnUmcUpxREha_CXtryeIcw2nNhTH4Y4tRzw";
+  const GUEST_PASS = "tg1.gst_abcdefghjkmnpqrstvwxyz0123.1795900000.Nint28QEWgxo-7YYmnrsF9TFfs-WU8LNRYbZHsaYPyu6ct0PbiATf2U0L5x-wzGrzRuTFM826DAqthjSzconDg";
+  const key = await crypto.subtle.importKey("raw", Buffer.from(PUBLIC, "base64url"), { name: "Ed25519" }, false, ["verify"]);
+  const before = relay({ env: GUEST_ENV, passKey: async () => key, now: () => 1_795_899_000_000 });
+  const ok = await before.call("/v1/chat/completions", ASK({ "X-Tao-Guest": GUEST_PASS }));
+  assert.equal(ok.status, 200);
+  await ok.text();
+  const after = relay({ env: GUEST_ENV, passKey: async () => key, now: () => 1_795_900_000_000 });
+  assert.equal((await after.call("/v1/chat/completions", ASK({ "X-Tao-Guest": GUEST_PASS }))).status, 401, "its time passed");
+});

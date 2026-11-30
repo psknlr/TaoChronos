@@ -7,7 +7,8 @@
 //!
 //!   /auth/…      registering and signing in: email codes, passwords, passkeys, recovery codes, a passkey's touch (a
 //!                step-up); who a session is (`/auth/me`); a signed pass for the website's model relay (`/auth/pass`,
-//!                its public key at `/auth/pass-key`)
+//!                its public key at `/auth/pass-key`); a guest's pass, for a visitor's one question on the website
+//!                before they register (`/auth/guest`, behind Turnstile: docs/adr/0045-a-guests-first-question.md)
 //!   /account/…   the person's own: password, passkeys, recovery codes, sessions, address, security events
 //!   /console/…   their organisation's: keys (a live key needs a touch), projects, usage — through the API Worker's
 //!                `Account` object (bound by script_name), after the identity object said the person is a member;
@@ -31,7 +32,7 @@ use std::time::Duration;
 use futures_util::future::{Either, select};
 use serde_json::{Value as Json, json};
 use tao_edge::{JsEntropy, body as read_body, call, json as answer, now, secret, var};
-use tao_platform::crypto::{Keyring, is_secret, new_secret};
+use tao_platform::crypto::{Keyring, is_secret, new_id, new_secret};
 use tao_platform::identity::{IdentityConfig, ip_key, locale};
 use tao_platform::{pass, password};
 use worker::{Context, Delay, Env, Fetch, Headers, Method, Request, RequestInit, Response, Result, Stub, event};
@@ -47,6 +48,14 @@ const SESSION: &str = "__Host-tcs";
 const BINDING: &str = "__Host-tcb";
 /// A pass's life, in seconds: the page asks for the next one before it ends.
 const PASS_SECONDS: i64 = 600;
+/// A guest's pass lives the length of one question's turn (its tool rounds, its corpus calls): it is never renewed.
+const GUEST_PASS_SECONDS: i64 = 1_800;
+
+/// Whether a visitor may ask the website one question before they register (`GUESTS`, on unless "off"): the relay and
+/// the site's corpus still count and bound it (docs/adr/0045-a-guests-first-question.md).
+fn guests_on(env: &Env) -> bool {
+    var(env, "GUESTS").is_none_or(|v| !v.trim().eq_ignore_ascii_case("off"))
+}
 
 fn cookie(req: &Request, name: &str) -> Option<String> {
     let header = req.headers().get("Cookie").ok().flatten()?;
@@ -292,7 +301,7 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
                 200,
                 &json!({ "registration": if cfg.registration_open { "open" } else { "off" },
                 "turnstile": if turnstile_on { var(env, "TURNSTILE_SITE_KEY") } else { None }, "rp_id": cfg.rp_id,
-                "password": { "least": password::LEAST, "most": password::MOST } }),
+                "password": { "least": password::LEAST, "most": password::MOST }, "guest": guests_on(env) }),
                 &[],
             );
         }
@@ -460,6 +469,24 @@ async fn route(mut req: Request, env: &Env) -> Result<Response> {
                 200,
                 &json!({ "pass": pass::issue(&keys, user, until), "expires": until, "seconds": PASS_SECONDS }),
                 &[],
+            )
+        }
+        // a visitor's one question before they register: a guest's pass, behind Turnstile (a token is good once), for a
+        // random id that names nobody — the relay counts the question by it, and by the visitor's network
+        (true, "/auth/guest") => {
+            if !guests_on(env) {
+                return refused(404, "guests_off");
+            }
+            if !turnstile(env, &req, &s("turnstile"), "guest").await {
+                return refused(403, "turnstile");
+            }
+            let Some(keys) = keyring(env) else { return refused(503, "unconfigured") };
+            let guest = new_id(&JsEntropy, "gst", 16);
+            let until = now() / 1000 + GUEST_PASS_SECONDS;
+            answer(
+                200,
+                &json!({ "pass": pass::issue_guest(&keys, &guest, until), "expires": until, "seconds": GUEST_PASS_SECONDS }),
+                &[("Cache-Control", "no-store".to_string())],
             )
         }
         (true, "/auth/passkey/options") => {

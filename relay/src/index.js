@@ -12,6 +12,7 @@ import { Drainer, EVENTS, RECORDS } from "../../security/archive.js";
 import { LedgerCore, LedgerDrainer } from "../../security/ledger.js";
 import { WatchCore } from "../../security/sentinel.js";
 import { UsageCore, usageConfig } from "../../security/usage.js";
+import { consolePassKey } from "../../security/passes.js";
 import { ledgerConfig } from "../../security/visitor.js";
 import { evented, gateCall, logged, turnFinished, turnRecorded } from "./gate.js";
 import { handle, placedFetch } from "./relay.js";
@@ -196,28 +197,6 @@ export class Egress extends DurableObject {
 // it is that location's own path to the model service that fails; another instance finds out for itself
 const ROUTES = new Map();
 
-// the console's public key, which checks a signed-in person's pass (relay.js: accountOf), asked of the console Worker
-// (the service binding CONSOLE) and kept by this instance for five minutes — a rotated key is in use soon after
-let PASS_KEY = null; // {key, at}
-async function passKey(env) {
-  const now = Date.now();
-  if (PASS_KEY && now - PASS_KEY.at < 5 * 60_000) return PASS_KEY.key;
-  if (!env.CONSOLE) return null;
-  try {
-    const res = await env.CONSOLE.fetch(new Request("https://console.internal/auth/pass-key", { headers: { Accept: "application/json" } }));
-    if (res.status !== 200) return PASS_KEY?.key || null;
-    const { alg, key } = await res.json();
-    if (alg !== "Ed25519" || typeof key !== "string") return PASS_KEY?.key || null;
-    const b64 = key.replace(/-/g, "+").replace(/_/g, "/");
-    const raw = Uint8Array.from(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
-    PASS_KEY = { key: await crypto.subtle.importKey("raw", raw, { name: "Ed25519" }, false, ["verify"]), at: now };
-    return PASS_KEY.key;
-  } catch (err) {
-    console.error("accounts", "pass key", err?.name || "Error");
-    return PASS_KEY?.key || null; // the key it had, while the console cannot be asked
-  }
-}
-
 export default {
   async fetch(request, env, ctx) {
     const limiter = () => env.LIMITER.get(env.LIMITER.idFromName("limits"));
@@ -270,7 +249,7 @@ export default {
         return env.EGRESS.get(env.EGRESS.idFromName(`egress-${location}`), { locationHint: location }).fetch(input, rest);
       },
       routes: ROUTES,
-      passKey: () => passKey(env),
+      passKey: () => consolePassKey(env),
       now: () => Date.now(),
     });
   },

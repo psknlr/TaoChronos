@@ -53,6 +53,9 @@ TRIALS_PER_DAY = "50"
 # (public), its secret as the Worker secret TURNSTILE_SECRET; without both, none — and then deploy.sh keeps registration
 # closed, whatever CONSOLE_REGISTRATION says
 TURNSTILE_SITE_KEY = ""
+# a visitor's one question on chat.impf.ai before they register (POST /auth/guest: a guest's pass, behind Turnstile;
+# docs/adr/0045-a-guests-first-question.md): "off" — none, every question needs an account
+GUESTS = "on"
 
 # every change a page asks, per address, a minute: the edge's gate before the one identity object is asked anything
 [[ratelimits]]
