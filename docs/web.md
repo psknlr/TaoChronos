@@ -438,7 +438,13 @@ that no script reads, and the page asks its own origin (`web/js/account.js`).
 
 * **Before anything else** the page asks `GET /auth/me`.  Signed out (`401 session`), it shows the sign-in screen
   (`web/js/view/signin.js`) over an inert page, and neither reads the person's conversations nor asks the site's server
-  until they have signed in.  `/auth/me` answered otherwise — a static host's 404, `taochronos serve` — means no
+  until they have signed in — unless the site takes guests (`/auth/config` says `guest`; [ADR 0045](adr/0045-a-guests-first-question.md)):
+  then the visitor has the page as a guest's and may ask **one question** without registering.  It passes Turnstile's
+  check (mostly unseen), takes a guest's pass (`POST /auth/guest`, half an hour) and carries it to the relay
+  (`X-Tao-Guest`) and the site's corpus; the browser keeps that it was asked (`tc.guest`), and the relay counts it — one a
+  pass, one a network a day, two hundred guests' a day.  The next question opens the sign-in screen (its "not now" lets
+  them read on, what they typed kept); registering or signing in starts the page again as theirs, with the guest's
+  conversation offered into their account.  `/auth/me` answered otherwise — a static host's 404, `taochronos serve` — means no
   accounts: the page is what it always was, its data the browser's own.
 * **Signing in**: the address and the password; or a code mailed to the address (8 digits, ten minutes); or a passkey.
   An account a passkey guards asks, after a password or a code, for one of its recovery codes.  **Registering**: the

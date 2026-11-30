@@ -29,7 +29,16 @@
 `/v1/chat/completions`、`/v1/logs`、`/v1/feedback`、`/v1/sponsor` 必须带 `X-Tao-Account`——控制台为已登录的人签发的十分钟通行证
 （Ed25519，`tp1.<用户>.<到期>.<签名>`）；中转用控制台的公钥（`GET /auth/pass-key`，缓存五分钟）核对，不问会话、不读 Cookie。没有或无效时
 答 401 `sign_in`，网页随即请对方重新登录；控制台的公钥取不到时答 503。此时每个人的免费额度**按账户**计数（账户 + 日期的哈希），
-不论从哪个网络提问。`ACCOUNTS = "off"`，或没有绑定控制台时，照旧按地址计数：
+不论从哪个网络提问。
+
+**访客的第一个问题**（`GUESTS = "on"`，须登录时才有；[ADR 0045](../docs/adr/0045-a-guests-first-question.md)）：没有注册的访客可以先问一个问题。
+网页先过 Turnstile，再向控制台取一张访客通行证（`POST /auth/guest`；`tg1.<gst_…>.<到期>.<签名>`，同一把密钥、另一段签名文字，半小时），
+随这个问题的每次调用带上 `X-Tao-Guest`。中转只放行默认模型的 `/v1/chat/completions`，一个问题（一轮，含它的工具调用）计一次：每张通行证一个；
+每个网络（IPv4 地址、IPv6 /64）每天 `GUEST_QUESTIONS_PER_NETWORK`（1）个；全体访客每天 `GUEST_QUESTIONS_PER_DAY`（200）个；
+这个问题最多 `GUEST_CALLS_PER_QUESTION`（40）次模型调用、`GUEST_TOKENS_PER_QUESTION`（800000）个 token。超出的一律答 401 `sign_in`，
+网页随即请访客注册登录。`/health` 的 `guests` 说明这些上限；`GUESTS = "off"` 或任一上限为 0 时没有访客问题。
+
+`ACCOUNTS = "off"`，或没有绑定控制台时，照旧按地址计数：
 
 访客按“IP + 日期”的哈希计数，IP 本身不保存；记录里没有 IP。一个问题通常要调用模型几次（每轮工具调用一次）。模型回复末尾报告的
 用量（输入 + 输出 token）也计入该访客当天与全体当天的额度（`TOKENS_PER_DAY`、`TOTAL_TOKENS_PER_DAY`）：用完即拒绝下一次调用。
