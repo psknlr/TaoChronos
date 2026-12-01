@@ -1,5 +1,14 @@
 {
  "backfill": {
+  "edge": {
+   "by_status": {
+    "2xx": 2080,
+    "3xx": 716,
+    "4xx": 1089
+   },
+   "requests": 3885,
+   "visits": 197
+  },
   "records": {
    "by_model": {
     "MiniMax-M3": 4

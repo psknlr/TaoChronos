@@ -1,82 +1,86 @@
 {
  "backfill": {
-  "days": 6,
+  "days": 7,
   "edge": {
    "by_status": {
-    "2xx": 7747,
-    "3xx": 1414,
-    "4xx": 2065,
+    "2xx": 9827,
+    "3xx": 2130,
+    "4xx": 3154,
     "5xx": 1
    },
-   "requests": 11227,
-   "visits": 116
+   "requests": 15112,
+   "visits": 313
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 67,
+    "MiniMax-M3": 77,
     "gpt-6-luna": 5
    },
    "by_provider": {
     "deepseek": 1,
-    "impf": 72
+    "impf": 82
    },
    "by_status": {
-    "done": 58,
+    "done": 67,
     "error": 13,
-    "stopped": 2
+    "stopped": 3
    },
-   "model_calls": 655,
-   "questions": 73,
-   "tokens_in": 30019436,
-   "tokens_out": 943326,
-   "tool_calls": 1594,
+   "model_calls": 774,
+   "questions": 83,
+   "tokens_in": 35660237,
+   "tokens_out": 1114426,
+   "tool_calls": 1859,
    "tools": {
     "audit.claim": 10,
     "bridge.phenotype": 1,
     "bridge.reverse": 4,
     "classics.canon": 3,
-    "classics.get_passage": 730,
-    "classics.list_books": 33,
-    "classics.search": 539,
+    "classics.get_passage": 834,
+    "classics.list_books": 43,
+    "classics.search": 646,
     "kg.claims": 2,
-    "kg.term": 28,
-    "modern.safety": 7,
+    "kg.term": 38,
+    "modern.safety": 9,
     "modern.search": 3,
     "study.acupoints": 6,
     "study.acupuncture_audit": 2,
     "study.acupuncture_reason": 10,
     "study.case": 2,
-    "study.casefind": 10,
-    "study.commentaries": 13,
+    "study.casefind": 12,
+    "study.commentaries": 16,
     "study.compare": 7,
-    "study.concordance": 13,
+    "study.concordance": 14,
     "study.family": 2,
-    "study.formula": 47,
-    "study.herb": 34,
+    "study.formula": 49,
+    "study.fragments": 1,
+    "study.herb": 36,
     "study.incompat": 2,
-    "study.network": 9,
+    "study.network": 10,
     "study.pairs": 1,
-    "study.term": 22,
+    "study.point": 3,
+    "study.stemma": 1,
+    "study.term": 27,
     "study.translate": 2,
-    "study.usage": 11,
-    "taochronos_catalog": 23,
-    "taochronos_research": 4,
+    "study.usage": 13,
+    "study.witnesses": 3,
+    "taochronos_catalog": 27,
+    "taochronos_research": 6,
     "validation.verify_quote": 14
    }
   },
   "usage": {
-   "asker_days": 58,
-   "model_calls_default_service": 1479,
-   "page_views": 349,
-   "questions_default_service": 303,
-   "visitor_days": 230
+   "asker_days": 68,
+   "model_calls_default_service": 1774,
+   "page_views": 606,
+   "questions_default_service": 325,
+   "visitor_days": 323
   },
   "visitors": {
-   "at_least": 68,
-   "at_most": 230
+   "at_least": 93,
+   "at_most": 323
   }
  },
- "complete": false,
+ "complete": true,
  "kind": "weekly",
  "ledger": null,
  "period": {
