@@ -1,55 +1,70 @@
 {
  "backfill": {
-  "days": 1,
+  "days": 2,
+  "edge": {
+   "by_status": {
+    "2xx": 4555,
+    "3xx": 2501,
+    "4xx": 1512,
+    "5xx": 14
+   },
+   "requests": 8582,
+   "visits": 98
+  },
   "records": {
    "by_model": {
-    "MiniMax-M3": 7
+    "MiniMax-M3": 12
    },
    "by_provider": {
-    "impf": 7
+    "impf": 12
    },
    "by_status": {
-    "done": 7
+    "done": 11,
+    "stopped": 1
    },
-   "model_calls": 111,
-   "questions": 7,
-   "tokens_in": 5383709,
-   "tokens_out": 150083,
-   "tool_calls": 266,
+   "model_calls": 168,
+   "questions": 12,
+   "tokens_in": 7929657,
+   "tokens_out": 236550,
+   "tool_calls": 387,
    "tools": {
     "analysis.formula_evolution": 1,
     "audit.claim": 2,
-    "classics.canon": 1,
-    "classics.get_passage": 93,
-    "classics.list_books": 3,
-    "classics.search": 128,
+    "classics.canon": 2,
+    "classics.get_passage": 137,
+    "classics.list_books": 4,
+    "classics.search": 183,
     "kg.claims": 1,
-    "kg.term": 1,
+    "kg.term": 5,
     "modern.safety": 2,
-    "study.commentaries": 2,
-    "study.compare": 3,
-    "study.concordance": 3,
+    "study.commentaries": 4,
+    "study.compare": 4,
+    "study.concordance": 4,
     "study.family": 3,
-    "study.formula": 7,
-    "study.herb": 1,
+    "study.formula": 9,
+    "study.herb": 2,
     "study.network": 1,
-    "study.term": 6,
+    "study.protocol": 1,
+    "study.term": 11,
+    "study.translate": 1,
     "study.usage": 2,
     "taochronos_ask": 1,
     "taochronos_catalog": 1,
+    "taochronos_research": 1,
+    "taochronos_session": 1,
     "validation.verify_quote": 4
    }
   },
   "usage": {
-   "asker_days": 8,
-   "model_calls_default_service": 172,
-   "page_views": 104,
-   "questions_default_service": 9,
-   "visitor_days": 53
+   "asker_days": 13,
+   "model_calls_default_service": 250,
+   "page_views": 157,
+   "questions_default_service": 17,
+   "visitor_days": 86
   },
   "visitors": {
    "at_least": 53,
-   "at_most": 53
+   "at_most": 86
   }
  },
  "complete": false,
