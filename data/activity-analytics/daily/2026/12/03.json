@@ -1,0 +1,20 @@
+{
+ "backfill": {
+  "usage": {
+   "asker_days": 6,
+   "model_calls_default_service": 171,
+   "page_views": 42,
+   "questions_default_service": 20,
+   "visitor_days": 22
+  }
+ },
+ "complete": true,
+ "kind": "daily",
+ "ledger": null,
+ "period": {
+  "from": "2026-12-03",
+  "label": "2026-12-03",
+  "to": "2026-12-03"
+ },
+ "v": 1
+}

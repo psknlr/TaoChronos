@@ -1,50 +1,67 @@
 {
  "backfill": {
-  "days": 1,
+  "days": 3,
+  "edge": {
+   "by_status": {
+    "2xx": 4669,
+    "3xx": 1178,
+    "4xx": 607,
+    "5xx": 2
+   },
+   "requests": 6456,
+   "visits": 76
+  },
   "records": {
    "by_model": {
-    "MiniMax-M3": 5
+    "MiniMax-M3": 12
    },
    "by_provider": {
-    "impf": 5
+    "impf": 12
    },
    "by_status": {
-    "done": 4,
+    "done": 11,
     "stopped": 1
    },
-   "model_calls": 57,
-   "questions": 5,
-   "tokens_in": 2545948,
-   "tokens_out": 86467,
-   "tool_calls": 121,
+   "model_calls": 123,
+   "questions": 12,
+   "tokens_in": 5225962,
+   "tokens_out": 179234,
+   "tool_calls": 300,
    "tools": {
+    "bridge.reverse": 3,
     "classics.canon": 1,
-    "classics.get_passage": 44,
-    "classics.list_books": 1,
-    "classics.search": 55,
-    "kg.term": 4,
-    "study.commentaries": 2,
-    "study.compare": 1,
-    "study.concordance": 1,
-    "study.formula": 2,
-    "study.herb": 1,
+    "classics.get_passage": 113,
+    "classics.list_books": 8,
+    "classics.search": 114,
+    "kg.term": 6,
+    "literature.modern_evidence": 1,
+    "modern.safety": 3,
+    "modern.search": 2,
+    "study.commentaries": 6,
+    "study.compare": 2,
+    "study.concordance": 2,
+    "study.formula": 4,
+    "study.herb": 7,
+    "study.properties": 1,
     "study.protocol": 1,
-    "study.term": 5,
-    "study.translate": 1,
+    "study.term": 8,
+    "study.translate": 2,
+    "taochronos_catalog": 6,
     "taochronos_research": 1,
-    "taochronos_session": 1
+    "taochronos_session": 1,
+    "validation.verify_quote": 8
    }
   },
   "usage": {
-   "asker_days": 5,
-   "model_calls_default_service": 78,
-   "page_views": 53,
-   "questions_default_service": 8,
-   "visitor_days": 33
+   "asker_days": 16,
+   "model_calls_default_service": 431,
+   "page_views": 146,
+   "questions_default_service": 44,
+   "visitor_days": 99
   },
   "visitors": {
-   "at_least": 33,
-   "at_most": 33
+   "at_least": 44,
+   "at_most": 99
   }
  },
  "complete": false,
