@@ -1,0 +1,147 @@
+// @ts-check
+// An encounter as a clinician takes it away (docs/clinic.md): the record itself (JSON, with the knowledge version it was
+// decided under; read back by the workspace in another browser, nothing synced) and a summary for the clinician's own
+// notes (Markdown, in the page's language): the facts with their two clocks, the medicines and their review, the initial
+// plan as frozen, what was shown, the decision with its reasons and signer, and what happened next.  Made in the page;
+// an encounter that carries an identifier is refused here as in the store.
+
+import { T } from "../i18n.js";
+import { ACTION, DONOT, FINDINGS, NOT_CHECKED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
+import { assertDeidentified } from "./privacy.js";
+import { derived, statesOf, validate } from "./record.js";
+import { actionName, fill, findingName, goalName, medName, message, refsText, when } from "./labels.js";
+
+/** @typedef {import("./record.js").Encounter} Encounter */
+
+export const FORMAT = "taoclin.encounter";
+
+/** The record, as JSON.  @param {Encounter} rec @param {number} now */
+export function encounterJSON(rec, now) {
+  assertDeidentified(rec);
+  return JSON.stringify({ format: FORMAT, schema: rec.schema, knowledge: VERSION, exported: new Date(now).toISOString(), encounter: rec }, null, 2);
+}
+
+/**
+ * An exported record read back: the encounter, under a new id (the audit says from which), or what is wrong with it.
+ * @param {string} text @param {string} id @param {number} now @returns {{ rec: Encounter | null, problems: string[] }}
+ */
+export function readEncounter(text, id, now) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { rec: null, problems: ["json"] }; }
+  if (!data || data.format !== FORMAT) return { rec: null, problems: ["format"] };
+  const rec = data.encounter;
+  const problems = validate(rec);
+  if (problems.length) return { rec: null, problems };
+  try { assertDeidentified(rec); } catch { return { rec: null, problems: ["identifiers"] }; }
+  const was = rec.id;
+  rec.id = id;
+  rec.updated = now;
+  rec.audit.push({ at: now, what: "imported", detail: `${was} (${data.knowledge || "?"})` });
+  return { rec, problems: [] };
+}
+
+/** A file name: the pseudonym, the visit and the day.  @param {Encounter} rec @param {string} ext */
+export const fileName = (rec, ext) => `taoclin-${rec.patient}-v${rec.visit}-${new Date(rec.updated).toISOString().slice(0, 10)}.${ext}`;
+
+const STATE = () => ({ present: T("有"), absent: T("无"), conflicting: T("记录矛盾"), unknown: T("未知") });
+
+/**
+ * The summary for the clinician's notes, in the page's language.
+ * @param {Encounter} rec @param {any} s the support (engine.js) shown with it, or null @param {number} now
+ */
+export function encounterMarkdown(rec, s, now) {
+  assertDeidentified(rec);
+  const st = statesOf(rec), names = STATE();
+  const out = [`# TaoClin · ${T("临床决策支持")} — ${rec.patient} · ${fill(T("第{0}次就诊"), rec.visit)}`, ""];
+  out.push(`> ${T("临床决策支持，不是处方：由医师本人判断、开具并负责。")} ${rec.synthetic ? T("本病例为合成示例。") : T("本病例已去标识。")}`);
+  out.push(`> ${fill(T("知识版本 {0}，复核期至 {1}；导出于 {2}。"), rec.knowledge || VERSION, REVIEW_BY, when(now))}`, "");
+
+  out.push(`## ${T("事实")}`, "");
+  const d = derived(rec);
+  out.push(`- ${T("年龄")}: ${rec.age ?? "?"} · ${T("性别")}: ${rec.sex === "female" ? T("女") : rec.sex === "male" ? T("男") : "?"} · BMI: ${rec.bmi ?? "?"}${d.overweight === "present" ? ` (${findingName("overweight")})` : ""}`);
+  if (rec.goals.length) out.push(`- ${T("患者的目标")}: ${rec.goals.map(goalName).join("; ")}${rec.goalNote ? ` — ${rec.goalNote}` : ""}`);
+  for (const [sec, zh] of SECTIONS) {
+    const rows = FINDINGS.filter((f) => f.section === sec && rec.findings[f.id]);
+    if (!rows.length) continue;
+    out.push("", `### ${T(zh)}`);
+    for (const f of rows) {
+      const x = rec.findings[f.id];
+      const extra = [x.at && fill(T("发生：{0}"), x.at), fill(T("获知：{0}"), when(x.known)), x.note].filter(Boolean).join("; ");
+      out.push(`- ${findingName(f.id)}: **${names[x.state]}** (${extra})`);
+    }
+  }
+  if (rec.meds.length) {
+    out.push("", `### ${T("用药（含自行用药、中成药、保健品与药膳）")}`);
+    const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
+    for (const m of rec.meds) {
+      const items = m.items.map((x) => `${x.ingredient}${x.mg !== null ? ` ${x.mg} mg/d` : ""}`).join(", ");
+      out.push(`- ${medName(m)} — ${STATUS[m.status]}${m.alt ? ` · ${fill(T("备选组 {0}"), m.alt)}` : ""}${items ? ` · ${items}` : ""}${m.note ? ` · ${m.note}` : ""}`);
+    }
+  }
+
+  out.push("", `## ${T("初始计划")}`, "");
+  if (rec.plan.frozen) out.push(fill(T("冻结于 {0}，此前未显示任何建议。"), when(rec.plan.frozen)));
+  else out.push(T("尚未冻结。"));
+  out.push("", ...(rec.plan.actions.length ? rec.plan.actions.map((a) => `- ${actionName(a)}`) : [`- ${T("（空）")}`]));
+  if (rec.plan.note) out.push("", rec.plan.note);
+
+  if (s) {
+    out.push("", `## ${T("决策支持（冻结后显示）")}`, "");
+    for (const u of s.urgent.met) {
+      const x = URGENT.find((y) => y.id === u.id);
+      if (x) out.push(`- **${T("急症")}**: ${T(x.zh)} — ${T(x.act)} (${refsText(x.src)})`);
+    }
+    const TIER = { required: T("必需"), optional: T("可选"), pending: T("暂缓"), prohibited: T("禁用"), suppressed: T("已暂停") };
+    for (const tier of ["required", "optional", "pending", "prohibited", "suppressed"]) {
+      const cs = s.candidates.filter((/** @type {any} */ c) => c.tier === tier);
+      if (!cs.length) continue;
+      out.push(`- **${/** @type {Record<string, string>} */ (TIER)[tier]}**: ${cs.map((/** @type {any} */ c) => `${actionName(c.id)}${c.inPlan ? " ✓" : ""}${c.reasons.length ? ` (${c.reasons.map((/** @type {any} */ r) => message(r.zh, r.args)).join("; ")})` : ""}`).join("; ")}`);
+    }
+    const p = s.prompt.pick;
+    out.push(`- **${T("可能遗漏")}**: ${p ? `${actionName(p.id)} — B ${p.B}, G ${p.G}, D ${p.D}, R ${p.R}, T ${p.T}` : T("无")}`);
+    if (s.meds.problems.length) out.push(`- **${T("用药核查")}**: ${s.meds.problems.map((/** @type {any} */ x) => message(x.zh, x.args)).join("; ")}`);
+    out.push(`- ${T(NOT_CHECKED)}`);
+  }
+
+  if (rec.decision) {
+    const dcs = rec.decision;
+    out.push("", `## ${T("决策")}`, "", fill(T("{0} 于 {1} 签署；复核日期 {2}。"), roleName(dcs.role) || "?", when(dcs.at), dcs.reviewOn || "—"), "");
+    out.push(...dcs.final.map((a) => `- ${actionName(a)}`));
+    if (dcs.added.length) out.push("", `${T("较初始计划增加")}: ${dcs.added.map(actionName).join("; ")}`);
+    if (dcs.removed.length) out.push(`${T("较初始计划删除")}: ${dcs.removed.map(actionName).join("; ")}`);
+    const verdicts = Object.entries(dcs.verdicts);
+    if (verdicts.length) {
+      out.push("", `### ${T("对所示建议的判断")}`);
+      for (const [item, v] of verdicts) out.push(`- ${itemName(item)}: ${v.verdict === "accept" ? T("采纳") : T("不采纳")}${v.reason ? ` — ${reasonName(v.reason)}` : ""}`);
+    }
+    if (dcs.handoff) out.push("", `${T("交接")}: ${dcs.handoff}`);
+    if (dcs.note) out.push("", dcs.note);
+  }
+  if (rec.followups.length) {
+    out.push("", `## ${T("随访")}`, "");
+    const OUT = { better: T("好转"), same: T("无变化"), worse: T("加重"), adverse: T("不良反应") };
+    for (const f of rec.followups) {
+      out.push(`- ${f.on || when(f.at)}: ${OUT[f.outcome]}${f.walk !== null ? ` · ${fill(T("步行 {0} 米"), f.walk)}` : ""}${f.pain !== null ? ` · ${fill(T("疼痛 {0}/10"), f.pain)}` : ""}${f.done.length ? ` · ${T("已完成")}: ${f.done.map(actionName).join(", ")}` : ""}${f.note ? ` · ${f.note}` : ""}`);
+    }
+  }
+  out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${Object.keys(st).length} ${T("项事实")}`);
+  return out.join("\n") + "\n";
+}
+
+/** An item shown ("tier:action", "urgent:id", "prompt:action") or decided on (an action).  @param {string} item */
+export function itemName(item) {
+  const [kind, id = kind] = item.replace(/^silent:/, "").split(":");
+  if (kind === "urgent") { const u = URGENT.find((x) => x.id === id); return u ? T(u.zh) : id; }
+  return ACTION[id] || DONOT[id] ? actionName(id) : id;
+}
+
+/** Who signs a decision: a role, never a name.  */
+export const ROLES = () => ({ physician: T("医师"), pharmacist: T("药师"), therapist: T("康复治疗师"), nurse: T("护士"), other: T("其他") });
+/** @param {string} r */
+export const roleName = (r) => /** @type {Record<string, string>} */ (ROLES())[r] || r;
+
+/** The reasons a clinician may give for not taking a suggestion (or a free text).  */
+export const REASONS = () => ({ declined: T("患者不愿意"), not_applicable: T("不适用于此患者"), done: T("已经做过"), later: T("以后再考虑"),
+  disagree: T("不同意依据"), other: T("其他") });
+/** @param {string} r */
+export const reasonName = (r) => /** @type {Record<string, string>} */ (REASONS())[r] || r;

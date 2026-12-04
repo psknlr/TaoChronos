@@ -34,6 +34,8 @@ import * as reviewStore from "./review/store.js";
 import { reviewClient } from "./review/client.js";
 import { checkConfig as checkReview } from "./review/config.js";
 import { renderReview } from "./view/review.js";
+import * as clinicStore from "./clinic/store.js";
+import { renderClinic } from "./view/clinic.js";
 import { said, showSignIn } from "./view/signin.js";
 import {
   $, bare, clip, copyText, dateGroup, debounce, download, downloadBlob, fmtMs, h, icon, moveBar, passageLabel, progressBar, replace, returnedText, sleep,
@@ -75,6 +77,9 @@ const S = {
   // ran), the person's reviews, the day's allowance, the one running in this page
   review: { active: false, state: null, open: null, list: [], quota: null, quotaError: false, running: null, live: null, controller: null, done: null,
     tab: "manuscript", editing: null, starting: false, pendingKey: null, draft: null, last: storage.get("tc.review.last", null) },
+  // TaoClin · 临床决策支持 (docs/clinic.md): its workspace — shown in the main area or not, the encounters kept in this
+  // browser (read once a page), the one open, and its view's own state (view/clinic.js)
+  clinic: { active: false, loaded: false, owner: null, list: [], rec: null, shown: null, lasting: null, tab: "facts", tabFor: null },
 };
 
 const el = {
@@ -86,7 +91,7 @@ const el = {
   attachments: $("#attachments"),
   attachData: $("#attach-data"), dataFile: $("#data-file"),
   hint: $("#hint"), drawer: $("#drawer"), scrim: $("#scrim"), settings: $("#settings"), report: $("#report"), consent: $("#consent"),
-  feedback: $("#feedback"), newDiet: $("#new-diet"), disclaimer: $(".disclaimer"), newReview: $("#new-review"),
+  feedback: $("#feedback"), newDiet: $("#new-diet"), disclaimer: $(".disclaimer"), newReview: $("#new-review"), newClinic: $("#new-clinic"),
 };
 
 const mobile = () => matchMedia("(max-width: 980px)").matches;
@@ -498,6 +503,7 @@ async function openConversation(id) {
   if (settleCalls(conv, busy) || renamed) store.putConversation(conv).catch(() => {});
   runtimeSwitch?.then(() => followAgain(conv, busy), () => {});
   S.review.active = false;
+  S.clinic.active = false;
   S.conv = conv;
   S.ui.editing = null;
   S.drawer.pid = null;
@@ -509,6 +515,7 @@ async function openConversation(id) {
 
 function newChat(mode = null) {
   S.review.active = false;
+  S.clinic.active = false;
   S.conv = null;
   S.ui.mode = mode === DIET_MODE ? DIET_MODE : null;
   S.ui.editing = null;
@@ -1617,13 +1624,22 @@ function renderAll() {
 
 function renderLayout() {
   el.app.classList.toggle("drawer-open", S.drawer.open);
-  // the review's workspace in the main area: no composer under it (review.css)
-  el.app.classList.toggle("reviewing", S.review.active);
+  // the review's workspace, or the clinic's, in the main area: no composer under it (app.css)
+  el.app.classList.toggle("reviewing", S.review.active || S.clinic.active);
+  el.app.classList.toggle("in-clinic", S.clinic.active);
   el.newReview?.classList.toggle("on", S.review.active);
+  el.newClinic?.classList.toggle("on", S.clinic.active);
   el.toggleDrawer.classList.toggle("on", S.drawer.open);
 }
 
 function renderMain() {
+  if (S.clinic.active) {
+    const keep = el.thread.scrollTop;
+    renderClinic(el.inner, S, clinicCtx);
+    el.thread.scrollTop = keep;
+    renderTopbar();
+    return;
+  }
   if (S.review.active) {
     renderReview(el.inner, S, reviewCtx);
     renderTopbar();
@@ -1665,6 +1681,11 @@ function renderTopbar() {
   if (S.review.active) {
     el.title.textContent = T("小道 · 科研综述");
     document.title = `${T("小道 · 科研综述")} · ${AGENT}`;
+    return;
+  }
+  if (S.clinic.active) {
+    el.title.textContent = T("TaoClin · 临床决策支持");
+    document.title = `${T("TaoClin · 临床决策支持")} · ${AGENT}`;
     return;
   }
   el.title.textContent = S.conv?.title || "";
@@ -2389,6 +2410,7 @@ const settingsCtx = {
         await store.dropDatabase(store.personsDatabase(user));
         await memoryStore.dropDatabase(memoryStore.personsDatabase(user));
         await reviewStore.dropReviews(user);
+        await clinicStore.dropClinic(user);
         storage.remove(settingsKey(user));
         storage.remove(`tc.sync.${user}`);
       }
@@ -2497,6 +2519,11 @@ function wireChrome() {
     el.newReview.querySelector("#new-review-icon")?.replaceWith(icon("scroll"));
     el.newReview.addEventListener("click", () => openReviews(null));
   }
+  // TaoClin · 临床决策支持, below it
+  if (el.newClinic) {
+    el.newClinic.querySelector("#new-clinic-icon")?.replaceWith(icon("stethoscope"));
+    el.newClinic.addEventListener("click", () => openClinic(S.clinic.rec?.id || null));
+  }
   if (el.newDiet) {
     el.newDiet.querySelector("#new-diet-icon")?.replaceWith(icon("leaf"));
     el.newDiet.addEventListener("click", () => newChat(DIET_MODE));
@@ -2544,6 +2571,11 @@ function wireChrome() {
     }
   });
   addEventListener("hashchange", () => {
+    const k = CLINIC_ROUTE.exec(location.hash);
+    if (k) {
+      if (!S.clinic.active || (k[1] || null) !== (S.clinic.rec?.id || null)) openClinic(k[1] || null);
+      return;
+    }
     const r = REVIEW_ROUTE.exec(location.hash);
     if (r) {
       if (!S.review.active || (r[1] || null) !== (S.review.state?.id || S.review.open?.id || null)) openReviews(r[1] || null);
@@ -2602,6 +2634,8 @@ async function main() {
   S.conv = m ? S.list.find((c) => c.id === m[1]) || null : null;
   const rv = REVIEW_ROUTE.exec(location.hash);
   if (rv) await openReviews(rv[1] || null);
+  const cl = CLINIC_ROUTE.exec(location.hash);
+  if (cl) await openClinic(cl[1] || null);
   renderAll();
   scrollToBottom(false);
   if (account.state === "in") {
@@ -2856,6 +2890,42 @@ async function runTask(task) {
 }
 
 // ------------------------------------------------------------------ 小道 · 科研综述 (docs/taot.md, ADR 0043)
+// ------------------------------------------------------------------ TaoClin · 临床决策支持
+// TaoClin runs in this page with no model and no request (docs/clinic.md): its encounters are kept in this browser
+// (clinic/store.js, a database of the person's own), read once a page, and nothing of them leaves it.
+const CLINIC_ROUTE = /^#\/clinic(?:\/(cl_[a-z0-9]{6,40}))?$/;
+
+/** The workspace in the main area: the encounter `id`, or the way to start one. */
+async function openClinic(id = null) {
+  const wasActive = S.clinic.active;
+  S.review.active = false;
+  S.clinic.active = true;
+  closeSidebarOnMobile();
+  // the person's own encounters: read again when whoever is signed in has changed since they were read
+  const owner = account.state === "in" ? account.me.user : null;
+  if (!S.clinic.loaded || S.clinic.owner !== owner) {
+    clinicStore.useClinicOf(owner);
+    S.clinic.owner = owner;
+    S.clinic.list = await clinicStore.listEncounters().catch(() => []);
+    S.clinic.lasting = await clinicStore.lasting().catch(() => false);
+    S.clinic.loaded = true;
+  }
+  const was = S.clinic.shown;
+  S.clinic.rec = id ? S.clinic.list.find((r) => r.id === id) || null : null;
+  S.clinic.shown = S.clinic.rec?.id || "";
+  const want = S.clinic.rec ? `#/clinic/${S.clinic.rec.id}` : "#/clinic";
+  if (location.hash !== want) location.hash = want;
+  renderAll();
+  if (was !== S.clinic.shown || !wasActive) el.thread.scrollTop = 0; // another encounter, or the workspace newly open: from its top
+}
+
+const clinicCtx = {
+  toast,
+  redraw: () => { if (S.clinic.active) renderMain(); },
+  open: (id) => openClinic(id),
+  openPassage: (pid, quote) => openPassage(pid, quote || null),
+};
+
 // A review runs in this page (review/pipeline.js), with the person's model service as a chat does, the site's literature
 // gateway for the modern literature and the runtime's corpus for the classics; the site admits it (one a UTC day: its
 // allowance object) and counts what it spends.  Its workspace is kept in this browser (review/store.js).
@@ -2875,6 +2945,7 @@ const reviewRender = () => { if (S.review.active) renderMain(); };
 
 /** The workspace in the main area: the review `id`, or the person's reviews and a new one's form. */
 async function openReviews(id = null) {
+  S.clinic.active = false;
   S.review.active = true;
   S.review.editing = null;
   closeSidebarOnMobile();

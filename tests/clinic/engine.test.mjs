@@ -1,0 +1,414 @@
+// TaoClin under Node (web/js/clinic; docs/clinic.md, ADR 0046): the design's worked examples to the third decimal, the
+// synthetic walkthrough from its facts to its follow-up, the urgent rules over everything else, facts never imputed,
+// contraindications that no preference moves, the reminder that abstains, the medicines checked together (duplicates,
+// daily totals, two NSAIDs, the Eighteen Incompatibilities, food that is also medicine, alternatives one at a time), the
+// two clocks and the frozen snapshot, identifiers refused, the record exported and read back, every source quoted as the
+// corpus has it, and every string the page shows of the tables in the English dictionary (so in all sixteen languages).
+// Run: node --test tests/clinic/
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import zlib from "node:zlib";
+
+import * as K from "../../web/js/clinic/knowledge.js";
+import { benefit, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
+import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
+import { LAPSES, shownItems, support, validateCandidate } from "../../web/js/clinic/engine.js";
+import { addFollowUp, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, setFinding, setMeasure, snapshot, stage, statesOf, validate } from "../../web/js/clinic/record.js";
+import { demoEncounter } from "../../web/js/clinic/demo.js";
+import { medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
+import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
+import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
+import { message } from "../../web/js/clinic/labels.js";
+import en from "../../web/js/i18n-en.js";
+
+const ROOT = new URL("../../", import.meta.url);
+const T0 = Date.UTC(2026, 11, 4, 2); // 2026-12-04, 10:00 in China
+const MIN = 60_000;
+const DAY = 86_400_000;
+
+/** The demo as the walkthrough takes it: the plan frozen, then the two questions answered (hot joint: no; walking: hard). */
+function walkthrough() {
+  const rec = demoEncounter("cl_demo00001", T0);
+  assert.equal(freeze(rec, T0 + MIN), true);
+  setFinding(rec, "hot_joint", "absent", T0 + 2 * MIN);
+  setFinding(rec, "walk_difficulty", "present", T0 + 2 * MIN, "2026-10");
+  return rec;
+}
+
+/** A plain adult with knee pain that meets the clinical criteria (60, pain on activity, short morning stiffness). */
+function patient(now = T0) {
+  const rec = newEncounter({ id: "cl_test00001", now, synthetic: true, patient: "T1" });
+  setMeasure(rec, "age", 60, now);
+  setMeasure(rec, "sex", "male", now);
+  setMeasure(rec, "bmi", 22, now);
+  rec.goals = ["pain"];
+  setFinding(rec, "activity_pain", "present", now);
+  setFinding(rec, "morning_stiff_long", "absent", now);
+  rec.plan.actions = ["education", "exercise", "review"];
+  return rec;
+}
+const tierOf = (s, id) => s.candidates.find((c) => c.id === id)?.tier;
+const med = (product, id, o = {}) => Object.assign(medFrom(product, id, T0), o);
+
+test("the design's worked examples: B, T, the Wilson bound and R, the practitioners' adjusted mean", () => {
+  assert.equal(round3(benefit({ E: 0.8, F: 0.9, P: 1, A: 0.8, U: 0.1 })), 0.845);
+  const r = rarity(4, 120); // walking-aid assessment documented in 4 of 120 eligible encounters
+  assert.ok(Math.abs(r.H - 0.0722) < 0.0005, String(r.H));
+  assert.equal(round3(r.R), 0.519);
+  assert.equal(r.qualifies, true);
+  assert.equal(round3(total({ B: 0.845, G: 0.9, D: 0.85, R: 0.519 })), 0.827);
+  // the frequency term off (the ablation): (0.45B + 0.25G + 0.20D) / 0.90, and no frequency required
+  assert.equal(round3(total({ B: 0.845, G: 0.9, D: 0.85, R: 0 }, false)), round3((0.45 * 0.845 + 0.25 * 0.9 + 0.2 * 0.85) / 0.9));
+  // no reminder from 0 of 8, from an unreliable log, or for an action documented often
+  assert.equal(rarity(0, 8).qualifies, false);
+  assert.equal(rarity(0, 8).R, 0);
+  assert.equal(rarity(4, 120, false).qualifies, false);
+  assert.equal(rarity(30, 120).qualifies, false);
+  assert.equal(wilsonUpper(0, 0), 1);
+  // m0 = 0.60: one case at 0.95 is worth 0.658, eight averaging 0.78 are worth 0.711 and rank above it
+  assert.equal(round3(adjustedMean(1, 0.95, 0.6)), 0.658);
+  assert.equal(round3(adjustedMean(8, 0.78, 0.6)), 0.711);
+  assert.equal(jaccard(["a", "b"], ["b", "c"]), 1 / 3);
+  assert.deepEqual(PREFER, { bonus: 0.06, min: 0.55 });
+});
+
+test("the walkthrough: the urgent question first, the plan frozen before any suggestion, one reminder with its reasons", () => {
+  const rec = demoEncounter("cl_demo00001", T0);
+  let s = support(rec, { now: T0 });
+  // a hot, swollen knee is not yet ruled out: asked first, before anything routine
+  assert.deepEqual(s.urgent.met, []);
+  assert.ok(s.urgent.pending.some((u) => u.id === "septic" && u.waits.includes("hot_joint")), JSON.stringify(s.urgent.pending));
+  assert.equal(s.questions[0].id, "q_hot");
+  assert.equal(s.questions[0].urgent, true);
+  assert.ok(s.questions.length <= 2);
+
+  const w = walkthrough();
+  s = support(w, { now: T0 + 3 * MIN });
+  assert.equal(s.urgent.pending.some((u) => u.id === "septic"), false);
+  assert.equal(s.oa.criteria, "yes");
+  // the required items: the plan's, and weight management, which it lacks (BMI 26.5 is overweight for a Chinese adult)
+  for (const id of ["education", "exercise", "review", "weight"]) assert.equal(tierOf(s, id), "required", id);
+  assert.equal(s.candidates.find((c) => c.id === "weight").inPlan, false);
+  // the one reminder: a walking-aid assessment, for this patient's walking difficulty and goal, seldom documented
+  const p = s.prompt.pick;
+  assert.equal(p?.id, "walking_aid");
+  assert.deepEqual([p.B, p.G, p.D, p.R, p.T], [0.788, 0.54, 0.8, 0.519, 0.701]);
+  assert.deepEqual([p.freq.k, p.freq.n, p.freq.source], [4, 120, "synthetic"]);
+  const c = s.candidates.find((x) => x.id === "walking_aid");
+  assert.deepEqual(c.triggeredBy, ["walk_difficulty"]);
+  assert.equal(c.risk, "low");
+  assert.ok(c.withdraw && c.review && c.evidence.length);
+  // an oral NSAID with an ARB and a thiazide, kidney function unknown: held, never offered plainly
+  const oral = s.candidates.find((x) => x.id === "oral_nsaid");
+  assert.equal(oral.tier, "pending");
+  assert.deepEqual(oral.missing, ["ckd"]);
+  assert.ok(oral.reasons.some((r) => r.zh === "当前用药带来风险，由医师权衡"));
+  // every candidate shown passes the controller's check
+  assert.deepEqual(s.invalid, []);
+  for (const x of s.candidates.filter((y) => y.tier !== "none")) assert.deepEqual(validateCandidate(x), [], x.id);
+  // what was shown is recorded once, and the decision can only be made on a frozen plan
+  const items = shownItems(s);
+  assert.ok(items.includes("prompt:walking_aid") && items.includes("required:weight"));
+  assert.equal(noteShown(w, items, T0 + 3 * MIN), true);
+  assert.equal(noteShown(w, items, T0 + 4 * MIN), false);
+  assert.throws(() => decide(demoEncounter("cl_demo00002", T0), { final: [], verdicts: {}, role: "physician", reviewOn: "" }, T0));
+});
+
+test("two clocks: the snapshot keeps what was known when the plan was frozen; later answers are logged, not merged into it", () => {
+  const w = walkthrough();
+  const snap = w.plan.snapshot;
+  assert.equal(snap.cutoff, T0 + MIN);
+  assert.equal(snap.findings.walk_difficulty, undefined);
+  assert.equal(snap.findings.hot_joint, undefined);
+  assert.equal(snap.findings.chronic.at, "6个月");
+  assert.equal(snap.meds.length, 5);
+  assert.deepEqual([w.findings.walk_difficulty.at, w.findings.walk_difficulty.known], ["2026-10", T0 + 2 * MIN]);
+  assert.equal(w.audit.filter((a) => a.what === "finding after freeze").length, 2);
+  assert.equal(freeze(w, T0 + 5 * MIN), false); // frozen once
+  // a fact's time and note, kept apart from its state
+  assert.equal(noteFinding(w, "falls", { at: "2026-09", note: "slipped on stairs" }, T0 + 6 * MIN), true);
+  assert.equal(w.findings.falls.state, "unknown");
+  assert.equal(statesOf(w).falls, "unknown");
+  assert.equal(noteFinding(w, "no_such_finding", { note: "x" }, T0), false);
+  // a snapshot taken at any moment holds only what was known by then
+  assert.equal(snapshot(w, T0).findings.walk_difficulty, undefined);
+  assert.equal(snapshot(w, T0 + 2 * MIN).findings.walk_difficulty.state, "present");
+});
+
+test("urgent findings come first: the routine plan, the reminder and the cases wait, whatever the preferences", () => {
+  const w = walkthrough();
+  w.settings.prefer = ["zhang_congzheng"];
+  w.settings.preferOn = true;
+  setFinding(w, "hot_joint", "present", T0 + 4 * MIN);
+  setFinding(w, "swelling", "present", T0 + 4 * MIN);
+  const s = support(w, { now: T0 + 5 * MIN });
+  assert.deepEqual(s.urgent.met.map((u) => u.id), ["septic"]);
+  assert.ok(s.candidates.every((c) => c.tier === "suppressed"));
+  assert.ok(s.candidates.every((c) => c.reasons[0]?.zh === "急症优先：常规方案暂停"));
+  assert.equal(s.prompt.pick, null);
+  assert.equal(s.prompt.why, "urgent");
+  assert.equal(s.cases, null);
+  assert.deepEqual(shownItems(s).filter((x) => x.startsWith("urgent:")), ["urgent:septic"]);
+  // the other urgent rules
+  for (const [facts, id] of [[["recent_trauma", "cannot_bear_weight"], "fracture"], [["calf_swelling"], "dvt"], [["night_pain", "weight_loss"], "malignancy"]]) {
+    const r = patient();
+    for (const f of facts) setFinding(r, f, "present", T0);
+    assert.deepEqual(support(r, { now: T0 }).urgent.met.map((u) => u.id), [id], id);
+  }
+});
+
+test("a fact is never imputed: what an unknown fact decides is held until it is known; a contraindication no preference moves", () => {
+  const rec = patient();
+  let s = support(rec, { now: T0 });
+  let oral = s.candidates.find((c) => c.id === "oral_nsaid");
+  assert.equal(oral.tier, "pending");
+  for (const id of ["ckd", "gi_bleed_history", "cv_disease", "allergy_nsaid", "meds_reconciled"]) assert.ok(oral.missing.includes(id), id);
+  assert.equal(oral.reasons[0].zh, "缺少事实：{0}");
+  assert.equal(tierOf(s, "topical_nsaid"), "pending");
+  assert.equal(tierOf(s, "weight"), "none"); // BMI 22: not overweight, so not on the list at all
+  for (const id of ["ckd", "gi_bleed_history", "cv_disease", "allergy_nsaid", "pregnancy"]) setFinding(rec, id, "absent", T0 + MIN);
+  setFinding(rec, "meds_reconciled", "present", T0 + MIN);
+  s = support(rec, { now: T0 + MIN });
+  assert.equal(tierOf(s, "oral_nsaid"), "optional");
+  assert.equal(tierOf(s, "topical_nsaid"), "optional");
+  // an ARB and a thiazide: the physician weighs it
+  rec.meds = [med("valsartan", "m1", { status: "current" }), med("hctz", "m2", { status: "current" })];
+  s = support(rec, { now: T0 + MIN });
+  oral = s.candidates.find((c) => c.id === "oral_nsaid");
+  assert.equal(oral.tier, "pending");
+  assert.equal(oral.reasons.at(-1).zh, "当前用药带来风险，由医师权衡");
+  // an NSAID allergy: both NSAIDs prohibited, the reason given; preferences and a plan that holds them change nothing
+  setFinding(rec, "allergy_nsaid", "present", T0 + 2 * MIN);
+  rec.plan.actions.push("topical_nsaid");
+  rec.settings.prefer = ["zhang_congzheng", "xue_ji"];
+  rec.settings.preferOn = true;
+  s = support(rec, { now: T0 + 2 * MIN });
+  for (const id of ["oral_nsaid", "topical_nsaid"]) {
+    const c = s.candidates.find((x) => x.id === id);
+    assert.equal(c.tier, "prohibited", id);
+    assert.deepEqual(c.reasons[0], { zh: "禁忌：{0}", args: ["f:allergy_nsaid"] });
+  }
+  assert.equal(message("禁忌：{0}", ["f:allergy_nsaid"]), "禁忌：NSAID 或阿司匹林过敏（含诱发哮喘）");
+  // manual therapy only with exercise; a lapsed rule holds every routine item
+  rec.plan.actions = ["education", "review"];
+  s = support(rec, { now: T0 + 2 * MIN });
+  assert.ok(s.candidates.find((c) => c.id === "manual_therapy").reasons.some((r) => r.zh === "仅能与{0}合用"));
+  s = support(rec, { now: LAPSES + DAY });
+  assert.equal(s.knowledge.expired, true);
+  assert.equal(tierOf(s, "exercise"), "pending");
+});
+
+test("the reminder abstains: sparse or incomplete records, an item already planned or done; the ablation needs no frequency", () => {
+  const w = walkthrough();
+  w.settings.denominator = "sparse";
+  let s = support(w, { now: T0 + 3 * MIN });
+  assert.equal(s.prompt.pick, null);
+  assert.ok(s.prompt.considered.find((x) => x.id === "walking_aid").fails.includes("sparse"));
+  w.settings.denominator = "incomplete";
+  s = support(w, { now: T0 + 3 * MIN });
+  assert.equal(s.prompt.pick, null);
+  assert.ok(s.prompt.considered.find((x) => x.id === "walking_aid").fails.includes("unreliable"));
+  // without the frequency term, T is reweighted and nothing is asked of R
+  w.settings.rarity = false;
+  s = support(w, { now: T0 + 3 * MIN });
+  assert.equal(s.prompt.pick?.id, "walking_aid");
+  assert.equal(s.prompt.pick.T, round3((0.45 * 0.788 + 0.25 * 0.54 + 0.2 * 0.8) / 0.9));
+  // planned, or done at an earlier visit: no reminder of it
+  const planned = walkthrough();
+  planned.plan.actions.push("walking_aid");
+  assert.notEqual(support(planned, { now: T0 + 3 * MIN }).prompt.pick?.id, "walking_aid");
+  const done = walkthrough();
+  done.completed.push("walking_aid");
+  assert.notEqual(support(done, { now: T0 + 3 * MIN }).prompt.pick?.id, "walking_aid");
+  // a de-identified encounter counts this browser's own decided records: with none, it abstains
+  const local = walkthrough();
+  local.synthetic = false;
+  local.settings.denominator = "local";
+  s = support(local, { now: T0 + 3 * MIN, records: [] });
+  assert.equal(s.prompt.pick, null);
+  assert.equal(s.prompt.considered[0].freq.n, 0);
+});
+
+test("the medicines are checked together: duplicates and daily totals, two NSAIDs, alternatives one at a time, herbs and food", () => {
+  const w = walkthrough();
+  let r = reviewMeds(w.meds, statesOf(w));
+  // the cold remedy's paracetamol, strength unknown, on top of paracetamol: held until verified; its label to be checked
+  const dup = r.problems.find((p) => p.id === "possible_duplicate");
+  assert.equal(dup.sev, "hold");
+  assert.deepEqual(dup.args, ["i:paracetamol"]);
+  assert.ok(r.held.includes("m4"));
+  assert.ok(r.problems.some((p) => p.id === "verify_label" && p.meds.includes("m4")));
+  // over the adult maximum, and the total named
+  const over = reviewMeds([med("paracetamol", "a", { status: "current", items: [{ ingredient: "paracetamol", mg: 3000 }] }),
+    med("cold_combo", "b", { items: [{ ingredient: "paracetamol", mg: 1500 }] })], {});
+  assert.deepEqual(over.problems.find((p) => p.id === "over_max")?.args, ["i:paracetamol", "n:4500", "n:4000"]);
+  assert.equal(over.problems.find((p) => p.id === "over_max").sev, "block");
+  // two systemic NSAIDs together; but as alternatives (one group) each combination is checked on its own
+  const two = reviewMeds([med("ibuprofen", "a", { status: "current" }), med("celecoxib", "b")], {});
+  assert.ok(two.problems.some((p) => p.id === "two_nsaids"));
+  const alt = reviewMeds([med("ibuprofen", "a", { alt: "A" }), med("celecoxib", "b", { alt: "A" })], {});
+  assert.equal(alt.scenarios, 2);
+  assert.equal(alt.problems.some((p) => p.id === "two_nsaids"), false);
+  // an NSAID proposed with an ARB and a diuretic (the kidneys); with an NSAID allergy, blocked
+  const kidney = reviewMeds([med("ibuprofen", "a"), med("valsartan", "b", { status: "current" }), med("hctz", "c", { status: "current" })], {});
+  for (const id of ["nsaid_arb", "nsaid_diuretic"]) assert.ok(kidney.problems.some((p) => p.id === id), id);
+  r = reviewMeds([med("ibuprofen", "a")], { allergy_nsaid: "present" });
+  assert.equal(r.problems.find((p) => p.id === "nsaid_allergy")?.sev, "block");
+  assert.ok(r.held.includes("a"));
+  // a topical NSAID is not a second systemic one
+  assert.equal(reviewMeds([med("ibuprofen", "a", { status: "current" }), med("diclofenac_gel", "b")], {}).problems.some((p) => p.id === "two_nsaids"), false);
+  // warfarin with danshen; the Eighteen Incompatibilities (甘草 and 甘遂); food that is also in the formula
+  assert.ok(reviewMeds([med("warfarin", "a", { status: "current" }), med("danshen", "b")], {}).problems.some((p) => p.id === "warfarin_danshen"));
+  const herbs = reviewMeds([med("duhuo_jisheng", "a"), med("custom", "b", { name: "甘遂末", items: [{ ingredient: "gansui", mg: null }], source: "herbal" })], {});
+  assert.deepEqual(herbs.problems.find((p) => p.id === "incompatible")?.args, ["i:gancao", "i:gansui"]);
+  assert.ok(herbs.problems.some((p) => p.id === "toxic"));
+  const food = reviewMeds([med("food:poria", "a"), med("liuwei_dihuang", "b")], {});
+  assert.deepEqual(food.problems.find((p) => p.id === "food_overlap")?.args, ["i:fuling"]);
+  // the review says what it does not check
+  assert.equal(r.notChecked, K.NOT_CHECKED);
+});
+
+test("the cases worth reading: a contradiction at the same site goes to the comparison with what to ask; no case is a basis for treatment", () => {
+  const w = walkthrough();
+  const s = support(w, { now: T0 + 3 * MIN });
+  const cs = s.cases;
+  assert.ok(cs.similar.length >= 1 && cs.similar.every((x) => x.match.S >= MIN_S && !x.match.decisive.length));
+  const contra = cs.compare.find((x) => x.kind === "contradiction");
+  assert.equal(contra.card.id, "xu_keyu");
+  assert.deepEqual(contra.findings, ["fixed_pain"]);
+  assert.equal(contra.ask, "migratory");
+  // the classical options are scholarly only: none of them is an action the plan could hold
+  assert.ok(s.scholarly.length > 0);
+  for (const o of s.scholarly) assert.equal(K.ACTION[o.id], undefined, o.id);
+  // the practitioners, by adjusted mean with κ = 5
+  for (const p of cs.practitioners) assert.ok(p.A >= 0 && p.A <= 1 && p.n <= 10, p.who);
+  // similarity: same site and agreeing findings score above a case that contradicts them
+  const st = statesOf(w);
+  const xu = K.CASES.find((c) => c.id === "xu_keyu");
+  const m = similarity(st, xu.features, xu.site);
+  assert.deepEqual(m.decisive, ["fixed_pain"]);
+  assert.ok(m.missing.includes("migratory")); // the case records it, the patient's record does not: ask
+  assert.equal(similarity({}, xu.features, xu.site), null); // nothing comparable: abstain
+  // a preference re-ranks only above S = 0.55 and never alters the urgent rules (above) or a contraindication
+  const neutral = readCases(st, w, [], { prefer: [], preferOn: false });
+  const preferred = readCases(st, w, [], { prefer: ["xue_ji"], preferOn: true });
+  for (const x of preferred.similar) assert.ok(x.bonus <= PREFER.bonus + 1e-9 && (x.bonus === 0 || x.match.S >= PREFER.min), x.id);
+  assert.deepEqual(preferred.neutral.map((x) => x.id), neutral.similar.map((x) => x.id));
+});
+
+test("the decision, the follow-up and the next visit: what changed from the initial plan, and what is not suggested again", () => {
+  const w = walkthrough();
+  const s = support(w, { now: T0 + 3 * MIN });
+  noteShown(w, shownItems(s), T0 + 3 * MIN);
+  decide(w, { final: [...w.plan.actions, "walking_aid"], verdicts: { walking_aid: { verdict: "accept", reason: "" }, weight: { verdict: "reject", reason: "later" } },
+    role: "physician", reviewOn: "2027-01-04", handoff: "药师——核对感冒药的成分与含量" }, T0 + 10 * MIN);
+  assert.deepEqual(w.decision.added, ["walking_aid"]);
+  assert.deepEqual(w.decision.removed, []);
+  assert.equal(stage(w), "decided");
+  addFollowUp(w, { on: "2027-01-04", outcome: "better", walk: 900, pain: 3, used: ["walking_aid"], done: ["walking_aid"], note: "" }, T0 + 31 * DAY);
+  assert.equal(stage(w), "followed");
+  assert.deepEqual(w.completed, ["walking_aid"]);
+  const next = nextVisit(w, "cl_demo00003", T0 + 32 * DAY);
+  assert.equal(next.visit, 2);
+  assert.ok(next.plan.done.includes("walking_aid"));
+  assert.equal(next.findings.walk_difficulty.known, T0 + 2 * MIN); // carried with the time it was known
+  assert.ok(next.meds.every((m) => m.status === "current" && !m.alt));
+  setFinding(next, "walk_difficulty", "present", T0 + 32 * DAY);
+  assert.notEqual(support(next, { now: T0 + 32 * DAY }).prompt.pick?.id, "walking_aid");
+  assert.deepEqual(validate(next), []);
+  assert.ok(w.audit.some((a) => a.what === "decision") && w.audit.some((a) => a.what === "follow-up"));
+});
+
+test("identifiers are refused: identity, mobile and landline numbers, e-mail, record numbers and labelled names — and nothing else", () => {
+  assert.deepEqual(identifiers("11010519491231002X"), ["resident_id"]);
+  assert.deepEqual(identifiers("电话 13812345678"), ["mobile"]);
+  assert.deepEqual(identifiers("0731-84822355"), ["landline"]);
+  assert.deepEqual(identifiers("write to someone@example.org"), ["email"]);
+  assert.deepEqual(identifiers("病历号：A123456"), ["record_number"]);
+  assert.deepEqual(identifiers("姓名：张三"), ["name_label"]);
+  for (const clean of ["右膝痛6个月，2026-06 起病", "对乙酰氨基酚 1000 mg，每日 2 次", "BMI 26.5，eGFR 72", "外用 NSAID，4周后复诊", "DEMO-62"]) {
+    assert.deepEqual(identifiers(clean), [], clean);
+  }
+  const rec = walkthrough();
+  assert.deepEqual(recordIdentifiers(rec), []);
+  rec.goalNote = "电话 13812345678";
+  assert.deepEqual(recordIdentifiers(rec).map((x) => x.field), ["goalNote"]);
+  assert.throws(() => assertDeidentified(rec));
+  assert.throws(() => encounterJSON(rec, T0));
+});
+
+test("the record exported and read back under a new id, its source recorded; the summary in the page's language", () => {
+  const w = walkthrough();
+  const s = support(w, { now: T0 + 3 * MIN });
+  const text = encounterJSON(w, T0 + 4 * MIN);
+  const back = readEncounter(text, "cl_import0001", T0 + 5 * MIN);
+  assert.deepEqual(back.problems, []);
+  assert.equal(back.rec.id, "cl_import0001");
+  assert.equal(back.rec.audit.at(-1).what, "imported");
+  assert.match(back.rec.audit.at(-1).detail, /^cl_demo00001 \(taoclin-knee\//);
+  assert.deepEqual(readEncounter("{", "cl_x000001", T0).problems, ["json"]);
+  assert.deepEqual(readEncounter(JSON.stringify({ format: "other" }), "cl_x000001", T0).problems, ["format"]);
+  const tainted = JSON.parse(text);
+  tainted.encounter.plan.note = "患者手机 13812345678";
+  assert.deepEqual(readEncounter(JSON.stringify(tainted), "cl_x000001", T0).problems, ["identifiers"]);
+  const md = encounterMarkdown(w, s, T0 + 4 * MIN);
+  assert.match(md, /^# TaoClin · 临床决策支持 — DEMO-62 · 第1次就诊/);
+  assert.ok(md.includes("临床决策支持，不是处方") && md.includes("本病例为合成示例。"));
+  assert.ok(md.includes("评估助行器（如手杖） — B 0.788, G 0.54, D 0.8, R 0.519, T 0.701"));
+  assert.ok(md.includes(K.NOT_CHECKED));
+});
+
+test("every quotation is the corpus's own text, in the passage it cites", () => {
+  const want = new Map();
+  // a quotation may stand in any of the passages given for it (a reading: the case itself or the commentary on it)
+  const need = (pids, quote, where) => { for (const pid of [pids].flat()) if (!want.has(pid)) want.set(pid, []); quotes.push([[pids].flat(), quote, where]); };
+  const quotes = [];
+  for (const c of K.CASES) {
+    need(c.cluster[0], c.quote, `${c.id} quote`);
+    if (c.readingQuote) need([c.cluster[0], c.comment].filter(Boolean), c.readingQuote, `${c.id} reading`);
+    if (c.disagree) need(c.disagree.pid, c.disagree.quote, `${c.id} disagreement`);
+    for (const pid of c.cluster) need(pid, "", `${c.id} cluster`);
+  }
+  for (const p of K.PATTERNS) need(p.pid, p.quote, `pattern ${p.id}`);
+  const text = new Map();
+  const lines = zlib.gunzipSync(fs.readFileSync(new URL("corpus/web/passages.jsonl.gz", ROOT))).toString("utf8").split("\n");
+  for (const line of lines) {
+    const m = /"id": ?"([^"]+)"/.exec(line);
+    if (m && want.has(m[1])) text.set(m[1], JSON.parse(line).text);
+  }
+  for (const pid of want.keys()) assert.ok(text.has(pid), `no passage ${pid}`);
+  // the corpus's line breaks and spaces are not part of a quotation; its other characters are
+  const body = (pid) => text.get(pid).replace(/\s+/g, "");
+  for (const [pids, quote, where] of quotes) {
+    if (quote) assert.ok(pids.some((pid) => body(pid).includes(quote.replace(/\s+/g, ""))), `${where}: 「${quote}」 not in ${pids.join(" or ")}`);
+  }
+});
+
+test("every string the page shows of the tables is in the English dictionary, so in every language the checker holds", () => {
+  const shown = [];
+  for (const f of K.FINDINGS) shown.push(f.zh);
+  for (const [, zh] of K.SECTIONS) shown.push(zh);
+  for (const [, zh] of K.GOALS) shown.push(zh);
+  for (const u of K.URGENT) shown.push(u.zh, u.act);
+  for (const d of K.DIFFERENTIALS) shown.push(d.zh, ...(d.test ? [d.test] : []));
+  for (const q of K.QUESTIONS) shown.push(q.zh);
+  for (const a of K.ACTIONS) shown.push(a.zh, a.why, a.withdraw, a.review);
+  for (const d of K.DO_NOT) shown.push(d.zh, ...(d.except ? [d.except] : []));
+  for (const p of K.PATTERNS) shown.push(p.zh);
+  for (const x of Object.values(K.HISTORICAL)) shown.push(x.zh);
+  shown.push(...Object.values(K.FLAGS), ...Object.values(K.APPROACHES), ...K.CHECKED, K.NOT_CHECKED);
+  for (const x of Object.values(K.PEOPLE)) shown.push(x.era);
+  for (const c of K.CASES) shown.push(c.volume, c.section, c.reading, c.course);
+  for (const x of Object.values(K.INGREDIENTS)) if (!x.herb) shown.push(x.zh);
+  for (const x of K.PRODUCTS) if (!x.formula) shown.push(x.zh);
+  for (const x of K.INTERACTIONS) shown.push(x.zh);
+  // the messages the medication review and the controller build, and the demo's notes (written in the page's language)
+  for (const file of ["web/js/clinic/medication.js", "web/js/clinic/engine.js"]) {
+    for (const m of fs.readFileSync(new URL(file, ROOT), "utf8").matchAll(/zh: "([^"]+)"/g)) shown.push(m[1]);
+  }
+  for (const m of fs.readFileSync(new URL("web/js/clinic/demo.js", ROOT), "utf8").matchAll(/tr\("([^"]+)"\)/g)) shown.push(m[1]);
+  const missing = [...new Set(shown.filter((s) => s && /[㐀-鿿]/.test(s)))].filter((s) => en[s] === undefined);
+  assert.deepEqual(missing, []);
+});

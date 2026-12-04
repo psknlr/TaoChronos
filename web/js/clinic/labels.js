@@ -1,0 +1,106 @@
+// @ts-check
+// TaoClin's words on the page (docs/clinic.md).  The decision tables are written in Chinese and shown through the
+// dictionaries (every string the page shows of them is a key of the English one, tests/clinic); herbs, formulas,
+// physicians and books are proper nouns, shown in Chinese with their romanisation on a page in another language; a
+// food of the diet's list by the name the diet gives it.  A message's arguments — "f:<finding>", "a:<action>",
+// "i:<ingredient>", "n:<number>", "t:<text>" — are filled in after the message is translated, several of them for one
+// placeholder as a list in the page's language.
+
+import { LANG, LOCALE, T } from "../i18n.js";
+import { FOODS } from "../diet/medicinal-data.js";
+import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES } from "./knowledge.js";
+
+/** @typedef {import("./knowledge.js").Ref} Ref */
+/** @typedef {import("./record.js").Med} Med */
+
+/** Whether the page reads Chinese characters as its own (its proper nouns need no romanisation). */
+export const HAN = LANG === "zh" || LANG === "zh-Hant";
+
+/** A proper noun: Chinese, with its romanisation on a page in another language.  @param {string} zh @param {string} latin */
+export const proper = (zh, latin) => (HAN || !latin ? zh : `${zh} (${latin})`);
+
+/** Items joined as the page's language joins them.  @param {string[]} items @param {"conjunction" | "disjunction"} [type] */
+export function joined(items, type = "conjunction") {
+  if (items.length < 2) return items.join("");
+  try { return new Intl.ListFormat(LOCALE, { style: "short", type }).format(items); } catch { return items.join(HAN ? "、" : ", "); }
+}
+
+/** A number as the page writes it.  @param {number} n @param {number} [digits] */
+export const num = (n, digits = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+
+/** @param {string} id */
+export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : id);
+/** An action of the pathway, or one it does not offer.  @param {string} id */
+export const actionName = (id) => { const a = ACTION[id] || DONOT[id]; return a ? T(a.zh) : id; };
+/** @param {string} id */
+export const goalName = (id) => { const g = GOALS.find(([k]) => k === id); return g ? T(g[1]) : id; };
+/** @param {string} id */
+export function ingredientName(id) {
+  const x = INGREDIENTS[id];
+  if (!x) return id;
+  return x.herb ? proper(x.zh, x.herb) : T(x.zh);
+}
+/** An entry of the medication list: its product, a food of the diet's list, or the name a clinician typed.  @param {Med} m */
+export function medName(m) {
+  if (m.product.startsWith("food:")) {
+    const f = /** @type {Record<string, { zh: string, en: string }>} */ (FOODS)[m.product.slice(5)];
+    return f ? (HAN ? f.zh : f.en) : m.name;
+  }
+  const p = PRODUCT[m.product];
+  if (!p) return m.name || "—";
+  return p.formula ? proper(p.zh, p.formula) : T(p.zh);
+}
+/** @param {string} id */
+export const personName = (id) => (PEOPLE[id] ? proper(PEOPLE[id].zh, PEOPLE[id].latin) : id);
+/** @param {string} id */
+export const eraName = (id) => (PEOPLE[id] ? T(PEOPLE[id].era) : "");
+/** @param {string} id */
+export const bookName = (id) => (BOOKS[id] ? proper(`《${BOOKS[id].zh}》`, BOOKS[id].latin) : id);
+/** @param {string} id */
+export const historicalName = (id) => (HISTORICAL[id] ? T(HISTORICAL[id].zh) : id);
+/** @param {string} id */
+export const approachName = (id) => (APPROACHES[id] ? T(APPROACHES[id]) : "");
+
+/** A source and the place in it, as a clinician would look it up.  @param {Ref} r */
+export function refText([id, where]) {
+  const s = SOURCES[id];
+  if (!s) return id;
+  const name = HAN || !s.en ? s.cite : s.en;
+  return where ? `${name} ${where}` : name;
+}
+/** Several sources.  @param {Ref[]} refs */
+export const refsText = (refs) => refs.map(refText).join("; ");
+/** A source's link, if it has one.  @param {Ref} r */
+export const refUrl = ([id]) => SOURCES[id]?.url || "";
+
+/** An argument of a message.  @param {string} arg */
+export function argText(arg) {
+  const k = arg.slice(0, 2), v = arg.slice(2);
+  if (k === "f:") return findingName(v);
+  if (k === "a:") return actionName(v);
+  if (k === "i:") return ingredientName(v);
+  if (k === "n:") return num(Number(v));
+  if (k === "t:") return v;
+  return arg;
+}
+
+/**
+ * A message in the page's language with its arguments: each in its own placeholder, or — a message with one placeholder
+ * and several arguments — all of them in it, as a list.
+ * @param {string} zh @param {string[]} [args]
+ */
+export function message(zh, args = []) {
+  const text = /** @type {string} */ (T(zh));
+  const values = args.map(argText);
+  const slots = new Set([...text.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1])));
+  if (slots.size === 1 && slots.has(0) && values.length > 1) return text.replace(/\{0\}/g, joined(values));
+  return text.replace(/\{(\d+)\}/g, (m, i) => (Number(i) < values.length ? values[Number(i)] : m));
+}
+
+/** Fill a translated template's {0}… (T leaves them on the Chinese page).  @param {string} text @param {...(string | number)} values */
+export const fill = (text, ...values) => text.replace(/\{(\d+)\}/g, (/** @type {string} */ m, /** @type {string} */ i) => (Number(i) < values.length ? String(values[Number(i)]) : m));
+
+/** A time as the page writes it.  @param {number} t */
+export const when = (t) => (t ? new Date(t).toLocaleString(LOCALE, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+/** A day as the page writes it.  @param {number} t */
+export const day = (t) => (t ? new Date(t).toLocaleDateString(LOCALE, { year: "numeric", month: "short", day: "numeric" }) : "");
