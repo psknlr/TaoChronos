@@ -130,6 +130,9 @@ export function reviewMeds(meds, st) {
   return { problems, sums: [...sums.values()], held, nsaidInUse, checked: CHECKED, notChecked: NOT_CHECKED, scenarios: all.length, together };
 }
 
+/** Whether a pregnancy may be and is not ruled out: not known to be a man, not known to be 45 or older.  @param {Record<string, State>} st */
+const pregnancyPossible = (st) => st.female !== "absent" && st.age_45 !== "present" && open(st, "pregnancy");
+
 /** @param {Med[]} meds @param {Record<string, State>} st @param {Map<string, Sum>} sums @returns {Omit<Problem, "when">[]} */
 function check(meds, st, sums) {
   /** @type {Omit<Problem, "when">[]} */
@@ -219,19 +222,20 @@ function check(meds, st, sums) {
   const proposedNsaids = systemic.filter((m) => m.status === "proposed" && classesOfMed(m).has("nsaid"));
   if (proposedNsaids.length) {
     const missing = ["ckd", "gi_bleed_history", "allergy_nsaid"].filter((id) => open(st, id));
-    if (st.female === "present" && st.age_45 === "absent" && open(st, "pregnancy")) missing.push("pregnancy");
+    if (pregnancyPossible(st)) missing.push("pregnancy");
     if (missing.length) out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: missing.map((id) => `f:${id}`), meds: proposedNsaids.map((m) => m.id), src: [["ng226", "1.4.4"]] });
   }
   const proposedTopical = meds.filter((m) => m.route !== "oral" && m.status === "proposed" && classesOfMed(m).has("nsaid"));
   if (proposedTopical.length && open(st, "allergy_nsaid")) {
     out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: ["f:allergy_nsaid"], meds: proposedTopical.map((m) => m.id), src: [["ng226", "1.4.4"]] });
   }
-  // a formula or patent medicine proposed in pregnancy, or while a pregnancy may be: held for the pharmacopoeia's cautions
-  // and a specialist's view, as an NSAID is
-  const herbal = meds.filter((m) => m.status === "proposed" && m.source === "herbal");
+  // a formula or Chinese medicinal proposed in pregnancy, or while a pregnancy may be: held for the pharmacopoeia's
+  // cautions and a specialist's view, as an NSAID is — known by what it is (a formula, or a medicinal in it), whatever
+  // source the form says
+  const herbal = meds.filter((m) => m.status === "proposed" && (PRODUCT[m.product]?.formula || m.items.some((d) => INGREDIENTS[d.ingredient]?.herb)));
   if (herbal.length && st.pregnancy === "present") {
     out.push({ id: "herbal_pregnancy", sev: "hold", zh: "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对", args: [], meds: herbal.map((m) => m.id), src: [["cn_pharm", ""]] });
-  } else if (herbal.length && st.female === "present" && st.age_45 === "absent" && open(st, "pregnancy")) {
+  } else if (herbal.length && pregnancyPossible(st)) {
     out.push({ id: "prerequisites", sev: "hold", zh: "拟用中药方剂前须知道：{0}", args: ["f:pregnancy"], meds: herbal.map((m) => m.id), src: [["cn_pharm", ""]] });
   }
   const proposed = meds.filter((m) => m.status === "proposed");

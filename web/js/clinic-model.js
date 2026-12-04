@@ -29,11 +29,26 @@ export class ClinicModelError extends Error {
   }
 }
 
-/** An address a case may go to: HTTPS, or a model on this machine.  @param {string} url */
-export const secure = (url) => /^https:\/\//i.test(url) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(url);
+/** An address a case may go to: a well-formed URL over HTTPS, or to a model on this machine.  @param {string} url */
+export function secure(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  return u.protocol === "https:" || (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname));
+}
 
-/** Whether a provider is the site's relay, which never receives a case.  @param {{ id?: string, relay?: boolean }} p */
-export const isRelay = (p) => Boolean(p.relay) || p.id === RELAY_ID;
+const host = (/** @type {string} */ url) => { try { return new URL(url).host.toLowerCase(); } catch { return ""; } };
+
+/**
+ * Whether a provider is the site's relay, which never receives a case — by its name, its mark, or its address: an
+ * endpoint set by hand at the relay's own host is the relay.
+ * @param {{ id?: string, relay?: boolean, baseUrl?: string, base_url?: string }} p @param {Settings} [settings]
+ */
+export function isRelay(p, settings) {
+  if (p.relay || p.id === RELAY_ID) return true;
+  const relays = allProviders(settings).filter((x) => x.relay).map((x) => host(x.base_url)).filter(Boolean);
+  const h = host(p.baseUrl || p.base_url || "");
+  return Boolean(h) && relays.includes(h);
+}
 
 /**
  * The endpoints a clinician may approve: every provider but the relay, set up enough to be called — an address over
@@ -41,9 +56,9 @@ export const isRelay = (p) => Boolean(p.relay) || p.id === RELAY_ID;
  * @param {Settings} settings @returns {ActiveProvider[]}
  */
 export function approvable(settings) {
-  return allProviders(settings).filter((p) => !isRelay(p))
+  return allProviders(settings).filter((p) => !isRelay(p, settings))
     .map((p) => activeProvider({ ...settings, provider: p.id }))
-    .filter((p) => !isRelay(p) && p.baseUrl && p.model && (p.apiKey || p.key_optional) && secure(p.baseUrl));
+    .filter((p) => !isRelay(p, settings) && p.baseUrl && p.model && (p.apiKey || p.key_optional) && secure(p.baseUrl));
 }
 
 /** This person's approval in this browser, or null.  @param {string | null} user @returns {Approval | null} */
@@ -52,9 +67,12 @@ export const approval = (user) => {
   return a && typeof a.id === "string" && typeof a.baseUrl === "string" && typeof a.model === "string" ? a : null;
 };
 
-/** An endpoint approved: its provider, address and model as they are now.  @param {string | null} user @param {ActiveProvider} p @param {number} now */
-export function approve(user, p, now) {
-  if (isRelay(p)) throw new ClinicModelError("relay");
+/**
+ * An endpoint approved: its provider, address and model as they are now.
+ * @param {string | null} user @param {ActiveProvider} p @param {number} now @param {Settings} [settings]
+ */
+export function approve(user, p, now, settings) {
+  if (isRelay(p, settings)) throw new ClinicModelError("relay");
   if (!secure(p.baseUrl)) throw new ClinicModelError("insecure");
   storage.set(key(user), { id: p.id, baseUrl: p.baseUrl, model: p.model, label: p.label, at: now });
 }
@@ -75,19 +93,29 @@ export function approvedProvider(settings, user) {
 }
 
 /**
- * One request to the approved model — refused, before anything is sent, unless an endpoint is approved and still as it
- * was, it is not the relay, its address is secure and the text carries no identifier.
+ * The endpoint a request would go to, once every check has passed — an endpoint approved and still as it was, not the
+ * relay, at a secure address, and text with no identifier —; else the reason it is refused, thrown.  What the page
+ * writes to the audit before it sends.
+ * @param {{ settings: Settings, user: string | null, system: string, text: string }} o @returns {ActiveProvider}
+ */
+export function prepare({ settings, user, system, text }) {
+  const p = approvedProvider(settings, user);
+  if (!p) throw new ClinicModelError("not_approved");
+  if (isRelay(p, settings)) throw new ClinicModelError("relay");
+  if (!secure(p.baseUrl)) throw new ClinicModelError("insecure");
+  if (identifiers(system).length || identifiers(text).length) throw new ClinicModelError("identifiers");
+  return p;
+}
+
+/**
+ * One request to the approved model — refused, before anything is sent, unless it passes prepare().
  * @param {{ settings: Settings, user: string | null, system: string, text: string, signal?: AbortSignal }} o
  * @returns {Promise<{ text: string, host: string, model: string, label: string }>}
  */
 export async function askClinicalModel({ settings, user, system, text, signal }) {
-  const p = approvedProvider(settings, user);
-  if (!p) throw new ClinicModelError("not_approved");
-  if (isRelay(p)) throw new ClinicModelError("relay");
-  if (!secure(p.baseUrl)) throw new ClinicModelError("insecure");
-  if (identifiers(system).length || identifiers(text).length) throw new ClinicModelError("identifiers");
-  // straight to the endpoint, or through this person's own local server when they route through it
-  const route = settings.route === "proxy" ? { kind: "proxy", serverUrl: settings.serverUrl, token: settings.serverToken || "" } : { kind: "direct" };
+  const p = prepare({ settings, user, system, text });
+  // straight to the approved endpoint and nowhere else: never through a server the approval did not name
+  const route = { kind: "direct" };
   const common = { tools: [], settings: { ...settings, thinking: false }, route, signal, limits: {}, mark: null, toolChoice: undefined };
   const r = p.format === "anthropic"
     ? await streamClaude({ ...common, provider: p, system, messages: [{ role: "user", content: text }] })

@@ -2660,6 +2660,10 @@ export default {
   "妊娠或可能妊娠时的中药方剂": "妊娠或可能妊娠時的中藥方劑",
   "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对": "妊娠或可能妊娠：中藥方劑須按藥典【注意】與專科意見核對",
   "拟用中药方剂前须知道：{0}": "擬用中藥方劑前須知道：{0}",
+  "与已记录的不同，未采用：{0}": "與已記錄的不同，未採用：{0}",
+  "助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。": "助理的回答含有劑量，未顯示：劑量由醫師依說明書與藥典確定。",
+  "原文主治温疟；后世用于热痹": "原文主治溫瘧；後世用於熱痹",
+  "组成（{0}）：": "組成（{0}）：",
   // TaoClin's proper nouns, looked up on a Traditional Chinese page only (web/js/clinic/labels.js): physicians, books,
   // formulas, herbs and the foods that are also medicines, where their Traditional form differs
   "薛己（立斋）": "薛己（立齋）",
@@ -2717,4 +2721,5 @@ export default {
   "明医指掌": "明醫指掌",
   "立斋外科发挥": "立齋外科發揮",
   "医宗金鉴": "醫宗金鑑",
+  "医宗金鉴·妇科心法要诀": "醫宗金鑑·婦科心法要訣",
 };

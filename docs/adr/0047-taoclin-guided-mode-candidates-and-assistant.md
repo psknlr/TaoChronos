@@ -65,7 +65,17 @@ the site's model service is a relay to a public model, which may never receive a
   identifier refused unsent, an intake confirmed item by item, an explanation with only its sources and an unlisted
   medicine named back, the patient's own words not sent, every request the page's files or the approved endpoint.
 * `tests/test_clinic.py`: the engine still reaches no network; only the clinic's views import the gate; the gate keeps
-  its refusals.
+  its refusals, and sends direct.
+* A second adversarial review before merging found twelve defects, each fixed and now a test: medicines selectable while
+  an urgent rule was met; a decision signable while the medication review held or blocked a selected formula, and picks
+  left live after signing; the pregnancy hold skipped by the form's source field, and for a woman of unrecorded age; the
+  proxy route sending to an address nobody approved, the relay reachable by its address, a malformed address breaking
+  the page; the guided medicines all recorded as proposals; an intake that was opt-out and could overwrite a recorded
+  red flag; candidates still usable after the tables lapsed; an audit entry lost on a failed request or written to
+  another record; inherited property names, rounding at a range's edge, short names matched inside longer ones, doses
+  passed through; a selection counted against itself and the patient's own entry taken for a selection; and two
+  compositions that differed from their sources (乌头汤's raw aconite and honey, 白虎加桂枝汤's 粳米) — each formula now
+  names the passage its composition comes from, and a test finds every medicinal there.
 
 ## Not done here
 

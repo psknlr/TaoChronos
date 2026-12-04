@@ -109,12 +109,19 @@ Only after the plan is frozen, and none while an urgent rule is met:
 * **The cases worth reading**: the similar ones and one that contradicts the patient at the same site (with what to
   ask), each opening its passage, with what it shares with this patient, what was used then and its warnings.
 
-Each product and formula is put through the medication review as though it were proposed now: what would be held shows
-on hold, with why; what is contraindicated cannot be selected.  They are ranked: what nothing holds first, then the
-closer fit, then fewer cautions.  **A selection is not a prescription**: it adds a *proposed* medicine — its composition,
-every amount blank, for the physician — which the review checks with everything else and the signed decision covers;
-the audit records each selection.  The review checks, besides: a formula in pregnancy (held), and until a pregnancy is
-ruled out in a woman under 45; ephedra with hypertension (caution) and heart disease (held); aconite (caution).
+Each product and formula is put through the medication review as though it were proposed now (in place of any entry of
+the same product, so it is not counted against itself): what would be held shows on hold, with why; what is
+contraindicated cannot be selected; past the tables' review date everything is held.  They are ranked: what nothing
+holds first, then the closer fit, then fewer cautions.  A product the patient already takes, or one the clinician
+entered, is shown as such and is not a click's to add or take back.  **A selection is not a prescription**: it adds a
+*proposed* medicine — its composition as the source gives it (乌头汤's raw 川乌 boiled in honey, a toxic medicinal held
+for the pharmacist; 白虎加桂枝汤 with its 粳米), every amount blank — which the review checks with everything else; the
+audit records each selection.  **The signing checks it too**: a decision is not signed while the review blocks a proposed
+medicine, nor while it holds one and the handoff does not say who resolves it; once signed, nothing more can be picked.
+The review checks, besides: a formula or Chinese medicinal in pregnancy (held, whatever source the form names), and
+until a pregnancy is ruled out in a woman not known to be 45 or older; ephedra with hypertension (caution) and heart
+disease (held); aconite.  Each formula names the passage its composition is taken from, and a test finds every
+medicinal of it there.
 
 ## The assistant: an approved model only (`clinic-model.js`, `agent.js`)
 
@@ -125,14 +132,18 @@ browser, and can be withdrawn.  The site's default service (道乃久默认服�
 is approved.  Nothing with an identifier (`privacy.js`) is sent.  It decides nothing:
 
 * **Intake**: the clinician's own account, in their words, is turned into the form's facts — only known findings (never
-  those derived from age, sex or BMI), measures within range, known goals and products; each is shown and kept only as
-  the clinician confirms it.
+  those derived from age, sex or BMI), measures within range, known goals and the medicines the patient takes now (never
+  a proposal). Only what is not yet recorded is offered — a recorded fact is never replaced, a red flag never cleared;
+  what the assistant says differently is named and left — and nothing is kept until the clinician picks it.
 * **Explanation**: asked why an item appears or what a source says, it is given the support's output and its sources —
   none of the patient's own words, notes or pseudonym — and answers in the page's language.  Only the citations it was
   given are kept; any product, medicinal or not-offered item it names that the support did not show is named back as
-  such; the answer is marked as an explanation, not advice.
+  such (by its Chinese, page or international name, the longest first); an answer that gives a dose is not shown; the
+  answer is marked as an explanation, not advice.
 
-Each request is written to the encounter's audit log: what for, to which host and model.
+The request goes straight to the approved endpoint, never through a server the approval did not name; an endpoint at
+the relay's own address is the relay.  Once every check has passed, each request is written to its encounter's audit
+log — what for, to which host and model — before anything is sent.
 
 ## How an item is placed and ranked (`engine.js`, `rank.js`)
 

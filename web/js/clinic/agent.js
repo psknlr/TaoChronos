@@ -33,7 +33,8 @@ export function intakeMessages(text) {
   const system = [
     "You turn a physician's free-text account of a de-identified adult knee-pain encounter into the facts of a structured form.",
     "Record only what the text states. A finding is \"present\" when the text says the patient has it, and \"absent\" only when the text says the patient does not; leave out everything the text does not state. Never infer, guess, diagnose or suggest a treatment.",
-    "Answer with one JSON object and nothing else: {\"findings\": {\"<finding id>\": \"present\" | \"absent\"}, \"age\": number | null, \"sex\": \"female\" | \"male\" | null, \"bmi\": number | null, \"goals\": [\"<goal id>\"], \"meds\": [{\"product\": \"<product id>\", \"status\": \"current\" | \"proposed\"}], \"unmatched\": [\"<a short phrase of the text that fits no id>\"]}",
+    "Answer with one JSON object and nothing else: {\"findings\": {\"<finding id>\": \"present\" | \"absent\"}, \"age\": number | null, \"sex\": \"female\" | \"male\" | null, \"bmi\": number | null, \"goals\": [\"<goal id>\"], \"meds\": [{\"product\": \"<product id>\", \"status\": \"current\"}], \"unmatched\": [\"<a short phrase of the text that fits no id>\"]}",
+    "List under meds only what the text says the patient takes now; never a proposal.",
     "Use only these ids.",
     "Findings:", ...INTAKE.map((f) => `${f.id}: ${f.zh}`),
     "Goals:", ...GOALS.map(([id, zh]) => `${id}: ${zh}`),
@@ -46,7 +47,7 @@ export function intakeMessages(text) {
  * What is kept of an intake: known findings with a state, measures within range, known goals and products — nothing else.
  * @param {string} answer
  * @returns {{ findings: { id: string, state: "present" | "absent" }[], age: number | null, sex: "female" | "male" | null, bmi: number | null,
- *   goals: string[], meds: { product: string, status: "current" | "proposed" }[], unmatched: string[] } | null}
+ *   goals: string[], meds: { product: string, status: "current" }[], unmatched: string[] } | null}
  */
 export function parseIntake(answer) {
   const j = jsonIn(answer);
@@ -54,14 +55,19 @@ export function parseIntake(answer) {
   /** @type {{ id: string, state: "present" | "absent" }[]} */
   const findings = [];
   const f = j.findings && typeof j.findings === "object" && !Array.isArray(j.findings) ? j.findings : {};
-  for (const [id, v] of Object.entries(f)) if (INTAKE_IDS.has(id) && (v === "present" || v === "absent")) findings.push({ id, state: v });
-  const num = (/** @type {any} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => (typeof v === "number" && Number.isFinite(v) && v > lo && v < hi ? Math.round(v * 10) / 10 : null);
+  for (const [id, v] of Object.entries(f)) if (INTAKE_IDS.has(id) && (v === "present" || v === "absent")) findings.push({ id, state: /** @type {"present" | "absent"} */ (v) });
+  // rounded first, then held to the form's own range (setMeasure would otherwise clear a value at its edge)
+  const num = (/** @type {any} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => {
+    const r = typeof v === "number" && Number.isFinite(v) ? Math.round(v * 10) / 10 : NaN;
+    return r > lo && r < hi ? r : null;
+  };
   const goals = [...new Set((Array.isArray(j.goals) ? j.goals : []).filter((/** @type {any} */ g) => typeof g === "string" && GOAL_IDS.has(g)))];
-  /** @type {{ product: string, status: "current" | "proposed" }[]} */
+  /** @type {{ product: string, status: "current" }[]} */
   const meds = [];
+  // what the patient takes now, of the list: a proposal is the clinician's to make, never the intake's
   for (const m of Array.isArray(j.meds) ? j.meds : []) {
-    if (m && typeof m.product === "string" && PRODUCT[m.product] && (m.status === "current" || m.status === "proposed") && !meds.some((x) => x.product === m.product)) {
-      meds.push({ product: m.product, status: m.status });
+    if (m && typeof m.product === "string" && Object.hasOwn(PRODUCT, m.product) && m.status === "current" && !meds.some((x) => x.product === m.product)) {
+      meds.push({ product: m.product, status: "current" });
     }
   }
   const unmatched = (Array.isArray(j.unmatched) ? j.unmatched : []).filter((/** @type {any} */ x) => typeof x === "string" && x.trim()).map((/** @type {string} */ x) => x.trim().slice(0, 80)).slice(0, 10);
@@ -140,7 +146,8 @@ function namesOf() {
   const out = [];
   const short = (/** @type {string} */ zh) => zh.split(/[（(]/)[0].trim();
   for (const p of PRODUCTS) out.push([`p:${p.id}`, [short(p.zh), short(String(T(p.zh))), ...(p.formula ? [p.formula] : [])]]);
-  for (const [id, x] of Object.entries(INGREDIENTS)) out.push([`i:${id}`, [short(x.zh), short(String(T(x.zh))), ...(x.herb ? [x.herb] : [])]]);
+  // a medicinal by its pinyin; a drug by its international name too (its id), whatever the page's language
+  for (const [id, x] of Object.entries(INGREDIENTS)) out.push([`i:${id}`, [short(x.zh), short(String(T(x.zh))), ...(x.herb ? [x.herb] : [id.split("_")[0]])]]);
   for (const d of DO_NOT) out.push([`d:${d.id}`, [short(d.zh), short(String(T(d.zh)))]]);
   return out.map(([id, names]) => /** @type {[string, string[]]} */ ([id, [...new Set(names.filter((n) => n.length >= 2))]]));
 }
@@ -153,7 +160,7 @@ function namesOf() {
 export function parseExplain(answer, ctx, rec, rx) {
   const j = jsonIn(answer);
   const text = typeof j?.answer === "string" ? j.answer.trim().slice(0, 4000) : !j ? String(answer || "").trim().slice(0, 4000) : "";
-  const cites = [...new Set((Array.isArray(j?.cites) ? j.cites : []).filter((/** @type {any} */ c) => typeof c === "string" && ctx.sources[c]))];
+  const cites = [...new Set((Array.isArray(j?.cites) ? j.cites : []).filter((/** @type {any} */ c) => typeof c === "string" && Object.hasOwn(ctx.sources, c)))];
   // what the support showed: its medicines and formulas, their ingredients, the patient's own medicines, the plan's items
   const shown = new Set();
   const add = (/** @type {string} */ product) => {
@@ -166,8 +173,29 @@ export function parseExplain(answer, ctx, rec, rx) {
   for (const id of rec.plan.actions) shown.add(`d:${id}`);
   // and what the cases it showed record (a formula a historical case used is the case's, not a new item)
   const recorded = rx.cases.flatMap((x) => (x.card.options || []).map((/** @type {string} */ o) => HISTORICAL[o]?.zh || "")).join("|");
-  const named = namesOf().filter(([id, names]) => !shown.has(id) && names.some((n) => text.includes(n) && !recorded.includes(n))).map(([id]) => id);
-  return { text, cites, offList: [...new Set(named)] };
+  // the longest names first, each masked once matched (大防风汤 is not also 防风汤), letters in any case
+  let rest = text.toLowerCase();
+  const named = [];
+  const pairs = namesOf().flatMap(([id, names]) => names.map((n) => /** @type {[string, string]} */ ([id, n.toLowerCase()]))).sort((a, b) => b[1].length - a[1].length);
+  for (const [id, n] of pairs) {
+    if (!rest.includes(n)) continue;
+    if (!shown.has(id) && !recorded.toLowerCase().includes(n)) named.push(id);
+    rest = rest.split(n).join("\u0000");
+  }
+  return { text, cites, offList: [...new Set(named)], doses: doses(text, ctx) };
+}
+
+/** An amount of a medicine, in the units a dose is written in (not a rate such as mL/min). */
+const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|錢|两|兩)(?![a-z/])/gi; // not 分: a score is in 分 too
+
+/**
+ * The doses an answer gives that the support did not (a review's own message may quote a label's maximum): the page
+ * shows no answer that gives a dose.
+ * @param {string} text @param {ReturnType<typeof explainContext>} ctx
+ */
+export function doses(text, ctx) {
+  const given = new Set([...JSON.stringify(ctx).matchAll(DOSE)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()));
+  return [...new Set([...String(text).matchAll(DOSE)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()))].filter((d) => !given.has(d));
 }
 
 /** An item named back, by its name on the page.  @param {string} id "p:…", "i:…" or "d:…" */

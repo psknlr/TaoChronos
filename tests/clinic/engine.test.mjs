@@ -416,7 +416,8 @@ test("an item of the plan is always checked, whatever was done before; nothing c
   const urgent = walkthrough();
   setFinding(urgent, "hot_joint", "present", T0 + 3 * MIN);
   setFinding(urgent, "swelling", "present", T0 + 3 * MIN);
-  assert.deepEqual(signProblems(urgent, { final: [], handoff: "" }, T0 + 4 * MIN).map((p) => p.zh), ["急症：须填写交接"]);
+  // (and the demo's cold remedy, proposed and on hold for its unverified strength, needs it too)
+  assert.deepEqual(signProblems(urgent, { final: [], handoff: "" }, T0 + 4 * MIN).map((p) => p.zh), ["最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", "急症：须填写交接"]);
   // a rule of either-or parts not yet ruled out asks the findings it reads (septic arthritis, a tumour)
   const fresh = support(newEncounter({ id: "cl_test00003", now: T0, synthetic: true, patient: "T3" }), { now: T0 });
   assert.ok(fresh.urgent.pending.length >= 2);
@@ -497,10 +498,11 @@ test("the candidates to click: the pathway's medicines and their products, the f
   let rx = recommend(w, support(w, { now: T0 + 3 * MIN }));
   assert.deepEqual(rx.drugs.map((d) => [d.id, d.tier]), [["topical_nsaid", "optional"], ["oral_nsaid", "pending"], ["ia_steroid", "optional"]]);
   assert.deepEqual(rx.drugs[0].products.map((p) => [p.id, p.standing]), [["diclofenac_gel", "optional"], ["flurbiprofen_patch", "optional"]]);
-  // 痛痹 supported (worse in the cold, fixed pain, a pale tongue): its two formulas, the one with fewer cautions first
-  assert.deepEqual(rx.formulas.map((f) => [f.id, f.pattern, f.standing]), [["juanbi_tang", "cold", "optional"], ["wutou_tang", "cold", "optional"]]);
+  // 痛痹 supported (worse in the cold, fixed pain, a pale tongue): its two formulas; 乌头汤 as its source gives it (raw
+  // 川乌 boiled in honey) is a toxic medicinal for the pharmacist, so on hold, and after what nothing holds
+  assert.deepEqual(rx.formulas.map((f) => [f.id, f.pattern, f.standing]), [["juanbi_tang", "cold", "optional"], ["wutou_tang", "cold", "pending"]]);
   const wutou = rx.formulas[1];
-  for (const id of ["aconite", "ephedra_htn", "licorice_htn", "licorice_diuretic"]) assert.ok(wutou.problems.some((p) => p.id === id), id); // her pressure, her thiazide
+  for (const id of ["toxic", "aconite", "ephedra_htn", "licorice_htn", "licorice_diuretic"]) assert.ok(wutou.problems.some((p) => p.id === id), id); // her pressure, her thiazide
   assert.deepEqual(wutou.fit, ["worse_cold"]);
   assert.ok(rx.cases.some((c) => c.kind === "similar") && rx.cases.some((c) => c.kind === "compare" && c.ask));
   // an NSAID allergy: the pathway's NSAIDs contraindicated, their products too
@@ -549,6 +551,66 @@ test("the candidates to click: the pathway's medicines and their products, the f
   }
 });
 
+test("what the second review found: nothing to pick while urgent or lapsed; a selection signed only as the review allows; no shortcut past pregnancy", () => {
+  // while something urgent is met, no medicine to pick either (only the urgent step)
+  const urgent = walkthrough();
+  setFinding(urgent, "calf_swelling", "present", T0 + 3 * MIN);
+  assert.deepEqual(recommend(urgent, support(urgent, { now: T0 + 4 * MIN })).drugs, []);
+  // past the tables' review date, every candidate is held, with why
+  const late = walkthrough();
+  let rx = recommend(late, support(late, { now: LAPSES + DAY }));
+  assert.ok(rx.lapsed && [...rx.formulas, ...rx.drugs.flatMap((d) => d.products)].every((x) => x.standing !== "optional" && x.problems.some((p) => p.id === "lapsed")));
+  // a selection is not counted against itself, and the patient's own entry is theirs, not a selection
+  const w = walkthrough();
+  w.meds.push(Object.assign(medFrom("juanbi_tang", "sel_juanbi", T0), { status: "proposed" }));
+  w.meds.push(Object.assign(medFrom("diclofenac_gel", "m9", T0), { status: "current" }));
+  rx = recommend(w, support(w, { now: T0 + 3 * MIN }));
+  const juanbi = rx.formulas.find((f) => f.id === "juanbi_tang");
+  assert.deepEqual([juanbi.selected, juanbi.entered, juanbi.standing, juanbi.problems.some((p) => /duplicate/.test(p.id))], [true, "", "optional", false]);
+  const gel = rx.drugs.find((d) => d.id === "topical_nsaid").products.find((p) => p.id === "diclofenac_gel");
+  assert.deepEqual([gel.selected, gel.entered], [false, "current"]);
+  // a proposed medicine the review blocks is not signed; one it holds needs a handoff
+  const allergic = patient();
+  setFinding(allergic, "allergy_nsaid", "present", T0);
+  allergic.meds.push(medFrom("ibuprofen", "sel_ibu", T0));
+  freeze(allergic, T0 + MIN);
+  assert.deepEqual(signProblems(allergic, { final: allergic.plan.actions, handoff: "药师——核对" }, T0 + 2 * MIN),
+    [{ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: ["p:ibuprofen"] }]);
+  assert.equal(message("禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", ["p:ibuprofen"]).includes("布洛芬"), true);
+  // a formula is one by what it is: entered as self-bought, or a custom entry with aconite, it is still held in pregnancy;
+  // a woman whose age is not recorded may be pregnant
+  const pregnant = patient();
+  setMeasure(pregnant, "sex", "female", T0);
+  setFinding(pregnant, "pregnancy", "present", T0);
+  const r1 = reviewMeds([med("duhuo_jisheng", "a", { source: "self" }), med("custom", "b", { name: "自配", source: "self", items: [{ ingredient: "fuzi", mg: null }] })], statesOf(pregnant));
+  assert.deepEqual(r1.problems.find((p) => p.id === "herbal_pregnancy")?.meds, ["a", "b"]);
+  const unknownAge = newEncounter({ id: "cl_test00009", now: T0, synthetic: true, patient: "T9" });
+  setMeasure(unknownAge, "sex", "female", T0);
+  assert.deepEqual(reviewMeds([med("juanbi_tang", "a")], statesOf(unknownAge)).problems.find((p) => p.id === "prerequisites")?.args, ["f:pregnancy"]);
+});
+
+test("every formula's composition is the source's: each medicinal named in the passage it is taken from", () => {
+  // the corpus writes the medicinals in their traditional (and sometimes variant) forms
+  const ALIAS = {
+    fangfeng: ["防風"], danggui: ["當歸"], fuling: ["茯苓"], qinjiao: ["秦艽", "秦芃"], shaoyao: ["芍藥", "白芍"], huangqin: ["黃芩", "黄芩"], duhuo: ["獨活"],
+    rougui: ["桂心", "肉桂"], xingren: ["杏仁"], gancao: ["甘草"], mahuang: ["麻黃", "麻黄"], huangqi: ["黃耆", "黄耆", "黃芪", "黄芪", "黄氐", "黃（"],
+    shengchuanwu: ["川烏"], fengmi: ["蜜"], qianghuo: ["羌活"], jianghuang: ["薑黃"], yiyiren: ["薏苡仁"], cangzhu: ["蒼朮"], sangbaipi: ["桑白皮"],
+    chuanxiong: ["川芎", "芎藭"], zhimu: ["知母", "知毋"], shigao: ["石膏"], jingmi: ["粳米"], guizhi: ["桂枝", "桂（"], sangjisheng: ["寄生"],
+    duzhong: ["杜仲"], niuxi: ["牛膝"], xixin: ["細辛"], dihuang: ["地黄", "地黃"], renshen: ["人參"], baizhu: ["白术", "白朮"], shudihuang: ["熟地"],
+    fuzi: ["附子"], shanzhuyu: ["山萸", "山茱萸"], shanyao: ["山藥"], zexie: ["澤瀉"], mudanpi: ["丹皮"],
+  };
+  const want = new Set(K.FORMULAS.flatMap((f) => f.composition));
+  const text = new Map();
+  for (const line of zlib.gunzipSync(fs.readFileSync(new URL("corpus/web/passages.jsonl.gz", ROOT))).toString("utf8").split("\n")) {
+    const m = /"id": ?"([^"]+)"/.exec(line);
+    if (m && want.has(m[1])) text.set(m[1], JSON.parse(line).text.replace(/\s+/g, ""));
+  }
+  for (const f of K.FORMULAS) {
+    const body = f.composition.map((pid) => { assert.ok(text.has(pid), `no passage ${pid}`); return text.get(pid); }).join("|");
+    for (const i of K.PRODUCT[f.product].items) assert.ok((ALIAS[i] || []).some((a) => body.includes(a)), `${f.id}: ${i} not in ${f.composition.join(" ")}`);
+  }
+});
+
 test("the assistant's part: an intake kept only where it is the form's, an explanation given the support's output and none of the patient's words", () => {
   const ask = intakeMessages("左膝痛");
   assert.ok(ask.system.includes("walk_difficulty:") && !ask.system.includes("age_45:") && ask.text === "左膝痛");
@@ -558,6 +620,9 @@ test("the assistant's part: an intake kept only where it is the form's, an expla
   assert.deepEqual(got, { findings: [{ id: "walk_difficulty", state: "present" }], age: null, sex: null, bmi: 26.5, goals: ["walk"],
     meds: [{ product: "valsartan", status: "current" }], unmatched: ["想去市场"] });
   assert.equal(parseIntake("no answer"), null);
+  // a proposal is never the intake's, nor a name of a property; a value is rounded before it is held to the form's range
+  const odd = parseIntake(JSON.stringify({ findings: {}, age: 119.96, bmi: 9.97, meds: [{ product: "toString", status: "current" }, { product: "ibuprofen", status: "proposed" }] }));
+  assert.deepEqual([odd.age, odd.bmi, odd.meds], [null, null, []]);
   // the explanation's context: what the support showed and its sources — not the patient's own words, not the plan's note
   const w = walkthrough();
   const s = support(w, { now: T0 + 3 * MIN });
@@ -570,10 +635,15 @@ test("the assistant's part: an intake kept only where it is the form's, an expla
   assert.ok(ctx.sources.ng226 && ctx.sources["jc_o038.02104"]);
   assert.deepEqual(identifiers(sent), []);
   // an answer: only the sources it was given, and what the support did not show named back
-  const a = parseExplain(JSON.stringify({ answer: "因为步行困难。也有人用曲马多，或乌头汤。", cites: ["ng226", "invented"] }), ctx, w, rx);
+  const a = parseExplain(JSON.stringify({ answer: "因为步行困难。也有人用曲马多，或乌头汤。", cites: ["ng226", "invented", "__proto__", "constructor"] }), ctx, w, rx);
   assert.deepEqual(a.cites, ["ng226"]);
   assert.ok(a.offList.includes("p:tramadol") && !a.offList.some((x) => x.includes("wutou")), a.offList.join(" "));
+  assert.deepEqual(a.doses, []);
   assert.equal(parseExplain("plain words, no JSON", ctx, w, rx).text, "plain words, no JSON");
+  // the longest name first (大防风汤 is not also 防风汤); letters in any case; a dose the support did not give is caught
+  assert.deepEqual(parseExplain(JSON.stringify({ answer: "薛己用大防风汤。" }), ctx, w, rx).offList, ["p:dafangfeng_tang"]);
+  assert.ok(parseExplain(JSON.stringify({ answer: "Some would add TRAMADOL." }), ctx, w, rx).offList.includes("i:tramadol"));
+  assert.deepEqual(parseExplain(JSON.stringify({ answer: "制川乌 6 g，布洛芬 400 mg 每日三次；疼痛 3分；eGFR<60 mL/min" }), ctx, w, rx).doses, ["6g", "400mg"]);
 });
 
 test("the gate: never the relay, only an endpoint approved as it is now, over HTTPS, and never text with an identifier", async () => {
@@ -584,7 +654,11 @@ test("the gate: never the relay, only an endpoint approved as it is now, over HT
   const settings = { ...loadSettings({}), provider: RELAY_ID, customProviders: [hospital, { id: "custom-plain", label: "Plain", format: "openai", base_url: "http://llm.example/v1", model: "m" }] };
   const list = approvable(settings);
   assert.deepEqual(list.map((p) => p.id), ["custom-h"]); // not the relay, not plain HTTP; the presets want keys
-  assert.ok(!list.some(isRelay));
+  assert.ok(!list.some((p) => isRelay(p, settings)));
+  // the relay by its address, and an address that is no URL: neither is approvable
+  const sneaky = { ...settings, customProviders: [...settings.customProviders, { id: "custom-r", label: "R", format: "openai", base_url: "https://relay.example/v1", model: "x" },
+    { id: "custom-bad", label: "Bad", format: "openai", base_url: "https://llm hospital.example/v1", model: "y" }] };
+  assert.deepEqual(approvable(sneaky).map((p) => p.id), ["custom-h"]);
   assert.throws(() => approve(null, { ...list[0], relay: true }, T0), /relay/);
   assert.equal(approvedProvider(settings, null), null);
   await assert.rejects(askClinicalModel({ settings, user: null, system: "s", text: "左膝痛" }), (e) => e.code === "not_approved");
@@ -601,6 +675,9 @@ test("the gate: never the relay, only an endpoint approved as it is now, over HT
     assert.equal(calls.length, 0);
     const r = await askClinicalModel({ settings, user: null, system: "s", text: "左膝痛" });
     assert.deepEqual([calls.length, calls[0].url, r.host, r.text], [1, "https://llm.hospital.example/v1/chat/completions", "llm.hospital.example", "{\"answer\":\"ok\"}"]);
+    // straight to the approved endpoint, even where the page routes its chat through a server
+    await askClinicalModel({ settings: { ...settings, route: "proxy", serverUrl: "http://192.168.1.20:8765" }, user: null, system: "s", text: "左膝痛" });
+    assert.equal(calls[1].url, "https://llm.hospital.example/v1/chat/completions");
   } finally {
     globalThis.fetch = realFetch;
   }

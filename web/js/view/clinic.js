@@ -16,6 +16,7 @@ import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
+import { SELECTED } from "../clinic/recommend.js";
 import { guideView, prescriptionsPanel } from "./clinic-guide.js";
 import { identifiers } from "../clinic/privacy.js";
 import { demoEncounter } from "../clinic/demo.js";
@@ -361,10 +362,12 @@ function meds(c, s, ctx) {
         h("option", { value: "custom" }, T("其他（填写名称与成分）")))));
 }
 
-function addMed(c, ctx, product) {
+/** An entry added: proposed by default (the form's), or as the status given (the guided view's medicines: taken now).  */
+function addMed(c, ctx, product, status = "") {
   const rec = c.rec, now = nowMs();
-  const m = medFrom(product === "custom" ? "custom" : product, `m${now.toString(36)}`, now);
+  const m = medFrom(product === "custom" ? "custom" : product, uid("m"), now);
   if (product === "custom") Object.assign(m, { product: "custom", name: "", source: "self" });
+  if (status === "current" || status === "proposed") m.status = status;
   rec.meds.push(m);
   log(rec, now, frozen(rec) ? "medicine after freeze" : "medicine", `+${product} (${m.status})`);
   persist(c, ctx);
@@ -806,11 +809,12 @@ function selectProduct(c, ctx, product, action, on) {
   change(c, ctx, () => {
     const now = nowMs();
     if (on) {
-      if (!rec.meds.some((m) => m.product === product && m.status !== "stopped")) rec.meds.push(medFrom(product, uid("m"), now));
+      // an entry of its own (sel_…): a click takes back only what a click added, never the patient's or the clinician's entry
+      if (!rec.meds.some((m) => m.product === product && m.status !== "stopped")) rec.meds.push(medFrom(product, uid(SELECTED), now));
       if (action) d.final.add(action);
       log(rec, now, "selected", `+${product}${action ? ` (${action})` : ""}`);
     } else {
-      rec.meds = rec.meds.filter((m) => !(m.product === product && m.status === "proposed"));
+      rec.meds = rec.meds.filter((m) => !(m.product === product && m.status === "proposed" && m.id.startsWith(SELECTED)));
       // the action goes too, unless the initial plan had it or another of its products is still proposed
       const others = (ACTION_PRODUCTS[action] || []).some((p) => rec.meds.some((m) => m.product === p && m.status !== "stopped"));
       if (action && !rec.plan.actions.includes(action) && !others) d.final.delete(action);
@@ -825,6 +829,18 @@ function selectAction(c, ctx, action, on) {
   const d = (c.dds ||= {})[rec.id] ||= draftFrom(rec);
   if (on) d.final.add(action); else d.final.delete(action);
   change(c, ctx, () => log(rec, nowMs(), "selected", `${on ? "+" : "-"}${action}`));
+}
+
+/** A record kept as it is — the one given, not whichever is open now (a request that outlives a switch of encounter). */
+function keep(c, ctx, rec) {
+  const i = c.list.findIndex((r) => r.id === rec.id);
+  if (i >= 0) c.list[i] = rec; else c.list.unshift(rec);
+  store.saveEncounter(rec).catch((err) => ctx.toast(err?.name === "IdentifierError" ? T("含有身份信息：未保存") : T("未能保存到本浏览器"), "err", 5000));
+}
+
+/** A medicine's status changed (the guided view's medicines: taken now, or proposed).  */
+function setMedStatus(c, ctx, m, status) {
+  change(c, ctx, () => { m.status = status; log(c.rec, nowMs(), frozen(c.rec) ? "medicine after freeze" : "medicine", `${m.id} status ${status}`); });
 }
 
 /** The form, at one of its steps.  */
@@ -962,5 +978,5 @@ async function remove(c, ctx) {
 }
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
-const kit = { change, persist, admit, seg, sel, chip, field, group, answer, addMed, recordShown, freezeNow, decisionModel, verdictWidget, roleSelect,
-  signNow, selectProduct, selectAction, toForm };
+const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, decisionModel, verdictWidget,
+  roleSelect, signNow, selectProduct, selectAction, toForm };

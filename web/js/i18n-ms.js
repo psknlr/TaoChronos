@@ -2592,4 +2592,8 @@ export default {
   "妊娠或可能妊娠时的中药方剂": "Formula herba Cina semasa hamil atau mungkin hamil",
   "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对": "Hamil atau mungkin hamil: formula herba Cina mesti disemak berpandukan bahagian “Langkah berjaga-jaga” dalam Farmakopeia dan nasihat pakar",
   "拟用中药方剂前须知道：{0}": "Sebelum mencadangkan formula herba Cina, dapatkan maklumat: {0}",
+  "与已记录的不同，未采用：{0}": "Berbeza daripada yang direkodkan, tidak digunakan: {0}",
+  "助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。": "Jawapan pembantu mengandungi dos dan tidak dipaparkan: dos ditentukan oleh doktor berdasarkan label dan farmakopeia.",
+  "原文主治温疟；后世用于热痹": "Sumber menggunakannya untuk malaria panas; penggunaan kemudian meluaskannya kepada bi panas",
+  "组成（{0}）：": "Komposisi ({0}):",
 };

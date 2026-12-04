@@ -99,6 +99,11 @@ test("the clinic in Chromium: the walkthrough end to end, kept in this browser, 
     await p.click('[data-k="tab:decision"]');
     await p.click('[data-k="v:walking_aid:accept"]');
     await p.click('[data-k="v:weight:reject"]');
+    // the cold remedy, proposed and on hold (its strength unverified): not signed until the handoff says who resolves it
+    assert.equal(await p.$eval('[data-k="decide"]', (b) => b.disabled), true);
+    await p.fill('[data-k="handoff"]', "药师——核对感冒药的成分与含量");
+    await p.locator('[data-k="handoff"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="decide"]').disabled);
     await p.click('[data-k="decide"]');
     await p.click('[data-k="tab:followup"]');
     await p.fill('[data-k="fu-walk"]', "900");
@@ -227,6 +232,10 @@ test("the guided mode: questions one at a time, symptoms clicked, the plan first
     // the reminder accepted, weight management not, then signed
     await p.click('[data-k="v:walking_aid:accept"]');
     await p.click('[data-k="v:weight:reject"]');
+    assert.equal(await p.$eval('[data-k="g-sign"]', (b) => b.disabled), true); // the cold remedy on hold: a handoff first
+    await p.fill('[data-k="g-handoff"]', "药师——核对感冒药的成分与含量");
+    await p.locator('[data-k="g-handoff"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="g-sign"]').disabled);
     await p.click('[data-k="g-sign"]');
     await p.waitForSelector('[data-k="g-followup"]');
     const [rec] = await kept(p);
@@ -236,6 +245,8 @@ test("the guided mode: questions one at a time, symptoms clicked, the plan first
     assert.ok(formula.items.length && formula.items.every((i) => i.mg === null));
     assert.ok(rec.findings.walk_difficulty.state === "present" && !rec.findings.stairs_difficulty);
     assert.ok(rec.audit.some((a) => a.what === "selected" && a.detail === "+juanbi_tang"));
+    // once signed, nothing more can be picked
+    assert.ok(await p.$$eval("[data-k^='rx']", (els) => els.length > 0 && els.every((e) => e.disabled)));
     for (const r of requests) assert.equal(r.method, "GET", r.url);
     assert.deepEqual(errors, []);
   } finally {
@@ -275,9 +286,13 @@ test("the assistant: an approved model only; the intake confirmed item by item; 
     await p.waitForSelector(".cg-confirm");
     assert.equal(asked.length, 1);
     assert.ok(asked[0].messages.some((m) => m.content.includes("走不到市场")));
-    const chips = await p.$$eval(".cg-confirm [data-k^='ai-keep:']", (els) => els.map((e) => e.dataset.k));
-    assert.ok(chips.includes("ai-keep:f:stairs_difficulty") && !chips.some((k) => k.includes("nosuch")), chips.join(" "));
-    await p.click('[data-k="ai-keep:f:stairs_difficulty"]'); // not this one
+    const chips = await p.$$eval(".cg-confirm [data-k^='ai-keep:']", (els) => els.map((e) => `${e.dataset.k}:${e.getAttribute("aria-pressed")}`));
+    // offered: only what is not yet recorded, none of it picked; what the demo already records (her age, her pain, her
+    // valsartan) is not offered again
+    assert.ok(chips.includes("ai-keep:f:stairs_difficulty:false") && chips.includes("ai-keep:f:walk_difficulty:false"), chips.join(" "));
+    assert.ok(!chips.some((k) => k.includes("nosuch") || k.includes("activity_pain") || k.includes("valsartan") || k.includes("age")), chips.join(" "));
+    assert.equal(await p.$eval('[data-k="ai-confirm"]', (b) => b.disabled), true);
+    await p.click('[data-k="ai-keep:f:walk_difficulty"]'); // only this one
     await p.click('[data-k="ai-confirm"]');
     await p.waitForFunction(() => !document.querySelector(".cg-confirm"));
     let [rec] = await kept(p);

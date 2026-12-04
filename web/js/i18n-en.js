@@ -2589,4 +2589,8 @@ export default {
   "妊娠或可能妊娠时的中药方剂": "Chinese herbal formulas in pregnancy or possible pregnancy",
   "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对": "Pregnancy or possible pregnancy: a Chinese herbal formula must be checked against the pharmacopoeia's cautions and a specialist's view",
   "拟用中药方剂前须知道：{0}": "Before proposing a Chinese herbal formula, know: {0}",
+  "与已记录的不同，未采用：{0}": "Differs from what is recorded, not applied: {0}",
+  "助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。": "The assistant's answer gave a dose and is not shown: doses are the physician's to set, from the label and the pharmacopoeia.",
+  "原文主治温疟；后世用于热痹": "The source treats warm malaria; later use extends it to heat bi",
+  "组成（{0}）：": "Composition ({0}):",
 };

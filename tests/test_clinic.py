@@ -82,7 +82,7 @@ def test_nothing_of_a_case_leaves_the_page():
     gate = _code(GATE)
     assert sorted(re.findall(r'\bfrom\s+"([^"]+)"', gate)) == ["./clinic/privacy.js", "./llm/anthropic.js", "./llm/openai.js", "./providers.js", "./util.js"]
     for guard in ('throw new ClinicModelError("not_approved")', 'throw new ClinicModelError("relay")', 'throw new ClinicModelError("identifiers")',
-                  'throw new ClinicModelError("insecure")', "approvable(settings).find", "!isRelay(p)"):
+                  'throw new ClinicModelError("insecure")', "approvable(settings).find", "!isRelay(p, settings)", 'route = { kind: "direct" }'):
         assert guard in gate, guard
     # the clinic is reached from the page's shell and its own view only: no sync, memory, relay or other module names it
     # (the dictionaries hold its words, "TaoClin" among them, and import nothing)

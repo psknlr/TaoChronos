@@ -2591,4 +2591,8 @@ export default {
   "妊娠或可能妊娠时的中药方剂": "Formules chinoises en cas de grossesse avérée ou possible",
   "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对": "Grossesse avérée ou possible : formule chinoise à vérifier selon la rubrique « Précautions » de la Pharmacopée et l'avis spécialisé",
   "拟用中药方剂前须知道：{0}": "Avant d'envisager une formule chinoise, préciser : {0}",
+  "与已记录的不同，未采用：{0}": "Diffère de ce qui est enregistré, non appliqué : {0}",
+  "助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。": "La réponse de l'assistant contenait une posologie et n'est pas affichée : la posologie relève du médecin, d'après la notice et la pharmacopée.",
+  "原文主治温疟；后世用于热痹": "La source le prescrit contre le paludisme chaud ; l'usage ultérieur l'étend au bi de chaleur",
+  "组成（{0}）：": "Composition ({0}) :",
 };

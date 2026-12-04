@@ -46,7 +46,7 @@ export function ingredientName(id) {
   if (!x) return id;
   return x.herb ? proper(x.zh, x.herb) : T(x.zh);
 }
-/** An entry of the medication list: its product, a food of the diet's list, or the name a clinician typed.  @param {Med} m */
+/** An entry of the medication list: its product, a food of the diet's list, or the name a clinician typed.  @param {{ product: string, name: string }} m */
 export function medName(m) {
   if (m.product.startsWith("food:")) {
     const f = /** @type {Record<string, { zh: string, en: string }>} */ (FOODS)[m.product.slice(5)];
@@ -85,6 +85,7 @@ export function argText(arg) {
   if (k === "f:") return findingName(v);
   if (k === "a:") return actionName(v);
   if (k === "i:") return ingredientName(v);
+  if (k === "p:") return medName({ product: v, name: v });
   if (k === "n:") return num(Number(v));
   if (k === "t:") return v;
   return arg;

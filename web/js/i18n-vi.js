@@ -2588,4 +2588,8 @@ export default {
   "妊娠或可能妊娠时的中药方剂": "Phương thuốc Đông y khi đang mang thai hoặc có thể mang thai",
   "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对": "Đang mang thai hoặc có thể mang thai: phương thuốc Đông y phải được đối chiếu với mục Thận trọng của Dược điển và ý kiến chuyên khoa",
   "拟用中药方剂前须知道：{0}": "Trước khi dự kiến dùng phương thuốc Đông y cần biết: {0}",
+  "与已记录的不同，未采用：{0}": "Khác với điều đã ghi nhận, không áp dụng: {0}",
+  "助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。": "Câu trả lời của trợ lý có liều dùng nên không được hiển thị: liều do bác sĩ quyết định theo tờ hướng dẫn và dược điển.",
+  "原文主治温疟；后世用于热痹": "Nguyên văn dùng chủ trị ôn ngược; đời sau dùng cho nhiệt tý",
+  "组成（{0}）：": "Thành phần ({0}):",
 };

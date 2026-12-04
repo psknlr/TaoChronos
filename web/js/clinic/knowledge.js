@@ -378,6 +378,7 @@ export const BOOKS = {
   jc_o038: { zh: "明医指掌", latin: "Mingyi Zhizhang", year: 1556, compiler: "" },
   jc_i001: { zh: "立斋外科发挥", latin: "Lizhai Waike Fahui", year: 1528, compiler: "xue_ji" },
   yizong_jinjian: { zh: "医宗金鉴", latin: "Yizong Jinjian", year: 1742, compiler: "" },
+  jc_p0008a: { zh: "医宗金鉴·妇科心法要诀", latin: "Yizong Jinjian: Fuke Xinfa Yaojue", year: 1742, compiler: "" },
 };
 
 /**
@@ -434,32 +435,35 @@ export const CASES = [
  * is frozen — never a prescription, never with an amount (互联网诊疗监管细则（试行）第二十一条: a prescription is the
  * physician's own).  Each names the product it is entered as (PRODUCTS: its composition as its source gives it), the
  * patterns it is recorded for, the book and passage it rests on (its quotation the corpus's own text, tests/clinic), the
- * findings that passage describes (a closer fit), and what to know before it (CAUTIONS).  Their evidence is classical:
+ * findings that passage describes (a closer fit), the passages its composition is taken from (each medicinal named there,
+ * tests/clinic), and what to know before it (CAUTIONS).  Their evidence is classical:
  * modern trials for knee osteoarthritis are few and of low quality, and the page says so.  A pattern with no formula
  * whose source the corpus holds has none here (痰湿).
  * @typedef {{ id: string, product: string, patterns: string[], book: string, pid: string, place: string, quote: string,
- *   fit: string[], cautions: string[] }} Formula
+ *   composition: string[], fit: string[], cautions: string[] }} Formula  `composition`: the passages its composition is taken from
  * @type {Formula[]}
  */
 export const FORMULAS = [
   { id: "fangfeng_tang", product: "fangfeng_tang", patterns: ["wind"], book: "jc_o038", pid: "jc_o038.02085", place: "卷七 痹证",
-    quote: "防風湯治風痹、血痹", fit: ["migratory"], cautions: [] },
+    quote: "防風湯治風痹、血痹", composition: ["jc_o038.02086"], fit: ["migratory"], cautions: [] },
   { id: "wutou_tang", product: "wutou_tang", patterns: ["cold"], book: "jinkui_yaolue", pid: "jinkui_yaolue.001.00142", place: "中风历节病",
-    quote: "歷節不可屈伸疼痛烏頭湯主之", fit: ["worse_cold", "pulse_tight"], cautions: ["aconite", "ephedra"] },
+    quote: "歷節不可屈伸疼痛烏頭湯主之", composition: ["jinkui_yaolue.001.00143"], fit: ["worse_cold", "pulse_tight"], cautions: ["aconite", "ephedra"] },
   { id: "juanbi_tang", product: "juanbi_tang", patterns: ["cold"], book: "jc_o038", pid: "jc_o038.02104", place: "卷七 痹证",
-    quote: "蠲痹湯治寒痹", fit: ["worse_cold", "heaviness"], cautions: [] },
+    quote: "蠲痹湯治寒痹", composition: ["jc_o038.02105"], fit: ["worse_cold", "heaviness"], cautions: [] },
   { id: "yiyiren_tang", product: "yiyiren_tang", patterns: ["damp"], book: "jc_o038", pid: "jc_o038.02103", place: "卷七 痹证",
-    quote: "寒濕痹痛，薏苡仁湯", fit: ["worse_damp", "worse_cold"], cautions: ["ephedra"] },
+    quote: "寒濕痹痛，薏苡仁湯", composition: ["jc_o038.02111", "jc_o038.02112"], fit: ["worse_damp", "worse_cold"], cautions: ["ephedra"] },
   { id: "fuling_chuanxiong", product: "fuling_chuanxiong", patterns: ["damp"], book: "jc_o038", pid: "jc_o038.02095", place: "卷七 痹证",
-    quote: "濕勝，脈沉緩，留住不去，四肢麻木拘急，浮腫，茯苓川芎湯", fit: ["heaviness", "swelling", "pulse_slippery"], cautions: ["ephedra"] },
+    quote: "濕勝，脈沉緩，留住不去，四肢麻木拘急，浮腫，茯苓川芎湯", composition: ["jc_o038.02096", "jc_o038.02097"], fit: ["heaviness", "swelling", "pulse_slippery"],
+    cautions: ["ephedra"] },
+  // the source treats warm malaria (heat without cold, aching joints, a pulse "as normal"); later teaching applies it to heat bi
   { id: "baihu_guizhi", product: "baihu_guizhi", patterns: ["heat"], book: "jinkui_yaolue", pid: "jinkui_yaolue.001.00124", place: "疟病",
-    quote: "身無寒但熱骨節疼煩時嘔白虎加桂枝湯主之", fit: ["hot_joint", "tongue_red_yellow", "pulse_rapid"], cautions: ["redflag"] },
+    quote: "身無寒但熱骨節疼煩時嘔白虎加桂枝湯主之", composition: ["jinkui_yaolue.001.00125"], fit: [], cautions: ["extended", "redflag"] },
   { id: "duhuo_jisheng", product: "duhuo_jisheng", patterns: ["deficiency"], book: "qianjin_yaofang", pid: "qianjin_yaofang.027.02084", place: "",
-    quote: "喜流入脚膝為偏枯冷痺緩弱疼重", fit: ["chronic", "worse_cold", "worse_damp"], cautions: [] },
+    quote: "喜流入脚膝為偏枯冷痺緩弱疼重", composition: ["qianjin_yaofang.027.02084"], fit: ["chronic", "worse_cold", "worse_damp"], cautions: [] },
   { id: "dafangfeng_tang", product: "dafangfeng_tang", patterns: ["deficiency"], book: "jc_i001", pid: "jc_i001.00465", place: "卷三",
-    quote: "此鶴膝風也。與大防風湯", fit: ["swelling", "worse_cold"], cautions: ["aconite"] },
+    quote: "此鶴膝風也。與大防風湯", composition: ["yizong_jinjian.070.34782"], fit: ["swelling", "worse_cold"], cautions: ["aconite"] },
   { id: "liuwei_dihuang", product: "liuwei_dihuang", patterns: ["deficiency"], book: "cm_gujin_yian_an", pid: "cm_gujin_yian_an.01436", place: "卷七 鹤膝风",
-    quote: "作足三陰血虚火燥治之。用六味地黄丸", fit: ["deficiency_heat", "fatigue_poor_appetite"], cautions: [] },
+    quote: "作足三陰血虚火燥治之。用六味地黄丸", composition: ["jc_p0008a.00211"], fit: ["deficiency_heat", "fatigue_poor_appetite"], cautions: [] },
 ];
 export const FORMULA = Object.fromEntries(FORMULAS.map((x) => [x.id, x]));
 /** What to know before a formula is selected. */
@@ -467,6 +471,7 @@ export const CAUTIONS = {
   aconite: "含乌头类：有毒，须炮制、先煎久煎，按药典核对用量",
   ephedra: "含麻黄：可升高血压、加快心率",
   redflag: "红肿热痛：现代就诊须先排除感染与痛风",
+  extended: "原文主治温疟；后世用于热痹",
 };
 /** The products a physician may enter for a medicine of the pathway (recommend.js). */
 export const ACTION_PRODUCTS = { topical_nsaid: ["diclofenac_gel", "flurbiprofen_patch"], oral_nsaid: ["ibuprofen", "loxoprofen", "celecoxib"] };
@@ -566,6 +571,8 @@ export const INGREDIENTS = {
   zhimu: { zh: "知母", cls: ["herb"], herb: "Zhimu" },
   shigao: { zh: "石膏", cls: ["herb"], herb: "Shigao" },
   guizhi: { zh: "桂枝", cls: ["herb"], herb: "Guizhi" },
+  jingmi: { zh: "粳米", cls: ["herb"], herb: "Jingmi", food: "rice" },
+  fengmi: { zh: "蜂蜜", cls: ["herb"], herb: "Fengmi", food: "honey" },
 };
 
 /**
@@ -604,12 +611,12 @@ export const PRODUCTS = [
   { id: "xiao_huoluo", zh: "小活络丸", formula: "Xiao Huoluo Wan", route: "oral", items: ["dannanxing", "zhichuanwu", "zhicaowu", "dilong", "ruxiang", "moyao"], verify: true },
   { id: "fangfeng_tang", zh: "防风汤", formula: "Fangfeng Tang", route: "oral",
     items: ["fangfeng", "danggui", "fuling", "qinjiao", "shaoyao", "huangqin", "duhuo", "rougui", "xingren", "gancao"] },
-  { id: "wutou_tang", zh: "乌头汤", formula: "Wutou Tang", route: "oral", items: ["mahuang", "shaoyao", "huangqi", "gancao", "zhichuanwu"] },
+  { id: "wutou_tang", zh: "乌头汤", formula: "Wutou Tang", route: "oral", items: ["mahuang", "shaoyao", "huangqi", "gancao", "shengchuanwu", "fengmi"] },
   { id: "juanbi_tang", zh: "蠲痹汤", formula: "Juanbi Tang", route: "oral", items: ["danggui", "shaoyao", "huangqi", "qianghuo", "gancao", "jianghuang"] },
   { id: "yiyiren_tang", zh: "薏苡仁汤", formula: "Yiyiren Tang", route: "oral", items: ["danggui", "shaoyao", "yiyiren", "mahuang", "rougui", "gancao", "cangzhu"] },
   { id: "fuling_chuanxiong", zh: "茯苓川芎汤", formula: "Fuling Chuanxiong Tang", route: "oral",
     items: ["fuling", "sangbaipi", "fangfeng", "rougui", "mahuang", "chuanxiong", "shaoyao", "danggui", "gancao"] },
-  { id: "baihu_guizhi", zh: "白虎加桂枝汤", formula: "Baihu jia Guizhi Tang", route: "oral", items: ["zhimu", "gancao", "shigao", "guizhi"] },
+  { id: "baihu_guizhi", zh: "白虎加桂枝汤", formula: "Baihu jia Guizhi Tang", route: "oral", items: ["zhimu", "gancao", "shigao", "jingmi", "guizhi"] },
   { id: "dafangfeng_tang", zh: "大防风汤", formula: "Da Fangfeng Tang", route: "oral",
     items: ["renshen", "fangfeng", "baizhu", "huangqi", "niuxi", "duzhong", "danggui", "shudihuang", "shaoyao", "chuanxiong", "qianghuo", "gancao", "fuzi"] },
 ];

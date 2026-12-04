@@ -2588,4 +2588,8 @@ export default {
   "妊娠或可能妊娠时的中药方剂": "Chinesische Rezepturen bei Schwangerschaft oder möglicher Schwangerschaft",
   "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对": "Schwangerschaft oder mögliche Schwangerschaft: chinesische Rezepturen mit dem Abschnitt „Vorsichtshinweise“ der Pharmakopöe und fachärztlichem Rat abgleichen",
   "拟用中药方剂前须知道：{0}": "Vor einer vorgesehenen chinesischen Rezeptur zu klären: {0}",
+  "与已记录的不同，未采用：{0}": "Weicht vom Erfassten ab, nicht übernommen: {0}",
+  "助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。": "Die Antwort des Assistenten enthielt eine Dosis und wird nicht angezeigt: Die Dosis legt der Arzt nach Beipackzettel und Arzneibuch fest.",
+  "原文主治温疟；后世用于热痹": "Die Quelle verwendet es bei warmer Malaria; spätere Lehre wendet es auf Hitze-Bi an",
+  "组成（{0}）：": "Zusammensetzung ({0}):",
 };

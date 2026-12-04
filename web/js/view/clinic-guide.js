@@ -9,12 +9,12 @@
 
 import { h, icon } from "../util.js";
 import { T } from "../i18n.js";
-import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, SECTIONS, URGENT } from "../clinic/knowledge.js";
+import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
 import { freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { recommend } from "../clinic/recommend.js";
 import { explainContext, explainMessages, intakeMessages, offListName, parseExplain, parseIntake } from "../clinic/agent.js";
-import { ClinicModelError, approvable, approve, approvedProvider, askClinicalModel, revoke } from "../clinic-model.js";
+import { ClinicModelError, approvable, approve, approvedProvider, askClinicalModel, prepare, revoke } from "../clinic-model.js";
 import { actionName, bookName, fill, findingName, goalName, historicalName, ingredientName, joined, medName, message, num, personName,
   refsText, when } from "../clinic/labels.js";
 
@@ -38,6 +38,8 @@ export function guideView(c, s, ctx, kit) {
   const out = [
     bot(T("我按顺序问几件事；你写下自己的计划并冻结之后，再列出可以点选的候选处方与病例。随时可以切换到完整表单。")),
     assistant(c, ctx),
+    s.knowledge.expired ? h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", fill(T("知识表已过复核期（{0}）"), REVIEW_BY)),
+      h("p", T("所有建议暂缓，须重新核对来源后再用。")))) : null,
     ...s.urgent.met.map((u) => {
       const x = URGENT.find((y) => y.id === u.id);
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(x.zh)), h("p", T(x.act)),
@@ -100,7 +102,7 @@ function assistant(c, ctx) {
       on: { click: () => {
         const x = list.find((y) => y.id === ui.pick);
         if (!x) return;
-        try { approve(user, x, nowMs()); ctx.toast(T("已批准：只用于去标识病例")); } catch (err) { ctx.toast(MODEL_ERROR()[err.code] || String(err.message), "err", 5000); }
+        try { approve(user, x, nowMs(), settings); ctx.toast(T("已批准：只用于去标识病例")); } catch (err) { ctx.toast(MODEL_ERROR()[err.code] || String(err.message), "err", 5000); }
         ctx.redraw();
       } } }, T("批准此模型")) : null);
 }
@@ -108,13 +110,17 @@ function assistant(c, ctx) {
 /** A request to the approved model, written to the audit (what for, to which host and model) once it is sent.  */
 async function callModel(c, ctx, kit, purpose, msg) {
   const rec = c.rec;
+  const settings = ctx.settings(), user = ctx.user?.() ?? null;
   const busy = (c.busy ||= {});
   busy[rec.id] = purpose;
   ctx.redraw();
   try {
-    const r = await askClinicalModel({ settings: ctx.settings(), user: ctx.user?.() ?? null, system: msg.system, text: msg.text });
-    kit.change(c, ctx, () => log(rec, nowMs(), "assistant", `${purpose} → ${r.host} · ${r.model}`));
-    return r;
+    // once every check has passed, written to this record before anything is sent — and kept, whatever the reply and
+    // whichever encounter is open by then
+    const p = prepare({ settings, user, system: msg.system, text: msg.text });
+    log(rec, nowMs(), "assistant", `${purpose} → ${new URL(p.baseUrl).host} · ${p.model}`);
+    kit.keep(c, ctx, rec);
+    return await askClinicalModel({ settings, user, system: msg.system, text: msg.text });
   } catch (err) {
     if (err instanceof ClinicModelError) ctx.toast(MODEL_ERROR()[err.code] || err.code, "err", 6000);
     else ctx.toast(fill(T("AI 助手没有回答：{0}"), String(err?.message || err).slice(0, 200)), "err", 6000);
@@ -132,13 +138,20 @@ function intake(c, ctx, kit) {
   if (!settings || !approvedProvider(settings, ctx.user?.() ?? null)) return null;
   const st = (c.intake ||= {})[rec.id] ||= { text: "", got: null, keep: {} };
   const busy = c.busy?.[rec.id];
+  // only what is not yet recorded is offered: a fact the clinician recorded is never replaced (a red flag never cleared);
+  // what the assistant says differently is named, and left
+  const known = (id) => Boolean(rec.findings[id]) && rec.findings[id].state !== "unknown"; // conflicting too: the clinician's to resolve
+  const differs = st.got ? [
+    ...st.got.findings.filter((f) => known(f.id) && rec.findings[f.id].state !== f.state).map((f) => findingName(f.id)),
+    ...["age", "sex", "bmi"].filter((k) => st.got[k] !== null && rec[k] !== null && rec[k] !== st.got[k]).map((k) => ({ age: T("年龄"), sex: T("性别"), bmi: "BMI" })[k]),
+  ] : [];
   const items = st.got ? [
-    ...st.got.findings.map((f) => [`f:${f.id}`, `${findingName(f.id)}：${f.state === "present" ? T("有") : T("无")}`]),
-    ...(st.got.age !== null ? [["age", fill(T("年龄 {0}"), st.got.age)]] : []),
-    ...(st.got.sex ? [["sex", st.got.sex === "female" ? T("女") : T("男")]] : []),
-    ...(st.got.bmi !== null ? [["bmi", `BMI ${st.got.bmi}`]] : []),
-    ...st.got.goals.map((id) => [`g:${id}`, goalName(id)]),
-    ...st.got.meds.map((m) => [`m:${m.product}`, `${medName({ product: m.product, name: "" })}（${m.status === "current" ? T("正在用") : T("拟用")}）`]),
+    ...st.got.findings.filter((f) => !known(f.id)).map((f) => [`f:${f.id}`, `${findingName(f.id)}：${f.state === "present" ? T("有") : T("无")}`]),
+    ...(st.got.age !== null && rec.age === null ? [["age", fill(T("年龄 {0}"), st.got.age)]] : []),
+    ...(st.got.sex && rec.sex === null ? [["sex", st.got.sex === "female" ? T("女") : T("男")]] : []),
+    ...(st.got.bmi !== null && rec.bmi === null ? [["bmi", `BMI ${st.got.bmi}`]] : []),
+    ...st.got.goals.filter((id) => !rec.goals.includes(id)).map((id) => [`g:${id}`, goalName(id)]),
+    ...st.got.meds.filter((m) => !rec.meds.some((x) => x.product === m.product && x.status !== "stopped")).map((m) => [`m:${m.product}`, `${medName({ product: m.product, name: "" })}（${T("正在用")}）`]),
   ] : [];
   return h("div.cg-intake",
     h("p.small", icon("sparkle", "sm"), " ", T("也可以用自己的话描述，由 AI 助手提取为事实；你逐项确认后才记录。请勿写姓名、电话、证件号。")),
@@ -155,19 +168,21 @@ function intake(c, ctx, kit) {
     } } }, busy === "intake" ? T("助手正在处理…") : T("让助手提取")),
     st.got ? h("div.cg-confirm",
       h("p.small", h("b", T("助手提取的事实（未记录）：")), " ", T("请核对，取消不对的项目。")),
-      items.length ? h("div.chips", ...items.map(([k, label]) => h("button.chip", { type: "button", class: st.keep[k] === false ? "" : "on", "data-k": `ai-keep:${k}`,
-        on: { click: () => { st.keep[k] = st.keep[k] === false; ctx.redraw(); } } }, label))) : h("p.muted.small", T("没有提取到表单中的事实。")),
+      items.length ? h("div.chips", ...items.map(([k, label]) => h("button.chip", { type: "button", class: st.keep[k] ? "on" : "", "aria-pressed": String(Boolean(st.keep[k])),
+        "data-k": `ai-keep:${k}`, on: { click: () => { st.keep[k] = !st.keep[k]; ctx.redraw(); } } }, label))) : h("p.muted.small", T("没有提取到表单中的事实。")),
+      differs.length ? h("p.small.warn", fill(T("与已记录的不同，未采用：{0}"), joined(differs))) : null,
       st.got.unmatched.length ? h("p.small.muted", fill(T("没有对应项目的内容：{0}"), joined(st.got.unmatched))) : null,
       h("div.row",
-        h("button.btn", { type: "button", "data-k": "ai-confirm", disabled: !items.length, on: { click: () => kit.change(c, ctx, () => {
-          const now = nowMs(), got = st.got, keep = (k) => st.keep[k] !== false;
+        h("button.btn", { type: "button", "data-k": "ai-confirm", disabled: !items.some(([k]) => st.keep[k]), on: { click: () => kit.change(c, ctx, () => {
+          // only what the clinician clicked, and only what is not yet recorded
+          const now = nowMs(), got = st.got, keep = (k) => st.keep[k] === true && items.some(([x]) => x === k);
           let n = 0;
           for (const f of got.findings) if (keep(`f:${f.id}`) && setFinding(rec, f.id, f.state, now)) n++;
           for (const k of ["age", "sex", "bmi"]) if (got[k] !== null && keep(k) && setMeasure(rec, k, got[k], now)) n++;
           for (const id of got.goals) if (keep(`g:${id}`) && !rec.goals.includes(id)) { rec.goals = [...rec.goals, id]; n++; }
           for (const m of got.meds) if (keep(`m:${m.product}`) && !rec.meds.some((x) => x.product === m.product && x.status !== "stopped")) {
             const med = medFrom(m.product, `m${(now + n).toString(36)}`, now);
-            med.status = m.status;
+            med.status = "current";
             rec.meds.push(med);
             n++;
           }
@@ -187,7 +202,7 @@ function ask(c, s, ctx, kit, rx) {
   return [
     ...st.answers.map((a) => [me(a.q), h("div.cg-msg.bot.ai", h("div.cg-bubble",
       h("p.small.muted", icon("sparkle", "sm"), " ", fill(T("AI 解释（{0}），不是建议；以决策支持与来源为准。"), a.model)),
-      h("p.cg-answer", a.text),
+      a.dosed ? h("p.warn", icon("warn", "sm"), " ", T("助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。")) : h("p.cg-answer", a.text),
       a.cites.length ? h("p.small", h("span.lb", T("来源：")), a.cites.map((id) => a.sources[id] || id).join("; ")) : null,
       a.offList.length ? h("p.warn.small", icon("warn", "sm"), " ", fill(T("助手提到了决策支持没有列出的：{0}。请以决策支持与来源为准。"), joined(a.offList.map(offListName)))) : null))]).flat(),
     bot(h("p.small", T("可以问助手：为什么提示这一项？指南或原书怎么说？哪些还不确定？")),
@@ -200,6 +215,7 @@ function ask(c, s, ctx, kit, rx) {
           if (!r) return;
           const got = parseExplain(r.text, context, rec, rx);
           if (!got.text) { ctx.toast(T("AI 助手的回答无法读取。"), "err", 5000); return; }
+          if (got.doses.length) { st.answers.push({ q, text: "", cites: [], offList: [], dosed: true, model: `${r.label} · ${r.model}`, sources: {} }); st.q = ""; ctx.redraw(); return; }
           st.answers.push({ q, ...got, model: `${r.label} · ${r.model}`, sources: context.sources });
           st.q = "";
           ctx.redraw();
@@ -276,11 +292,13 @@ function goals(c, ctx, kit, g) {
 function medicines(c, ctx, kit, g) {
   const rec = c.rec;
   const q = T("正在用或拟用哪些药物（含中成药、外用药、保健品与药膳）？");
-  const list = rec.meds.filter((m) => m.status !== "stopped").map((m) => `${medName(m)}（${m.status === "current" ? T("正在用") : T("拟用")}）`);
+  const live = rec.meds.filter((m) => m.status !== "stopped");
+  const list = live.map((m) => `${medName(m)}（${m.status === "current" ? T("正在用") : T("拟用")}）`);
   if (g.meds || frozen(rec)) return [bot(h("p.cg-q", q)), me(joined(list) || T("尚无记录。"), frozen(rec) ? null : edit(ctx, g, "meds"))];
   return [bot(h("p.cg-q", q),
-    list.length ? h("p", joined(list)) : h("p.muted", T("尚无记录。")),
-    h("select", { "aria-label": T("添加用药"), "data-k": "g-add-med", on: { change: (e) => { if (e.target.value) kit.addMed(c, ctx, e.target.value); } } },
+    live.length ? h("div.cg-meds", ...live.map((m) => h("div.cg-row", h("span", medName(m)),
+      kit.seg([["current", T("正在用")], ["proposed", T("拟用")]], m.status, (v) => kit.setMedStatus(c, ctx, m, v), `g-ms:${m.id}`, T("状态"))))) : h("p.muted", T("尚无记录。")),
+    h("select", { "aria-label": T("添加用药"), "data-k": "g-add-med", on: { change: (e) => { if (e.target.value) kit.addMed(c, ctx, e.target.value, "current"); } } },
       h("option", { value: "" }, T("添加用药…")),
       h("optgroup", { label: T("西药与外用药") }, ...PRODUCTS.filter((p) => !p.formula).map((p) => h("option", { value: p.id }, T(p.zh)))),
       h("optgroup", { label: T("中药方剂与中成药") }, ...PRODUCTS.filter((p) => p.formula).map((p) => h("option", { value: p.id }, medName({ product: p.id, name: "" })))),
@@ -343,10 +361,13 @@ function missed(c, s, ctx, kit) {
 export function prescriptionsPanel(c, s, ctx, kit, rx = recommend(c.rec, s)) {
   const rec = c.rec;
   const d = kit.decisionModel(c, s).d;
+  const locked = rx.urgent || (rec.decision && c.amend !== rec.id); // signed: what is selected now would be signed by nobody
   const standing = (x) => (x.standing === "optional" ? null : h("span.tag", { class: x.standing === "prohibited" ? "warn" : "" }, STANDING()[x.standing]));
   const problems = (x) => (x.problems.length ? h("ul.small.cg-problems", ...x.problems.map((p) => h("li", { class: `sev-${p.sev}` }, h("span.sev", SEV()[p.sev]), " ", message(p.zh, p.args)))) : null);
-  const pick = (selected, disabled, key, onClick) => h("button.btn.sm", { type: "button", class: selected ? "on" : "secondary", disabled, "aria-pressed": String(selected), "data-k": key,
-    on: { click: onClick } }, selected ? icon("check", "sm") : icon("plus", "sm"), selected ? T("已选用") : T("选用"));
+  const pick = (selected, disabled, key, onClick) => h("button.btn.sm", { type: "button", class: selected ? "on" : "secondary", disabled: disabled || locked,
+    "aria-pressed": String(selected), "data-k": key, on: { click: onClick } }, selected ? icon("check", "sm") : icon("plus", "sm"), selected ? T("已选用") : T("选用"));
+  // an entry already there (taken now, or proposed by the clinician) is said so, and is not a click's to add or take back
+  const own = (x) => (x.entered ? h("span.tag.ok", x.entered === "current" ? T("正在用") : T("拟用")) : null);
   return h("section.cg-rx", { "aria-label": T("候选处方") },
     h("h4", T("候选处方（点选加入，不是处方）")),
     h("p.small.muted", T("依据症状列出可以选用的药物与方剂；选用后作为“拟用”加入用药，由用药核查复核、由你签署。不生成剂量，处方须由医师本人开具。")),
@@ -354,28 +375,28 @@ export function prescriptionsPanel(c, s, ctx, kit, rx = recommend(c.rec, s)) {
       // what the review says of every product of the action is said once; under a product, only what is its own
       const key = (q) => `${q.id}|${q.args.join(",")}`;
       const shared = x.products.length ? x.products[0].problems.filter((q) => x.products.every((p) => p.problems.some((r) => key(r) === key(q)))) : [];
-      const own = (p) => ({ ...p, problems: p.problems.filter((q) => !shared.some((r) => key(r) === key(q))) });
+      const mine = (p) => ({ ...p, problems: p.problems.filter((q) => !shared.some((r) => key(r) === key(q))) });
       return h("article.rx", { class: `tier-${x.tier}` },
         h("header", h("b", actionName(x.id)), " ", h("span.tag", TIER()[x.tier]), x.inPlan ? h("span.tag.ok", T("计划中")) : null),
         x.reasons.length ? h("p.small.muted", x.reasons.map((r) => message(r.zh, r.args)).join("；")) : null,
         problems({ problems: shared }),
-        x.products.length ? h("div.rx-products", ...x.products.map(own).map((p) => h("div.rx-product", h("span", medName({ product: p.id, name: "" })), standing(p),
-          pick(p.selected, x.tier === "prohibited" || p.standing === "prohibited", `rx-p:${p.id}`, () => kit.selectProduct(c, ctx, p.id, x.id, !p.selected)), problems(p))))
+        x.products.length ? h("div.rx-products", ...x.products.map(mine).map((p) => h("div.rx-product", h("span", medName({ product: p.id, name: "" })), standing(p), own(p),
+          p.entered ? null : pick(p.selected, x.tier === "prohibited" || p.standing === "prohibited", `rx-p:${p.id}`, () => kit.selectProduct(c, ctx, p.id, x.id, !p.selected)), problems(p))))
           : h("div.rx-products", pick(d.final.has(x.id), x.tier === "prohibited", `rx-a:${x.id}`, () => kit.selectAction(c, ctx, x.id, !d.final.has(x.id)))),
         h("p.small.muted", refsText(x.src)));
     })) : null,
     h("div.rx-group", h("h5", T("中医辨证的候选方剂")),
       rx.unresolved ? h("p.muted.small", UNRESOLVED()[rx.unresolved] || "") : !rx.formulas.length ? h("p.muted.small", T("所支持的证型没有收录候选方剂。")) : null,
       ...rx.formulas.map((f) => h("article.rx.formula", { class: `standing-${f.standing}` },
-        h("header", h("b", medName({ product: f.product, name: "" })), " ", h("span.tag", T(PATTERNS.find((p) => p.id === f.pattern)?.zh || f.pattern)), standing(f)),
+        h("header", h("b", medName({ product: f.product, name: "" })), " ", h("span.tag", T(PATTERNS.find((p) => p.id === f.pattern)?.zh || f.pattern)), standing(f), own(f)),
         h("p.small", h("span.lb", T("依据：")), joined([...f.support, ...f.fit.filter((id) => !f.support.includes(id))].map(findingName))),
         h("p.small", h("span.lb", T("出处：")), bookName(f.book), f.place ? ` · ${T(f.place)}` : "", " ",
           h("button.linkish", { type: "button", on: { click: () => ctx.openPassage(f.pid, f.quote) } }, h("q.clinic-quote", { lang: "zh-Hant" }, f.quote))),
-        h("p.small.muted", h("span.lb", T("组成：")), joined((PRODUCT[f.product]?.items || []).map(ingredientName))),
+        h("p.small.muted", h("span.lb", fill(T("组成（{0}）："), bookName(f.composition[0].split(".")[0]))), joined((PRODUCT[f.product]?.items || []).map(ingredientName))),
         // a caution the review already reports for this patient is said once, by the review
         ...f.cautions.filter((k) => !f.problems.some((q) => q.id === k || q.id.startsWith(`${k}_`))).map((k) => h("p.warn.small", icon("warn", "sm"), " ", T(CAUTIONS[k]))),
         problems(f),
-        pick(f.selected, f.standing === "prohibited", `rx:${f.id}`, () => kit.selectProduct(c, ctx, f.product, "", !f.selected)))),
+        f.entered ? null : pick(f.selected, f.standing === "prohibited", `rx:${f.id}`, () => kit.selectProduct(c, ctx, f.product, "", !f.selected)))),
       h("p.small.muted", T("方剂的依据是古籍方书与辨证用方；用于膝骨关节炎的现代临床证据有限、质量偏低。组成按原书，不含用量。"))));
 }
 
