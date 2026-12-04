@@ -22,6 +22,7 @@ import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js
 import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
 import { message } from "../../web/js/clinic/labels.js";
 import { recommend } from "../../web/js/clinic/recommend.js";
+import { draftPlan } from "../../web/js/clinic/plan.js";
 import { explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
@@ -587,6 +588,51 @@ test("what the second review found: nothing to pick while urgent or lapsed; a se
   const unknownAge = newEncounter({ id: "cl_test00009", now: T0, synthetic: true, patient: "T9" });
   setMeasure(unknownAge, "sex", "female", T0);
   assert.deepEqual(reviewMeds([med("juanbi_tang", "a")], statesOf(unknownAge)).problems.find((p) => p.id === "prerequisites")?.args, ["f:pregnancy"]);
+});
+
+test("the recommended plan: the pathway's items and the reminder, the first-line medicine, the formula with its recorded amounts, what to verify, recovered cases", () => {
+  // the demo in the quick mode: no initial plan of the clinician's own
+  const q = demoEncounter("cl_demo00002", T0);
+  q.plan.actions = [];
+  freeze(q, T0 + MIN);
+  setFinding(q, "hot_joint", "absent", T0 + 2 * MIN);
+  setFinding(q, "walk_difficulty", "present", T0 + 2 * MIN);
+  let s = support(q, { now: T0 + 3 * MIN });
+  let plan = draftPlan(q, s, recommend(q, s));
+  assert.deepEqual(plan.actions, ["education", "exercise", "weight", "review", "walking_aid"]);
+  assert.equal(plan.prompt, "walking_aid");
+  assert.deepEqual(plan.products, [{ product: "diclofenac_gel", action: "topical_nsaid" }]);
+  assert.equal(plan.formula?.id, "juanbi_tang");
+  assert.ok(plan.formula.dosage.length && plan.formula.dosage.some(([, t]) => t.includes("一錢半")));
+  assert.ok(plan.cases.length && plan.cases.every((x) => x.card.outcome === "recovered" && !x.card.flags.length));
+  // little known yet: what the diagnosis waits on is asked in place
+  const thin = newEncounter({ id: "cl_test00010", now: T0, synthetic: true, patient: "T10" });
+  setMeasure(thin, "age", 64, T0);
+  setFinding(thin, "activity_pain", "present", T0);
+  freeze(thin, T0 + MIN);
+  s = support(thin, { now: T0 + 2 * MIN });
+  plan = draftPlan(thin, s, recommend(thin, s));
+  assert.ok(plan.ask.includes("morning_stiff_long") && plan.verify.length, plan.ask.join(" "));
+  // something urgent: no routine plan at all
+  const urgent = walkthrough();
+  setFinding(urgent, "calf_swelling", "present", T0 + 3 * MIN);
+  s = support(urgent, { now: T0 + 4 * MIN });
+  assert.deepEqual(draftPlan(urgent, s, recommend(urgent, s)), { urgent: true, actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [] });
+});
+
+test("the amounts the sources record — each formula's and each case's treatment — are the corpus's own text", () => {
+  const want = new Set([...K.FORMULAS.flatMap((f) => f.dosage.map(([pid]) => pid)), ...K.CASES.map((c) => c.cluster[0])]);
+  const text = new Map();
+  for (const line of zlib.gunzipSync(fs.readFileSync(new URL("corpus/web/passages.jsonl.gz", ROOT))).toString("utf8").split("\n")) {
+    const m = /"id": ?"([^"]+)"/.exec(line);
+    if (m && want.has(m[1])) text.set(m[1], JSON.parse(line).text.replace(/\s+/g, ""));
+  }
+  const strip = (t) => t.replace(/\s+/g, "");
+  for (const f of K.FORMULAS) {
+    assert.ok(f.dosage.length, f.id);
+    for (const [pid, t] of f.dosage) assert.ok(text.get(pid)?.includes(strip(t)), `${f.id}: 「${t}」 not in ${pid}`);
+  }
+  for (const c of K.CASES) assert.ok(c.regimen && text.get(c.cluster[0])?.includes(strip(c.regimen)), `${c.id}: 「${c.regimen}」 not in ${c.cluster[0]}`);
 });
 
 test("every formula's composition is the source's: each medicinal named in the passage it is taken from", () => {

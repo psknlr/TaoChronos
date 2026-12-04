@@ -7,12 +7,13 @@
 // be used together, and the decision to sign.  The same record, the same engine and the same checks as the form
 // (view/clinic.js passes its parts as `kit`); the form stays one click away.
 
-import { h, icon } from "../util.js";
+import { h, icon, storage } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
 import { freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { recommend } from "../clinic/recommend.js";
+import { draftPlan } from "../clinic/plan.js";
 import { explainContext, explainMessages, intakeMessages, offListName, parseExplain, parseIntake } from "../clinic/agent.js";
 import { ClinicModelError, approvable, approve, approvedProvider, askClinicalModel, prepare, revoke } from "../clinic-model.js";
 import { actionName, bookName, fill, findingName, goalName, historicalName, ingredientName, joined, medName, message, num, personName,
@@ -35,9 +36,12 @@ export function guideView(c, s, ctx, kit) {
   const rec = c.rec;
   const g = (c.guide ||= {})[rec.id] ||= { basics: false, symptoms: false, goals: false, meds: false };
   const isFrozen = frozen(rec);
+  c.gmode ||= storage.get(GMODE_KEY, "step") === "quick" ? "quick" : "step";
+  const quick = c.gmode === "quick";
   const out = [
-    bot(T("我按顺序问几件事；你写下自己的计划并冻结之后，再列出可以点选的候选处方与病例。随时可以切换到完整表单。")),
-    assistant(c, ctx),
+    h("div.cg-modes", kit.seg([["step", T("逐步")], ["quick", T("快速")]], c.gmode, (v) => { c.gmode = v; storage.set(GMODE_KEY, v); ctx.redraw(); }, "gm", T("视图"))),
+    isFrozen || !quick ? bot(T("我按顺序问几件事；你写下自己的计划并冻结之后，再列出可以点选的候选处方与病例。随时可以切换到完整表单。")) : null,
+    assistant(c, ctx, kit),
     s.knowledge.expired ? h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", fill(T("知识表已过复核期（{0}）"), REVIEW_BY)),
       h("p", T("所有建议暂缓，须重新核对来源后再用。")))) : null,
     ...s.urgent.met.map((u) => {
@@ -45,39 +49,141 @@ export function guideView(c, s, ctx, kit) {
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(x.zh)), h("p", T(x.act)),
         h("p.muted", T("常规建议已暂停。请在「决策」中记录交接。"))));
     }),
-    ...basics(c, ctx, kit, g),
   ];
+  // the quick mode: the basics and the symptoms on one screen, then a recommended plan
+  if (quick && !isFrozen) return wrap([...out, ...quickScreen(c, s, ctx, kit)]);
+  out.push(...basics(c, ctx, kit, g));
   if (!g.basics && !isFrozen) return wrap(out);
   out.push(...symptoms(c, s, ctx, kit, g));
   if (!g.symptoms && !isFrozen) return wrap(out);
   if (!isFrozen) out.push(...questions(c, s, ctx, kit));
-  out.push(...goals(c, ctx, kit, g));
+  // after a quick freeze, the steps it skipped are not shown empty
+  const skipped = isFrozen && rec.audit.some((a) => a.what === "quick");
+  if (!(skipped && !rec.goals.length)) out.push(...goals(c, ctx, kit, g));
   if (!g.goals && !isFrozen) return wrap(out);
-  out.push(...medicines(c, ctx, kit, g));
+  if (!(skipped && !rec.meds.some((m) => m.status !== "stopped"))) out.push(...medicines(c, ctx, kit, g));
   if (!g.meds && !isFrozen) return wrap(out);
   if (!isFrozen) { out.push(plan(c, ctx, kit)); return wrap(out); }
 
-  // the plan as frozen, then what the support says of it
-  out.push(me(h("span.lb", T("我的初始计划：")), joined(rec.plan.actions.map(actionName)) || T("（空）"),
-    h("small.muted", ` · ${fill(T("冻结于 {0}"), when(rec.plan.frozen))}`)));
+  // the plan as frozen (or none, in the quick mode), then the recommended plan and what the support says
+  const wasQuick = rec.audit.some((a) => a.what === "quick");
+  out.push(wasQuick ? me(T("快速模式：未先写初始计划"), h("small.muted", ` · ${fill(T("冻结于 {0}"), when(rec.plan.frozen))}`))
+    : me(h("span.lb", T("我的初始计划：")), joined(rec.plan.actions.map(actionName)) || T("（空）"), h("small.muted", ` · ${fill(T("冻结于 {0}"), when(rec.plan.frozen))}`)));
   if (rec.plan.silent) out.push(bot(T("静默模式：本次的建议已计算并记录，但不显示。")));
   else {
     if (kit.recordShown(rec, s, nowMs())) kit.persist(c, ctx, false);
     const rx = recommend(rec, s);
-    out.push(attention(s), ...questions(c, s, ctx, kit), missed(c, s, ctx, kit), bot(prescriptionsPanel(c, s, ctx, kit, rx)), bot(casesPick(c, ctx, rx)),
-      bot(together(c, s)), ...ask(c, s, ctx, kit, rx));
+    const draft = draftPlan(rec, s, rx);
+    out.push(planCard(c, s, ctx, kit, draft), ...ask(c, s, ctx, kit, rx, draft));
+    const details = [attention(s), ...questions(c, s, ctx, kit), missed(c, s, ctx, kit), bot(prescriptionsPanel(c, s, ctx, kit, rx)), bot(casesPick(c, ctx, rx)), bot(together(c, s))];
+    // after the quick mode, the grounds stay folded; the questions an urgent rule still asks do not
+    out.push(...(wasQuick ? [...questions(c, s, ctx, kit).filter((x) => x.classList.contains("pending")),
+      h("details.cg-details", h("summary", T("详细依据")), ...details)] : details));
   }
   out.push(...decisionStep(c, s, ctx, kit));
   return wrap(out);
 }
 
 const wrap = (items) => h("div.clinic-guide", ...items.filter(Boolean));
+const GMODE_KEY = "tc.clinic.gmode";
+const quote = (text) => h("q.clinic-quote", { lang: "zh-Hant" }, text);
+const tidy = (/** @type {string} */ t) => t.replace(/[\s\u3000]+/g, " ").trim();
+
+/** The amounts a formula's source records: history in old units, never a modern dose; a click opens the passage.  */
+function dosage(ctx, f) {
+  if (!f.dosage?.length) return null;
+  return h("div.cg-dose",
+    h("p.small", h("span.lb", T("原书用量（历史记录；古今度量不同，不可直接换算为现代剂量）："))),
+    h("p.small", h("button.linkish", { type: "button", "data-k": `dose:${f.id}`, on: { click: () => ctx.openPassage(f.dosage[0][0], null) } },
+      quote(f.dosage.map(([, t]) => tidy(t)).join(" ")))));
+}
+
+/** The treatment a historical case records, with its amounts, as the passage has it.  */
+const regimen = (x) => (x.regimen ? h("p.small", h("span.lb", T("原书所载治法与用量：")), quote(x.regimen)) : null);
+
+/** The findings the quick mode offers first, by section; the rest on request. */
+const QUICK = [
+  ["症状与部位", ["activity_pain", "swelling", "bilateral", "night_pain", "giving_way", "locking"]],
+  ["病程与诱因", ["chronic", "recurrent", "sudden_onset", "recent_trauma", "morning_stiff_long", "worse_cold", "worse_damp", "migratory"]],
+  ["功能", ["walk_difficulty", "stairs_difficulty", "falls"]],
+  ["中医四诊（单独判断）", ["fixed_pain", "heaviness", "fatigue_poor_appetite", "deficiency_heat", "tongue_pale", "tongue_red_yellow", "tongue_greasy",
+    "pulse_tight", "pulse_slippery", "pulse_rapid"]],
+  ["危险信号", ["hot_joint", "fever", "cannot_bear_weight", "calf_swelling", "weight_loss"]],
+  ["合并症与背景", ["oa_established", "hypertension", "ckd", "gi_bleed_history", "cv_disease", "allergy_nsaid", "pregnancy", "meds_reconciled"]],
+];
+
+/**
+ * The quick mode before the plan is frozen: the basics and the symptoms on one screen (the most telling first, all on
+ * request), an urgent rule not yet ruled out answered in place, then the recommended plan — the initial plan frozen empty,
+ * and the audit saying so.
+ */
+function quickScreen(c, s, ctx, kit) {
+  const rec = c.rec, st = s.states;
+  const q = (c.qs ||= {})[rec.id] ||= { more: false };
+  const toggle = (id) => kit.change(c, ctx, () => setFinding(rec, id, st[id] === "present" ? "unknown" : "present", nowMs()));
+  const chipFor = (id) => h("button.chip", { type: "button", class: st[id] === "present" ? "on" : st[id] === "absent" ? "no" : "", "aria-pressed": String(st[id] === "present"),
+    "data-k": `sym:${id}`, on: { click: () => toggle(id) } }, findingName(id));
+  const first = new Set(QUICK.flatMap(([, ids]) => ids));
+  const rest = SECTIONS.map(([sec, zh]) => [zh, FINDINGS.filter((f) => f.section === sec && !first.has(f.id) && !DERIVED.includes(f.id)).map((f) => f.id)]).filter(([, ids]) => ids.length);
+  const pending = s.urgent.met.length ? [] : s.urgent.pending;
+  return [
+    bot(h("p.cg-q", T("快速模式：填写基本信息、点选症状，然后生成推荐方案。")),
+      basicsRow(c, ctx, kit),
+      ...QUICK.map(([label, ids]) => h("div.cg-sec", h("span.lb", T(label)), h("div.chips", ...ids.map(chipFor)))),
+      h("button.linkish.small", { type: "button", "data-k": "q-more", on: { click: () => { q.more = !q.more; ctx.redraw(); } } }, q.more ? T("收起") : T("更多症状")),
+      ...(q.more ? rest.map(([label, ids]) => h("div.cg-sec", h("span.lb", T(label)), h("div.chips", ...ids.map(chipFor)))) : []),
+      intake(c, ctx, kit)),
+    ...pending.map((u) => {
+      const x = URGENT.find((y) => y.id === u.id);
+      return h("div.cg-msg.bot.pending", h("div.cg-bubble", icon("warn", "sm"), h("b", fill(T("尚未排除：{0}"), T(x.zh))), h("p.muted", T("请先回答：")),
+        ...u.waits.map((id) => kit.answer(c, ctx, id))));
+    }),
+    // the questions worth most, and what the clinical diagnosis waits on: not required, but the plan is fuller for them
+    (() => {
+      const ids = [...new Set([...(s.oa.criteria === "maybe" ? s.oa.criteriaWaits : []), ...s.questions.filter((x) => !x.urgent).flatMap((x) => x.findings)])].slice(0, 4);
+      return ids.length && !pending.length ? bot(h("p.small", h("b", T("关键问题（回答后方案更完整）"))), ...ids.map((id) => kit.answer(c, ctx, id))) : null;
+    })(),
+    bot(pending.length ? h("p.warn.small", T("请先回答急症问题。")) : null,
+      h("button.btn", { type: "button", "data-k": "q-generate", disabled: pending.length > 0, on: { click: () => kit.freezeQuick(c, ctx) } },
+        icon("sparkle", "sm"), T("生成推荐方案"))),
+  ];
+}
+
+/**
+ * The recommended plan (clinic/plan.js) as a card: each part ticked to keep, adopted in one click into the decision's
+ * draft (its reminders accepted or not by the ticks, its medicine and formula proposed), then signed below.
+ */
+function planCard(c, s, ctx, kit, draft) {
+  const rec = c.rec;
+  const ui = (c.plans ||= {})[rec.id] ||= { off: {}, adopted: false };
+  if (draft.urgent) return h("div.cg-msg.bot.plan", h("div.cg-bubble", h("b", T("推荐方案")), h("p.warn", T("急症：先按急症路径处理，不生成常规方案。"))));
+  const done = ui.adopted || Boolean(rec.decision && c.amend !== rec.id);
+  const box = (key, label, extra = null) => h("label.check", h("input", { type: "checkbox", checked: !ui.off[key], disabled: done, "data-k": `pl:${key}`,
+    on: { change: (e) => { ui.off[key] = !e.target.checked; ctx.redraw(); } } }), h("span", label), extra);
+  const f = draft.formula;
+  return h("div.cg-msg.bot.plan", h("div.cg-bubble",
+    h("b", icon("sparkle", "sm"), " ", T("推荐方案（草案，由你审阅、修改与签署）")),
+    h("p.small.muted", T("由规则引擎依指南路径、证型方剂与相似病例检索匹配生成；不是处方，不含现代剂量。")),
+    h("h5", T("处理项目")),
+    ...draft.actions.map((id) => box(`a:${id}`, actionName(id), id === draft.prompt ? h("span.tag", T("可能遗漏的一项")) : null)),
+    draft.products.length ? [h("h5", T("首选药物")), ...draft.products.map((p) => box(`p:${p.product}`, medName({ product: p.product, name: "" }), h("small.muted", ` — ${actionName(p.action)}`)))] : null,
+    f ? [h("h5", T("方剂（依证型）")), box(`f:${f.id}`, medName({ product: f.product, name: "" }), h("span.tag", T(PATTERNS.find((p) => p.id === f.pattern)?.zh || f.pattern))),
+      h("p.small", h("span.lb", T("组成：")), joined((PRODUCT[f.product]?.items || []).map(ingredientName))), dosage(ctx, f)] : null,
+    draft.verify.length ? [h("h5", T("须先核实")), h("ul.small", ...draft.verify.map((v) => h("li", actionName(v.id), "：", v.reasons.map((r) => message(r.zh, r.args)).join("；")))),
+      done ? null : h("div.cg-ask", ...draft.ask.slice(0, 6).map((id) => kit.answer(c, ctx, id)))] : null,
+    draft.cases.length ? [h("h5", T("参考病例")), ...draft.cases.map((x) => h("div.cg-ref", h("p.small", h("b", personName(x.card.who)), " · ", bookName(x.card.book), " · ",
+      h("button.linkish", { type: "button", on: { click: () => ctx.openPassage(x.card.pid, x.card.quote) } }, quote(x.card.quote))), regimen(x.card),
+      ...x.card.flags.map((fl) => h("p.warn.small", icon("warn", "sm"), " ", T(FLAGS[fl])))))] : null,
+    f || draft.cases.length ? h("p.small.muted", T("以上为古籍原文所载，仅供学术参考；现代用量须依药典与医师判断。")) : null,
+    done ? h("p.small", icon("check", "sm"), " ", T("已采用推荐方案：可在下方修改后签署。"))
+      : h("button.btn", { type: "button", "data-k": "pl-adopt", on: { click: () => { kit.adoptPlan(c, ctx, s, draft, ui.off); ui.adopted = true; ctx.redraw(); } } }, T("采用此方案"))));
+}
 const next = (ctx, g, key) => h("button.btn", { type: "button", "data-k": `g-next:${key}`, on: { click: () => { g[key] = true; ctx.redraw(); } } }, T("继续"));
 const edit = (ctx, g, key) => h("button.linkish.small", { type: "button", "data-k": `g-edit:${key}`, on: { click: () => { g[key] = false; ctx.redraw(); } } }, T("修改"));
 
 // ------------------------------------------------------------------ the assistant (step 2): an approved model only
 
-function assistant(c, ctx) {
+function assistant(c, ctx, kit) {
   const settings = ctx.settings?.();
   if (!settings) return null;
   const user = ctx.user?.() ?? null;
@@ -87,24 +193,23 @@ function assistant(c, ctx) {
       h("span", fill(T("AI 助手：{0}（已批准；只用于去标识病例，不替你决策）"), `${p.label} · ${p.model}`)),
       h("button.linkish.small", { type: "button", "data-k": "ai-revoke", on: { click: () => { revoke(user); ctx.toast(T("已撤销批准")); ctx.redraw(); } } }, T("撤销批准")));
   }
-  const ui = (c.ai ||= { pick: "", attest: false, open: false });
+  // one click: the model named, the confirmation in the button's words (the relay is never among them; the approval is
+  // bound to the endpoint's address and model, and can be withdrawn)
+  const ui = (c.ai ||= { pick: "" });
   const list = approvable(settings);
-  return h("details.cg-assistant", { open: ui.open, on: { toggle: (e) => { ui.open = e.target.open; } } }, h("summary", icon("sparkle", "sm"), T("AI 助手（可选）：未启用")),
-    h("p.small.muted", T("只能使用你的机构批准处理去标识临床数据的模型。道乃久默认服务不会收到任何病例内容。启用后，你让助手处理的内容会发送到该模型，每次都记入变更记录。")),
-    list.length
-      ? h("div.cg-models", ...list.map((x) => h("label.check", h("input", { type: "radio", name: "ai-model", checked: ui.pick === x.id, "data-k": `ai-pick:${x.id}`,
-        on: { change: () => { ui.pick = x.id; ctx.redraw(); } } }), h("span", `${x.label} · ${x.model}`, h("small.muted", ` (${new URL(x.baseUrl).host})`)))))
-      : h("p.small", T("还没有可选的模型：请先在“设置 → 模型”填写机构提供的接口地址、模型与密钥。"), " ",
-        h("button.linkish.small", { type: "button", on: { click: () => ctx.openSettings?.() } }, T("打开设置"))),
-    list.length ? h("label.check", h("input", { type: "checkbox", checked: ui.attest, "data-k": "ai-attest", on: { change: (e) => { ui.attest = e.target.checked; ctx.redraw(); } } }),
-      h("span", T("我确认：我的机构已批准此模型处理去标识的临床病例数据。"))) : null,
-    list.length ? h("button.btn.secondary", { type: "button", "data-k": "ai-approve", disabled: !(ui.pick && ui.attest),
+  if (!list.length) {
+    return h("div.cg-assistant", icon("sparkle", "sm"), h("span", T("AI 助手需要机构批准的模型：请在设置中添加。")), " ",
+      h("button.linkish.small", { type: "button", on: { click: () => ctx.openSettings?.() } }, T("打开设置")));
+  }
+  const x = list.find((y) => y.id === ui.pick) || list.find((y) => y.id === settings.provider) || list[0];
+  return h("div.cg-assistant", icon("sparkle", "sm"), h("span", T("AI 助手（可选）")),
+    list.length > 1 ? kit.sel(list.map((y) => [y.id, `${y.label} · ${y.model}`]), x.id, (v) => { ui.pick = v; ctx.redraw(); }, "ai-model", T("AI 助手（可选）"))
+      : h("span.muted", `${x.label} · ${x.model}`),
+    h("button.btn.secondary.sm", { type: "button", "data-k": "ai-enable", title: T("只能使用你的机构批准处理去标识临床数据的模型。道乃久默认服务不会收到任何病例内容。启用后，你让助手处理的内容会发送到该模型，每次都记入变更记录。"),
       on: { click: () => {
-        const x = list.find((y) => y.id === ui.pick);
-        if (!x) return;
         try { approve(user, x, nowMs(), settings); ctx.toast(T("已批准：只用于去标识病例")); } catch (err) { ctx.toast(MODEL_ERROR()[err.code] || String(err.message), "err", 5000); }
         ctx.redraw();
-      } } }, T("批准此模型")) : null);
+      } } }, T("启用（我确认机构已批准此模型处理去标识病例）")));
 }
 
 /** A request to the approved model, written to the audit (what for, to which host and model) once it is sent.  */
@@ -193,7 +298,7 @@ function intake(c, ctx, kit) {
 }
 
 /** Asking the assistant about what the support shows: an explanation with its sources, never a recommendation.  */
-function ask(c, s, ctx, kit, rx) {
+function ask(c, s, ctx, kit, rx, draft = null) {
   const rec = c.rec;
   const settings = ctx.settings?.();
   if (!settings || !approvedProvider(settings, ctx.user?.() ?? null)) return [];
@@ -205,6 +310,17 @@ function ask(c, s, ctx, kit, rx) {
       a.dosed ? h("p.warn", icon("warn", "sm"), " ", T("助手的回答含有剂量，未显示：剂量由医师按说明书与药典确定。")) : h("p.cg-answer", a.text),
       a.cites.length ? h("p.small", h("span.lb", T("来源：")), a.cites.map((id) => a.sources[id] || id).join("; ")) : null,
       a.offList.length ? h("p.warn.small", icon("warn", "sm"), " ", fill(T("助手提到了决策支持没有列出的：{0}。请以决策支持与来源为准。"), joined(a.offList.map(offListName)))) : null))]).flat(),
+    draft && !draft.urgent ? bot(h("button.btn.secondary", { type: "button", "data-k": "ai-plan", disabled: Boolean(busy), on: { click: async () => {
+      const q = T("请说明这个推荐方案：每一项为何推荐、依据什么、还有哪些不确定。");
+      const context = explainContext(rec, s, rx, draft);
+      const r = await callModel(c, ctx, kit, "explain plan", explainMessages(q, context));
+      if (!r) return;
+      const got = parseExplain(r.text, context, rec, rx);
+      if (!got.text) { ctx.toast(T("AI 助手的回答无法读取。"), "err", 5000); return; }
+      st.answers.push(got.doses.length ? { q, text: "", cites: [], offList: [], dosed: true, model: `${r.label} · ${r.model}`, sources: {} }
+        : { q, ...got, model: `${r.label} · ${r.model}`, sources: context.sources });
+      ctx.redraw();
+    } } }, icon("sparkle", "sm"), busy === "explain plan" ? T("助手正在处理…") : T("AI 说明此方案"))) : null,
     bot(h("p.small", T("可以问助手：为什么提示这一项？指南或原书怎么说？哪些还不确定？")),
       h("div.row", h("input", { type: "text", maxlength: 500, value: st.q, placeholder: T("例如：为什么提示助行器评估？"), "data-k": "ai-q", on: { input: (e) => { st.q = e.target.value; } } }),
         h("button.btn.secondary", { type: "button", "data-k": "ai-ask", disabled: Boolean(busy), on: { click: async () => {
@@ -225,19 +341,23 @@ function ask(c, s, ctx, kit, rx) {
 
 // ------------------------------------------------------------------ the intake, click by click
 
+/** Age, sex and BMI as one row of inputs.  */
+function basicsRow(c, ctx, kit) {
+  const rec = c.rec;
+  const set = (k, v) => kit.change(c, ctx, () => setMeasure(rec, k, v, nowMs()));
+  return h("div.cg-row",
+    kit.field(T("年龄"), h("input", { type: "number", min: 1, max: 119, value: rec.age ?? "", "data-k": "g-age", on: { change: (e) => set("age", e.target.value) } })),
+    kit.group(T("性别"), kit.seg([["female", T("女")], ["male", T("男")]], rec.sex || "", (v) => set("sex", v), "g-sex", T("性别"))),
+    kit.field(T("BMI（kg/m²）"), h("input", { type: "number", min: 10, max: 79, step: 0.1, value: rec.bmi ?? "", "data-k": "g-bmi", on: { change: (e) => set("bmi", e.target.value) } })));
+}
+
 function basics(c, ctx, kit, g) {
   const rec = c.rec;
   const q = bot(h("p.cg-q", T("患者的年龄、性别与 BMI？")));
   const summary = [rec.age !== null ? fill(T("{0}岁"), rec.age) : "", rec.sex ? (rec.sex === "female" ? T("女") : T("男")) : "",
     rec.bmi !== null ? `BMI ${num(rec.bmi, 1)}` : ""].filter(Boolean).join(" · ");
   if (g.basics || frozen(rec)) return [q, me(summary || T("未填写"), frozen(rec) ? null : edit(ctx, g, "basics"))];
-  const set = (k, v) => kit.change(c, ctx, () => setMeasure(rec, k, v, nowMs()));
-  return [bot(h("p.cg-q", T("患者的年龄、性别与 BMI？")),
-    h("div.cg-row",
-      kit.field(T("年龄"), h("input", { type: "number", min: 1, max: 119, value: rec.age ?? "", "data-k": "g-age", on: { change: (e) => set("age", e.target.value) } })),
-      kit.group(T("性别"), kit.seg([["female", T("女")], ["male", T("男")]], rec.sex || "", (v) => set("sex", v), "g-sex", T("性别"))),
-      kit.field(T("BMI（kg/m²）"), h("input", { type: "number", min: 10, max: 79, step: 0.1, value: rec.bmi ?? "", "data-k": "g-bmi", on: { change: (e) => set("bmi", e.target.value) } }))),
-    next(ctx, g, "basics"))];
+  return [bot(h("p.cg-q", T("患者的年龄、性别与 BMI？")), basicsRow(c, ctx, kit), next(ctx, g, "basics"))];
 }
 
 function symptoms(c, s, ctx, kit, g) {
@@ -393,6 +513,7 @@ export function prescriptionsPanel(c, s, ctx, kit, rx = recommend(c.rec, s)) {
         h("p.small", h("span.lb", T("出处：")), bookName(f.book), f.place ? ` · ${T(f.place)}` : "", " ",
           h("button.linkish", { type: "button", on: { click: () => ctx.openPassage(f.pid, f.quote) } }, h("q.clinic-quote", { lang: "zh-Hant" }, f.quote))),
         h("p.small.muted", h("span.lb", fill(T("组成（{0}）："), bookName(f.composition[0].split(".")[0]))), joined((PRODUCT[f.product]?.items || []).map(ingredientName))),
+        dosage(ctx, f),
         // a caution the review already reports for this patient is said once, by the review
         ...f.cautions.filter((k) => !f.problems.some((q) => q.id === k || q.id.startsWith(`${k}_`))).map((k) => h("p.warn.small", icon("warn", "sm"), " ", T(CAUTIONS[k]))),
         problems(f),
@@ -410,6 +531,7 @@ export function casesPick(c, ctx, rx) {
       h("p", h("button.linkish", { type: "button", "data-k": `case:${x.id}`, on: { click: () => ctx.openPassage(x.pid, x.quote) } }, h("q.clinic-quote", { lang: "zh-Hant" }, x.quote))),
       h("p.small", h("span.lb", T("原书的解释：")), T(x.reading)),
       x.options.length ? h("p.small", h("span.lb", T("当时所用：")), joined(x.options.map(historicalName))) : null,
+      regimen(x),
       h("p.small", h("span.lb", T("共有：")), joined(x.match.shared.map(findingName)) || "—", " · ", h("span.muted", `S ${num(x.match.S, 2)}`)),
       kind === "compare" && q ? h("p.small", fill(T("可问：{0}"), findingName(q))) : null,
       ...x.flags.map((f) => h("p.warn.small", icon("warn", "sm"), " ", T(FLAGS[f]))),

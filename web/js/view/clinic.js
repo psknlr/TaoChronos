@@ -55,7 +55,8 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   medicine: T("用药"), "medicine after freeze": T("冻结后修改用药"), plan: T("初始计划"), "plan note": T("计划说明"), silent: T("静默模式"),
   "plan frozen": T("冻结初始计划"), shown: T("显示建议"), decision: T("决策"), "follow-up": T("随访"), "next visit": T("下一次就诊"), settings: T("设置"),
   goals: T("患者的目标"), "goal note": T("患者自己的话"), patient: T("代号"), demo: T("合成示例"), imported: T("导入"),
-  selected: T("点选候选"), assistant: T("AI 助手请求"), "assistant intake": T("AI 助手提取（已确认）") });
+  selected: T("点选候选"), assistant: T("AI 助手请求"), "assistant intake": T("AI 助手提取（已确认）"), quick: T("快速模式：未先写初始计划"),
+  adopted: T("采用推荐方案") });
 const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
@@ -449,6 +450,40 @@ function freezeNow(c, ctx) {
   });
 }
 
+/** The quick mode's freeze: no initial plan of the clinician's own, and the audit saying so.  */
+function freezeQuick(c, ctx) {
+  const rec = c.rec;
+  change(c, ctx, () => {
+    const now = nowMs();
+    freeze(rec, now);
+    log(rec, now, "quick", "no initial plan");
+    recordShown(rec, support(rec, { records: c.list, now }), now);
+  });
+}
+
+/**
+ * The recommended plan adopted into the decision's draft: its items as ticked (a reminder accepted or, unticked, not),
+ * its medicine and formula proposed (entries of their own, sel_…); nothing signed until the clinician signs.
+ */
+function adoptPlan(c, ctx, s, draft, off) {
+  const rec = c.rec;
+  const m = decisionModel(c, s);
+  const d = m.d;
+  const asked = new Set([m.prompt, ...m.reminders.map((x) => x.id)].filter(Boolean));
+  change(c, ctx, () => {
+    const now = nowMs();
+    for (const id of draft.actions) {
+      const keep = !off[`a:${id}`];
+      if (keep) d.final.add(id); else d.final.delete(id);
+      if (asked.has(id)) d.verdicts[id] = keep ? { verdict: "accept", reason: "" } : { verdict: "reject", reason: "other" };
+    }
+    const propose = (product) => { if (!rec.meds.some((x) => x.product === product && x.status !== "stopped")) rec.meds.push(medFrom(product, uid(SELECTED), now)); };
+    for (const p of draft.products) if (!off[`p:${p.product}`]) { propose(p.product); d.final.add(p.action); }
+    if (draft.formula && !off[`f:${draft.formula.id}`]) propose(draft.formula.product);
+    log(rec, now, "adopted", [...d.final].join(","));
+  });
+}
+
 /** What the support says, recorded with the encounter (marked silent: computed, not shown).  @param {any} rec @param {any} s @param {number} now */
 function recordShown(rec, s, now) {
   const items = shownItems(s);
@@ -595,6 +630,7 @@ function caseCard(ctx, x) {
     h("p.small", h("span.lb", T("共有：")), joined(m.shared.map(findingName)) || "—"),
     m.divergent.length ? h("p.small", h("span.lb", T("不同：")), joined(m.divergent.map(findingName))) : null,
     m.missing.length ? h("p.small", h("span.lb", T("病例记载、此患者未知（可问）：")), joined(m.missing.map(findingName))) : null,
+    x.regimen ? h("p.small", h("span.lb", T("原书所载治法与用量：")), quote(x.regimen)) : null,
     h("p.small", h("span.lb", T("后来：")), T(x.course), " · ", CASE_OUTCOME()[x.outcome]),
     ...x.flags.map((f) => h("p.warn.small", icon("warn", "sm"), " ", T(FLAGS[f]))),
     h("p.small.muted", fill(T("相似度 S {0} · 覆盖 {1} · 冲突 {2}"), num(m.S, 2), num(m.coverage, 2), num(m.conflict, 2)), x.bonus ? fill(T(" · 偏好加分 {0}"), num(x.bonus, 2)) : ""),
@@ -978,5 +1014,5 @@ async function remove(c, ctx) {
 }
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
-const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, decisionModel, verdictWidget,
-  roleSelect, signNow, selectProduct, selectAction, toForm };
+const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan,
+  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm };

@@ -94,8 +94,9 @@ function zhMessage(zh, args = []) {
  * What the model is given to explain the support: the support's own output, the formulas and cases it showed, and the
  * sources they rest on — the patient as recorded facts only, none of their own words or the plan's note.
  * @param {Encounter} rec @param {any} s the support (engine.js) @param {ReturnType<typeof import("./recommend.js").recommend>} rx
+ * @param {ReturnType<typeof import("./plan.js").draftPlan> | null} [draft] the recommended plan, when it is what is asked about
  */
-export function explainContext(rec, s, rx) {
+export function explainContext(rec, s, rx, draft = null) {
   /** @type {Record<string, string>} */
   const sources = {};
   const cite = (/** @type {string} */ id, /** @type {string} */ where = "") => {
@@ -121,9 +122,13 @@ export function explainContext(rec, s, rx) {
     medicines: s.meds.problems.map((/** @type {any} */ p) => ({ severity: p.sev, text: zhMessage(p.zh, p.args), sources: p.src.map((/** @type {[string, string]} */ [id, where]) => cite(id, where)) })),
     patterns: s.tcm.list.map((/** @type {any} */ p) => ({ name: p.zh, status: p.status, support: p.support.map((/** @type {string} */ id) => FINDING[id]?.zh || id), quote: p.quote, source: passage(p.pid) })),
     formulas: rx.formulas.map((f) => ({ id: f.id, name: PRODUCT[f.product].zh, standing: f.standing, quote: f.quote, source: passage(f.pid),
-      note: "classical source; modern evidence for knee osteoarthritis is limited" })),
+      recordedAmounts: f.dosage.map(([, t]) => t.replace(/\s+/g, " ")).join(" "),
+      note: "classical source; modern evidence for knee osteoarthritis is limited; the recorded amounts are history in old units, not a modern dose" })),
     cases: rx.cases.map((c) => ({ id: c.card.id, physician: PEOPLE[c.card.who]?.zh || c.card.who, book: BOOKS[c.card.book]?.zh || c.card.book,
-      quote: c.card.quote, reading: c.card.reading, outcome: c.card.outcome, source: passage(c.card.pid), historical: true })),
+      quote: c.card.quote, reading: c.card.reading, recordedTreatment: c.card.regimen, outcome: c.card.outcome, source: passage(c.card.pid), historical: true })),
+    recommendedPlan: draft && !draft.urgent ? { items: draft.actions.map((id) => ACTION[id]?.zh || id), reminder: draft.prompt ? ACTION[draft.prompt]?.zh : null,
+      medicines: draft.products.map((p) => PRODUCT[p.product]?.zh || p.product), formula: draft.formula ? PRODUCT[draft.formula.product]?.zh : null,
+      toVerify: draft.verify.map((v) => ACTION[v.id]?.zh || v.id), drafted: "by the rules: the pathway, the formula of the supported pattern, the similar cases" } : null,
     sources,
   };
 }

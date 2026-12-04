@@ -1452,6 +1452,14 @@ details.cg-assistant > * + * { margin-top: 6px; }
 .cg-bubble p, .rx p, .cg-cases p, .cg-together p { margin: 0; }
 .rx > .btn, .cg-bubble > .btn { justify-self: start; }
 .cg-cases .clinic-case { display: grid; gap: 4px; }
+.cg-modes { display: flex; justify-content: flex-end; }
+.cg-msg.plan .cg-bubble { border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); background: color-mix(in srgb, var(--teal-soft) 30%, var(--surface)); }
+.cg-msg.plan h5 { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
+.cg-msg.plan .tag { margin-inline-start: 6px; }
+.cg-dose { display: grid; gap: 2px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); border: 1px dashed var(--line-2); }
+.cg-ref { display: grid; gap: 2px; }
+.cg-details > summary { cursor: pointer; font-size: 13px; color: var(--ink-3); padding: 4px 0; }
+.cg-details > * + * { margin-top: 10px; }
 @media (max-width: 1100px) {
   .clinic-q4 { grid-template-columns: minmax(0, 1fr); }
 }

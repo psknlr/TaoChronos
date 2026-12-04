@@ -266,13 +266,11 @@ test("the assistant: an approved model only; the intake confirmed item by item; 
     await p.waitForSelector(".clinic-ws");
     await p.click('[data-k="demo"]');
     await p.waitForSelector(".clinic-guide");
-    // off until approved: no intake box, and approving needs the attestation
+    // off until approved: no intake box; approving is one click on a button that names the confirmation
     assert.equal(await p.$('[data-k="ai-text"]'), null);
-    await p.click("details.cg-assistant > summary");
-    await p.click('[data-k="ai-pick:custom-hosp"]');
-    assert.equal(await p.$eval('[data-k="ai-approve"]', (b) => b.disabled), true);
-    await p.click('[data-k="ai-attest"]');
-    await p.click('[data-k="ai-approve"]');
+    assert.ok((await p.innerText(".cg-assistant")).includes("Hospital model · clin-1"));
+    assert.ok((await p.innerText('[data-k="ai-enable"]')).includes("机构已批准"));
+    await p.click('[data-k="ai-enable"]');
     await p.waitForSelector(".cg-assistant.on");
     await p.click('[data-k="g-next:basics"]');
     // an identifier in the account: refused before anything is sent
@@ -325,6 +323,57 @@ test("the assistant: an approved model only; the intake confirmed item by item; 
     }
     [rec] = await kept(p);
     assert.equal(rec.audit.filter((a) => a.what === "assistant").length, 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the quick mode: a new case, symptoms clicked, the urgent questions answered, a recommended plan with its recorded amounts, adopted and signed", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    await p.addInitScript(() => localStorage.setItem("tc.clinic.gmode", JSON.stringify("quick")));
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide");
+    await p.fill('[data-k="g-age"]', "64");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:female"]');
+    await p.fill('[data-k="g-bmi"]', "25.4");
+    await p.locator('[data-k="g-bmi"]').blur();
+    for (const id of ["activity_pain", "chronic", "worse_cold", "fixed_pain", "tongue_pale", "walk_difficulty", "meds_reconciled"]) await p.click(`[data-k="sym:${id}"]`);
+    // the urgent rules not yet ruled out ask first: no plan until they are answered
+    assert.equal(await p.$eval('[data-k="q-generate"]', (b) => b.disabled), true);
+    for (let i = 0; i < 8; i++) {
+      const b = await p.$('.cg-msg.pending [data-k$=":absent"]');
+      if (!b) break;
+      await b.click();
+      await p.waitForTimeout(100);
+    }
+    await p.click('[data-k="ans:morning_stiff_long:absent"]'); // a key question: what the clinical diagnosis waits on
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector(".cg-msg.plan");
+    const plan = await p.innerText(".cg-msg.plan");
+    for (const x of ["解释病情与自我管理", "个体化治疗性运动", "体重管理", "蠲痹汤", "當歸（一錢半）", "原书用量", "须先核实"]) assert.ok(plan.includes(x), x);
+    // the NSAID allergy, what the first-line medicine waits on, answered in place: the plan redrafts with it
+    await p.click('.cg-msg.plan [data-k="ans:allergy_nsaid:absent"]');
+    await p.waitForFunction(() => document.querySelector(".cg-msg.plan")?.innerText.includes("双氯芬酸"));
+    await p.click('[data-k="pl-adopt"]');
+    await p.waitForSelector('[data-k="g-sign"]:not([disabled])');
+    await p.click('[data-k="g-sign"]');
+    await p.waitForSelector('[data-k="g-followup"]');
+    const [rec] = await kept(p);
+    assert.ok(["education", "exercise", "weight", "review", "topical_nsaid"].every((a) => rec.decision.final.includes(a)), rec.decision.final.join(","));
+    assert.deepEqual(rec.meds.filter((m) => m.status === "proposed").map((m) => m.product).sort(), ["diclofenac_gel", "juanbi_tang"]);
+    assert.ok(rec.meds.every((m) => m.items.every((i) => i.mg === null)));
+    assert.ok(rec.audit.some((a) => a.what === "quick") && rec.audit.some((a) => a.what === "adopted"));
+    assert.equal(rec.plan.actions.length, 0); // the record says no plan was written first
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
