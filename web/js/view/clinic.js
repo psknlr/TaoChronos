@@ -7,7 +7,7 @@
 // or not and why, signed by a role, with a review date and a hand-off; and what happened next.  Everything runs in this
 // page (web/js/clinic): no model, no request, nothing of a case leaves it.
 
-import { download, h, icon, uid } from "../util.js";
+import { download, h, icon, storage, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, ATYPICAL_SRC, CASES, DERIVED, DIFFERENTIALS, DONOT, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PRODUCTS,
   QUESTIONS, REVIEWED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "../clinic/knowledge.js";
@@ -15,6 +15,9 @@ import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter
   setMeasure, stage } from "../clinic/record.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
+import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
+import { SELECTED } from "../clinic/recommend.js";
+import { guideView, prescriptionsPanel } from "./clinic-guide.js";
 import { identifiers } from "../clinic/privacy.js";
 import { demoEncounter } from "../clinic/demo.js";
 import * as store from "../clinic/store.js";
@@ -51,7 +54,9 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   "finding detail after freeze": T("冻结后修改事实的时间或备注"), measure: T("年龄、性别或 BMI"), "measure after freeze": T("冻结后修改年龄、性别或 BMI"),
   medicine: T("用药"), "medicine after freeze": T("冻结后修改用药"), plan: T("初始计划"), "plan note": T("计划说明"), silent: T("静默模式"),
   "plan frozen": T("冻结初始计划"), shown: T("显示建议"), decision: T("决策"), "follow-up": T("随访"), "next visit": T("下一次就诊"), settings: T("设置"),
-  goals: T("患者的目标"), "goal note": T("患者自己的话"), patient: T("代号"), demo: T("合成示例"), imported: T("导入") });
+  goals: T("患者的目标"), "goal note": T("患者自己的话"), patient: T("代号"), demo: T("合成示例"), imported: T("导入"),
+  selected: T("点选候选"), assistant: T("AI 助手请求"), "assistant intake": T("AI 助手提取（已确认）") });
+const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -217,6 +222,16 @@ const FIRST_TAB = { facts: "facts", support: "support", decided: "decision", fol
 
 function encounter(c, s, ctx) {
   const rec = c.rec;
+  c.mode ||= storage.get(MODE_KEY, "guide") === "form" ? "form" : "guide";
+  const title = h("div.clinic-title",
+    h("div", h("h2", rec.patient, " · ", fill(T("第{0}次就诊"), rec.visit), rec.synthetic ? h("span.tag.synthetic", T("合成示例")) : null),
+      h("p.muted", fill(T("建立于 {0} · 最后修改 {1}"), when(rec.created), when(rec.updated)))),
+    h("div.clinic-actions",
+      seg([["guide", T("对话引导")], ["form", T("完整表单")]], c.mode, (v) => { c.mode = v; storage.set(MODE_KEY, v); ctx.redraw(); }, "mode", T("视图")),
+      h("button.btn.secondary", { type: "button", on: { click: () => exportJSON(c, ctx) } }, icon("download", "sm"), T("导出 JSON")),
+      h("button.btn.secondary", { type: "button", on: { click: () => exportMarkdown(c, s, ctx) } }, icon("file", "sm"), T("导出摘要")),
+      h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除"))));
+  if (c.mode === "guide") return h("div.clinic-enc.guided", { class: rec.synthetic ? "synthetic" : "" }, title, guideView(c, s, ctx, kit), audit(rec));
   if (c.tabFor !== rec.id) { c.tab = FIRST_TAB[stage(rec)]; c.tabFor = rec.id; }
   const isFrozen = frozen(rec);
   const enabled = { facts: true, plan: true, support: isFrozen, decision: isFrozen, followup: Boolean(rec.decision) };
@@ -224,13 +239,7 @@ function encounter(c, s, ctx) {
   const done = { facts: isFrozen, plan: isFrozen, support: Boolean(rec.decision), decision: Boolean(rec.decision), followup: rec.followups.length > 0 };
   const body = { facts, plan, support: supportView, decision, followup }[c.tab];
   return h("div.clinic-enc", { class: rec.synthetic ? "synthetic" : "" },
-    h("div.clinic-title",
-      h("div", h("h2", rec.patient, " · ", fill(T("第{0}次就诊"), rec.visit), rec.synthetic ? h("span.tag.synthetic", T("合成示例")) : null),
-        h("p.muted", fill(T("建立于 {0} · 最后修改 {1}"), when(rec.created), when(rec.updated)))),
-      h("div.clinic-actions",
-        h("button.btn.secondary", { type: "button", on: { click: () => exportJSON(c, ctx) } }, icon("download", "sm"), T("导出 JSON")),
-        h("button.btn.secondary", { type: "button", on: { click: () => exportMarkdown(c, s, ctx) } }, icon("file", "sm"), T("导出摘要")),
-        h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除")))),
+    title,
     banners(c, s, ctx),
     h("div.clinic-steps", { role: "tablist", "aria-label": T("步骤") }, ...STEPS().map(([id, label], i) =>
       h("button", { type: "button", role: "tab", class: [c.tab === id ? "on" : "", done[id] ? "done" : ""].join(" "), disabled: !enabled[id],
@@ -353,10 +362,12 @@ function meds(c, s, ctx) {
         h("option", { value: "custom" }, T("其他（填写名称与成分）")))));
 }
 
-function addMed(c, ctx, product) {
+/** An entry added: proposed by default (the form's), or as the status given (the guided view's medicines: taken now).  */
+function addMed(c, ctx, product, status = "") {
   const rec = c.rec, now = nowMs();
-  const m = medFrom(product === "custom" ? "custom" : product, `m${now.toString(36)}`, now);
+  const m = medFrom(product === "custom" ? "custom" : product, uid("m"), now);
   if (product === "custom") Object.assign(m, { product: "custom", name: "", source: "self" });
+  if (status === "current" || status === "proposed") m.status = status;
   rec.meds.push(m);
   log(rec, now, frozen(rec) ? "medicine after freeze" : "medicine", `+${product} (${m.status})`);
   persist(c, ctx);
@@ -419,18 +430,24 @@ function plan(c, s, ctx) {
       on: { change: (e) => change(c, ctx, () => { rec.plan.silent = e.target.checked; log(rec, nowMs(), "silent", String(rec.plan.silent)); }) } }),
       h("span", T("静默模式：冻结后建议只记录、不显示（评估时作对照）"))),
     h("div.clinic-go",
-      h("button.btn.big", { type: "button", "data-k": "freeze", on: { click: () => change(c, ctx, () => {
-        const now = nowMs();
-        freeze(rec, now);
-        recordShown(rec, support(rec, { records: c.list, now }), now); // in silent mode never shown, so recorded here
-        c.tab = rec.plan.silent ? "decision" : "support";
-        c.jump = true;
-      }) } },
+      h("button.btn.big", { type: "button", "data-k": "freeze", on: { click: () => freezeNow(c, ctx) } },
         icon("check", "sm"), T("冻结初始计划，查看决策支持")),
       h("small.muted", T("冻结时保存此刻已知的全部事实与用药；之后的修改另行记录。"))));
 }
 
 // ------------------------------------------------------------------ 3 · the support
+
+/** The plan frozen, and what the support computes at that moment recorded (in silent mode it is never shown, so here).  */
+function freezeNow(c, ctx) {
+  const rec = c.rec;
+  change(c, ctx, () => {
+    const now = nowMs();
+    freeze(rec, now);
+    recordShown(rec, support(rec, { records: c.list, now }), now);
+    c.tab = rec.plan.silent ? "decision" : "support";
+    c.jump = true;
+  });
+}
 
 /** What the support says, recorded with the encounter (marked silent: computed, not shown).  @param {any} rec @param {any} s @param {number} now */
 function recordShown(rec, s, now) {
@@ -449,6 +466,7 @@ function supportView(c, s, ctx) {
   return h("div.clinic-support",
     s.invalid.length ? h("p.clinic-note.warn", icon("warn", "sm"), h("span", fill(T("以下项目未通过显示前的核查，已隐藏：{0}"), joined(s.invalid.map(actionName))))) : null,
     h("div.clinic-q4", attention(c, s, ctx), missed(c, s, ctx), together(c, s), casesPanel(c, s, ctx)),
+    h("section.clinic-panel.p-rx", prescriptionsPanel(c, s, ctx, kit)),
     tiers(c, s, ctx, hidden),
     tcm(s, ctx));
 }
@@ -732,11 +750,13 @@ function draftFrom(rec) {
     reviewOn: x?.reviewOn || "", handoff: x?.handoff || "", note: x?.note || "" };
 }
 
-function decision(c, s, ctx) {
+/**
+ * What the decision asks, for the form and the guided view alike: its draft (one per encounter), the reminder and the
+ * required items the plan lacks (each needs a verdict), what else may be added, and what stops the signing.
+ */
+function decisionModel(c, s) {
   const rec = c.rec;
-  if (rec.decision && c.amend !== rec.id) return decided(c, s, ctx);
   const d = (c.dds ||= {})[rec.id] ||= draftFrom(rec); // a draft per encounter, kept while another is open
-  const redraw = () => ctx.redraw();
   const visible = !rec.plan.silent;
   const hidden = new Set(s.invalid);
   const notInPlan = s.candidates.filter((x) => !x.inPlan && x.tier !== "none" && x.tier !== "suppressed" && !hidden.has(x.id));
@@ -744,22 +764,101 @@ function decision(c, s, ctx) {
   const reminders = visible ? notInPlan.filter((x) => x.tier === "required" && x.id !== prompt) : [];
   const others = visible ? notInPlan.filter((x) => (x.tier === "optional" || x.tier === "pending") && x.id !== prompt) : [];
   const prohibited = visible ? notInPlan.filter((x) => x.tier === "prohibited") : [];
-  const verdict = (id) => {
-    const v = d.verdicts[id];
-    return h("div.clinic-verdict",
-      seg([["accept", T("采纳")], ["reject", T("不采纳")]], v?.verdict || "", (val) => {
-        d.verdicts[id] = { verdict: val, reason: val === "reject" ? v?.reason || "other" : "" };
-        if (val === "accept") d.final.add(id); else d.final.delete(id);
-        redraw();
-      }, `v:${id}`, actionName(id)),
-      v?.verdict === "reject" ? sel(Object.entries(REASONS()), v.reason, (r) => { v.reason = r; redraw(); }, `vr:${id}`, T("理由")) : null);
-  };
-  const decidable = [prompt, ...reminders.map((x) => x.id)].filter(Boolean);
-  const open = decidable.filter((id) => !d.verdicts[id]);
+  const open = [prompt, ...reminders.map((x) => x.id)].filter(Boolean).filter((id) => !d.verdicts[id]);
   // what stops signing: a verdict not given; an item of the final plan contraindicated, or on hold without a handoff; an
   // urgent finding without one (engine.js, signProblems: the same check the signing makes)
   const problems = [...open.length ? [fill(T("尚未判断：{0}"), joined(open.map(actionName)))] : [],
     ...signProblems(rec, { final: [...d.final], handoff: d.handoff }, nowMs()).map((p) => message(p.zh, p.args))];
+  return { d, prompt, reminders, others, prohibited, problems };
+}
+
+/** Accepted or not, with the reason when not.  */
+function verdictWidget(c, ctx, d, id) {
+  const v = d.verdicts[id];
+  return h("div.clinic-verdict",
+    seg([["accept", T("采纳")], ["reject", T("不采纳")]], v?.verdict || "", (val) => {
+      d.verdicts[id] = { verdict: val, reason: val === "reject" ? v?.reason || "other" : "" };
+      if (val === "accept") d.final.add(id); else d.final.delete(id);
+      ctx.redraw();
+    }, `v:${id}`, actionName(id)),
+    v?.verdict === "reject" ? sel(Object.entries(REASONS()), v.reason, (r) => { v.reason = r; ctx.redraw(); }, `vr:${id}`, T("理由")) : null);
+}
+
+const roleSelect = (d) => sel(Object.entries(ROLES()), d.role, (v) => { d.role = v; }, "role", T("签署人角色（不填姓名）"));
+
+/** The decision signed: what the support said recorded with it, then the engine's own check (sign).  */
+function signNow(c, s, ctx) {
+  const rec = c.rec;
+  const d = decisionModel(c, s).d;
+  change(c, ctx, () => {
+    const now = nowMs();
+    recordShown(rec, s, now);
+    sign(rec, { final: [...d.final], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note }, now);
+    c.amend = null;
+    delete c.dds[rec.id];
+  });
+}
+
+/**
+ * A candidate clicked: a product proposed (added to the medicines as 拟用, and its pathway action to the decision's draft)
+ * or taken back; nothing is prescribed, and the medication review checks it with everything else.
+ */
+function selectProduct(c, ctx, product, action, on) {
+  const rec = c.rec;
+  const d = (c.dds ||= {})[rec.id] ||= draftFrom(rec);
+  change(c, ctx, () => {
+    const now = nowMs();
+    if (on) {
+      // an entry of its own (sel_…): a click takes back only what a click added, never the patient's or the clinician's entry
+      if (!rec.meds.some((m) => m.product === product && m.status !== "stopped")) rec.meds.push(medFrom(product, uid(SELECTED), now));
+      if (action) d.final.add(action);
+      log(rec, now, "selected", `+${product}${action ? ` (${action})` : ""}`);
+    } else {
+      rec.meds = rec.meds.filter((m) => !(m.product === product && m.status === "proposed" && m.id.startsWith(SELECTED)));
+      // the action goes too, unless the initial plan had it or another of its products is still proposed
+      const others = (ACTION_PRODUCTS[action] || []).some((p) => rec.meds.some((m) => m.product === p && m.status !== "stopped"));
+      if (action && !rec.plan.actions.includes(action) && !others) d.final.delete(action);
+      log(rec, now, "selected", `-${product}`);
+    }
+  });
+}
+
+/** An action with no product (an injection) clicked into the decision's draft, or out of it.  */
+function selectAction(c, ctx, action, on) {
+  const rec = c.rec;
+  const d = (c.dds ||= {})[rec.id] ||= draftFrom(rec);
+  if (on) d.final.add(action); else d.final.delete(action);
+  change(c, ctx, () => log(rec, nowMs(), "selected", `${on ? "+" : "-"}${action}`));
+}
+
+/** A record kept as it is — the one given, not whichever is open now (a request that outlives a switch of encounter). */
+function keep(c, ctx, rec) {
+  const i = c.list.findIndex((r) => r.id === rec.id);
+  if (i >= 0) c.list[i] = rec; else c.list.unshift(rec);
+  store.saveEncounter(rec).catch((err) => ctx.toast(err?.name === "IdentifierError" ? T("含有身份信息：未保存") : T("未能保存到本浏览器"), "err", 5000));
+}
+
+/** A medicine's status changed (the guided view's medicines: taken now, or proposed).  */
+function setMedStatus(c, ctx, m, status) {
+  change(c, ctx, () => { m.status = status; log(c.rec, nowMs(), frozen(c.rec) ? "medicine after freeze" : "medicine", `${m.id} status ${status}`); });
+}
+
+/** The form, at one of its steps.  */
+function toForm(c, ctx, tab) {
+  c.mode = "form";
+  storage.set(MODE_KEY, "form");
+  c.tab = tab;
+  c.tabFor = c.rec.id;
+  c.jump = true;
+  ctx.redraw();
+}
+
+function decision(c, s, ctx) {
+  const rec = c.rec;
+  if (rec.decision && c.amend !== rec.id) return decided(c, s, ctx);
+  const { d, prompt, reminders, others, prohibited, problems } = decisionModel(c, s);
+  const redraw = () => ctx.redraw();
+  const verdict = (id) => verdictWidget(c, ctx, d, id);
   return h("div.clinic-decision",
     c.amend === rec.id ? h("p.clinic-note", icon("edit", "sm"), h("span", T("修改决策：新的决策会替换旧的，两者都记入变更记录。"))) : null,
     h("section.clinic-box",
@@ -782,20 +881,14 @@ function decision(c, s, ctx) {
     h("section.clinic-box",
       h("h3", T("签署")),
       h("div.clinic-grid",
-        field(T("签署人角色（不填姓名）"), sel(Object.entries(ROLES()), d.role, (v) => { d.role = v; }, "role", T("签署人角色（不填姓名）"))),
+        field(T("签署人角色（不填姓名）"), roleSelect(d)),
         field(T("复核日期"), h("input", { type: "date", value: d.reviewOn, "data-k": "reviewOn", on: { change: (e) => { d.reviewOn = e.target.value; } } }))),
       field(T("交接：交给哪个角色、什么事项"), h("input", { type: "text", value: d.handoff, maxlength: 200, placeholder: T("如：药师——核对感冒药的成分与含量"), "data-k": "handoff",
         on: { change: (e) => { if (admit(ctx, e.target.value)) { d.handoff = e.target.value.trim(); redraw(); } } } })),
       field(T("说明"), h("textarea", { rows: 2, maxlength: 600, "data-k": "dnote", on: { change: (e) => { if (admit(ctx, e.target.value)) d.note = e.target.value.trim(); } } }, d.note))),
     problems.length ? h("ul.clinic-blockers", ...problems.map((p) => h("li", p))) : null,
     h("div.clinic-go",
-      h("button.btn.big", { type: "button", disabled: problems.length > 0, "data-k": "decide", on: { click: () => change(c, ctx, () => {
-        const now = nowMs();
-        recordShown(rec, s, now); // what the support said when the decision was made
-        sign(rec, { final: [...d.final], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note }, now);
-        c.amend = null;
-        delete c.dds[rec.id];
-      }) } }, icon("check", "sm"), T("签署决策")),
+      h("button.btn.big", { type: "button", disabled: problems.length > 0, "data-k": "decide", on: { click: () => signNow(c, s, ctx) } }, icon("check", "sm"), T("签署决策")),
       c.amend === rec.id ? h("button.btn.secondary", { type: "button", on: { click: () => { c.amend = null; delete c.dds[rec.id]; redraw(); } } }, T("取消")) : null,
       h("small.muted", T("签署的是你的决策；本工作区不开具处方。"))));
 }
@@ -883,3 +976,7 @@ async function remove(c, ctx) {
   c.rec = null;
   ctx.open(null);
 }
+
+/** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
+const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, decisionModel, verdictWidget,
+  roleSelect, signNow, selectProduct, selectAction, toForm };

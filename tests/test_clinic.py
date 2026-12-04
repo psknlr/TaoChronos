@@ -5,8 +5,10 @@ The engine under Node (tests/clinic/engine.test.mjs): the design's worked exampl
 urgent rules over everything, facts never imputed, contraindications no preference moves, the reminder that abstains,
 the medicines checked together, the cases, the record and its export, every source quoted as the corpus has it, and the
 tables' strings in the dictionaries.  The workspace in Chromium (tests/clinic/browser.test.mjs), where Playwright is
-installed.  And here: that nothing of a case can leave the page — the clinic's modules reach no network, import nothing
-that syncs, remembers or relays, and nothing else in the page, the site's Workers, the relay or the harness names them.
+installed.  And here: that nothing of a case can leave the page but through the gate (web/js/clinic-model.js), to an
+endpoint the clinician approved and never the site's relay — the engine's modules reach no network, import nothing that
+syncs, remembers or relays; only the clinic's views reach the gate; and nothing else in the page, the site's Workers,
+the relay or the harness names them.
 """
 
 from __future__ import annotations
@@ -22,6 +24,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 CLINIC = ROOT / "web" / "js" / "clinic"
 VIEW = ROOT / "web" / "js" / "view" / "clinic.js"
+GUIDE = ROOT / "web" / "js" / "view" / "clinic-guide.js"
+GATE = ROOT / "web" / "js" / "clinic-model.js"
 APP = ROOT / "web" / "js" / "app.js"
 
 
@@ -63,18 +67,27 @@ def _code(path: Path) -> str:
 
 def test_nothing_of_a_case_leaves_the_page():
     modules = sorted(CLINIC.glob("*.js"))
-    assert {p.name for p in modules} >= {"knowledge.js", "record.js", "privacy.js", "medication.js", "rank.js", "cases.js", "engine.js", "store.js", "exports.js"}
-    for path in [*modules, VIEW]:
+    assert {p.name for p in modules} >= {"knowledge.js", "record.js", "privacy.js", "medication.js", "rank.js", "cases.js", "engine.js", "store.js",
+                                         "exports.js", "recommend.js", "agent.js"}
+    views = (VIEW, GUIDE)
+    for path in [*modules, *views]:
         code = _code(path)
         hit = NO_EXIT.search(code)
         assert not hit, f"{path.relative_to(ROOT)}: {hit.group(0)}"
         for spec in re.findall(r'\bfrom\s+"([^"]+)"', code):
-            ok = spec in ALLOWED or (path.parent == CLINIC and spec.startswith("./")) or (path == VIEW and spec.startswith("../clinic/"))
+            ok = (spec in ALLOWED or (path.parent == CLINIC and spec.startswith("./"))
+                  or (path in views and (spec.startswith("../clinic/") or spec in {"./clinic-guide.js", "../clinic-model.js"})))
             assert ok, f"{path.relative_to(ROOT)} imports {spec}"
+    # the gate: the one module that may send anything of a case — to an approved endpoint, never the relay, never an identifier
+    gate = _code(GATE)
+    assert sorted(re.findall(r'\bfrom\s+"([^"]+)"', gate)) == ["./clinic/privacy.js", "./llm/anthropic.js", "./llm/openai.js", "./providers.js", "./util.js"]
+    for guard in ('throw new ClinicModelError("not_approved")', 'throw new ClinicModelError("relay")', 'throw new ClinicModelError("identifiers")',
+                  'throw new ClinicModelError("insecure")', "approvable(settings).find", "!isRelay(p, settings)", 'route = { kind: "direct" }'):
+        assert guard in gate, guard
     # the clinic is reached from the page's shell and its own view only: no sync, memory, relay or other module names it
     # (the dictionaries hold its words, "TaoClin" among them, and import nothing)
     for path in (ROOT / "web" / "js").rglob("*.js"):
-        if path.parent == CLINIC or path in (VIEW, APP) or re.fullmatch(r"i18n-[A-Za-z-]+\.js", path.name):
+        if path.parent == CLINIC or path in (VIEW, GUIDE, GATE, APP) or re.fullmatch(r"i18n-[A-Za-z-]+\.js", path.name):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         assert "clinic/" not in text and "taoclin" not in text.lower(), path.relative_to(ROOT)

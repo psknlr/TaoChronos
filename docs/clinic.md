@@ -5,9 +5,13 @@ and **their own initial plan first**, freezes it, and only then sees what the wo
 attention now, what might have been missed, whose cases are worth reading, and whether the plan can be used together.
 It records the change of mind (what was accepted or rejected, why, who signed, what happened next), because a final
 prescription alone cannot show which decisions the clinician had already made, what the system helped uncover or what
-errors it introduced.  It never writes a prescription or a dose, and nothing of a case leaves the page.  The decision
-and its reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md).  The code: `web/js/clinic/` (the engine and
-its tables, typed under `tsc --strict`) and `web/js/view/clinic.js` (the workspace); tests: `tests/clinic/` and
+errors it introduced.  It never writes a prescription or a dose; nothing of a case leaves the page unless the clinician
+has approved a model for the assistant, and then only what they ask it, to that model alone.  It opens as a guided
+conversation (the form one click away); after the freeze, the prescriptions and formulas the symptoms suggest and the
+cases worth reading can be clicked to select.  The decisions and their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)
+and [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md).  The code: `web/js/clinic/` (the engine and its
+tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
+and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
 `tests/test_clinic.py`.
 
 **Not validated for clinical use.**  The tables are a pilot, checked against their sources on 2026-12-04 and due again on
@@ -77,6 +81,70 @@ a deployment uses the sources its own institution approves.  Use it with synthet
    what is marked done is not suggested again, and the next visit carries the facts and the medicines over with the
    times they were known — one proposed stays proposed, with its alternatives, until someone confirms it was started.
 
+## The guided mode
+
+The workspace opens as one column in which it asks and the clinician answers by clicking: the patient's age, sex and
+BMI; the symptoms and signs, clicked to select by section (a click marks one present, a second click returns it to
+unknown — never absent by omission; what the questions answered absent is shown struck through); an urgent rule not yet
+ruled out, then the one or two questions worth most; the goals; the medicines (a quick list; amounts and alternative
+groups in the form); then the clinician's own plan, clicked and frozen — or frozen empty ("no plan yet"), which the
+record shows as such.  After the freeze: what needs attention now, the one reminder (accepted or not, with a reason),
+the candidates to click, the cases, the medicines' review and the decision to sign, then the follow-up.  It is the same
+record, engine, decision draft and audit as the form (`view/clinic.js` passes its parts to it), and `完整表单` switches to
+the form at any step.
+
+## Candidates to click: prescriptions, formulas and cases (`recommend.js`)
+
+Only after the plan is frozen, and none while an urgent rule is met:
+
+* **The pathway's medicines**, each in its tier with its reasons — topical and oral NSAIDs with the products a physician
+  may enter (diclofenac, flurbiprofen; ibuprofen, loxoprofen, celecoxib), the injection as an action.
+* **The formulas recorded for the traditional patterns the observations support** (`FORMULAS`): 防风汤 for 行痹; 蠲痹汤
+  and 乌头汤 for 痛痹; 薏苡仁汤 and 茯苓川芎汤 for 着痹; 白虎加桂枝汤 for 热痹; 独活寄生汤, 大防风汤 and 六味地黄丸 for 足三阴亏损 —
+  each with the findings that support its pattern and those its source describes, the book and the passage it rests on
+  (《明医指掌》, 《金匮要略》, 《备急千金要方》, 《立斋外科发挥》, 《古今医案按》; a click opens the passage), its composition as the
+  source gives it, and its cautions.  None while the reading is unresolved (fewer than three observations, or patterns
+  that contradict each other), and none for 痰湿, whose formula no source in the corpus defines.  The evidence is
+  classical; modern trials for knee osteoarthritis are few and of low quality, and the panel says so.
+* **The cases worth reading**: the similar ones and one that contradicts the patient at the same site (with what to
+  ask), each opening its passage, with what it shares with this patient, what was used then and its warnings.
+
+Each product and formula is put through the medication review as though it were proposed now (in place of any entry of
+the same product, so it is not counted against itself): what would be held shows on hold, with why; what is
+contraindicated cannot be selected; past the tables' review date everything is held.  They are ranked: what nothing
+holds first, then the closer fit, then fewer cautions.  A product the patient already takes, or one the clinician
+entered, is shown as such and is not a click's to add or take back.  **A selection is not a prescription**: it adds a
+*proposed* medicine — its composition as the source gives it (乌头汤's raw 川乌 boiled in honey, a toxic medicinal held
+for the pharmacist; 白虎加桂枝汤 with its 粳米), every amount blank — which the review checks with everything else; the
+audit records each selection.  **The signing checks it too**: a decision is not signed while the review blocks a proposed
+medicine, nor while it holds one and the handoff does not say who resolves it; once signed, nothing more can be picked.
+The review checks, besides: a formula or Chinese medicinal in pregnancy (held, whatever source the form names), and
+until a pregnancy is ruled out in a woman not known to be 45 or older; ephedra with hypertension (caution) and heart
+disease (held); aconite.  Each formula names the passage its composition is taken from, and a test finds every
+medicinal of it there.
+
+## The assistant: an approved model only (`clinic-model.js`, `agent.js`)
+
+Off until the clinician approves an endpoint — one of their own model settings (an address over HTTPS or on this
+machine, a model, a key where needed) — and confirms that their institution approved it for de-identified clinical
+data.  The approval binds the provider, its address and its model (change one and it lapses), is this person's in this
+browser, and can be withdrawn.  The site's default service (道乃久默认服务) is never offered and never sent to, whatever
+is approved.  Nothing with an identifier (`privacy.js`) is sent.  It decides nothing:
+
+* **Intake**: the clinician's own account, in their words, is turned into the form's facts — only known findings (never
+  those derived from age, sex or BMI), measures within range, known goals and the medicines the patient takes now (never
+  a proposal). Only what is not yet recorded is offered — a recorded fact is never replaced, a red flag never cleared;
+  what the assistant says differently is named and left — and nothing is kept until the clinician picks it.
+* **Explanation**: asked why an item appears or what a source says, it is given the support's output and its sources —
+  none of the patient's own words, notes or pseudonym — and answers in the page's language.  Only the citations it was
+  given are kept; any product, medicinal or not-offered item it names that the support did not show is named back as
+  such (by its Chinese, page or international name, the longest first); an answer that gives a dose is not shown; the
+  answer is marked as an explanation, not advice.
+
+The request goes straight to the approved endpoint, never through a server the approval did not name; an endpoint at
+the relay's own address is the relay.  Once every check has passed, each request is written to its encounter's audit
+log — what for, to which host and model — before anything is sent.
+
 ## How an item is placed and ranked (`engine.js`, `rank.js`)
 
 1. **Urgent rules** run first and alone (`assess.js`).
@@ -117,8 +185,9 @@ last 12 months with a recorded decision — the first eligible opportunity per p
 ## What is kept, and where
 
 * **Only in this browser**: IndexedDB `taoclin-u-<user>` (`taoclin` where nobody signs in), apart from the
-  conversations, the memory and the reviews.  No model reads a case; nothing is uploaded, synced, sent to the relay,
-  counted by analytics or put in the memory.  Signing out with this browser's copy deleted deletes it.
+  conversations, the memory and the reviews.  Nothing is uploaded, synced, sent to the relay, counted by analytics or put
+  in the memory; no model reads a case unless the clinician approved one for the assistant, and then only what they ask
+  it (above).  Signing out with this browser's copy deleted deletes it.
 * **Identifiers refused** (`privacy.js`): a resident identity number (the mainland's and Taiwan's), a mobile or landline
   number (with spaces, hyphens or brackets, in full-width digits too), an e-mail address, a labelled record number or
   name (after a colon, 为 or 是, or a space) in any free-text field or the pseudonym is not recorded, and an encounter
@@ -157,4 +226,8 @@ classical quotations are not translated.
 | `web/js/clinic/exports.js` | JSON and the Markdown summary |
 | `web/js/clinic/labels.js` | the tables' words in the page's language |
 | `web/js/clinic/demo.js` | the synthetic walkthrough (62, knee osteoarthritis, wants to walk to the market) |
-| `web/js/view/clinic.js` | the workspace |
+| `web/js/clinic/recommend.js` | the candidates to click: the pathway's medicines and their products, the formulas of the supported patterns, the cases — each checked as if proposed |
+| `web/js/clinic/agent.js` | the assistant's prompts and what is kept of its answers (sends nothing) |
+| `web/js/clinic-model.js` | the gate: the one module that may send anything of a case — to an approved endpoint only, never the relay |
+| `web/js/view/clinic.js` | the workspace as a form, and the parts it shares |
+| `web/js/view/clinic-guide.js` | the workspace as a conversation, and the candidates panel |

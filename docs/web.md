@@ -505,8 +505,12 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
 * **临床决策支持** (below 科研综述; `#/clinic`, `web/js/view/clinic.js`, [clinic.md](clinic.md),
   [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)): TaoClin, clinical decision support for adult knee pain —
   facts, the clinician's initial plan frozen before any suggestion, the four questions (attention now, a missed action,
-  cases worth reading, the plan used together), the decision and the follow-up; no model and no server, the encounters
-  in `taoclin-u-<user>` in this browser only, identifiers refused.
+  cases worth reading, the plan used together), the decision and the follow-up; no server, the encounters in
+  `taoclin-u-<user>` in this browser only, identifiers refused.  It opens as a guided conversation
+  (`web/js/view/clinic-guide.js`; the form one click away); after the freeze, the pathway's medicines and the formulas of
+  the supported patterns can be clicked to select (proposed, checked, never a dose), with the cases worth reading; an
+  optional assistant reaches only a model the clinician approved, never the relay (`web/js/clinic-model.js`,
+  [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).
 
 ## 我的资料 — the user's own data
 

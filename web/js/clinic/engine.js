@@ -8,7 +8,7 @@
 // the conditions it was found eligible on, where its evidence is, the findings against it, the facts it lacks, its risk,
 // when to withdraw it and when to review it (validateCandidate).
 
-import { ACTION, ACTIONS, DO_NOT, FINDING, FINDINGS, QUESTIONS, REVIEW_BY, SPARSE_COUNTS, SYNTHETIC_COUNTS, VERSION, HISTORICAL } from "./knowledge.js";
+import { ACTION, ACTIONS, DO_NOT, FINDING, FINDINGS, PRODUCT, QUESTIONS, REVIEW_BY, SPARSE_COUNTS, SYNTHETIC_COUNTS, VERSION, HISTORICAL } from "./knowledge.js";
 import { open, reads, tri, waitsFor } from "./facts.js";
 import { differentials, osteoarthritis, patterns, urgency } from "./assess.js";
 import { classesOf, reviewMeds } from "./medication.js";
@@ -281,6 +281,13 @@ export function signProblems(rec, d, now) {
   if (prohibited.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: prohibited.map((id) => `a:${id}`) });
   const pending = final.filter((id) => tier(id) === "pending");
   if (pending.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: pending.map((id) => `a:${id}`) });
+  // the medicines proposed: one the review blocks is not signed; one it holds needs the handoff
+  const proposed = new Map(rec.meds.filter((m) => m.status === "proposed").map((m) => [m.id, m]));
+  const named = (/** @type {string[]} */ ids) => ids.map((id) => /** @type {any} */ (proposed.get(id))).map((m) => (PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`));
+  const blocked = [...new Set(e.meds.problems.filter((p) => p.sev === "block").flatMap((p) => p.meds.filter((id) => proposed.has(id))))];
+  if (blocked.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: named(blocked) });
+  const held = e.meds.held.filter((id) => proposed.has(id) && !blocked.includes(id));
+  if (held.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: named(held) });
   if (e.urgent.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
   return out;
 }

@@ -2924,6 +2924,10 @@ const clinicCtx = {
   redraw: () => { if (S.clinic.active) renderMain(); },
   open: (id) => openClinic(id),
   openPassage: (pid, quote) => openPassage(pid, quote || null),
+  // the assistant (clinic-model.js): the person's model settings, whose approval it is, and where a model is set up
+  settings: () => S.settings,
+  user: () => S.clinic.owner,
+  openSettings: () => openSettings(S, settingsCtx, "model"),
 };
 
 // A review runs in this page (review/pipeline.js), with the person's model service as a chat does, the site's literature
