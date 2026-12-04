@@ -508,8 +508,11 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   cases worth reading, the plan used together), the decision and the follow-up; no server, the encounters in
   `taoclin-u-<user>` in this browser only, identifiers refused.  It opens as a guided conversation
   (`web/js/view/clinic-guide.js`; the form one click away); after the freeze, the pathway's medicines and the formulas of
-  the supported patterns can be clicked to select (proposed, checked, never a dose), with the cases worth reading; an
-  optional assistant reaches only a model the clinician approved, never the relay (`web/js/clinic-model.js`,
+  the supported patterns can be clicked to select (proposed, checked, never a modern dose), with the cases worth reading,
+  each formula and case with the amounts its source records, as history; a quick mode drafts a recommended plan by the
+  rules from the clicked symptoms (`web/js/clinic/plan.js`, adopted and signed by the clinician;
+  [ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)); an optional assistant reaches only a
+  model the clinician approved with one click, never the relay (`web/js/clinic-model.js`,
   [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).
 
 ## 我的资料 — the user's own data

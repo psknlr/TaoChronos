@@ -2,7 +2,9 @@
 
 **Status:** accepted · 2026-12-04 · a pilot (adult knee pain), not validated for clinical use.  Amended by
 [ADR 0047](0047-taoclin-guided-mode-candidates-and-assistant.md): a guided conversation, candidates to click, and an
-optional assistant behind an approved model only.  Adds a workspace to the
+optional assistant behind an approved model only; and by
+[ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md): a quick mode with a recommended plan, and
+the amounts the sources record shown as history (no modern dose).  Adds a workspace to the
 web client ([ADR 0034](0034-what-the-site-ships.md): `web/` ships as it is, so `web/js/clinic/` with it); touches no
 server, Worker, relay or harness.
 

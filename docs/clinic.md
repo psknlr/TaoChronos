@@ -8,8 +8,11 @@ prescription alone cannot show which decisions the clinician had already made, w
 errors it introduced.  It never writes a prescription or a dose; nothing of a case leaves the page unless the clinician
 has approved a model for the assistant, and then only what they ask it, to that model alone.  It opens as a guided
 conversation (the form one click away); after the freeze, the prescriptions and formulas the symptoms suggest and the
-cases worth reading can be clicked to select.  The decisions and their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)
-and [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md).  The code: `web/js/clinic/` (the engine and its
+cases worth reading can be clicked to select, each with the amounts its source records, as history.  Its quick mode turns
+clicked symptoms into a recommended plan the rules draft, for the clinician to adopt, change and sign.  The decisions and
+their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
+[ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md) and
+[ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
 `tests/test_clinic.py`.
