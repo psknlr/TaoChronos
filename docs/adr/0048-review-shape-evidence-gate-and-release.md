@@ -50,8 +50,9 @@ the earliest witness of each foundational classic (内经, 难经, 伤寒, 金�
 fill the review.  The passages ranked below it are counted in the flow on a line of their own, never screened.  Every
 passage kept is read whole before it is screened (`classics.get_passage`; a short one with the passages before and
 after it, marked as context), never on its 120-character search card ("…則肺脹肺"); one that could not be read is set
-aside with that reason.  The classics take at most 40 of the review's 100 calls when it reads both literatures, and 70
-when it reads the classics alone.  The modern search tries simpler queries once when the protocol's find next to
+aside with that reason.  The classical search takes at most 40 of the review's 100 calls when it reads both
+literatures, and 70 when it reads the classics alone (a passage whose whole text came on its search card is read once
+more at extraction, for its edition, within the review's budget).  The modern search tries simpler queries once when the protocol's find next to
 nothing (never for a review of the classics alone), and asks for guidelines and consensus statements and the
 experience of eminent clinicians (名老中医, 国医大师).
 

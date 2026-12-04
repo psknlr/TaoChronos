@@ -238,8 +238,9 @@ holding 0.8 of the other's) is kept once, in its earliest witness, and the rest 
 passage of a later layer than its book (a commentary) is dated by its own period, which the model is given.  A passage quoting an earlier work is a secondary quotation, and a few are traced to the passage they quote.
 A passage holding a modern term before its time (水针, 抗生素 …) is excluded as an anachronism.  An overseas work the
 corpus dates by a Chinese dynasty is dated by its country and era (丹波元坚's 杂病广要: 日本·江户).  A toxic drug the
-text names (马兜铃, 关木通 …) carries a safety note.  The classics take at most 40 of a review's 100 calls when it
-reads both literatures, and 70 when it reads the classics alone.
+text names (马兜铃, 关木通 …) carries a safety note.  The classical search takes at most 40 of a review's 100 calls
+when it reads both literatures, and 70 when it reads the classics alone; a passage whose whole text came on its search
+card is read once more at extraction, for its edition, within the review's budget.
 
 **Its figures and tables** (web/js/review/figures.js), made from what the review holds and from nothing else, numbered
 in the order they stand, placed after the section that introduces them and named in its text — a sentence of its own
