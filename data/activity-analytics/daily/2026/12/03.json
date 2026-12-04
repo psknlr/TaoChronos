@@ -1,5 +1,58 @@
 {
  "backfill": {
+  "edge": {
+   "by_status": {
+    "2xx": 3469,
+    "3xx": 1787,
+    "4xx": 429
+   },
+   "requests": 5685,
+   "visits": 41
+  },
+  "records": {
+   "by_model": {
+    "MiniMax-M3": 14
+   },
+   "by_provider": {
+    "impf": 14
+   },
+   "by_status": {
+    "done": 11,
+    "stopped": 3
+   },
+   "model_calls": 121,
+   "questions": 14,
+   "tokens_in": 4455042,
+   "tokens_out": 191171,
+   "tool_calls": 277,
+   "tools": {
+    "analysis.temporal_profile": 3,
+    "audit.claim": 2,
+    "classics.get_passage": 94,
+    "classics.list_books": 5,
+    "classics.search": 110,
+    "kg.claims": 3,
+    "kg.neighbors": 1,
+    "kg.term": 4,
+    "philology.normalize": 2,
+    "study.chain": 1,
+    "study.commentaries": 3,
+    "study.compare": 2,
+    "study.concordance": 3,
+    "study.disputes": 3,
+    "study.formula": 4,
+    "study.glosses": 3,
+    "study.network": 3,
+    "study.reading": 3,
+    "study.senses": 3,
+    "study.term": 8,
+    "study.translate": 1,
+    "study.usage": 1,
+    "study.variants": 2,
+    "taochronos_catalog": 4,
+    "validation.verify_quote": 9
+   }
+  },
   "usage": {
    "asker_days": 6,
    "model_calls_default_service": 171,
