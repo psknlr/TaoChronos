@@ -61,7 +61,7 @@ pub const KNOWN: &[ModelSpec] = &[
     ModelSpec {
         id: "Tao-R1",
         provider: Provider::MiniMax,
-        upstream: "MiniMax-M3",
+        upstream: "MiniMax-M4",
         tools: true,
         reasoning_prefix: Some("MiniMax-"),
         default_output: 4096,

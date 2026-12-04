@@ -671,7 +671,7 @@ person's UserQuota.
 |---|---|---|---|
 | `MODELS` | variable | `Tao-R1` | the models it answers for (the API's `MODELS` names the same) |
 | `MINIMAX_BASE` | variable | `https://api.minimax.cn/v1` | where Tao-R1 is asked.  `deploy.sh` writes the repository variable `GATEWAY_MINIMAX_BASE` here: `https://api.minimax.io/v1` for an international key |
-| `MINIMAX_MODEL` | variable | `MiniMax-M3` | its name there |
+| `MINIMAX_MODEL` | variable | `MiniMax-M4` | its name there |
 | `MINIMAX_API_KEY` | Worker secret | — | put by `deploy.sh` from the repository secret `GATEWAY_MINIMAX_API_KEY`, or else `MINIMAX_API_KEY` (the website relay's) |
 | `OPENAI_BASE`, `OPENAI_MODEL`, `OPENAI_API_KEY` | variables, secret | — | a second provider, when it is offered |
 

@@ -18,7 +18,7 @@ custom_domain = true
 [vars]
 # MiniMax's mainland platform; a key from the international platform (platform.minimax.io) needs https://api.minimax.io/v1
 UPSTREAM_BASE = "https://api.minimax.cn/v1"
-MODELS = "MiniMax-M3"
+MODELS = "MiniMax-M4"
 # the model's name on the page (and in everything a visitor can see): the upstream is never named there
 PUBLIC_MODEL = "Tao-R1"
 # tokens a reply may use, its reasoning included (MiniMax-M3 counts it; the page asks up to this when the visitor set
