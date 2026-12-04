@@ -6,9 +6,11 @@
 import { zip } from "../bytes.js";
 import { LANG_NAMES } from "./config.js";
 import { reference, referenceOrder, renderCitations, NUMBERED, citedIn } from "./styles.js";
-import { DATABASES, methodsFacts } from "./pipeline.js";
-import { captionHead, flowSVG, plan } from "./figures.js";
+import { DATABASES, textOfSection } from "./pipeline.js";
+import { captionHead, flowOf, flowSVG, plan } from "./figures.js";
 import { blocks } from "./outline.js";
+import { releaseCheck } from "./release.js";
+import { harmonize, safetyNote, toxicIn } from "./classics.js";
 
 /** @typedef {import("./pipeline.js").ReviewState} ReviewState */
 /** @typedef {import("./evidence.js").Evidence} Evidence */
@@ -26,30 +28,37 @@ import { blocks } from "./outline.js";
  * @property {{ gate: string, severity: string, message: string }[]} issues
  * @property {Record<string, { status: string, checked: number, problems: string[] }>} gates
  * @property {string} language
+ * @property {{ ok: boolean, leaks: import("./release.js").Leak[] }} release  the release gate over the manuscript as its reader reads it:
+ *   while it fails, the manuscript's text is not exported
+ * @property {{ section: string, heading: string, sentence: string, why: string[] }[]} withheld  the sentences the verification took out
  */
 
 const CHINESE = (/** @type {string} */ lang) => lang === "zh" || lang === "zh-Hant";
 
-/** What its authors are told of how it was made, in its language (Chinese, or English).  @param {ReviewState} s @param {string} model */
+/** What its authors are told of how it was made, in its language (Chinese, or English): its numbers the flow's (identified,
+ * after deduplication, included), as the methods and Figure 1 state them.  @param {ReviewState} s @param {string} model */
 export function disclosure(s, model) {
-  const f = methodsFacts(s).prompt;
-  const open = s.issues.filter((i) => i.severity === "fail").length;
+  const f = flowOf(s, DATABASES);
+  const dbs = f.databases.map((x) => x.name);
+  const withheld = (s.withheld || []).length;
+  const passed = Object.values(s.gates).filter((g) => g.status === "pass").length;
+  const gates = Object.keys(s.gates).length;
   const at = new Date(s.updated).toISOString().slice(0, 10);
   if (CHINESE(s.config.language)) {
     const t = s.config.language === "zh-Hant";
     return [
       t ? `人工智慧輔助聲明：本稿由道乃久「小道 · 科研綜述」（Taot Scientific Review）於 ${at} 生成初稿，所用模型：${model}。` : `人工智能辅助声明：本稿由道乃久“小道 · 科研综述”（Taot Scientific Review）于 ${at} 生成初稿，所用模型：${model}。`,
-      t ? `文獻檢索：${f.databases.join("、") || "（無）"}，共檢得 ${f.records_found} 條，去重後 ${f.after_deduplication} 條，納入 ${f.included} 條；古籍語料 ${f.classical_passages_found} 段。每一條引用均指向一次真實檢索返回的紀錄。`
-        : `文献检索：${f.databases.join("、") || "（无）"}，共检得 ${f.records_found} 条，去重后 ${f.after_deduplication} 条，纳入 ${f.included} 条；古籍语料 ${f.classical_passages_found} 段。每一条引用均指向一次真实检索返回的记录。`,
-      t ? `核驗：${Object.values(s.gates).filter((g) => g.status === "pass").length}/${Object.keys(s.gates).length} 項通過；仍有 ${open} 處未解決（已在文中標出）。本文是 AI 輔助的敘述性檢索與綜述，並非系統綜述，未按 PRISMA 完成。`
-        : `核验：${Object.values(s.gates).filter((g) => g.status === "pass").length}/${Object.keys(s.gates).length} 项通过；仍有 ${open} 处未解决（已在文中标出）。本文是 AI 辅助的叙述性检索与综述，并非系统综述，未按 PRISMA 完成。`,
+      t ? `文獻檢索：${dbs.join("、") || "（無）"}，共獲得紀錄 ${f.identified} 條（其中古籍語料 ${f.classical} 段），去重後 ${f.screened} 條，納入 ${f.included} 條。每一條引用均指向一次真實檢索返回的紀錄。`
+        : `文献检索：${dbs.join("、") || "（无）"}，共获得记录 ${f.identified} 条（其中古籍语料 ${f.classical} 段），去重后 ${f.screened} 条，纳入 ${f.included} 条。每一条引用均指向一次真实检索返回的记录。`,
+      t ? `核驗：${passed}/${gates} 項通過；${withheld} 句未能核實，已從正文移出，列於核驗報告。本文是 AI 輔助的敘述性檢索與綜述，並非系統綜述，未按 PRISMA 完成。`
+        : `核验：${passed}/${gates} 项通过；${withheld} 句未能核实，已从正文移出，列于核验报告。本文是 AI 辅助的叙述性检索与综述，并非系统综述，未按 PRISMA 完成。`,
       t ? "投稿前須由作者逐條核對引文、數據與結論，並對全文負責。" : "投稿前须由作者逐条核对引文、数据与结论，并对全文负责。",
     ];
   }
   return [
     `AI-assistance disclosure: this draft was generated on ${at} by Taot Scientific Review (TaoChronos), with the model ${model}.`,
-    `Literature: ${f.databases.join(", ") || "none"} searched — ${f.records_found} records found, ${f.after_deduplication} after deduplication, ${f.included} included; ${f.classical_passages_found} classical passages from the TaoChronos corpus. Every citation refers to a record a real search returned.`,
-    `Verification: ${Object.values(s.gates).filter((g) => g.status === "pass").length} of ${Object.keys(s.gates).length} gates passed; ${open} problem(s) remain, marked in the text. This is an AI-assisted narrative search and review, not a systematic review, and was not conducted to PRISMA.`,
+    `Literature: ${dbs.join(", ") || "none"} searched — ${f.identified} records identified (${f.classical} of them classical passages), ${f.screened} after deduplication, ${f.included} included. Every citation refers to a record a real search returned.`,
+    `Verification: ${passed} of ${gates} gates passed; ${withheld} sentence(s) that could not be verified were withheld from the text and are listed in the verification report. This is an AI-assisted narrative search and review, not a systematic review, and was not conducted to PRISMA.`,
     "Its human authors must check every citation, number and conclusion before submission, and are responsible for the whole.",
   ];
 }
@@ -58,46 +67,62 @@ export function disclosure(s, model) {
  * @param {string} model @returns {Manuscript} */
 export function manuscriptOf(s, model = "") {
   const byId = new Map(Object.entries(s.evidence));
-  const cited = s.sections.flatMap((x) => citedIn(x.text)).filter((id, i, all) => all.indexOf(id) === i && byId.has(id));
-  // a study a table lists is cited by it, and so among the references (after those the text cites, in a numbered style)
-  const listed = plan(s, DATABASES).tables.flatMap((t) => t.rows.map((r) => r[0])).filter((id) => byId.has(id) && !cited.includes(id));
-  const order = referenceOrder([...cited, ...listed], byId, s.config.style);
+  const lang = s.config.language;
+  const l = L(lang);
+  const texts = s.sections.map((x) => textOfSection(s, x));
+  // the references are the records the text cites, and only those (the tables list the same: R_table_sync)
+  const cited = texts.flatMap(citedIn).filter((id, i, all) => all.indexOf(id) === i && byId.has(id));
+  const order = referenceOrder(cited, byId, s.config.style);
   const numbers = new Map(order.map((id, i) => [id, i + 1]));
-  const label = (/** @type {string} */ id) => renderCitations(`[${id}]`, s.config.style, byId, numbers).replace(/^\((.*)\)$/, "$1");
+  const label = (/** @type {string} */ id) => (numbers.has(id) ? renderCitations(`[${id}]`, s.config.style, byId, numbers).replace(/^\((.*)\)$/, "$1") : "—");
   const { figures, tables } = plan(s, DATABASES, label);
+  // a toxic herb the text names is given its safety note once, after the paragraphs of the section that first names it
+  const noted = new Set();
+  const sections = s.sections.map((x, i) => {
+    const herbs = toxicIn(texts[i]).filter((h) => !noted.has(h));
+    herbs.forEach((h) => noted.add(h));
+    const notes = herbs.map((h) => safetyNote(h, lang)).filter(Boolean);
+    const text = renderCitations(harmonize(texts[i], lang), s.config.style, byId, numbers) + (notes.length ? `\n\n${l.safety}${notes.join(" ")}` : "");
+    return { key: x.key, number: `${i + 1}`, heading: harmonize(x.heading, lang), text };
+  });
+  const title = harmonize(s.title || s.config.topic, lang);
+  const abstract = harmonize(s.abstract, lang);
+  const keywords = s.keywords.map((k) => harmonize(k, lang));
+  const references = order.map((id, i) => ({ n: i + 1, id, text: reference(/** @type {Evidence} */ (byId.get(id)), s.config.style) }));
+  const release = releaseCheck([{ where: "title", text: title }, { where: "abstract", text: abstract }, { where: "keywords", text: keywords.join("; ") },
+    ...sections.map((x) => ({ where: x.key, text: `${x.heading}\n${x.text}` })),
+    ...[...figures, ...tables].map((x) => ({ where: x.id, text: [x.caption, ...(/** @type {any} */ (x).rows || []).map((/** @type {string[]} */ r) => r.join(" | "))].join("\n") })),
+    ...references.map((r) => ({ where: `reference ${r.n}`, text: r.text }))]);
   return {
-    title: s.title || s.config.topic,
-    abstract: s.abstract,
-    keywords: s.keywords,
-    sections: s.sections.map((x, i) => ({ key: x.key, number: `${i + 1}`, heading: x.heading, text: renderCitations(x.text, s.config.style, byId, numbers) })),
-    figures, tables,
-    references: order.map((id, i) => ({ n: i + 1, id, text: reference(/** @type {Evidence} */ (byId.get(id)), s.config.style) })),
+    title, abstract, keywords, sections, figures, tables, references,
     disclosure: disclosure(s, model || "—"),
     issues: s.issues,
     gates: s.gates,
-    language: s.config.language,
+    language: lang,
+    release,
+    withheld: s.withheld || [],
   };
 }
 
-/** @typedef {{ abstract: string, keywords: string, references: string, disclosure: string, issues: string, gates: string,
- *   stop: string, colon: string, sep: string }} Labels  the manuscript's own headings, and its punctuation: after the abstract's
- *   run-in heading (stop), after a label (colon), and between keywords (sep) */
+/** @typedef {{ safety: string, abstract: string, keywords: string, references: string, disclosure: string, issues: string, gates: string,
+ *   report: string, withheld: string, stop: string, colon: string, sep: string }} Labels  the manuscript's own headings (and its
+ *   verification report's), and its punctuation: after the abstract's run-in heading (stop), after a label (colon), and between keywords (sep) */
 /** @type {Readonly<Record<string, Labels>>} */
 const LABELS = Object.freeze({
-  en: { abstract: "Abstract", keywords: "Keywords", references: "References", disclosure: "Disclosure", issues: "Unresolved issues for the authors",
-    gates: "Verification record", stop: ". ", colon: ": ", sep: "; " },
-  zh: { abstract: "摘要", keywords: "关键词", references: "参考文献", disclosure: "声明", issues: "待作者处理的问题", gates: "核验记录", stop: "：", colon: "：", sep: "；" },
-  "zh-Hant": { abstract: "摘要", keywords: "關鍵詞", references: "參考文獻", disclosure: "聲明", issues: "待作者處理的問題", gates: "核驗記錄", stop: "：", colon: "：", sep: "；" },
-  ja: { abstract: "要旨", keywords: "キーワード", references: "参考文献", disclosure: "開示", issues: "著者が対応すべき未解決の問題", gates: "検証記録", stop: "：", colon: "：", sep: "、" },
-  ko: { abstract: "초록", keywords: "키워드", references: "참고문헌", disclosure: "고지 사항", issues: "저자가 해결해야 할 문제", gates: "검증 기록", stop: ": ", colon: ": ", sep: ", " },
-  fr: { abstract: "Résumé", keywords: "Mots-clés", references: "Références", disclosure: "Déclaration", issues: "Problèmes non résolus, à traiter par les auteurs",
-    gates: "Registre de vérification", stop: ". ", colon: "\u00a0: ", sep: "\u00a0; " },
-  de: { abstract: "Zusammenfassung", keywords: "Schlüsselwörter", references: "Literatur", disclosure: "Erklärung", issues: "Offene Punkte für die Autorinnen und Autoren",
-    gates: "Prüfprotokoll", stop: ". ", colon: ": ", sep: "; " },
-  es: { abstract: "Resumen", keywords: "Palabras clave", references: "Referencias", disclosure: "Declaración", issues: "Problemas pendientes para los autores",
-    gates: "Registro de verificación", stop: ". ", colon: ": ", sep: "; " },
-  ru: { abstract: "Аннотация", keywords: "Ключевые слова", references: "Список литературы", disclosure: "Заявление", issues: "Нерешённые вопросы для авторов",
-    gates: "Протокол проверки", stop: ". ", colon: ": ", sep: "; " },
+  en: { safety: "Safety note: ", abstract: "Abstract", keywords: "Keywords", references: "References", disclosure: "Disclosure", issues: "Unresolved issues for the authors",
+    gates: "Verification record", report: "Verification report", withheld: "Sentences withheld from the text", stop: ". ", colon: ": ", sep: "; " },
+  zh: { safety: "安全提示：", abstract: "摘要", keywords: "关键词", references: "参考文献", disclosure: "声明", issues: "待作者处理的问题", gates: "核验记录", report: "核验报告", withheld: "从正文中移出的句子", stop: "：", colon: "：", sep: "；" },
+  "zh-Hant": { safety: "安全提示：", abstract: "摘要", keywords: "關鍵詞", references: "參考文獻", disclosure: "聲明", issues: "待作者處理的問題", gates: "核驗記錄", report: "核驗報告", withheld: "從正文中移出的句子", stop: "：", colon: "：", sep: "；" },
+  ja: { safety: "安全上の注意：", abstract: "要旨", keywords: "キーワード", references: "参考文献", disclosure: "開示", issues: "著者が対応すべき未解決の問題", gates: "検証記録", report: "検証報告", withheld: "本文から外した文", stop: "：", colon: "：", sep: "、" },
+  ko: { safety: "안전 주의: ", abstract: "초록", keywords: "키워드", references: "참고문헌", disclosure: "고지 사항", issues: "저자가 해결해야 할 문제", gates: "검증 기록", report: "검증 보고서", withheld: "본문에서 뺀 문장", stop: ": ", colon: ": ", sep: ", " },
+  fr: { safety: "Note de sécurité\u00a0: ", abstract: "Résumé", keywords: "Mots-clés", references: "Références", disclosure: "Déclaration", issues: "Problèmes non résolus, à traiter par les auteurs",
+    gates: "Registre de vérification", report: "Rapport de vérification", withheld: "Phrases retirées du texte", stop: ". ", colon: "\u00a0: ", sep: "\u00a0; " },
+  de: { safety: "Sicherheitshinweis: ", abstract: "Zusammenfassung", keywords: "Schlüsselwörter", references: "Literatur", disclosure: "Erklärung", issues: "Offene Punkte für die Autorinnen und Autoren",
+    gates: "Prüfprotokoll", report: "Prüfbericht", withheld: "Aus dem Text genommene Sätze", stop: ". ", colon: ": ", sep: "; " },
+  es: { safety: "Nota de seguridad: ", abstract: "Resumen", keywords: "Palabras clave", references: "Referencias", disclosure: "Declaración", issues: "Problemas pendientes para los autores",
+    gates: "Registro de verificación", report: "Informe de verificación", withheld: "Frases retiradas del texto", stop: ". ", colon: ": ", sep: "; " },
+  ru: { safety: "Примечание о безопасности: ", abstract: "Аннотация", keywords: "Ключевые слова", references: "Список литературы", disclosure: "Заявление", issues: "Нерешённые вопросы для авторов",
+    gates: "Протокол проверки", report: "Отчёт о проверке", withheld: "Предложения, изъятые из текста", stop: ". ", colon: ": ", sep: "; " },
 });
 /** The manuscript's own headings and punctuation, in its language (its disclosure is in Chinese, or else English).  @param {string} lang @returns {Labels} */
 export const labelsFor = (lang) => L(lang);
@@ -158,9 +183,22 @@ export function markdown(m, s, rendered = {}) {
   out.push(`## ${l.references}`, "");
   for (const r of m.references) out.push(NUMBERED.has(s.config.style) ? `${r.n}. ${r.text}` : `- ${r.text}`);
   out.push("", `## ${l.disclosure}`, "", ...m.disclosure.flatMap((p) => [p, ""]));
+  return out.join("\n");
+}
+
+/**
+ * The review's verification, apart from its manuscript (which never holds it: release.js): what each gate checked and
+ * found, the release check, the sentences withheld from the text and why, and what is left for the authors — the audit's
+ * record, where the records stand by the ids the review knows them by.  Markdown.  @param {Manuscript} m @param {ReviewState} s
+ */
+export function verificationReport(m, s) {
+  const l = L(m.language);
+  const cellOf = (/** @type {string} */ x) => x.replace(/\|/g, "\\|").replace(/\s+/g, " ");
+  const out = [`# ${l.report}: ${m.title || s.config.topic}`, "", `## ${l.gates}`, "", "| Gate | Status | Checked | Problems |", "|---|---|---:|---|",
+    ...Object.entries(m.gates).map(([g, r]) => `| ${g} | ${r.status} | ${r.checked} | ${cellOf(r.problems.slice(0, 3).join("; "))} |`),
+    `| release | ${m.release.ok ? "pass" : "fail"} | ${m.sections.length + m.references.length + 3} | ${cellOf(m.release.leaks.slice(0, 3).map((x) => `${x.kind} (${x.where}): ${x.excerpt}`).join("; "))} |`, ""];
+  if (m.withheld.length) out.push(`## ${l.withheld}`, "", ...m.withheld.map((w) => `- ${w.heading}: “${w.sentence}” — ${w.why.join("; ")}`), "");
   if (m.issues.length) out.push(`## ${l.issues}`, "", ...m.issues.map((i) => `- **${i.gate}** (${i.severity}): ${i.message}`), "");
-  out.push(`## ${l.gates}`, "", "| Gate | Status | Checked | Problems |", "|---|---|---:|---|",
-    ...Object.entries(m.gates).map(([g, r]) => `| ${g} | ${r.status} | ${r.checked} | ${r.problems.slice(0, 3).join("; ").replace(/\|/g, "\\|")} |`), "");
   return out.join("\n");
 }
 
@@ -179,7 +217,7 @@ export function bibtex(records) {
     const f = [
       ["title", r.title], ["author", r.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join(" and ")],
       ["year", r.publication_year], [kind === "article" ? "journal" : "publisher", r.journal], ["volume", r.volume], ["number", r.issue], ["pages", r.pages],
-      ["doi", r.identifiers.doi], ["pmid", r.identifiers.pmid], ["note", r.source_type === "classical_text" ? `TaoChronos corpus ${r.identifiers.passage_id}${r.dynasty ? `; ${r.dynasty}` : ""}` : null],
+      ["doi", r.identifiers.doi], ["pmid", r.identifiers.pmid], ["note", r.source_type === "classical_text" ? [r.dynasty, /** @type {any} */ (r).edition].filter(Boolean).join("; ") || null : null],
     ].filter(([, v]) => v !== null && v !== undefined && v !== "");
     return `@${kind}{${bibKey(r)},\n${f.map(([k, v]) => `  ${k} = {${bibEscape(String(v))}}`).join(",\n")}\n}`;
   }).join("\n\n") + "\n";
@@ -197,7 +235,7 @@ export function ris(records) {
     if (r.pages) lines.push(`SP  - ${r.pages}`);
     if (r.identifiers.doi) lines.push(`DO  - ${r.identifiers.doi}`);
     if (r.identifiers.pmid) lines.push(`AN  - PMID:${r.identifiers.pmid}`);
-    if (r.identifiers.passage_id) lines.push(`AN  - ${r.identifiers.passage_id}`);
+    if (r.source_type === "classical_text" && (r.dynasty || /** @type {any} */ (r).edition)) lines.push(`N1  - ${[r.dynasty, /** @type {any} */ (r).edition].filter(Boolean).join("; ")}`);
     if (r.abstract && r.source_type !== "classical_text") lines.push(`AB  - ${r.abstract.replace(/\s+/g, " ")}`);
     lines.push("ER  - ");
     return lines.join("\r\n");
@@ -283,7 +321,6 @@ export function docx(m, s, images = {}) {
   body.push(p(l.references, "Heading1"));
   for (const r of m.references) body.push(p(NUMBERED.has(s.config.style) ? `${r.n}. ${r.text}` : r.text, "Reference"));
   body.push(p(l.disclosure, "Heading1"), ...m.disclosure.map((t) => p(t, "Note")));
-  if (m.issues.length) body.push(p(l.issues, "Heading1"), ...m.issues.map((i) => p(`${i.gate} (${i.severity}): ${i.message}`, "Note")));
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join("")}
 <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;

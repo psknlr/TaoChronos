@@ -7,10 +7,9 @@ import { h, icon } from "../util.js";
 import { LANG, LANGUAGE, LOCALE, T } from "../i18n.js";
 import { LANG_NAMES, LANGS, LENGTHS, SCOPES, STAGES, STYLES, TYPES } from "../review/config.js";
 import { GATES } from "../review/gates.js";
-import { base64, bibtex, docx, evidenceRows, figureSVG, fileName, labelsFor, manuscriptOf, markdown, parts, placed, referencesOf, ris, xlsx } from "../review/exports.js";
+import { base64, bibtex, docx, evidenceRows, figureSVG, fileName, labelsFor, manuscriptOf, markdown, parts, placed, referencesOf, ris, verificationReport, xlsx } from "../review/exports.js";
 import { captionHead } from "../review/figures.js";
 import { figureSVG as chartSVG, pngAtDpi } from "../chart.js";
-import { UNVERIFIED } from "../review/pipeline.js";
 
 // A manuscript is shown in its own language and direction (every language a review can be written in runs left to right),
 // whatever the page's; the page's own words inside it keep the page's.
@@ -24,7 +23,8 @@ const STAGE = () => ({ understand: T("理解问题"), protocol: T("制定检索�
   integration: T("整合证据"), outline: T("拟定提纲"), writing: T("逐节撰写"), verification: T("独立核验"), assembly: T("汇编成稿") });
 const STATUS = () => ({ running: T("进行中"), paused: T("已暂停"), succeeded: T("已完成"), failed: T("未完成"), cancelled: T("已取消"), elsewhere: T("在另一台设备上") });
 const GATE = () => ({ R0: T("问题与范围"), R1: T("检索策略"), R2: T("文献真实性"), R3: T("纳入与去重"), R4: T("提取准确性"), R5: T("论断与来源"), R6: T("数据核对"),
-  R7: T("引文与参考文献"), R8: T("相互矛盾的证据"), R9: T("全文一致性"), R10: T("可交人工审阅") });
+  R7: T("引文与参考文献"), R8: T("相互矛盾的证据"), R9: T("全文一致性"), R_table_sync: T("正文、表格与参考文献一致"), R_prisma_math: T("流程图数字核对"),
+  R_chrono_order: T("年代顺序"), R_anachronism_safety: T("时代错置与用药安全"), R10: T("可交人工审阅") });
 const GATE_STATUS = () => ({ pass: T("通过"), warn: T("提醒"), fail: T("未通过") });
 
 const localTime = (unix) => (unix ? new Date(unix * 1000).toLocaleString(LOCALE, { hour: "2-digit", minute: "2-digit", month: "short", day: "numeric" }) : "");
@@ -97,7 +97,7 @@ function form(r, ctx) {
         q?.remaining <= 0 && q?.enabled ? h("b", T`今天的次数已用完，将于 ${localTime(q.reset)} 重置。`) : null)),
     h("div.help", h("p", T("小道先理解问题、制定检索方案，再检索 PubMed、Europe PMC、Crossref、OpenAlex 与古籍语料，筛选并提取证据，逐节撰写，最后由独立核验检查每一条引用、数据与论断。")),
       h("p", T("检索还覆盖 Semantic Scholar 与 ClinicalTrials.gov，并追溯纳入文献的参考文献与施引文献；稿件附标准的检索流程图、研究特征表与统计图，行文经一次只改表达、不改内容的润色。")),
-      h("p", T("每一条引用都指向一次真实检索返回的文献；未通过核验的句子会在稿件中标出，交作者处理。古籍记载是历史与文献证据，不作为现代疗效的证明。")),
+      h("p", T("每一条引用都指向一次真实检索返回的文献；未通过核验的句子不进入正文，列在“待解决”中交作者处理。古籍记载是历史与文献证据，不作为现代疗效的证明。")),
       h("p", T("范围综述与系统综述将在其检索与筛选有真实、完整的记录支撑时提供。"))));
 }
 
@@ -185,12 +185,13 @@ async function picturesOf(m) {
 function manuscriptTab(s, r, ctx) {
   if (!s.sections.some((x) => x.text)) return h("p.muted", s.stage < 7 ? T("稿件会在拟定提纲之后逐节出现。") : "…");
   const m = manuscriptOf(s, ctx.model());
-  const mark = UNVERIFIED[s.config.language] || UNVERIFIED.en;
   const l = labelsFor(m.language); // the manuscript's own headings and punctuation, as it is exported; the page's around it
   const out = [h("h3.ms-title", m.title)];
   if (m.abstract) out.push(h("p.ms-abstract", h("b", l.abstract + l.stop), m.abstract));
   if (m.keywords.length) out.push(h("p.small.muted", l.keywords + l.colon + m.keywords.join(l.sep)));
-  if (s.issues.some((i) => i.severity === "fail")) out.push(h("div.notice", ours(), T`稿件中标有「${mark}」的句子未通过核验，须由作者处理。`));
+  if (m.withheld.length) out.push(h("div.notice", ours(), T`${m.withheld.length} 句未能通过核验，已从正文中移出，列在“待解决”中，由作者处理。`));
+  if (!m.release.ok) out.push(h("div.notice.err", ours(), h("p", T("稿件含有不应出现在正文里的内容（证据编号、核验标记、内部标识或指令），改正之前不能导出正文：")),
+    h("ul.small", ...m.release.leaks.slice(0, 8).map((x) => h("li", `${x.where} — ${x.kind}: “${x.excerpt}”`)))));
   m.sections.forEach((sec, i) => {
     const raw = s.sections[i];
     const editing = r.editing === raw.key;
@@ -245,11 +246,14 @@ function gatesTab(s) {
   if (!Object.keys(s.gates).length) return h("p.muted", T("核验在撰写之后进行。"));
   const names = GATE();
   const st = GATE_STATUS();
+  const label = (g) => (g.startsWith("R_") ? names[g] : `${g} ${names[g]}`);
+  const release = s.release ? h("li", { class: `g-${s.release.ok ? "pass" : "fail"}` }, h("b", T("发布检查")), h("span.badge", st[s.release.ok ? "pass" : "fail"]),
+    s.release.leaks.length ? h("ul.small", ...s.release.leaks.slice(0, 8).map((x) => h("li", `${x.where} — ${x.kind}: “${x.excerpt}”`))) : null) : null;
   return h("ul.review-gates", ...GATES.map((g) => {
     const r = s.gates[g];
     if (!r) return null;
-    return h("li", { class: `g-${r.status}` }, h("b", `${g} ${names[g]}`), h("span.badge", st[r.status]), r.problems.length ? h("ul.small", ...r.problems.slice(0, 8).map((p) => h("li", p))) : null);
-  }));
+    return h("li", { class: `g-${r.status}` }, h("b", label(g)), h("span.badge", st[r.status]), r.problems.length ? h("ul.small", ...r.problems.slice(0, 8).map((p) => h("li", p))) : null);
+  }), release);
 }
 
 function issuesTab(s) {
@@ -271,13 +275,17 @@ function exportMenu(s, ctx) {
   if (!s.sections.some((x) => x.text) && !s.order.length) return null;
   const m = () => manuscriptOf(s, ctx.model());
   const title = s.title || s.config.topic;
+  // the release gate: a manuscript holding what is not its own (an evidence id, a verification mark, an instruction) is not exported
+  const released = (fn) => () => { const x = m(); if (!x.release.ok) { ctx.toast(T("稿件没有通过发布检查，改正之前不能导出正文。"), "err", 6000); return; } return fn(x); };
   const kinds = [
-    ["Markdown", () => { const x = m(); save(fileName(title, "md"), markdown(x, s, chartsOf(x)), "text/markdown;charset=utf-8"); }],
-    ["Word", async () => { const x = m(); save(fileName(title, "docx"), docx(x, s, await picturesOf(x)), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"); }],
-    [T("PDF（打印）"), () => printReview(m(), s)],
+    ["Markdown", released((x) => save(fileName(title, "md"), markdown(x, s, chartsOf(x)), "text/markdown;charset=utf-8"))],
+    ["Word", released(async (x) => save(fileName(title, "docx"), docx(x, s, await picturesOf(x)), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))],
+    [T("PDF（打印）"), released((x) => printReview(x, s))],
     ["BibTeX", () => save(fileName(title, "bib"), bibtex(referencesOf(m(), s)), "application/x-bibtex;charset=utf-8")],
     ["RIS", () => save(fileName(title, "ris"), ris(referencesOf(m(), s)), "application/x-research-info-systems;charset=utf-8")],
     [T("Excel（证据表）"), () => save(fileName(`${title} evidence`, "xlsx"), xlsx(evidenceRows(s)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")],
+    // the audit's record, apart from the manuscript: the gates, the sentences withheld and why, what is left to resolve
+    [T("核验报告（Markdown）"), () => save(fileName(`${title} verification`, "md"), verificationReport(m(), s), "text/markdown;charset=utf-8")],
   ];
   const pick = h("select.review-export", { "aria-label": T("导出"), on: { change: (e) => { const k = kinds[Number(e.target.value)]; e.target.value = ""; if (k) k[1](); } } },
     h("option", { value: "", selected: true }, T("导出…")), ...kinds.map(([label], i) => h("option", { value: String(i) }, label)));
@@ -292,8 +300,7 @@ function printReview(m, s) {
     h("h1", m.title), h("p", h("b", l.abstract + l.stop), m.abstract), h("p", h("b", l.keywords + l.colon), m.keywords.join(l.sep)),
     ...m.sections.flatMap((x) => [h("h2", `${x.number}. ${x.heading}`), ...sectionBody(m, x, "h3")]),
     h("h2", l.references), h(numbered ? "ol.refs" : "ul.refs.plain", ...m.references.map((x) => h("li", x.text))),
-    h("h2", l.disclosure), ...m.disclosure.map((t) => h("p.note", t)),
-    ...(m.issues.length ? [h("h2", l.issues), h("ul", ...m.issues.map((i) => h("li", `${i.gate} (${i.severity}): ${i.message}`)))] : [])));
+    h("h2", l.disclosure), ...m.disclosure.map((t) => h("p.note", t))));
   document.body.append(holder);
   document.body.classList.add("printing-review");
   const done = () => { document.body.classList.remove("printing-review"); holder.remove(); removeEventListener("afterprint", done); };

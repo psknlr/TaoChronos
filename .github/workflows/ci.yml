@@ -68,7 +68,7 @@ jobs:
       # 小道 · 科研综述 (docs/taot.md, ADR 0043): the review's engine, the site's review routes and literature gateway, and
       # TaotReviewBench's acceptance — the allowance itself is the platform job's (cargo test -p tao-platform)
       - name: Taot Scientific Review (web/js/review, cloud/site/src/review.js, tests/review/)
-        run: node --test cloud/test/review.test.js tests/review/engine.test.mjs tests/review/manuscript.test.mjs tests/review/bench.test.mjs
+        run: node --test cloud/test/review.test.js tests/review/engine.test.mjs tests/review/manuscript.test.mjs tests/review/release.test.mjs tests/review/classics.test.mjs tests/review/bench.test.mjs
       # TaoClin · 临床决策支持 (docs/clinic.md, ADR 0046): the engine, its tables and the sources they quote — the page's
       # alone, nothing of a case leaves it (tests/test_clinic.py); the browser part runs where Playwright is installed
       - name: TaoClin, clinical decision support (web/js/clinic, tests/clinic/)

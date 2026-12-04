@@ -20,3 +20,20 @@
   attribution: pseudepigraphic
   category: 近代
   notes_text: 所谓“桂林古本”：据称张仲景第四十六世孙张绍祖家藏第十二稿，光绪二十年（1894）左盛德授罗哲初；黄竹斋1934年抄录，1939年白云阁刊行，1960年罗继寿献出其父抄本由广西人民出版社出版；真伪有争议，按问世年代断代（网络录本，所据为1939年白云阁本抑或1960年桂林本未详）
+
+# --- Works written outside China: labelled by country and era (日本·江户 …, see jicheng-overrides.yaml), never by the
+# Chinese dynasty of the same years.  These files are copies of 笈成 books: a copy takes the 笈成 book's date but not its
+# label, so each carries the label (and the corrected author) of the book it copies, whose override gives the evidence.
+047-药征: {authors: [吉益为则], dynasty: 日本·江户}  # 笈成 C042
+054-医心方: {dynasty: 日本·平安}  # 笈成 D005
+078-药征续编: {dynasty: 日本}  # 笈成 C043
+215-杂病广要: {dynasty: 日本·江户}  # 笈成 F004
+381-先哲医话: {authors: [浅田宗伯], dynasty: 日本·明治}  # 笈成 N023
+448-素问识: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 A014
+449-灵枢识: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 A103
+455-难经古义: {authors: [滕万卿], dynasty: 日本}  # 笈成 A305
+485-伤寒论辑义: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 B027
+502-金匮玉函要略述义: {authors: [丹波元坚], dynasty: 日本·江户}  # 笈成 B105
+511-金匮玉函要略辑义: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 B106
+606-中国医籍考: {dynasty: 日本·江户}  # 笈成 O076
+495-中寒论辩证广注: {authors: [汪琥]}  # 笈成 B036: 题“丹波元胤”误，据凡例为清汪琥撰

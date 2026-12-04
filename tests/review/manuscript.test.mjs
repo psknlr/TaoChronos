@@ -10,7 +10,7 @@ import { docx, manuscriptOf, markdown } from "../../web/js/review/exports.js";
 import { designName, designsSpec, flowOf, flowSVG, labelOf, names, plan, sentenceFor, wrapText, yearsSpec } from "../../web/js/review/figures.js";
 import { sentences } from "../../web/js/review/gates.js";
 import { blocks, textOfBlocks } from "../../web/js/review/outline.js";
-import { DATABASES, keeps, newState, run } from "../../web/js/review/pipeline.js";
+import { DATABASES, keeps, newState, run, textOfSection } from "../../web/js/review/pipeline.js";
 import { proseFindings } from "../../web/js/review/prose.js";
 import { reference } from "../../web/js/review/styles.js";
 import { CONFIG, deps, PUBMED, SOURCES } from "./world.mjs";
@@ -45,14 +45,15 @@ test("the figures and tables: numbered in the order they stand, placed after the
   assert.deepEqual(figures.map((x) => [x.id, x.n, x.after]), [["flow", 1, "methods"], ["years", 2, "modern"], ["designs", 3, "modern"]]);
   assert.deepEqual(tables.map((x) => [x.id, x.n, x.after]), [["studies", 1, "methods"], ["classical", 2, "historical"]]);
   for (const x of [...figures, ...tables]) {
-    const text = s.sections.find((y) => y.key === x.after).text;
+    const text = textOfSection(s, s.sections.find((y) => y.key === x.after));
     assert.ok(names(text, x.kind, x.n, "en"), `${x.id} is named in ${x.after}`);
   }
   assert.ok(!s.gates.R9.problems.some((p) => /named nowhere/.test(p)));
-  // a study a table lists is among the references
+  // the tables, the references and the text hold the same records: every one included is cited, and referenced
   const m = manuscriptOf(s, "Tao-R1");
   const included = s.order.filter((id) => s.screening[id]?.decision === "include");
   assert.ok(included.every((id) => m.references.some((r) => r.id === id)), "every included study is referenced");
+  assert.equal(m.references.length, included.length, "and nothing else is");
   assert.ok(m.tables[0].rows.every((r) => /^\[\d+\]$/.test(r[0])), "a numbered style's reference numbers in the table");
   // the figures carry their data, never more than the records give
   const years = figures.find((x) => x.id === "years").spec;

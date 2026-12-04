@@ -497,11 +497,12 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   exchanged with the conversations by `sync.js`'s `more` hook); learning, continuity, consolidation, tasks; every memory to
   read, edit, pin, delete; export; delete everything; the tasks — run in the page as a turn of their own, with only the
   tools of their families, their rounds and their tokens.
-* **科研综述** (below 新对话; `#/review`, `web/js/view/review.js`, [ADR 0043](adr/0043-taot-scientific-review.md)): the
-  review workspace in the main area, without the composer — a review admitted by the site (one a UTC day), run in the
-  page in ten stages (`web/js/review/pipeline.js`) with the person's model service, its literature through the site's
-  gateway and its classics through the runtime; saved after each step in `taot-review-u-<user>` and taken up where it
-  stopped; its manuscript editable and verified again; exported as Markdown, Word, PDF, BibTeX, RIS and Excel.
+* **科研综述** (below 新对话; `#/review`, `web/js/view/review.js`, [ADR 0043](adr/0043-taot-scientific-review.md),
+  [ADR 0048](adr/0048-review-shape-evidence-gate-and-release.md)): the review workspace in the main area, without the
+  composer — a review admitted by the site (one a UTC day), run in the page in ten stages (`web/js/review/pipeline.js`)
+  with the person's model service, its literature through the site's gateway and its classics through the runtime; saved
+  after each step in `taot-review-u-<user>` and taken up where it stopped; its manuscript editable and verified again;
+  exported as Markdown, Word, PDF (refused while the release check fails), BibTeX, RIS, Excel and its verification report.
 * **临床决策支持** (below 科研综述; `#/clinic`, `web/js/view/clinic.js`, [clinic.md](clinic.md),
   [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)): TaoClin, clinical decision support for adult knee pain —
   facts, the clinician's initial plan frozen before any suggestion, the four questions (attention now, a missed action,

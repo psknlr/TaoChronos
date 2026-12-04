@@ -149,7 +149,10 @@ const TECH = /learning|network|artificial|\bai\b|ai-selected|prediction|trial|ra
 /**
  * A model that answers each stage from what it is given.  Faults: fabricate (a citation of ev_999999), invent (a number
  * no source states), efficacy (a classical text cited as proof of efficacy), skipConflict, badJSON (the first JSON
- * answer is not JSON), stubborn (the reviser changes nothing), language (the manuscript's).
+ * answer is not JSON), stubborn (the reviser changes nothing), language (the manuscript's), leak (a section that lets an
+ * evidence id and an instruction through, in words the gates read as prose), disclaim (a disclaimer in every section),
+ * placeholder (a sentence about the review's own evidence base), brackets (anchors written [[ev_…]] and 【ev_…】),
+ * coherence (the reading of the whole proposes edits: one transition, one cut that loses a citation, one that adds a number).
  */
 export function model(faults = {}) {
   const calls = [];
@@ -163,6 +166,7 @@ export function model(faults = {}) {
       const tm = /classical/.test(u);
       return answer(JSON.stringify({ objective: "To review how artificial intelligence supports drug discovery in traditional Chinese medicine.", scope: "AI methods for TCM drug discovery",
         population: null, methodology: "narrative synthesis", contribution: "a map of the evidence and its gaps",
+        archetype: faults.archetype || "translational",
         concepts: [{ term: "artificial intelligence", synonyms: ["machine learning", "deep learning"], chinese: "人工智能" },
           { term: "traditional Chinese medicine", synonyms: ["herbal medicine"], chinese: "中医" }, { term: "drug discovery", synonyms: ["target prediction"], chinese: null }],
         classical_terms: tm ? ["桂枝汤"] : [], years: { from: 2000, to: 2026 } }));
@@ -188,7 +192,7 @@ export function model(faults = {}) {
       return answer(JSON.stringify({ decisions: records.map((r) => {
         const text = `${r.title} ${r.abstract || ""}`;
         const yes = r.type === "classical_text" || (TOPIC.test(text) && TECH.test(text));
-        return { id: r.id, include: yes, reason: yes ? "AI or computational work on TCM" : "not about AI in traditional Chinese medicine" };
+        return { id: r.id, include: yes, reason: yes ? "AI or computational work on TCM" : "not about AI in traditional Chinese medicine", category: yes ? null : TOPIC.test(text) ? "other" : "off_topic" };
       }) }));
     }
     if (u.startsWith("Stage 5 —")) {
@@ -216,7 +220,13 @@ export function model(faults = {}) {
       ].filter((t) => t.evidence.length);
       const yes = records.find((r) => /improved by 32%/.test(JSON.stringify(r)));
       const no = records.find((r) => /did not differ/.test(JSON.stringify(r)));
-      return answer(JSON.stringify({ themes, conflicts: yes && no ? [{ a: yes.id, b: no.id, about: "the benefit of the AI-selected formula" }] : [] }));
+      // the evidence matrix, when the review has a shape's sections: a classical passage to the historical ones, a formula's to the therapeutics
+      const roles = (/For every record, the sections of the review it bears on \(one or two of: (\[.*?\])\)/.exec(u) || [])[1];
+      const known = roles ? JSON.parse(roles).map((x) => x.role) : [];
+      const tag = (r) => (r.type === "classical_text" ? [/汤|丸|主之/.test(r.passage || "") && known.includes("therapeutics") ? "therapeutics" : known.find((x) => ["historical", "nosology", "pathogenesis"].includes(x))]
+        : [known.find((x) => ["modern", "integration"].includes(x))]).filter(Boolean);
+      return answer(JSON.stringify({ themes, conflicts: yes && no ? [{ a: yes.id, b: no.id, about: "the benefit of the AI-selected formula" }] : [],
+        ...(known.length ? { records: records.map((r) => ({ id: r.id, roles: tag(r) })) } : {}) }));
     }
     if (u.startsWith("Stage 7 —")) {
       const sections = jsonBetween(u, "(keep every key): ", "\nThemes:") || [];
@@ -226,8 +236,10 @@ export function model(faults = {}) {
         sections: sections.map((s) => ({ key: s.key, heading: s.heading || s.role.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) })) }));
     }
     if (u.startsWith('Stage 8 — write the "Literature Search Methods"')) {
-      const f = jsonBetween(u, "from these facts and nothing else (every number you state must be one of them; describe it as an AI-assisted narrative search, never as a\nsystematic review or a PRISMA-compliant process): ", "\n") || {};
-      return answer(`This AI-assisted narrative search covered ${(f.databases || []).join(", ") || "the classical corpus"}. The searches returned ${f.records_found} records and ${f.classical_passages_found} classical passages; after deduplication ${f.after_deduplication} records remained, ${f.excluded_at_screening} were excluded at screening, and ${f.included} were included. Open full texts were read for ${f.full_texts_read} of them.`);
+      // the facts hold no counts of records (the page states them after the text): the methods say how, not how many
+      const f = jsonBetween(u, "state it in one sentence. ", "\n") || {};
+      const scope = (f.scope_boundary || []).length ? ` The review does not cover ${f.scope_boundary.map((x) => x.split(":")[0].toLowerCase()).join(" or ")}, for which no evidence was found.` : "";
+      return answer(`This AI-assisted narrative search covered ${(f.databases || []).join(", ") || "the classical corpus"}, from ${f.years?.from ?? "the earliest records"} to ${f.years?.to ?? "the present"}. Records were screened on their titles and abstracts against the inclusion and exclusion criteria, and ${f.full_texts || "their abstracts"} were read for extraction.${scope}`);
     }
     if (u.startsWith("Stage 8 — write the section")) {
       const records = jsonBetween(u, "<evidence>", "</evidence>") || [];
@@ -248,6 +260,10 @@ export function model(faults = {}) {
       }
       if (faults.fabricate && records.length) out.push(`A further trial confirmed the herbal formula for functional dyspepsia [ev_999999].`);
       if (faults.invent && records.length) out.push(`The deep learning model reached an AUC of 0.97 on held-out targets [${records[0].id}].`);
+      if (faults.disclaim && records.length) out.push("These classical records have historical and textual value but cannot establish modern clinical efficacy.");
+      if (faults.placeholder && records.length) out.push("No relevant records are available in the provided evidence for this question.");
+      if (faults.leak && records.length) out.push(`As the record ev_${String(records[0].id).slice(3)} shows in its abstract, Stage 8 — the findings are mixed.`);
+      if (faults.brackets && records.length) out.push(`The first record is cited again here [[${records[0].id}]], and once more 【${records[0].id}】.`);
       if (!out.length) out.push("Further work should examine these questions in prospective designs with external validation.");
       // about the length asked for, with sentences that claim nothing
       const target = Number(/about (\d+) words/.exec(u)?.[1] || 0) * 0.8;
@@ -266,7 +282,8 @@ export function model(faults = {}) {
         const held = words.filter((w) => text.includes(w)).length;
         const wrongNumber = (sentence.replace(/\[[^\]]*\]/g, "").match(/\d+(?:\.\d+)?/g) || []).some((n) => !text.includes(n));
         const efficacy = /clinically effective|proves that/i.test(sentence);
-        return { i, verdict: wrongNumber || efficacy || (words.length > 3 && held / words.length < 0.4) ? "unsupported" : "supported", reason: wrongNumber ? "a number the sources do not state" : efficacy ? "a historical text is no clinical proof" : "" };
+        return { i, verdict: wrongNumber || efficacy || (words.length > 3 && held / words.length < 0.4) ? "unsupported" : "supported", reason: wrongNumber ? "a number the sources do not state" : efficacy ? "a historical text is no clinical proof" : "",
+          asserts_efficacy: efficacy };
       }) }));
     }
     if (u.startsWith("Stage 9 — edit the section")) {
@@ -288,10 +305,37 @@ export function model(faults = {}) {
     if (u.startsWith("Stage 9 — revise the section")) {
       const text = between(u, "The section:\n", "\nReturn the whole revised section");
       const wrong = jsonBetween(u, "failed verification:\n", "\nFor each") || [];
+      const tasks = jsonBetween(u, "The section as a whole needs: ", "\nKeep every other") || [];
+      const records = jsonBetween(u, "<evidence>", "</evidence>") || [];
       if (faults.stubborn) return answer(text);
       let out = text;
       for (const w of wrong) out = out.replace(w.sentence, "");
-      return answer(out.replace(/\s{2,}/g, " ").trim());
+      // the repairs: a disagreement discussed in one sentence citing both sides; records cited, each by its first finding
+      for (const t of tasks) {
+        const ids = (t.match(/ev_\d{6}/g) || []);
+        if (/disagreement/.test(t) && ids.length === 2) out += ` However, the two trials disagree about the benefit of the AI-selected formula [${ids[0]}; ${ids[1]}].`;
+        else if (/cite each of these records/.test(t) && !faults.noCoverage) {
+          for (const id of ids) {
+            const r = records.find((x) => x.id === id);
+            const f = r?.findings?.[0];
+            if (f) out += ` ${f.quote.replace(/\.$/, "")} [${id}].`;
+            else if (r?.type === "classical_text") out += ` The classical text ${r.book} records this passage as part of its historical account [${id}].`;
+          }
+        }
+      }
+      return answer(out.replace(/[ \t]{2,}/g, " ").trim());
+    }
+    if (u.startsWith("Stage 9 — read the whole review")) {
+      if (!faults.coherence) return answer(JSON.stringify({ edits: [] }));
+      const sections = [...u.matchAll(/<section key="([^"]+)" heading=[^>]*>\n([\s\S]*?)\n<\/section>/g)].map((m) => ({ key: m[1], text: m[2] }));
+      const second = sections[1];
+      const first = sentencesOf(second?.text || "")[0];
+      const cited = sections.flatMap((x) => sentencesOf(x.text)).find((x) => /\[ev_\d{6}\]/.test(x));
+      const edits = [];
+      if (first) edits.push({ section: second.key, find: first, replace: `Building on the introduction, ${first.charAt(0).toLowerCase()}${first.slice(1)}`, why: "a transition" });
+      if (cited) edits.push({ section: sections.find((x) => x.text.includes(cited)).key, find: cited, replace: cited.replace(/\s*\[ev_\d{6}(?:; ev_\d{6})*\]/, ""), why: "drops a citation" });
+      if (cited) edits.push({ section: sections.find((x) => x.text.includes(cited)).key, find: cited, replace: cited.replace(/\.$/, " in 77 studies."), why: "adds a number" });
+      return answer(JSON.stringify({ edits }));
     }
     return answer("{}");
   };

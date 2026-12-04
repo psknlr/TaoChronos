@@ -206,12 +206,23 @@ it; the review then runs in the page, and shows its ten stages as they go:
    records and the works citing them, through OpenAlex, screened the same way; the registries asked for what an
    aggregator alone said (R2, R3) ·
 5. the open full texts read, and from each study what it reports — each finding in its source's own words (R4) ·
-6. themes that do not overlap, in an order that builds, a timeline, the disagreements · 7. the outline of its kind of
-   review, each section with its plan: the one thing it establishes, its points, how it leads on, subheadings when it is
-   long · 8. each section from its own evidence, in its place in the whole (the close of the section before, what was said
-   already), naming its figures and tables; the methods from the search log alone; the abstract · 9. an independent
-   reading of every cited sentence and the gates R5–R9, at most two rounds of revision, and one editing pass of the prose
-   · 10. the manuscript, its references and its records.
+6. themes that do not overlap, in an order that builds, a timeline, the disagreements, and the evidence matrix (each
+   record, its book or journal, its date, the sections it bears on, whether it is a primary source) · 7. the outline of
+   its shape of review, each section with its plan: the one thing it establishes, its points, how it leads on,
+   subheadings when it is long — and no section without evidence · 8. each section from its own evidence, in its place in
+   the whole (the close of the section before, what was said already), naming its figures and tables; the methods from
+   the search log alone; the abstract · 9. an independent reading of every cited sentence and the gates, at most two
+   rounds of repair, one editing pass of the prose and one reading of the whole for its coherence · 10. the manuscript,
+   its references and its records, and the release check.
+
+**Its shape follows its question** (web/js/review/outline.js; ADR 0048).  A review of the classics alone is a
+historiography — *Nosological Evolution and Modern Correspondence → Diachronic Evolution of Etiology and Pathogenesis →
+Therapeutic Principles, Formulas and Lineage Transmission → Modern Integration and Clinical Positioning* — its sources
+followed in the order of their dates; one of the modern literature alone is a clinical review (current research,
+mechanisms, appraisal, directions); one of both is translational, as before.  The understanding of the question chooses
+(a person who asked for the classics alone always gets the historiography).  **The evidence gate**: a section is written
+only on the records it holds — none, and it is left out, the methods saying what the review does not cover; one, and it
+joins its neighbour, its thinness said there — never a section that apologises for the evidence it lacks.
 
 **Its figures and tables** (web/js/review/figures.js), made from what the review holds and from nothing else, numbered
 in the order they stand, placed after the section that introduces them and named in its text — a sentence of its own
@@ -235,20 +246,37 @@ secrets `S2_API_KEY` (Semantic Scholar refuses most calls without one; it and Cl
 twice a review, 25 records a search) and `NCBI_API_KEY`, the variables `NCBI_EMAIL` and `CROSSREF_MAILTO`.
 
 The workspace shows the manuscript (each section editable — an edit is verified again), the evidence (every record found,
-included or excluded and why, its verification), the search log, the gates R0–R10 and what is left to resolve; and
-exports it as Markdown, Word, PDF (the browser's print), BibTeX, RIS and an Excel evidence table — each with its
-disclosure.  A page closed in the middle takes the review up when opened again, without a new admission and without
+included or excluded and why, its verification), the search log, the gates (R0–R10 and R_table_sync, R_prisma_math,
+R_chrono_order, R_anachronism_safety) with the release check, and what is left to resolve; and exports it as Markdown,
+Word, PDF (the browser's print), BibTeX, RIS, an Excel evidence table and its verification report.  A classical work is
+cited as a bibliography names it — its period, author, title, juan and chapter, edition (GB/T 7714:
+`（东汉）张机. 伤寒论: 卷二 · 辨太阳病脉证并治上[M]. 明万历二十七年赵开美刻本.`) — never by the corpus's internal ids.  A page closed in the middle takes the review up when opened again, without a new admission and without
 searching anything twice.  The workspace is kept in this browser; another device shows the review in the person's list
 (the site counted it), not its manuscript.
 
 **What a review holds to**, whatever its model writes:
 
 * every citation is a record a real search returned and the screening included; an id that is none is taken out;
-* every number a cited sentence states is in what it cites; the methods state the search log's numbers only;
+* every number a cited sentence states is in what it cites; the methods state no count of their own — the sentence that
+  follows them is the page's, from the search log, so that identified − duplicates = screened and screened − excluded =
+  included hold alike in the text, Figure 1 and the disclosure (R_prisma_math);
+* the text, the tables and the references are one set of records: an included record the text cites nowhere is first
+  asked to be cited where it bears, then left out of the review with its reason ("not synthesized"), counted in the flow
+  (R_table_sync);
 * a finding stands only with its source's own words; a value a source does not state stays unknown;
-* a disagreement between sources is discussed, not set side by side;
-* a classical text is historical and textual evidence — a claim resting on it alone states no clinical efficacy;
-* a sentence still wrong after two revisions is marked in the manuscript (`[unverified]`, `［待核实］` …) and listed;
+* a disagreement between sources is discussed — the section holding both is asked to, and fails R8 if it will not;
+* a classical text is historical and textual evidence — a claim resting on it alone states no clinical efficacy (a
+  denial — "this does not establish its efficacy" — is no claim, in each language); the review says so once, in its
+  introduction, limitations or conclusions, and nowhere else (R9);
+* a historical section follows its sources in the order of their dates (R_chrono_order); a classical passage holding a
+  modern term is no ancient source, and a toxic herb the text names carries its safety note (R_anachronism_safety);
+* a sentence still wrong after two rounds of repair is withheld from the text — never marked in it — and listed, with
+  why, in the review's verification report;
+* **the release check**: a manuscript holding what is not the review's own — an evidence id, a verification mark, an
+  internal field or identifier (`classical_text`, `TaoChronos corpus, tab_…`), an instruction or a check's record — is
+  not released: its sentence is withheld, and while one remains (an author's edit), the Markdown, Word and PDF of its
+  text are refused.  The verification (each gate, what was withheld and why, what is left) is its own export, never a
+  part of the manuscript;
 * it is an AI-assisted narrative search and review — never presented as a systematic review or as PRISMA-compliant.
 
 **The allowance**: one review a UTC day for a registered person (a super VIP: three), whatever the device, key, project or
@@ -285,11 +313,11 @@ node tests/review/bench.mjs
 500 deterministic cases in the proposal's proportions — literature retrieval 70, screening and deduplication 60, evidence
 extraction 70, citation authenticity 80, claim–evidence consistency 70, scientific synthesis 50, academic writing 30,
 quota and security 50, workflow recovery 20 — over the gateway's readers, the site's routes and the engine against a
-scripted model and a fixed literature (`tests/review/world.mjs`).  On 2026-11-29: 500 of 500; citation authenticity
-100%, fabricated references 0, unsupported claims left unmarked 0%, quota bypasses 0 in 17 attempts, duplicate
+scripted model and a fixed literature (`tests/review/world.mjs`).  On 2026-12-04: 500 of 500; citation authenticity
+100%, fabricated references 0, unsupported claims left in the text 0%, quota bypasses 0 in 17 attempts, duplicate
 executions 0 in 10 interruptions.  A scripted model and a fixed literature prove the rules hold, not that a real model
 writes a good review: that needs real runs on held-out topics, read by human reviewers.  The engine's own tests:
-`node --test tests/review/engine.test.mjs cloud/test/review.test.js`; the allowance's: `cargo test -p tao-platform review`;
+`node --test tests/review/engine.test.mjs tests/review/release.test.mjs tests/review/classics.test.mjs cloud/test/review.test.js`; the allowance's: `cargo test -p tao-platform review`;
 in Chromium: `pytest tests/test_taot_review.py`.
 
 ## Files

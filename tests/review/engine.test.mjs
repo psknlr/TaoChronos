@@ -10,6 +10,7 @@ import { dedupe, fromGateway, numbersIn, quoteFound, termsOf } from "../../web/j
 import { bibtex, docx, evidenceRows, fileName, labelsFor, manuscriptOf, markdown, referencesOf, ris, xlsx } from "../../web/js/review/exports.js";
 import { claimsEfficacy, sentences, wordCount } from "../../web/js/review/gates.js";
 import { methodsFacts, newState, run, UNVERIFIED } from "../../web/js/review/pipeline.js";
+const MARKS = Object.values(UNVERIFIED);
 import { citedIn, reference, renderCitations } from "../../web/js/review/styles.js";
 import { CONFIG, deps, EUROPEPMC, PUBMED, SOURCES } from "./world.mjs";
 
@@ -94,9 +95,11 @@ test("citation searching: the included records' references and citing works, mad
   // the log and the methods tell the citation searching apart from the databases'
   const cites = s.searches.filter((x) => x.kind === "citations");
   assert.deepEqual(cites.map((x) => x.count), [2, 2]);
+  // the counts are the search log's, for the sentence the page writes after the methods (the model is given none)
   const facts = methodsFacts(s);
-  assert.equal(facts.prompt.records_from_citation_searching, 4);
-  assert.equal(facts.prompt.records_found, s.searches.filter((x) => x.source !== "corpus" && !x.kind).reduce((a, x) => a + x.count, 0));
+  assert.equal(facts.facts.records_from_citation_searching, 4);
+  assert.equal(facts.facts.records_found, s.searches.filter((x) => x.source !== "corpus" && !x.kind).reduce((a, x) => a + x.count, 0));
+  assert.ok(!("records_from_citation_searching" in facts.prompt) && !("records_found" in facts.prompt));
 });
 
 test("the same study found in four sources is one record, with its registry's metadata", () => {
@@ -117,7 +120,8 @@ test("what the screening excludes it excludes for a reason: retracted, nothing t
   assert.deepEqual([of(31000005).decision, of(31000005).reason], ["exclude", "retracted publication"]);
   assert.equal(of(31000006).reason, "no abstract to screen or extract from");
   assert.equal(of(31000007).reason, "published before the years searched");
-  assert.deepEqual([of(31000008).decision, of(31000008).by], ["exclude", "model"]);
+  // about something else: the screening's relevance judgement, named as such in the flow
+  assert.deepEqual([of(31000008).decision, of(31000008).by], ["exclude", "relevance"]);
   for (const x of Object.values(s.screening)) if (x.decision === "exclude") assert.ok(x.reason.trim());
 });
 
@@ -134,32 +138,36 @@ test("a finding stands only with its source's words, a sample size only if its s
   assert.ok(quoteFound(trial.key_findings[0].quote, trial.abstract));
 });
 
-test("a citation made up is revised away — or, the reviser stubborn, taken out and the sentence marked and listed", async () => {
+test("a citation made up is revised away — or, the reviser stubborn, its sentence withheld from the text and listed, never marked in it", async () => {
   const fixed = await review(CONFIG, { faults: { fabricate: true } });
   assert.ok(!allText(fixed.s).includes("ev_999999"));
   assert.equal(fixed.s.gates.R2.status === "fail", false);
   assert.ok(fixed.s.rounds >= 1);
   const stuck = await review(CONFIG, { faults: { fabricate: true, stubborn: true } });
-  assert.ok(!allText(stuck.s).includes("ev_999999"), "no record of that id: the citation goes");
-  assert.ok(allText(stuck.s).includes(UNVERIFIED.en));
-  assert.ok(stuck.s.issues.some((i) => i.gate === "R2" && /ev_999999/.test(i.message)));
+  assert.ok(!allText(stuck.s).includes("ev_999999"), "no record of that id: the sentence goes");
+  assert.ok(MARKS.every((m) => !allText(stuck.s).includes(m)), "no sentence is marked in the text");
+  assert.ok(stuck.s.withheld.some((x) => x.sentence.includes("ev_999999") && x.why.some((y) => /^R2:/.test(y))), "withheld, with why");
+  assert.ok(stuck.s.issues.some((i) => i.from === "withheld" && /ev_999999|further trial/.test(i.message)));
+  assert.notEqual(stuck.s.gates.R2.status, "fail", "what stands cites records a search returned (a preprint unconfirmed by its registry is a warning)");
   assert.equal(stuck.s.rounds, 2, "two rounds at most");
 });
 
-test("a number no source states is flagged; unrevised, it stays marked and listed", async () => {
+test("a number no source states is flagged; unrevised, its sentence is withheld and listed", async () => {
   const { s } = await review(CONFIG, { faults: { invent: true, stubborn: true } });
-  const marked = sentences(allText(s)).filter((x) => x.includes("0.97"));
-  assert.ok(marked.length && marked.every((x) => x.includes(UNVERIFIED.en)));
-  assert.ok(s.issues.some((i) => i.gate === "R6" && /0\.97/.test(i.message)));
-  assert.equal(s.gates.R6.status, "fail");
+  assert.ok(!allText(s).includes("0.97"), "withheld from the text");
+  assert.ok(s.withheld.some((x) => x.sentence.includes("0.97") && x.why.some((y) => /^R6:/.test(y))));
+  assert.equal(s.gates.R6.status, "pass", "what stands states its sources' numbers");
   const ok = await review(CONFIG, { faults: { invent: true } });
   assert.ok(!allText(ok.s).includes("0.97"), "revised away");
+  assert.equal(ok.s.withheld.length, 0, "nothing left to withhold");
 });
 
-test("an ancient text is no proof of clinical efficacy: the sentence that says so fails R9", async () => {
+test("an ancient text is no proof of clinical efficacy: the sentence that says so is revised, or withheld", async () => {
   const stuck = await review(TM, { faults: { efficacy: true, stubborn: true } });
-  assert.equal(stuck.s.gates.R9.status, "fail");
-  assert.ok(stuck.s.issues.some((i) => i.gate === "R9"));
+  assert.ok(!/clinically effective/.test(allText(stuck.s)), "withheld from the text");
+  assert.ok(stuck.s.withheld.some((x) => /clinically effective/.test(x.sentence) && x.why.some((y) => /^R9:/.test(y))));
+  // listed for the authors with every reason it failed (R5's and R9's)
+  assert.ok(stuck.s.issues.some((i) => i.from === "withheld" && /R9: an ancient text's association presented as clinical efficacy/.test(i.message)));
   const fixed = await review(TM, { faults: { efficacy: true } });
   assert.notEqual(fixed.s.gates.R9.status, "fail");
   assert.ok(!/clinically effective/.test(allText(fixed.s)));
@@ -169,12 +177,16 @@ test("an ancient text is no proof of clinical efficacy: the sentence that says s
   assert.ok(classical.length === 2 && classical.every((r) => r.full_text_access && r.metadata_verified));
 });
 
-test("a disagreement the writing leaves out fails R8, and the manuscript says so", async () => {
+test("a disagreement the writing leaves out is repaired in the section holding both sides — or, the reviser stubborn, fails R8 and is listed", async () => {
   const { s } = await review(CONFIG, { faults: { skipConflict: true } });
   assert.equal(s.conflicts.length, 1);
-  assert.equal(s.gates.R8.status, "fail");
-  assert.match(s.gates.R8.problems[0], /disagree on the benefit/);
-  assert.ok(s.gates.R10.problems.some((p) => p.startsWith("R8")));
+  assert.equal(s.gates.R8.status, "pass", "repaired: one sentence cites both sides");
+  assert.ok(sentences(allText(s)).some((x) => x.includes(s.conflicts[0].a) && x.includes(s.conflicts[0].b)));
+  const stuck = await review(CONFIG, { faults: { skipConflict: true, stubborn: true } });
+  assert.equal(stuck.s.gates.R8.status, "fail");
+  assert.match(stuck.s.gates.R8.problems[0], /disagree on the benefit/);
+  assert.ok(stuck.s.gates.R10.problems.some((p) => p.startsWith("R8")));
+  assert.equal(stuck.s.rounds, 2, "two rounds of repair, at most");
   const ok = await review();
   assert.equal(ok.s.gates.R8.status, "pass");
 });

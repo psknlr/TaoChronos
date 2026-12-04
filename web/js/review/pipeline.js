@@ -18,10 +18,15 @@
 //   8 writing       each section from its own evidence, in its place in the whole (the outline, the close of the section
 //                   before, what was said already), naming its figures and tables; the methods from the search log alone;
 //                   the abstract
-//   9 verification  an independent reading of every cited sentence, the gates R2–R9, at most two rounds of revision of
-//                   what they flag; one editing pass of the prose (prose.js), an edit kept only where the section keeps
-//                   its substance and every gate holds; what is still wrong is marked in the text and listed
-//  10 assembly      the manuscript, its references, its supplementary records
+//   9 verification  an independent reading of every cited sentence, every gate (gates.js), at most two rounds of repair:
+//                   the sentences they flag revised, the sections they ask for repaired (a disagreement undiscussed, a
+//                   record cited nowhere, a historical section out of the order of its dates); one editing pass of the
+//                   prose (prose.js) and one reading of the whole for its coherence, an edit kept only where the section
+//                   keeps its substance and every gate holds; a sentence still failing is withheld from the text and
+//                   listed (never marked in it), and a record the text cites nowhere is left out of the review
+//  10 assembly      the manuscript, its references (the records cited, and only those), its supplementary records, and
+//                   the release gate (release.js): what is not the review's own is withheld, and a manuscript that still
+//                   holds it is not exported
 //
 // Everything a stage asks of a model is bounded by the review's budget (the server's: tao_platform::review), checked
 // before it is asked and reported after.  A search or a full text the budget or the window refuses ends that stage's
@@ -31,11 +36,12 @@
 import { BUDGET, looksIn, STAGES } from "./config.js";
 import { dedupe, EV_ID, fromGateway, fromPassage, merge, number, numbersIn, quoteFound } from "./evidence.js";
 import { flagsBySection, sentences, sentencesOf, verify, wordCount } from "./gates.js";
-import { blocks, citesEvidence, sectionsFor, textOfBlocks } from "./outline.js";
-import { labelOf, names, plan as figurePlan, sentenceFor } from "./figures.js";
+import { archetypeOf, blocks, CHRONOLOGICAL, chronological, citesEvidence, gate, GATED, purposeOf, reweigh, sectionsFor, SHAPES, textOfBlocks } from "./outline.js";
+import { flowOf, labelOf, names, plan as figurePlan, prismaSentence, sentenceFor } from "./figures.js";
 import { proseFindings } from "./prose.js";
 import * as P from "./prompts.js";
-import { citedIn } from "./styles.js";
+import { citedIn, reference } from "./styles.js";
+import { ANCHOR, anchors, leaksIn, resolvedForCheck } from "./release.js";
 
 /** @typedef {import("./evidence.js").Evidence} Evidence */
 /** @typedef {import("./config.js").ReviewConfig} ReviewConfig */
@@ -59,6 +65,7 @@ import { citedIn } from "./styles.js";
  *   kind "citations": a citation search (snowballing), apart from the databases' searches
  * @property {{ done: boolean, seeds: number, found: number, added: number } | null} [chase]  the citation searching, once done
  * @property {boolean} [polished]  the editing pass done
+ * @property {boolean} [coherent]  the reading of the whole for its coherence done
  * @property {any[]} found    the records the searches returned, before they are made one
  * @property {Record<string, Evidence & { full_text?: string }>} evidence
  * @property {string[]} order
@@ -67,14 +74,20 @@ import { citedIn } from "./styles.js";
  * @property {any[]} themes
  * @property {{ a: string, b: string, about: string }[]} conflicts
  * @property {{ year: number | null, dynasty: string | null, id: string }[]} timeline
+ * @property {{ id: string, book: string, dynasty_year: string, topic_tags: string[], is_primary_source: boolean, assigned_sections: string[] }[]} [matrix]
+ *   the evidence matrix: each included record, what it is, the sections it bears on (integration) and those it was given (outline)
+ * @property {string[]} [scope]  what the evidence gate left out of the review (no evidence was found for it), as the methods state it
  * @property {string} title
  * @property {string[]} keywords
  * @property {any[]} sections
  * @property {string} abstract
- * @property {Record<string, { i: number, verdict: string, reason: string }[]>} critic
+ * @property {Record<string, { i: number, verdict: string, reason: string, asserts_efficacy?: boolean }[]>} critic
  * @property {Record<string, any>} gates
  * @property {any[]} flags
  * @property {any[]} issues
+ * @property {{ section: string, heading: string, sentence: string, why: string[] }[]} [withheld]  the sentences the verification
+ *   could not let stand, taken out of the text and listed for the authors
+ * @property {{ ok: boolean, leaks: import("./release.js").Leak[] } | null} [release]  the release gate, at assembly
  * @property {number} rounds  revision rounds done
  * @property {{ input_tokens: number, output_tokens: number, tool_calls: number, candidates: number, fulltexts: number, local_tools: number, model_calls: number, revisions: number }} spent
  * @property {{ at: number, stage: string, note: string }[]} log
@@ -94,7 +107,7 @@ import { citedIn } from "./styles.js";
 
 const SCREEN_BATCH = 25;
 const EXTRACT_BATCH = 4;
-const SECTION_EVIDENCE = 12;
+const SECTION_EVIDENCE = 16;
 const MOST_QUERIES = 14;
 const MOST_PER_SOURCE = 4;
 /** Sources searched less: Semantic Scholar refuses most calls without a key (a refused search is still counted), and a
@@ -111,6 +124,7 @@ const DESIGNS = new Set(["randomized_controlled_trial", "clinical_trial", "obser
 /** The databases by the names they publish under. */
 export const DATABASES = Object.freeze({ pubmed: "PubMed", europepmc: "Europe PMC", crossref: "Crossref", openalex: "OpenAlex", semanticscholar: "Semantic Scholar",
   clinicaltrials: "ClinicalTrials.gov" });
+/** The marks an earlier version wrote into a sentence it could not verify (upgrade() withholds such a sentence now). */
 export const UNVERIFIED = Object.freeze({ en: "[unverified]", zh: "［待核实］", "zh-Hant": "［待核實］", ja: "［未検証］", ko: "[미검증]", fr: "[non vérifié]",
   de: "[nicht verifiziert]", es: "[no verificado]", ru: "[не проверено]" });
 
@@ -121,7 +135,7 @@ export function newState(id, config, budget, context, now) {
     v: 1, id, config, budget: { ...BUDGET, ...budget }, created: now, updated: now, status: "running", stage: 0, step: 0, error: null,
     context: String(context || "").slice(0, 1200), question: null, protocol: null, searches: [], found: [], evidence: {}, order: [], duplicates: [],
     screening: {}, themes: [], conflicts: [], timeline: [], title: "", keywords: [], sections: [], abstract: "", critic: {}, gates: {}, flags: [],
-    issues: [], rounds: 0, chase: null,
+    issues: [], withheld: [], release: null, rounds: 0, chase: null,
     spent: { input_tokens: 0, output_tokens: 0, tool_calls: 0, candidates: 0, fulltexts: 0, local_tools: 0, model_calls: 0, revisions: 0 },
     log: [],
   };
@@ -138,8 +152,9 @@ class Stop extends Error {
 /** @param {ReviewState} s @param {string} note */
 const log = (s, note) => { s.log.push({ at: s.updated, stage: STAGES[s.stage] || "done", note }); if (s.log.length > 300) s.log.splice(0, s.log.length - 300); };
 
-/** @param {ReviewState} s @param {string} gate @param {string} message @param {"warn" | "fail"} [severity] */
-const issue = (s, gate, message, severity = "warn") => { if (s.issues.length < 200) s.issues.push({ gate, severity, message }); };
+/** @param {ReviewState} s @param {string} gate @param {string} message @param {"warn" | "fail"} [severity] @param {string} [from] who listed it
+ * ("gates": the last verification, listed anew each time; "withheld": a sentence taken out of the text) */
+const issue = (s, gate, message, severity = "warn", from = "") => { if (s.issues.length < 200) s.issues.push({ gate, severity, message, ...(from ? { from } : {}) }); };
 
 /** @param {ReviewState} s */
 const included = (s) => s.order.filter((id) => s.screening[id]?.decision === "include").map((id) => s.evidence[id]);
@@ -186,13 +201,16 @@ const RUN = {
     const q = await ask(s, d, P.understand(s.config, s.context), "understand");
     const concepts = (Array.isArray(q?.concepts) ? q.concepts : []).map((/** @type {any} */ c) => ({
       term: String(c?.term || "").trim().slice(0, 80), synonyms: strings(c?.synonyms, 6, 80), chinese: String(c?.chinese || "").trim().slice(0, 20) || null,
+      classical: strings(c?.classical, 6, 12),
     })).filter((/** @type {any} */ c) => c.term).slice(0, 6);
     const objective = String(q?.objective || "").trim().slice(0, 600);
     if (!objective || !concepts.length) throw new Stop("R0", "the research question could not be understood: no objective or no key concepts");
     const yr = (/** @type {any} */ y) => (Number.isInteger(y) && y >= 1800 && y <= 2100 ? y : null);
     s.question = { objective, scope: String(q.scope || "").slice(0, 400), population: q.population ? String(q.population).slice(0, 200) : null,
       methodology: String(q.methodology || "").slice(0, 300), contribution: String(q.contribution || "").slice(0, 300), concepts,
-      classical_terms: strings(q.classical_terms, MOST_CLASSICAL, 12), years: { from: yr(q.years?.from), to: yr(q.years?.to) } };
+      classical_terms: strings(q.classical_terms, MOST_CLASSICAL, 12), years: { from: yr(q.years?.from), to: yr(q.years?.to) },
+      archetype: archetypeOf(s.config, q) };
+    log(s, `the review's shape: ${s.question.archetype}`);
   },
 
   async protocol(s, d) {
@@ -237,50 +255,24 @@ const RUN = {
   async discovery(s, d) {
     const p = s.protocol;
     const stamp = new Date(d.now()).toISOString();
-    // the modern literature, one search a step
-    while (s.step < p.queries.length) {
-      halt(d);
-      const q = p.queries[s.step];
-      const call = `search-${s.step}`;
-      try {
-        const out = await d.literature({ call_id: call, action: "search", source: q.source, query: q.query, limit: q.limit, from: p.years.from, to: p.years.to });
-        const records = Array.isArray(out?.records) ? out.records : [];
-        s.found.push(...records);
-        if (out?.spent) Object.assign(s.spent, { tool_calls: out.spent.tool_calls, candidates: out.spent.candidates, fulltexts: out.spent.fulltexts });
-        s.searches.push({ call_id: call, source: q.source, query: q.query, status: "ok", count: records.length, at: stamp });
-      } catch (err) {
-        const e = /** @type {any} */ (err);
-        s.searches.push({ call_id: call, source: q.source, query: q.query, status: e?.code || "failed", count: 0, at: stamp });
-        if (e?.code === "taot_review_budget_exhausted" || e?.code === "taot_review_window_closed" || e?.code === "taot_review_ended") {
-          issue(s, "R1", `searching stopped: ${e.code}`);
-          s.step = p.queries.length;
-          break;
-        }
-        issue(s, "R1", `${q.source} did not answer the search "${q.query.slice(0, 80)}"`);
-      }
-      s.step += 1;
+    // the modern literature, one search a step; when they found next to nothing, simpler searches once (relaxed),
+    // decided before the classics are searched (so that a review taken up again finds its steps where they were)
+    for (;;) {
+      await searchModern(s, d, stamp);
+      if (p.relaxed !== undefined || s.step !== p.queries.length) break;
+      p.relaxed = false;
+      const found = s.searches.filter((x) => x.source !== "corpus").reduce((a, x) => a + x.count, 0);
+      // never where the person asked for the classics alone
+      const extra = found < 5 && looksIn(s.config.scope).modern ? relaxedQueries(s) : [];
+      if (!extra.length) break;
+      const empty = s.searches.filter((x) => x.source !== "corpus" && (x.count === 0 || x.status !== "ok"));
+      issue(s, "R1", `the modern searches found ${found} record(s) (${empty.map((x) => `${x.source}: ${x.status === "ok" ? "none" : x.status}`).join(", ") || "—"}): ${extra.length} simpler search(es) tried`);
+      p.queries.push(...extra);
+      p.relaxed = true;
       await d.save(s);
     }
     // the classics, through the runtime
-    const total = (/** @type {ReviewState} */ x) => x.spent.tool_calls + x.spent.local_tools;
-    for (let j = s.step - p.queries.length; j < p.classical_queries.length; j++) {
-      halt(d);
-      if (total(s) >= s.budget.tool_calls) { issue(s, "R1", "the tool budget is spent: classical searches stopped"); break; }
-      const term = p.classical_queries[j];
-      s.spent.local_tools += 1;
-      try {
-        const out = await d.tool("classics.search", { query: term, k: 10 });
-        const hits = Array.isArray(out?.hits) ? out.hits : Array.isArray(out?.result?.hits) ? out.result.hits : [];
-        const records = hits.map((/** @type {any} */ h) => fromPassage(h, stamp, term)).filter(Boolean);
-        s.found.push(...records.map((/** @type {any} */ r) => ({ ...r, classical: true })));
-        s.searches.push({ call_id: `classics-${j}`, source: "corpus", query: term, status: "ok", count: records.length, at: stamp });
-      } catch {
-        s.searches.push({ call_id: `classics-${j}`, source: "corpus", query: term, status: "failed", count: 0, at: stamp });
-        issue(s, "R1", `the classics could not be searched for "${term}"`);
-      }
-      s.step = p.queries.length + j + 1;
-      await d.save(s);
-    }
+    await searchClassical(s, d, stamp);
     // made one, and numbered
     const records = s.found.map((r) => (r.classical ? (({ classical, ...rest }) => rest)(r) : fromGateway(r)));
     const { unique, duplicates } = dedupe(records);
@@ -394,8 +386,21 @@ const RUN = {
 
   async integration(s, d) {
     const list = included(s);
-    const out = await ask(s, d, P.integrate(s.question, list.map(P.summary).map((x) => ({ ...x, findings: x.findings.slice(0, 2) }))), "integrate");
+    // the sections a record may bear on: a review of Chinese medicine's, by its shape (the thematic kinds have themes)
+    const shape = s.config.type === "traditional" ? SHAPES[/** @type {keyof typeof SHAPES} */ (s.question?.archetype || "translational")] || [] : [];
+    const roles = shape.filter((r) => GATED.includes(r)).map((role) => ({ role, purpose: purposeOf(role) }));
+    const out = await ask(s, d, P.integrate(s.question, list.map(P.summary).map((x) => ({ ...x, findings: x.findings.slice(0, 2) })), roles), "integrate");
     const known = new Set(list.map((r) => r.evidence_id));
+    /** @type {Map<string, string[]>} */
+    const tags = new Map((Array.isArray(out?.records) ? out.records : []).map((/** @type {any} */ x) => [String(x?.id || ""),
+      strings(x?.roles, 2, 20).filter((r) => roles.some((y) => y.role === r))]));
+    s.matrix = list.map((r) => {
+      const id = /** @type {string} */ (r.evidence_id);
+      const classical = r.source_type === "classical_text";
+      return { id, book: (classical ? r.title : r.journal || r.title) || "", dynasty_year: [r.dynasty, r.publication_year].filter((x) => x !== null && x !== undefined && x !== "").join(" "),
+        topic_tags: tags.get(id)?.length ? /** @type {string[]} */ (tags.get(id)) : classical && roles.length ? guessRoles(r, roles.map((x) => x.role)) : [],
+        is_primary_source: classical ? !(/** @type {any} */ (r).quotes) : !["review", "systematic_review", "meta_analysis"].includes(r.study_design || ""), assigned_sections: [] };
+    });
     s.themes = (Array.isArray(out?.themes) ? out.themes : []).map((/** @type {any} */ t) => ({
       name: String(t?.name || "").trim().slice(0, 120), summary: String(t?.summary || "").slice(0, 400),
       evidence: [...new Set(strings(t?.evidence, 40, 12).filter((id) => known.has(id)))],
@@ -413,25 +418,56 @@ const RUN = {
 
   async outline(s, d) {
     const list = included(s);
-    const base = sectionsFor(s.config.type, s.themes, s.config.words);
+    const archetype = s.question?.archetype || "translational";
+    const shaped = sectionsFor(s.config.type, s.themes, s.config.words, archetype);
+    // each section's records: the themes', the matrix's, else by their kind
+    const classicalIds = list.filter((r) => r.source_type === "classical_text").map((r) => /** @type {string} */ (r.evidence_id));
+    const modernIds = list.filter((r) => r.source_type !== "classical_text").map((r) => /** @type {string} */ (r.evidence_id));
+    const labIds = list.filter((r) => ["animal", "in_vitro", "in_silico"].includes(r.study_design || "")).map((r) => /** @type {string} */ (r.evidence_id));
+    // a section about modern research holds modern records only, whatever a record's tags say: "Modern Integration" of
+    // classical passages alone is no such section (the evidence gate leaves it out, and the methods say so)
+    const modernOnly = (/** @type {string} */ role) => ["modern", "mechanisms", "integration"].includes(role);
+    const tagged = (/** @type {string} */ role) => (s.matrix || [])
+      .filter((m) => m.topic_tags.includes(role) && !(modernOnly(role) && s.evidence[m.id]?.source_type === "classical_text")).map((m) => m.id);
+    const anyTags = (s.matrix || []).some((m) => m.topic_tags.length);
+    for (const sec of shaped) {
+      if (sec.evidence.length || !GATED.includes(sec.role)) continue;
+      sec.evidence = anyTags && tagged(sec.role).length ? tagged(sec.role)
+        : sec.role === "historical" ? classicalIds : sec.role === "modern" || sec.role === "integration" ? modernIds
+          : sec.role === "mechanisms" ? (labIds.length ? labIds : []) : CHRONOLOGICAL.includes(sec.role) ? tagged(sec.role) : [];
+    }
+    // a record no topical section holds goes to the first that holds its kind (none is left out unread)
+    const held = new Set(shaped.filter((x) => GATED.includes(x.role)).flatMap((x) => x.evidence));
+    for (const id of list.map((r) => /** @type {string} */ (r.evidence_id))) {
+      if (held.has(id)) continue;
+      const classical = s.evidence[id].source_type === "classical_text";
+      const home = shaped.find((x) => GATED.includes(x.role) && (classical ? CHRONOLOGICAL.includes(x.role) : ["modern", "integration", "theme", "positions", "mechanisms", "emerging"].includes(x.role)))
+        || shaped.find((x) => GATED.includes(x.role));
+      if (home) { home.evidence.push(id); held.add(id); }
+    }
+    // a historical section's sources in the order of their dates
+    for (const sec of shaped) if (CHRONOLOGICAL.includes(sec.role)) sec.evidence = chronological(sec.evidence, (id) => s.evidence[id]?.publication_year);
+    // the evidence gate: no section without evidence, none of a single record alone
+    const gated = gate(shaped);
+    s.scope = gated.pruned.map((x) => `${x.heading}: ${x.purpose}`);
+    for (const m of gated.merged) log(s, `outline: "${m.from}" has a single record — joined to "${m.into}"`);
+    for (const x of gated.pruned) log(s, `outline: no evidence for "${x.heading}" — left out, and said in the methods`);
+    const base = reweigh(gated.sections, s.config.words);
     const out = await ask(s, d, P.outline(s.config, base, s.themes), "outline");
     const given = new Map((Array.isArray(out?.sections) ? out.sections : []).map((/** @type {any} */ x) => [String(x?.key || ""), x]));
     const titled = new Map([...given].map(([k, x]) => [k, String(x?.heading || "").trim().slice(0, 160)]));
     /** @param {any} x @param {number} words */
     const planOf = (x, words) => ({ focus: String(x?.focus || "").replace(/\s+/g, " ").trim().slice(0, 300), points: strings(x?.points, 4, 160),
       link: String(x?.link || "").replace(/\s+/g, " ").trim().slice(0, 200), subheadings: words >= 450 ? strings(x?.subheadings, 3, 120) : [] });
-    const classical = list.filter((r) => r.source_type === "classical_text").map((r) => /** @type {string} */ (r.evidence_id));
-    const modern = list.filter((r) => r.source_type !== "classical_text").map((r) => /** @type {string} */ (r.evidence_id));
-    const lab = list.filter((r) => ["animal", "in_vitro", "in_silico"].includes(r.study_design || "")).map((r) => /** @type {string} */ (r.evidence_id));
     const limited = list.filter((r) => r.limitations.length).map((r) => /** @type {string} */ (r.evidence_id));
     const all = list.map((r) => /** @type {string} */ (r.evidence_id));
     s.sections = base.map((sec) => {
       const evidence = sec.evidence.length ? sec.evidence
-        : sec.role === "historical" ? classical : sec.role === "modern" ? modern : sec.role === "mechanisms" ? (lab.length ? lab : modern)
-          : ["challenges", "appraisal"].includes(sec.role) ? (limited.length ? limited : all) : citesEvidence(sec.role) ? all : [];
+        : ["challenges", "appraisal"].includes(sec.role) ? (limited.length ? limited : all) : citesEvidence(sec.role) ? all : [];
       return { ...sec, heading: titled.get(sec.key) || sec.heading || sec.role, evidence: evidence.slice(0, SECTION_EVIDENCE), text: "", revised: 0,
-        plan: planOf(given.get(sec.key), sec.words || 0) };
+        plan: planOf(given.get(sec.key), sec.words || 0), ...(sec.role === "introduction" && s.scope?.length ? { scope: s.scope } : {}) };
     });
+    for (const m of s.matrix || []) m.assigned_sections = s.sections.filter((x) => GATED.includes(x.role) && x.evidence.includes(m.id)).map((x) => x.key);
     s.title = String(out?.title || "").trim().slice(0, 300) || s.config.topic;
     s.keywords = strings(out?.keywords, 6, 60);
   },
@@ -444,18 +480,20 @@ const RUN = {
       const sec = s.sections[i];
       const callouts = calloutsFor(fp, sec.key, s.config.language);
       if (sec.role === "methods") {
-        sec.text = String(await ask(s, d, P.methods(s.config, methodsFacts(s).prompt, callouts), `write-${sec.key}`)).trim();
+        // the flow's numbers are the page's sentence after the text (textOfSection): the model states none of them
+        const named = callouts.filter((c) => !c.startsWith(labelOf("figure", flowNumber(fp), s.config.language)));
+        sec.text = cleaned(s, await ask(s, d, P.methods(s.config, methodsFacts(s).prompt, named), `write-${sec.key}`));
       } else {
         const records = sec.evidence.map((/** @type {string} */ id) => s.evidence[id]).filter(Boolean).map(P.summary);
         const conflicts = s.conflicts.filter((c) => sec.evidence.includes(c.a) && sec.evidence.includes(c.b));
         const flow = { outline, said: saidBefore(s, i), before: i ? closing(s.sections[i - 1].text) : "", callouts };
-        sec.text = String(await ask(s, d, P.write(s.config, s.question, sec, records, conflicts, s.context, flow), `write-${sec.key}`)).trim();
+        sec.text = cleaned(s, await ask(s, d, P.write(s.config, s.question, sec, records, conflicts, s.context, flow), `write-${sec.key}`));
       }
       named(s, sec, fp);
       s.step = i + 1;
       await d.save(s);
     }
-    s.abstract = String(await ask(s, d, P.abstract(s.config, s.title, s.sections), "abstract")).trim();
+    s.abstract = String(await ask(s, d, P.abstract(s.config, s.title, s.sections.map((x) => ({ ...x, text: textOfSection(s, x) }))), "abstract")).trim();
   },
 
   async verification(s, d) {
@@ -468,7 +506,8 @@ const RUN = {
       const out = await ask(s, d, P.critic(list.slice(0, 40), ids.map((id) => P.summary(s.evidence[id]))), call);
       s.critic[sec.key] = (Array.isArray(out?.verdicts) ? out.verdicts : [])
         .filter((/** @type {any} */ v) => Number.isInteger(v?.i) && ["supported", "partial", "unsupported"].includes(v?.verdict))
-        .map((/** @type {any} */ v) => ({ i: v.i, verdict: v.verdict, reason: String(v.reason || "").slice(0, 200) }));
+        .map((/** @type {any} */ v) => ({ i: v.i, verdict: v.verdict, reason: String(v.reason || "").slice(0, 200),
+          ...(typeof v.asserts_efficacy === "boolean" ? { asserts_efficacy: v.asserts_efficacy } : {}) }));
     };
     if (s.step === 0) {
       for (const sec of s.sections) await read(sec, `critic-${sec.key}`);
@@ -476,21 +515,33 @@ const RUN = {
       await d.save(s);
     }
     let result = verify(view(s));
-    // at most two rounds of revision of what the gates flag
-    while (result.flags.length && s.rounds < Math.min(2, s.budget.revisions)) {
+    // at most two rounds of repair: the sentences the gates flag, and the sections they ask to be repaired, one call a
+    // section a round
+    while ((result.flags.length || result.repairs.length) && s.rounds < Math.min(2, s.budget.revisions)) {
       s.rounds += 1;
       try { await d.report({ call_id: `revision-${s.rounds}`, revisions: 1 }); } catch (err) {
         if (/** @type {any} */ (err)?.code === "taot_review_budget_exhausted") break;
       }
       s.spent.revisions += 1;
       const by = flagsBySection(result.flags);
+      /** @type {Map<string, import("./gates.js").Repair[]>} */
+      const tasks = new Map();
+      for (const r of result.repairs) tasks.set(r.section, [...(tasks.get(r.section) || []), r]);
       for (const sec of s.sections) {
+        halt(d);
         const wrong = by.get(sec.key);
-        if (!wrong) continue;
+        const todo = tasks.get(sec.key) || [];
+        if (!wrong && !todo.length) continue;
         const list = sentences(sec.text);
-        const asked = [...wrong].map(([index, problems]) => ({ index, sentence: list[index] || "", problems }));
-        const records = sec.evidence.map((/** @type {string} */ id) => s.evidence[id]).filter(Boolean).map(P.summary);
-        sec.text = String(await ask(s, d, P.revise(s.config, sec, sec.text, asked, records), `revise-${s.rounds}-${sec.key}`)).trim();
+        const asked = wrong ? [...wrong].map(([index, problems]) => ({ index, sentence: list[index] || "", problems })) : [];
+        // the records the section was given, and those its repairs bear on
+        const ids = [...new Set([...sec.evidence, ...todo.flatMap((t) => t.ids)])];
+        const records = ids.map((id) => s.evidence[id]).filter(Boolean).map(P.summary);
+        const revised = cleaned(s, await ask(s, d, P.revise(s.config, sec, sec.text, asked, records, todo.map((t) => t.task)), `revise-${s.rounds}-${sec.key}`));
+        // a revision that lost most of the section is no revision: the section stands, and what is wrong is withheld later
+        if (wordCount(revised) < wordCount(sec.text) * 0.5) { log(s, `${sec.key}: the revision was set aside — it lost most of the section`); continue; }
+        sec.text = revised;
+        for (const id of todo.flatMap((t) => t.ids)) if (!sec.evidence.includes(id) && citedIn(sec.text).includes(id)) sec.evidence.push(id);
         sec.revised += 1;
         await read(sec, `critic-${s.rounds}-${sec.key}`);
       }
@@ -502,44 +553,125 @@ const RUN = {
       await polishAll(s, d, read);
       s.polished = true;
       await d.save(s);
-      result = verify(view(s));
     }
-    // what is still wrong: a made-up citation taken out, every flagged sentence marked, all of it listed — paragraph by
-    // paragraph, the subheadings where they stand
-    const mark = UNVERIFIED[/** @type {keyof typeof UNVERIFIED} */ (s.config.language)] || UNVERIFIED.en;
-    const by = flagsBySection(result.flags);
-    for (const sec of s.sections) {
-      const wrong = by.get(sec.key);
-      if (!wrong) continue;
-      let index = 0;
-      const wide = /^(?:zh|zh-Hant|ja)$/.test(s.config.language);
-      sec.text = textOfBlocks(blocks(sec.text).map((b) => {
-        if (b.kind !== "paragraph") return b;
-        const list = sentencesOf(b.text).map((sentence) => {
-          const i = index++;
-          if (!wrong.has(i)) return sentence;
-          const clean = sentence.replace(/\[((?:ev_\d{6}(?:\s*[;,]\s*)?)+)\]/g, (m, inner) => {
-            const ids = inner.split(/\s*[;,]\s*/).filter((/** @type {string} */ id) => EV_ID.test(id) && s.evidence[id] && s.screening[id]?.decision === "include");
-            return ids.length ? `[${ids.join("; ")}]` : "";
-          });
-          return clean.includes(mark) ? clean : marked(clean, mark);
-        });
-        return { kind: "paragraph", text: list.join(wide ? "" : " ") };
-      }));
+    // one reading of the whole for its coherence: transitions, one name for one thing, a point said in two places
+    if (!s.coherent) {
+      await coherenceAll(s, d, read);
+      s.coherent = true;
+      await d.save(s);
     }
+    // what still fails is withheld: a sentence the gates cannot let stand leaves the text (listed for the authors), a
+    // citation of a record the screening excluded is taken out of a sentence that stands without it
+    for (let k = 0; k < 3; k++) {
+      const left = verify(view(s)).flags;
+      if (!left.length) break;
+      withhold(s, left);
+    }
+    // a record the text cites nowhere is left out of the review: the tables, the references and the text hold the same
+    const out = prune(s);
+    if (out) log(s, `${out} included record(s) cited nowhere: left out of the review (not synthesized)`);
+    // a section the withholding emptied is no section
+    const empty = s.sections.filter((x) => x.role !== "methods" && !String(x.text || "").trim());
+    for (const x of empty) issue(s, "R9", `"${x.heading}": every sentence of it was withheld — the section is left out`);
+    s.sections = s.sections.filter((x) => !empty.includes(x));
     const fp = figurePlan(s, DATABASES);
     for (const sec of s.sections) named(s, sec, fp);
-    for (const f of result.flags) issue(s, f.gate, `${s.sections.find((x) => x.key === f.section)?.heading || f.section}: "${f.sentence.slice(0, 160)}" — ${f.why}`, "fail");
-    const final = verify(view(s));
-    s.gates = final.gates;
-    s.flags = final.flags;
-    for (const [g, r] of Object.entries(final.gates)) if (r.status === "warn") for (const p of r.problems.slice(0, 10)) issue(s, g, p);
+    finish(s);
   },
 
   async assembly(s) {
+    // the release gate: what is not the review's own leaves the text; a manuscript still holding it is not exported
+    s.release = releaseOf(s);
+    if (!s.release.ok) {
+      for (const sec of s.sections) {
+        const leaks = leaksIn(sec.key, resolvedForCheck(sec.text, (id) => Boolean(s.evidence[id])));
+        if (!leaks.length) continue;
+        /** @type {import("./gates.js").Flag[]} */
+        const flags = sentences(sec.text).flatMap((sentence, index) => leaksIn(sec.key, resolvedForCheck(sentence, (id) => Boolean(s.evidence[id])))
+          .map((l) => ({ gate: "release", section: sec.key, index, sentence, why: `holds ${l.kind}: "${l.excerpt.slice(0, 60)}"` })));
+        withhold(s, flags);
+      }
+      if (leaksIn("abstract", s.abstract).length) {
+        s.abstract = sentencesOf(s.abstract).filter((x) => !leaksIn("abstract", x).length).join(/^(?:zh|zh-Hant|ja)$/.test(s.config.language) ? "" : " ");
+      }
+      if (leaksIn("title", s.title).length) s.title = s.config.topic;
+      s.keywords = s.keywords.filter((k) => !leaksIn("keywords", k).length);
+      finish(s);
+      s.release = releaseOf(s);
+    }
+    for (const l of s.release.leaks) issue(s, "release", `${l.where}: holds ${l.kind} — "${l.excerpt}"`, "fail");
     s.status = "succeeded";
   },
 };
+
+/** The modern searches of the protocol not yet run, one a step.  @param {ReviewState} s @param {Deps} d @param {string} stamp */
+async function searchModern(s, d, stamp) {
+  const p = s.protocol;
+  while (s.step < p.queries.length) {
+    halt(d);
+    const q = p.queries[s.step];
+    const call = `search-${s.step}`;
+    try {
+      const out = await d.literature({ call_id: call, action: "search", source: q.source, query: q.query, limit: q.limit, from: p.years.from, to: p.years.to });
+      const records = Array.isArray(out?.records) ? out.records : [];
+      s.found.push(...records);
+      if (out?.spent) Object.assign(s.spent, { tool_calls: out.spent.tool_calls, candidates: out.spent.candidates, fulltexts: out.spent.fulltexts });
+      s.searches.push({ call_id: call, source: q.source, query: q.query, status: "ok", count: records.length, at: stamp });
+    } catch (err) {
+      const e = /** @type {any} */ (err);
+      s.searches.push({ call_id: call, source: q.source, query: q.query, status: e?.code || "failed", count: 0, at: stamp });
+      if (e?.code === "taot_review_budget_exhausted" || e?.code === "taot_review_window_closed" || e?.code === "taot_review_ended") {
+        issue(s, "R1", `searching stopped: ${e.code}`);
+        s.step = p.queries.length;
+        p.relaxed = p.relaxed ?? false;
+        break;
+      }
+      issue(s, "R1", `${q.source} did not answer the search "${q.query.slice(0, 80)}"`);
+    }
+    s.step += 1;
+    await d.save(s);
+  }
+}
+
+/**
+ * Simpler searches, when the protocol's found next to nothing: the concepts' plain names (no fields, no operators) in
+ * the two broadest sources, and in Chinese where the concept has a Chinese name — within the candidates left.
+ * @param {ReviewState} s
+ */
+function relaxedQueries(s) {
+  const concepts = (s.question?.concepts || []).slice(0, 3);
+  const plain = concepts.map((/** @type {any} */ c) => c.term).filter(Boolean).join(" ").slice(0, 200);
+  const chinese = concepts.map((/** @type {any} */ c) => c.chinese).filter(Boolean).join(" ").slice(0, 60);
+  const left = s.budget.candidates - s.spent.candidates - chaseReserve(s);
+  const tried = new Set(s.protocol.queries.map((/** @type {any} */ q) => `${q.source}|${q.query.toLowerCase()}`));
+  return [{ source: "europepmc", query: plain }, { source: "openalex", query: plain }, ...(chinese ? [{ source: "openalex", query: chinese }] : [])]
+    .filter((q) => q.query.length >= 2 && !tried.has(`${q.source}|${q.query.toLowerCase()}`))
+    .slice(0, Math.max(0, Math.floor(left / 25))).map((q) => ({ ...q, limit: 25 }));
+}
+
+/** The classical searches, through the runtime, one a step after the modern ones.  @param {ReviewState} s @param {Deps} d @param {string} stamp */
+async function searchClassical(s, d, stamp) {
+  const p = s.protocol;
+  const total = (/** @type {ReviewState} */ x) => x.spent.tool_calls + x.spent.local_tools;
+  for (let j = s.step - p.queries.length; j < p.classical_queries.length; j++) {
+    halt(d);
+    if (total(s) >= s.budget.tool_calls) { issue(s, "R1", "the tool budget is spent: classical searches stopped"); break; }
+    const term = p.classical_queries[j];
+    s.spent.local_tools += 1;
+    try {
+      const out = await d.tool("classics.search", { query: term, k: 10 });
+      const hits = Array.isArray(out?.hits) ? out.hits : Array.isArray(out?.result?.hits) ? out.result.hits : [];
+      const records = hits.map((/** @type {any} */ h) => fromPassage(h, stamp, term)).filter(Boolean);
+      s.found.push(...records.map((/** @type {any} */ r) => ({ ...r, classical: true })));
+      s.searches.push({ call_id: `classics-${j}`, source: "corpus", query: term, status: "ok", count: records.length, at: stamp });
+    } catch {
+      s.searches.push({ call_id: `classics-${j}`, source: "corpus", query: term, status: "failed", count: 0, at: stamp });
+      issue(s, "R1", `the classics could not be searched for "${term}"`);
+    }
+    s.step = p.queries.length + j + 1;
+    await d.save(s);
+  }
+}
 
 /** The figures and tables a section introduces, as its text should name them: "Figure 1 (the flow …)".
  * @param {{ figures: any[], tables: any[] }} fp @param {string} key @param {string} lang */
@@ -553,10 +685,146 @@ function named(s, sec, fp) {
   const lang = s.config.language;
   const wide = /^(?:zh|zh-Hant|ja)$/.test(lang);
   for (const x of [...fp.figures, ...fp.tables]) {
-    if (x.after !== sec.key || !String(sec.text || "").trim() || names(sec.text, x.kind, x.n, lang)) continue;
+    if (x.after !== sec.key || !String(sec.text || "").trim() || names(textOfSection(s, sec), x.kind, x.n, lang)) continue;
     sec.text = `${String(sec.text).trimEnd()}${wide ? "" : " "}${sentenceFor(x, lang)}`;
     log(s, `${sec.key}: ${labelOf(x.kind, x.n, lang)} named by a sentence of its own`);
   }
+}
+
+/** The flow figure's number (1 when there is none yet).  @param {{ figures: any[] }} fp */
+const flowNumber = (fp) => fp.figures.find((f) => f.id === "flow")?.n || 1;
+
+/**
+ * A section's text as the manuscript has it: the methods followed by the flow's numbers, a sentence the page writes
+ * from the search log (figures.js, prismaSentence) — never the model, so that the methods, the flow diagram and the
+ * tables state one set of numbers.  @param {ReviewState} s @param {{ role: string, text: string }} x
+ */
+export function textOfSection(s, x) {
+  if (x.role !== "methods" || !s.searches.length || !s.order.length) return x.text;
+  const fp = figurePlan(s, DATABASES);
+  const sentence = prismaSentence(flowOf(s, DATABASES), s.config.language, labelOf("figure", flowNumber(fp), s.config.language));
+  return `${String(x.text || "").trimEnd()}\n\n${sentence}`.trim();
+}
+
+/** A model's section as the review keeps it: trimmed, its citation anchors in the review's one form (release.js).
+ * @param {ReviewState} s @param {unknown} text */
+const cleaned = (s, text) => anchors(String(text ?? "").trim(), (id) => Boolean(s.evidence[id]));
+
+/** The record ids of a sentence that the review included.  @param {ReviewState} s @param {string} sentence */
+const keepIncluded = (s, sentence) => sentence.replace(/\[((?:ev_\d{6}(?:\s*[;,]\s*)?)+)\]/g, (_m, inner) => {
+  const ids = inner.split(/\s*[;,]\s*/).filter((/** @type {string} */ id) => EV_ID.test(id) && s.evidence[id] && s.screening[id]?.decision === "include");
+  return ids.length ? `[${ids.join("; ")}]` : "";
+}).replace(/\s+([.,;:!?。，；：！？])/g, "$1");
+
+/**
+ * The sentences the gates still flag taken out of the text and listed (s.withheld) — never marked in it.  A sentence
+ * whose only fault is citing a record the screening excluded keeps its other citations, and stands if it has one.  The
+ * independent reading's verdicts follow their sentences to their new places; a subheading left with nothing under it
+ * goes too.  @param {ReviewState} s @param {import("./gates.js").Flag[]} flags @returns {number} the sentences withheld
+ */
+export function withhold(s, flags) {
+  const by = flagsBySection(flags);
+  const wide = /^(?:zh|zh-Hant|ja)$/.test(s.config.language);
+  s.withheld ||= [];
+  let n = 0;
+  for (const sec of s.sections) {
+    const wrong = by.get(sec.key);
+    if (!wrong) continue;
+    let index = 0;
+    let next = 0;
+    /** @type {Map<number, number>} */
+    const moved = new Map();
+    const out = blocks(sec.text).map((b) => {
+      if (b.kind !== "paragraph") return b;
+      const list = sentencesOf(b.text).flatMap((sentence) => {
+        const i = index++;
+        const problems = wrong.get(i);
+        if (!problems) { moved.set(i, next++); return [sentence]; }
+        if (problems.every((p) => p.startsWith("R2:") && p.includes("which the screening excluded"))) {
+          const clean = keepIncluded(s, sentence);
+          if (citedIn(clean).length) { moved.set(i, next++); return [clean]; }
+        }
+        s.withheld?.push({ section: sec.key, heading: sec.heading, sentence, why: problems });
+        issue(s, problems[0]?.split(":")[0] || "R9", `withheld from "${sec.heading}": "${sentence.replace(ANCHOR, "").trim().slice(0, 160)}" — ${problems.join("; ")}`, "warn", "withheld");
+        n++;
+        return [];
+      });
+      return { kind: "paragraph", text: list.join(wide ? "" : " ") };
+    }).filter((b) => b.text.trim());
+    // a subheading with nothing under it, before the next one or at the end
+    const kept = out.filter((b, k) => b.kind !== "heading" || out.slice(k + 1).find((x) => x.kind === "paragraph" || x.kind === "heading")?.kind === "paragraph");
+    sec.text = textOfBlocks(kept);
+    s.critic[sec.key] = (s.critic[sec.key] || []).filter((x) => moved.has(x.i)).map((x) => ({ ...x, i: /** @type {number} */ (moved.get(x.i)) }));
+  }
+  if (n) log(s, `${n} sentence(s) withheld from the text: the verification could not let them stand`);
+  return n;
+}
+
+/** The included records the text cites nowhere, left out of the review: what the tables list, the references hold
+ * and the text cites are one set (R_table_sync).  @param {ReviewState} s @returns {number} */
+export function prune(s) {
+  const cited = new Set(s.sections.flatMap((x) => citedIn(x.text)));
+  let n = 0;
+  for (const id of s.order) {
+    if (s.screening[id]?.decision !== "include" || cited.has(id)) continue;
+    s.screening[id] = { decision: "exclude", reason: "not synthesized: cited in no section of the review", by: "coverage" };
+    n++;
+  }
+  if (n) s.conflicts = s.conflicts.filter((c) => s.screening[c.a]?.decision === "include" && s.screening[c.b]?.decision === "include");
+  return n;
+}
+
+/** The gates read once more, and what they leave listed anew.  @param {ReviewState} s */
+function finish(s) {
+  const final = verify(view(s));
+  s.gates = final.gates;
+  s.flags = final.flags;
+  s.issues = s.issues.filter((i) => i.from !== "gates");
+  for (const f of final.flags) issue(s, f.gate, `${s.sections.find((x) => x.key === f.section)?.heading || f.section}: "${f.sentence.slice(0, 160)}" — ${f.why}`, "fail", "gates");
+  for (const [g, r] of Object.entries(final.gates)) {
+    if (g === "R10" || r.status === "pass") continue;
+    for (const p of r.problems.slice(0, 10)) issue(s, g, p, r.status === "fail" ? "fail" : "warn", "gates");
+  }
+}
+
+/**
+ * The release gate over the review as its reader will read it: the title, the abstract, the keywords, each section
+ * (its anchors of the review's records standing for their numbers), the tables' cells and the references.
+ * @param {ReviewState} s @returns {{ ok: boolean, leaks: import("./release.js").Leak[] }}
+ */
+export function releaseOf(s) {
+  const known = (/** @type {string} */ id) => Boolean(s.evidence[id]);
+  const cited = [...new Set(s.sections.flatMap((x) => citedIn(x.text)))].filter(known);
+  const fp = figurePlan(s, DATABASES);
+  const parts = [{ where: "title", text: s.title }, { where: "abstract", text: s.abstract }, { where: "keywords", text: s.keywords.join("; ") },
+    ...s.sections.map((x) => ({ where: x.key, text: resolvedForCheck(textOfSection(s, x), known) })),
+    ...fp.tables.map((t) => ({ where: t.id, text: t.rows.map((r) => r.slice(1).join(" | ")).join("\n") })),
+    ...cited.map((id) => ({ where: `reference ${id}`, text: reference(s.evidence[id], s.config.style) }))];
+  const leaks = parts.flatMap((p) => leaksIn(p.where, p.text));
+  return { ok: leaks.length === 0, leaks: leaks.slice(0, 40) };
+}
+
+/**
+ * A review written before sentences were withheld (they were marked, [unverified] and its like): each marked sentence
+ * taken out and listed, as a review now does — the same text otherwise.  @param {ReviewState} s @returns {number} the sentences withheld
+ */
+export function upgrade(s) {
+  s.withheld ||= [];
+  if (!("release" in s)) s.release = null;
+  const marks = Object.values(UNVERIFIED);
+  /** @type {import("./gates.js").Flag[]} */
+  const flags = [];
+  for (const sec of s.sections || []) sentences(sec.text).forEach((sentence, index) => {
+    if (marks.some((m) => sentence.includes(m))) flags.push({ gate: "R9", section: sec.key, index, sentence, why: "marked unverified in an earlier version" });
+  });
+  if (!flags.length) return 0;
+  const n = withhold(s, flags);
+  if (s.status === "succeeded") {
+    s.issues = s.issues.filter((i) => i.gate === "R1" || i.gate === "R4" || i.from === "withheld");
+    finish(s);
+    s.release = releaseOf(s);
+  }
+  return n;
 }
 
 /** The last paragraph of a section, for the next to carry on from.  @param {string} text */
@@ -643,6 +911,66 @@ async function polishAll(s, d, read) {
   }
 }
 
+/**
+ * The reading of the whole for its coherence (prompts.js, coherence): its edits applied where each keeps what its
+ * sentence says — a revision its citations and numbers, a cut no record the review cites nowhere else — and each
+ * section edited read again by the independent reading, its edits set aside if the verification finds more wrong.
+ * @param {ReviewState} s @param {Deps} d @param {(sec: any, call: string) => Promise<void>} read
+ */
+async function coherenceAll(s, d, read) {
+  const body = s.sections.filter((x) => x.role !== "methods" && String(x.text || "").trim());
+  if (body.length < 2) return;
+  const a = P.coherence(s.config, s.title, body.map((x) => ({ key: x.key, heading: x.heading, text: x.text })));
+  const need = Math.ceil((a.system.length + a.user.length) / 3) + 6000;
+  if (!room(s, need, a.maxTokens + 1500)) { issue(s, "R9", "the reading of the whole for its coherence was not done: too little of the token budget is left"); return; }
+  const out = await ask(s, d, a, "coherence");
+  const edits = Array.isArray(out?.edits) ? out.edits.slice(0, 12) : [];
+  const flagged = verify(view(s)).flags;
+  const was = new Map(s.sections.map((x) => [x.key, flagged.filter((f) => f.section === x.key).length]));
+  /** @type {Map<string, { text: string, critic: any }>} */
+  const before = new Map();
+  for (const e of edits) {
+    const sec = s.sections.find((x) => x.key === String(e?.section || ""));
+    const find = String(e?.find || "").trim();
+    const replace = cleaned(s, e?.replace);
+    if (!sec || sec.role === "methods" || find.length < 8 || sec.text.split(find).length !== 2) continue;
+    if (replace) {
+      if ([...citedIn(find)].sort().join() !== [...citedIn(replace)].sort().join()) continue;
+      if ([...new Set(numbersIn(find))].sort().join() !== [...new Set(numbersIn(replace))].sort().join()) continue;
+    } else {
+      const elsewhere = new Set(s.sections.flatMap((x) => citedIn(x === sec ? x.text.replace(find, "") : x.text)));
+      if (citedIn(find).some((id) => !elsewhere.has(id))) continue;
+    }
+    if (!before.has(sec.key)) before.set(sec.key, { text: sec.text, critic: s.critic[sec.key] });
+    sec.text = textOfBlocks(blocks(sec.text.replace(find, () => replace)));  // as written: a "$" in it is no pattern
+    log(s, `${sec.key}: ${replace ? "revised" : "cut"} for coherence — ${String(e?.why || "").slice(0, 120)}`);
+  }
+  for (const [key, old] of before) {
+    const sec = s.sections.find((x) => x.key === key);
+    await read(sec, `critic-coherence-${key}`);
+    const now = verify(view(s)).flags.filter((f) => f.section === key).length;
+    if (now > (was.get(key) || 0)) {
+      sec.text = old.text;
+      s.critic[key] = old.critic;
+      log(s, `${key}: the coherence edits were set aside — the verification found more wrong in them`);
+    }
+  }
+}
+
+/** A classical passage's sections, guessed from its words when the integration gave none: a formula or a treatment
+ * (汤, 散, 主之 …) the therapeutics; a name and what it is (名曰, 谓之, 之为病 …) the nosology; a cause (因, 所致, 邪 …)
+ * the pathogenesis; else the first historical section.  @param {Evidence} r @param {string[]} roles */
+function guessRoles(r, roles) {
+  const t = String(r.abstract || "");
+  /** @type {string[]} */
+  const out = [];
+  if (roles.includes("therapeutics") && /(?:汤|湯|散|丸|饮|飲|膏|丹|主之|治之|治以|方)/.test(t)) out.push("therapeutics");
+  if (roles.includes("nosology") && /(?:名曰|名为|名為|谓之|謂之|之为病|之為病|病名|者，名)/.test(t)) out.push("nosology");
+  if (roles.includes("pathogenesis") && /(?:因|所致|所生|邪|虚|虛|病机|病機|由于|由於)/.test(t)) out.push("pathogenesis");
+  if (!out.length) { const first = roles.find((x) => CHRONOLOGICAL.includes(x)) || roles[0]; if (first) out.push(first); }
+  return out.slice(0, 2);
+}
+
 /** What the citation searching may bring back, set aside from the databases' searches.  @param {ReviewState} s */
 const chaseReserve = (s) => (looksIn(s.config.scope).modern ? Math.min(CHASE_MOST * 2, Math.floor(s.budget.candidates * 0.2)) : 0);
 
@@ -676,7 +1004,8 @@ async function screenOpen(s, d) {
       const x = decisions.find((/** @type {any} */ y) => y?.id === r.evidence_id);
       const reason = String(x?.reason || "").trim().slice(0, 200);
       s.screening[/** @type {string} */ (r.evidence_id)] = x && typeof x.include === "boolean"
-        ? { decision: x.include ? "include" : "exclude", reason: reason || (x.include ? "meets the inclusion criteria" : "does not meet the inclusion criteria"), by: "model" }
+        ? { decision: x.include ? "include" : "exclude", reason: reason || (x.include ? "meets the inclusion criteria" : "does not meet the inclusion criteria"),
+          by: !x.include && x.category === "off_topic" ? "relevance" : "model" }
         : { decision: "exclude", reason: "not screened (no decision was given)", by: "rule" };
     }
     s.step += 1;
@@ -738,13 +1067,6 @@ async function chase(s, d) {
   log(s, `citation searching: ${found.length} records found from ${seeds.length} included, ${unique.length - before.length} new`);
 }
 
-/** A sentence marked as unverified, the mark inside it: before its last stop (and after its citations).
- * @param {string} sentence @param {string} mark */
-export function marked(sentence, mark) {
-  const m = /^([\s\S]*?)([.!?。！？]+)(\s*\[(?:ev_\d{6}(?:\s*[;,]\s*)?)+\])?\s*$/.exec(sentence);
-  return m ? `${m[1].trimEnd()}${m[3] ? ` ${m[3].trim()}` : ""} ${mark}${m[2]}` : `${sentence} ${mark}`;
-}
-
 /** Stopped (the page closed, the person stopped it): taken up later where it is.  @param {Deps} d */
 function halt(d) {
   if (d.signal?.aborted) throw new DOMException("stopped", "AbortError");
@@ -760,28 +1082,32 @@ function chunks(list, n) {
 /** What a record's checks read it in: its full text when it was read, else its abstract.  @param {Evidence & { full_text?: string }} r */
 export const sourceText = (r) => [r.abstract || "", r.full_text || ""].filter(Boolean).join("\n\n");
 
-/** The search log as the methods state it: the prompt's facts, and their numbers for the gate (R6).  @param {ReviewState} s */
+/**
+ * The search log as the methods state it: the prompt's facts (what was searched, where, how and when — no counts of
+ * records: the page states those, one sentence after the model's text, from the flow), and every number the methods
+ * may state, for the gate (R6).  @param {ReviewState} s
+ */
 export function methodsFacts(s) {
   const modern = s.searches.filter((x) => x.source !== "corpus" && x.kind !== "citations");
   const citing = s.searches.filter((x) => x.kind === "citations");
   const classical = s.searches.filter((x) => x.source === "corpus");
-  const excluded = Object.values(s.screening).filter((x) => x.decision === "exclude").length;
+  const flow = flowOf(s, DATABASES);
   const fulltexts = Object.values(s.evidence).filter((r) => r.full_text_access && r.source_type !== "classical_text").length;
   const prompt = {
     databases: [...new Set(modern.map((x) => DATABASES[/** @type {keyof typeof DATABASES} */ (x.source)] || x.source))],
-    searches: modern.map((x) => ({ database: DATABASES[/** @type {keyof typeof DATABASES} */ (x.source)] || x.source, query: x.query, records: x.count, status: x.status })),
-    classical_corpus_searches: classical.map((x) => ({ term: x.query, passages: x.count })), searched_on: (modern[0]?.at || classical[0]?.at || "").slice(0, 10),
-    records_found: modern.reduce((a, x) => a + x.count, 0), classical_passages_found: classical.reduce((a, x) => a + x.count, 0),
+    searches: modern.map((x) => ({ database: DATABASES[/** @type {keyof typeof DATABASES} */ (x.source)] || x.source, query: x.query, status: x.status })),
+    classical_corpus_searches: classical.map((x) => ({ term: x.query })), searched_on: (modern[0]?.at || classical[0]?.at || "").slice(0, 10),
     citation_searching: citing.map((x) => ({ direction: x.call_id === "cite-backward" ? "backward: the references of the included records" : "forward: the works citing them",
-      records: x.count, status: x.status })),
-    records_from_citation_searching: citing.reduce((a, x) => a + x.count, 0),
-    after_deduplication: s.order.length, excluded_at_screening: excluded, included: included(s).length, full_texts_read: fulltexts,
+      status: x.status })),
+    full_texts: fulltexts ? "the open full texts of included studies were read where available" : "titles and abstracts",
     years: s.protocol?.years || {}, inclusion: s.protocol?.inclusion || [], exclusion: s.protocol?.exclusion || [],
+    ...(s.scope?.length ? { scope_boundary: s.scope } : {}),
   };
+  const records_found = flow.databases.reduce((a, x) => a + x.n, 0);
   /** @type {Record<string, number>} */
-  const facts = { records_found: prompt.records_found, classical_passages_found: prompt.classical_passages_found, after_deduplication: prompt.after_deduplication,
-    excluded_at_screening: excluded, included: prompt.included, full_texts_read: fulltexts, databases: prompt.databases.length,
-    records_from_citation_searching: prompt.records_from_citation_searching };
+  const facts = { records_found, classical_passages_found: flow.classical, after_deduplication: flow.screened, identified: flow.identified,
+    duplicates: flow.duplicates, screened: flow.screened, excluded_at_screening: flow.excluded, included: flow.included, full_texts_read: fulltexts,
+    databases: prompt.databases.length, searches: modern.length, records_from_citation_searching: flow.citations };
   citing.forEach((x, i) => { facts[`citations_${i}`] = x.count; });
   modern.forEach((x, i) => { facts[`search_${i}`] = x.count; });
   if (prompt.years.from) facts.from = prompt.years.from;
@@ -794,12 +1120,9 @@ export function methodsFacts(s) {
  * @param {ReviewState} s @param {string[]} [edited] the keys of the sections edited */
 export function reverify(s, edited = []) {
   for (const key of edited) delete s.critic[key];
-  const result = verify(view(s));
-  s.gates = result.gates;
-  s.flags = result.flags;
-  s.issues = s.issues.filter((i) => i.gate === "R1" || i.gate === "R4");
-  for (const f of result.flags) issue(s, f.gate, `${s.sections.find((x) => x.key === f.section)?.heading || f.section}: "${f.sentence.slice(0, 160)}" — ${f.why}`, "fail");
-  for (const [g, r] of Object.entries(result.gates)) if (r.status === "warn") for (const p of r.problems.slice(0, 10)) issue(s, g, p);
+  s.issues = s.issues.filter((i) => i.gate === "R1" || i.gate === "R4" || i.from === "withheld");
+  finish(s);
+  s.release = releaseOf(s);
   return s;
 }
 
@@ -808,9 +1131,10 @@ export function view(s) {
   return {
     config: s.config, question: s.question, protocol: s.protocol, searches: s.searches,
     evidence: new Map(Object.entries(s.evidence)), screening: new Map(Object.entries(s.screening)), conflicts: s.conflicts,
-    sections: s.sections.map((x) => ({ key: x.key, role: x.role, heading: x.heading, text: x.text })), abstract: s.abstract,
+    sections: s.sections.map((x) => ({ key: x.key, role: x.role, heading: x.heading, text: textOfSection(s, x), evidence: x.evidence || [] })), abstract: s.abstract,
     critic: new Map(Object.entries(s.critic)), methods: { facts: methodsFacts(s).facts }, budgetWords: s.budget.words,
     figures: (({ figures, tables }) => [...figures, ...tables].map((x) => ({ kind: x.kind, n: x.n })))(s.sections.some((x) => x.text) ? figurePlan(s, DATABASES) : { figures: [], tables: [] }),
+    flow: s.order.length ? flowOf(s, DATABASES) : undefined,
   };
 }
 

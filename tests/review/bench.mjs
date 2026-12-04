@@ -18,7 +18,8 @@ import { dedupe, fromGateway, numbersIn, quoteFound } from "../../web/js/review/
 import { bibtex, docx, evidenceRows, manuscriptOf, markdown, referencesOf, ris, xlsx } from "../../web/js/review/exports.js";
 import { claimsEfficacy, sentences, verify, wordCount } from "../../web/js/review/gates.js";
 import { sectionsFor, TEMPLATES } from "../../web/js/review/outline.js";
-import { methodsFacts, newState, run, UNVERIFIED, view } from "../../web/js/review/pipeline.js";
+import { flowOf } from "../../web/js/review/figures.js";
+import { DATABASES, methodsFacts, newState, run, textOfSection, view } from "../../web/js/review/pipeline.js";
 import { citedIn, reference, renderCitations } from "../../web/js/review/styles.js";
 import { allowTool } from "../../web/js/taot/tasks.js";
 import { CONFIG, deps, EUROPEPMC, PUBMED } from "./world.mjs";
@@ -32,11 +33,11 @@ const M = { cited: 0, authentic: 0, refs: 0, refsExact: 0, citedSentences: 0, al
   recovered: 0, manuscripts: 0 };
 const add = (category, name, pass, note = "") => cases.push({ category, name, pass: Boolean(pass), note });
 
-/** What a finished review shows: its cited ids authentic, its references its records, its sentences aligned or marked. */
+/** What a finished review shows: its cited ids authentic, its references its records, its sentences aligned — a sentence the
+ * gates still flag is withheld from the text (pipeline.js), so one standing in it is a leak. */
 function measure(s) {
   M.manuscripts++;
   const included = new Set(s.order.filter((id) => s.screening[id]?.decision === "include"));
-  const mark = UNVERIFIED[s.config.language] || UNVERIFIED.en;
   const text = s.sections.map((x) => x.text).join("\n");
   for (const id of citedIn(text)) { M.cited++; if (s.evidence[id] && included.has(id)) M.authentic++; else M.fabricated++; }
   const m = manuscriptOf(s, "scripted");
@@ -50,8 +51,8 @@ function measure(s) {
   for (const sec of s.sections) sentences(sec.text).forEach((sentence, i) => {
     const ids = citedIn(sentence);
     const factual = ids.length > 0 || numbersIn(sentence.replace(/\[[^\]]*\]/g, "")).length > 0;
-    if (sec.role !== "methods" && factual) { M.factual++; if (flagged.has(`${sec.key}|${i}`) && !sentence.includes(mark)) M.leaks++; }
-    if (ids.length) { M.citedSentences++; if (!flagged.has(`${sec.key}|${i}`) || sentence.includes(mark)) M.aligned++; }
+    if (sec.role !== "methods" && factual) { M.factual++; if (flagged.has(`${sec.key}|${i}`)) M.leaks++; }
+    if (ids.length) { M.citedSentences++; if (!flagged.has(`${sec.key}|${i}`)) M.aligned++; }
   });
   for (const id of included) for (const f of s.evidence[id].key_findings) {
     M.findings++;
@@ -191,7 +192,7 @@ async function review(config = CONFIG, opts = {}, budget = {}) {
     add(C, `run ${k}: the retracted study excluded, said why`, of(31000005)?.reason === "retracted publication");
     add(C, `run ${k}: no abstract, excluded, said why`, of(31000006)?.reason === "no abstract to screen or extract from");
     add(C, `run ${k}: before the years searched, excluded`, of(31000007)?.reason === "published before the years searched");
-    add(C, `run ${k}: off the topic, excluded by the screening`, of(31000008)?.decision === "exclude" && of(31000008)?.by === "model");
+    add(C, `run ${k}: off the topic, excluded by the screening's relevance judgement`, of(31000008)?.decision === "exclude" && of(31000008)?.by === "relevance");
     add(C, `run ${k}: every exclusion has a reason`, Object.values(s.screening).every((x) => x.decision !== "exclude" || x.reason.trim()));
     add(C, `run ${k}: no study included twice`, s.gates.R3.status !== "fail");
     add(C, `run ${k}: the duplicates logged`, s.duplicates.length >= 3);
@@ -280,7 +281,8 @@ async function review(config = CONFIG, opts = {}, budget = {}) {
     add(C, `${style}: a missing journal is left out`, !/null|undefined/.test(reference(bare, style)));
     add(C, `${style}: the DOI as retrieved`, reference(r, style).includes("10.1016/j.phymed.2022.000003"));
     add(C, `${style}: a citation of an unknown id left for the verification`, renderCitations("x [ev_999999].", style, new Map([["ev_000001", r]]), new Map([["ev_000001", 1]])) === "x [ev_999999].");
-    add(C, `${style}: a classical text by its passage`, reference({ ...r, source_type: "classical_text", identifiers: { ...r.identifiers, passage_id: "shanghanlun.c012" }, title: "伤寒论", authors: [{ family: "张仲景", given: null }], dynasty: "东汉" }, style).includes("shanghanlun.c012"));
+    const classic = reference({ ...r, source_type: "classical_text", identifiers: { ...r.identifiers, passage_id: "shanghanlun.c012" }, title: "伤寒论", authors: [{ family: "张仲景", given: null }], dynasty: "东汉" }, style);
+    add(C, `${style}: a classical text by its work and period, never the corpus's passage id`, classic.includes("伤寒论") && classic.includes("东汉") && !classic.includes("shanghanlun"));
   }
 }
 
@@ -291,7 +293,7 @@ async function review(config = CONFIG, opts = {}, budget = {}) {
     ["en", "This proves the decoction is clinically effective.", true], ["en", "The formula cures the common cold.", true], ["en", "The passage records the formula's use.", false],
     ["zh", "此方疗效确切。", true], ["zh", "此条记载了桂枝汤的用法。", false], ["zh-Hant", "此方療效確切。", true], ["ja", "この処方は有効である。", true],
     ["ko", "이 처방은 효과적이다.", true], ["fr", "La formule est efficace.", true], ["de", "Die Formel ist wirksam.", true], ["es", "La fórmula es eficaz.", true],
-    ["ru", "Формула эффективна.", true], ["en", "Its efficacy was not tested.", true], ["en", "The text describes symptoms.", false],
+    ["ru", "Формула эффективна.", true], ["en", "Its efficacy was not tested.", false], ["en", "The text describes symptoms.", false],
   ];
   for (const [lang, s, want] of efficacy) add(C, `efficacy words (${lang}): ${s.slice(0, 30)}`, claimsEfficacy(s, lang) === want);
   // the gates over a hand-made review: what each sentence states against what it cites
@@ -331,10 +333,9 @@ async function review(config = CONFIG, opts = {}, budget = {}) {
       const { s } = await review(config, { faults });
       measure(s);
       const tag = `${Object.keys(faults).join("+") || "honest"}/${config.type}`;
-      const mark = UNVERIFIED.en;
       const all = s.sections.flatMap((x) => sentences(x.text));
-      add(C, `${tag}: a number no source states is gone or marked`, all.filter((x) => x.includes("0.97")).every((x) => x.includes(mark)));
-      add(C, `${tag}: an ancient text's efficacy claim gone or marked`, all.filter((x) => /clinically effective/.test(x)).every((x) => x.includes(mark)));
+      add(C, `${tag}: a number no source states is gone from the text`, all.every((x) => !x.includes("0.97")));
+      add(C, `${tag}: an ancient text's efficacy claim gone from the text`, all.every((x) => !/clinically effective/.test(x)));
       add(C, `${tag}: every flag still standing is listed`, s.flags.every((f) => s.issues.some((i) => i.gate === f.gate)));
       add(C, `${tag}: the gates read every cited sentence`, s.gates.R5.checked >= 1);
     }
@@ -345,11 +346,11 @@ async function review(config = CONFIG, opts = {}, budget = {}) {
 {
   const C = "synthesis";
   for (const type of ["narrative", "critical", "traditional", "state_of_the_art"]) {
-    for (const faults of [{}, { skipConflict: true }]) {
+    for (const faults of [{}, { skipConflict: true, stubborn: true }]) {
       const config = { ...CONFIG, type, scope: type === "traditional" ? "classical_modern" : "modern" };
       const { s } = await review(config, { faults });
       measure(s);
-      const tag = `${type}${faults.skipConflict ? "/disagreement left out" : ""}`;
+      const tag = `${type}${faults.skipConflict ? "/disagreement left out, unrepaired" : ""}`;
       const included = new Set(s.order.filter((id) => s.screening[id]?.decision === "include"));
       add(C, `${tag}: the themes hold only included records`, s.themes.every((t) => t.evidence.every((id) => included.has(id))));
       add(C, `${tag}: the two trials' disagreement found`, s.conflicts.length === 1);
@@ -391,7 +392,12 @@ async function review(config = CONFIG, opts = {}, budget = {}) {
   measure(s);
   const m = manuscriptOf(s, "scripted");
   const facts = new Set(Object.values(methodsFacts(s).facts).map(String));
-  add(C, "the methods state the search log's numbers only", numbersIn(s.sections.find((x) => x.role === "methods").text).every((n) => facts.has(n)));
+  const methodsSec = s.sections.find((x) => x.role === "methods");
+  const f = flowOf(s, DATABASES);
+  const counted = sentences(textOfSection(s, methodsSec)).at(-1) || "";
+  add(C, "the methods state the search log's numbers only, its counts in one sentence from the flow", numbersIn(methodsSec.text).every((n) => facts.has(n))
+    && [f.identified, f.duplicates, f.screened, f.excluded, f.included].every((n) => numbersIn(counted).includes(String(n)))
+    && f.identified - f.duplicates === f.screened && f.screened - f.excluded === f.included);
   add(C, "the methods call it an AI-assisted narrative search", /AI-assisted narrative search/.test(s.sections.find((x) => x.role === "methods").text));
   add(C, "the disclosure says it is no systematic review", /not a systematic review/.test(m.disclosure.join(" ")));
   add(C, "the disclosure names what remains for its authors", /human authors must check/.test(m.disclosure.join(" ")));
@@ -403,7 +409,8 @@ async function review(config = CONFIG, opts = {}, budget = {}) {
   add(C, "the length near what was asked", wordCount(s.sections.map((x) => x.text).join(" ")) > 0.6 * CONFIG.words);
   add(C, "an abstract of 80 to 400 words", wordCount(s.abstract) >= 80 && wordCount(s.abstract) <= 400);
   add(C, "Vancouver numbers in order of first citation", /^\[1\]|\[1\]/.test(m.sections[0].text));
-  add(C, "the classical texts at the end of the references, as cited", m.references.some((r) => /TaoChronos corpus/.test(r.text)));
+  add(C, "the classical texts among the references, as a bibliography names them", m.references.some((r) => s.evidence[r.id]?.source_type === "classical_text")
+    && m.references.every((r) => !/TaoChronos corpus|\btab_\d+_/.test(r.text)));
   add(C, "a Chinese manuscript's headings in Chinese", /## 参考文献/.test(markdown({ ...m, language: "zh" }, s)));
   add(C, "a Chinese manuscript's disclosure in Chinese", /人工智能辅助声明/.test(manuscriptOf({ ...s, config: { ...s.config, language: "zh" } }, "x").disclosure[0]));
   add(C, "a section's words counted as a manuscript counts them", wordCount("中医药研究进展 deep learning [ev_000001]") === 2 + 5);

@@ -1,0 +1,100 @@
+# ADR 0048 — 小道 · 科研综述: a review shaped by its question, gated by its evidence, released only clean
+
+**Status:** accepted · 2026-12-04 · amends [ADR 0043](0043-taot-scientific-review.md) and [ADR 0045](0045-review-figures-breadth-and-prose.md).
+
+## Context
+
+The owner read reviews the engine wrote on a question of the classics (lung cancer and its classical names) and set out
+what was wrong, stage by stage:
+
+* **Its shape.**  A review of the classics was poured into the modern template: "Current Clinical Progress" and
+  "Molecular Mechanisms" written with no evidence under them, filled with apologies ("no relevant records are available
+  in the provided evidence").
+* **Its classics.**  The search asked for the modern disease's names, not the classical ones (息贲, 肺积, 肺岩, 肺痿,
+  肺痈, 肺胀, 积聚 …); its excerpts were cut mid-phrase ("则肺胀肺"); passages about something else came in through an
+  alias (噦 through 咳逆), as did philological debates and paediatrics alone; one quotation copied through five books
+  counted as five sources; a Japanese work (丹波元坚, 杂病广要) stood under a Chinese dynasty; a passage holding 水针
+  stood as an ancient source; 马兜铃 and 关木通 were quoted without a word on their toxicity; the runtime's
+  `literature.modern_evidence` returned nothing.
+* **Its synthesis.**  Records in Table 1 were cited nowhere; the references listed what the text never cited; the
+  disclaimer that the classics prove no efficacy was said in every section; a disagreement R8 found was never written in.
+* **Its verification.**  R9 read "this does not establish its efficacy" as a claim of efficacy; the methods, Figure 1
+  and the disclosure gave three sets of numbers; a sentence that failed stood in the manuscript, marked.
+* **Its release.**  The manuscript held the review's internals: `[[ev_000017]]` anchors, `［待核实］` marks,
+  `classical_text`, `TaoChronos corpus, tab_390_…` in its references, the words of its checks, its audit log.
+
+## Decision
+
+**Stage 1 — the question decides the shape** (outline.js).  The understanding of the question names its archetype:
+*historical* (the classics, as the history of an idea), *clinical* (the modern evidence) or *translational* (the two
+read together); the literature the person chose overrides it (the classics alone → historical; the modern alone →
+clinical).  The historical shape is a historiography: *Nosological Evolution and Modern Correspondence → Diachronic
+Evolution of Etiology and Pathogenesis → Therapeutic Principles, Formulas and Lineage Transmission → Modern Integration
+and Clinical Positioning*, with an introduction, methods, limitations and conclusions about it.  **The evidence gate**:
+the records are assigned to sections (by the evidence matrix, else by their kind) before the outline is written; a
+section with none is left out and the boundary is said once, in the methods and the introduction ("the review does not
+cover …"); a section with one record joins its neighbour, its thinness said there; a modern section holds modern records
+only.  A sentence about the review's own evidence base ("in the provided evidence", "现有证据库") is never content (R9).
+
+**Stage 2 — the classics searched as the classics name things** (classics.js).  Three tiers of terms: the modern
+disease, its core syndromes, and its classical anchors (the bridge's 今病溯古 and the understanding's classical terms),
+with symptoms last; one vocabulary for the plan, the searches and R1.  The canon's own ranking of the works (要籍) is
+the prior; the results are stratified by era (pre-Qin and Han, Wei–Jin to Tang, Song–Jin–Yuan, Ming–Qing), a quota for
+each, so that one dynasty does not fill the review.  Every passage is read whole before it is screened (its sentence, its
+chapter's neighbours), never as a fragment.  The modern search tries simpler queries once when the protocol's find next
+to nothing (never for a review of the classics alone), and asks for guidelines and consensus statements and the
+experience of eminent clinicians (名老中医, 国医大师).
+
+**Stage 3 — what comes in is relevant, one, and true to its time.**  The screening judges a classical passage by what it
+says about the condition (not a word it shares with it); its relevance exclusions are named as such in the flow.  The
+same quotation in several books is folded into the earliest (normalised text — punctuation, simplified and traditional
+forms, 欬/咳, 萎/痿 — and Jaccard similarity of character shingles above 0.80), counted among the duplicates; a passage
+quoting an earlier work is marked as a secondary quotation.  A passage holding a modern term (水针, antibiotics, cells …)
+is excluded as an anachronism; a work written outside China is dated by its country and era (日本·江户, 朝鲜·李朝 …),
+in the corpus's catalogue and at the review; a toxic herb (马兜铃, 青木香, 关木通 …) the text names carries a safety note.
+
+**Stage 4 — one set of records, one argument.**  The evidence matrix gives each included record its book or journal,
+date, topics, the sections it bears on and whether it is a primary source.  **Coverage**: an included record the text
+cites nowhere is first asked to be cited where it bears (R_table_sync's repair), then left out with its reason ("not
+synthesized"), counted in the flow — the text, the tables and the references are the same records.  A historical
+section's sources are given to it in the order of their dates, and R_chrono_order asks for that order where it is lost.
+One reading of the whole for its coherence (a transition, one name for one thing — 肺痿, never 肺萎 beside it — a point
+made twice) whose each edit is kept only if its sentence keeps its citations and numbers.  The disclaimer about the
+classics is said once, in the introduction, the limitations or the conclusions (and the abstract's conclusion); R9
+flags it elsewhere.
+
+**Stage 5 — verification that repairs, then withholds; a release gate no setting lifts** (gates.js, release.js).
+Citation anchors are made one form before anything reads them (`[[ev_000017]]`, `【ev_17】`, `(ev_000017)` →
+`[ev_000017]`).  R8 and R_table_sync and R_chrono_order hand the reviser repairs, not only flags; at most two rounds.
+What still fails is withheld from the text — never marked in it — and listed with why.  R9 reads a denial as no claim
+(clause-bounded negation in nine languages, and the independent reading's own judgement where it gave one).  New rules:
+R_table_sync (text = tables = references), R_prisma_math (identified − duplicates = screened; screened − excluded =
+included; the methods' numbers are one sentence the page writes from the search log, never the model),
+R_chrono_order, R_anachronism_safety.  **The release gate** reads the manuscript as its reader will — title, abstract,
+keywords, sections, tables, references — for an evidence id, a verification mark, an internal field or identifier, an
+instruction or a check's record; at assembly a sentence holding one is withheld, and while one remains (an author's
+edit) the Markdown, Word and PDF of the text are refused.  The audit (each gate, what was withheld and why, what is left)
+is its own export, the verification report, never part of the manuscript.
+
+**Stage 6 — a bibliography a journal would print.**  A classical work is cited by its period, author, title, juan and
+chapter, and edition (GB/T 7714: `（东汉）张机. 伤寒论: 卷二 · 辨太阳病脉证并治上[M]. 明万历二十七年赵开美刻本.`; the
+runtime's `classics.get_passage` now gives the edition); the corpus's ids stay in the evidence table and the report.
+The manuscript's Chinese is made one script and one form of each term (harmonize), its quotations kept as written.
+
+## Consequences
+
+* A review of the classics reads as the history it is, with no empty modern sections; one of the modern literature as a
+  clinical review; the person sees which in the log ("the review's shape: historical").
+* Fewer, longer, earlier and more relevant classical sources, with their era spread visible in the classical sources'
+  table; the duplicates and the anachronisms in the flow's own boxes.
+* A finished review's numbers agree wherever they are stated; its references are its citations; its exported text holds
+  nothing of the machinery that made it.
+* Reviews written before this change open as they were, their marked sentences withheld once (pipeline.js, upgrade).
+* `literature.modern_evidence` — the runtime's own tool, over a small curated file (corpus/modern/evidence.yaml) — is not
+  the review's modern literature, which comes from the site's gateway; a modern search that finds next to nothing now
+  says which sources answered and with what, and tries simpler queries once.
+* Tests: tests/review/release.test.mjs (anchors, the release gate, withholding, the flow's arithmetic, coverage, R9's
+  negation, the disclaimers, the shapes and the evidence gate, chronology, coherence, the upgrade, the bibliography),
+  tests/review/classics.test.mjs (the classics' terms, eras, hydration, near-duplicates, quotations, anachronisms,
+  nationality, toxic herbs, harmonisation), tests/test_catalog_overseas.py (the catalogue's overseas works);
+  TaotReviewBench's 500 cases still pass.
