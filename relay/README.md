@@ -12,7 +12,7 @@
 
 | 接口 | 作用 |
 |---|---|
-| `POST /v1/chat/completions` | 转发网页的模型调用（流式）；只接受网页来源（`ALLOWED_ORIGINS`）、只接受默认服务的模型（公开名 `PUBLIC_MODEL`，即 Tao-R1）、输出上限 `MAX_OUTPUT_TOKENS`（默认每次回复 32,768 token，含思考）；网页要求不思考（`thinking: disabled`，涉及模型与智能体身份的提问）时，流中的思考内容一律去掉再转发；每人每分钟 `PER_MINUTE`、每天 `PER_DAY` 次，全体每天 `TOTAL_PER_DAY` 次 |
+| `POST /v1/chat/completions` | 转发网页的模型调用（流式）；只接受网页来源（`ALLOWED_ORIGINS`）、只接受默认服务的模型（公开名 `PUBLIC_MODEL`，即 Tao-R1）、输出上限 `MAX_OUTPUT_TOKENS`（默认每次回复 32,768 token，含思考）；网页要求不思考（`thinking: disabled`，涉及模型与智能体身份的提问）时，流中的思考内容一律去掉再转发（MiniMax-M4 不能关闭思考，这样问会被拒，返回 400：中转改请它以最低档 `reasoning_effort: low` 思考）；每人每分钟 `PER_MINUTE`、每天 `PER_DAY` 次，全体每天 `TOTAL_PER_DAY` 次 |
 | `GET /v1/health` | 是否配置好、模型的公开名、是否收集记录与反馈、限额（网页据此决定用不用默认服务、显不显示评价按钮） |
 | `POST /v1/logs` | 网页在访客**同意后**发来的一轮问答记录（只保留已知字段，截断过长内容；不含密钥、设置、IP）。默认服务自己的记录（`provider: impf`）只收自中转在前 26 小时内答过的地址；访客用自己 Key 的对话记录只看来源 |
 | `POST /v1/feedback` | 访客对一条回答的评价（有帮助 / 有问题）、勾选的原因、写下的说明，以及**访客勾选附上时**这一轮的问题和回答；只保留已知字段（说明 ≤2000 字），与对话记录存在一起、一起被取走。不需要访客同意记录（反馈是访客自己提交的），也不要求这一轮经过中转；每人每分钟 `FEEDBACK_PER_MINUTE`、每天 `FEEDBACK_PER_DAY` 条，与记录分开计数 |

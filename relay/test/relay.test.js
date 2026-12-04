@@ -173,6 +173,22 @@ test("asked for no thinking, the relay lets no reasoning through, however the st
   assert.equal(read(["<think>一", "<think>一二", "<think>一二</think>答", "<think>一二</think>答案"]), "||答|答案");
 });
 
+test("no thinking is asked of MiniMax-M4 as the least it does: it refuses thinking turned off", async () => {
+  const r = relay();
+  for (const body of [{ ...ask, thinking: { type: "disabled" } }, ask, { ...ask, thinking: { type: "disabled" }, reasoning_effort: "medium" }]) {
+    assert.equal((await r.call("/v1/chat/completions", post(body))).status, 200);
+  }
+  // as the page asks it, and as a page whose question is short enough to go on as its own text
+  const raw = JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "你是谁？" }], stream: true, max_completion_tokens: 8192,
+    thinking: { type: "disabled" } });
+  assert.equal((await r.call("/v1/chat/completions", post(raw))).status, 200);
+  const [off, on, set, short] = r.calls.map((c) => c.body);
+  assert.deepEqual([off.thinking, off.reasoning_effort], [undefined, "low"]);
+  assert.deepEqual([on.thinking, on.reasoning_effort], [undefined, undefined]); // thinking on: nothing added
+  assert.deepEqual([set.thinking, set.reasoning_effort], [undefined, "medium"]); // an effort asked for is kept
+  assert.deepEqual([short.model, short.thinking, short.reasoning_effort, short.reasoning_split], ["MiniMax-M4", undefined, "low", true]);
+});
+
 test("a request the relay need not change goes on byte for byte", async () => {
   const r = relay();
   const raw = JSON.stringify({ model: "MiniMax-M4", messages: [{ role: "user", content: "桂枝汤" }], stream: true, max_completion_tokens: 8192,

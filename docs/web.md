@@ -979,8 +979,9 @@ under each answer, in exports and in the connection test — and the presets of 
 site's build leaves them out (`taochronos web build --unlist minimax,minimax-global` in `site.yml` and `pages.yml`; the
 local server's page offers every preset, and its proxy reaches them all).  Between the page and the relay only the
 service's own terms travel (`relay/src/relay.js`, `publicText`): the relay's health names the model Tao-R1; the page asks
-for Tao-R1 and sends nothing only the upstream would understand (the relay adds `reasoning_split`, and renames the
-reasoning formats the page sends back); in the replies the model reads Tao-R1 and the reasoning formats `Tao-…`, the
+for Tao-R1 and sends nothing only the upstream would understand (the relay adds `reasoning_split`, renames the reasoning
+formats the page sends back, and asks no thinking of MiniMax-M4, which refuses it, as the least it does:
+`reasoning_effort: low`); in the replies the model reads Tao-R1 and the reasoning formats `Tao-…`, the
 upstream's own fields (`base_resp`, the `*_sensitive` flags, `usage.total_characters`) are dropped, and an upstream error
 — an HTTP error, a failure reported in a 200 body or inside the stream — reaches the visitor as a sentence of the
 service's own, never the upstream's text (the relay logs its status and its short code only).  A quota that is spent is

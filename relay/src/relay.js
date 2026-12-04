@@ -555,6 +555,16 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   }
   if (!capped) { body.max_completion_tokens = cfg.maxTokens; rewrite = true; }
   if ("n" in body) { delete body.n; rewrite = true; } // one answer per call
+  // the page asks for no thinking (a question about who answers): none is to reach the browser, whatever the model sends.
+  // MiniMax-M4 always thinks — asked for none (thinking: {type: "disabled"}, or an effort of "none") it refuses with a
+  // 400 — so the page's switch is asked of it as the least thinking it does, reasoning_effort "low" (which MiniMax-M3
+  // ignores): as the page asks again a reply that spent its output on thinking (web/js/agent.js, lessThinking)
+  const noReasoning = body.thinking?.type === "disabled";
+  if (noReasoning) {
+    delete body.thinking;
+    if (!("reasoning_effort" in body)) body.reasoning_effort = "low";
+    rewrite = true;
+  }
   let payload = rewrite ? null : upstreamText(raw, model, fields, cfg);
   if (payload === null) {
     Object.assign(body, fields);
@@ -562,8 +572,6 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
     restoreFormats(body.messages, cfg);
     payload = JSON.stringify(body);
   }
-  // the page asks for no thinking (a question about who answers): none is to reach the browser, whatever the model sends
-  const noReasoning = body.thinking?.type === "disabled";
 
   const who = await caller(request, deps.now(), A?.account);
   // tokens charged now from the request's size (about three bytes a token), reconciled when the answer's usage is known

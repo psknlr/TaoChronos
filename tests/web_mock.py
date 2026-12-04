@@ -9,7 +9,8 @@ forgetting its instructions would, the names of the tools and fields it worked w
 model searches again and answers without it.  A message carrying the user's data (我的资料: the page's note on it) is
 answered by analysing its prescriptions (``mydata__prescriptions``) and citing its first row.  A question asking for 长篇
 is answered at the output limit (``finish_reason: length``) part-way, and the rest when the page asks it to write on;
-one asking it to 想得很久 spends the limit on its thinking, and answers when asked again without.  One asking for 图表与原文
+one asking it to 想得很久 spends the limit on its thinking, and answers when asked again without (or, through the relay,
+at the least effort: MiniMax-M4 cannot be asked for none).  One asking for 图表与原文
 compares two formulas and searches the classics in the same round, and answers with what the round gave it (the test may
 hold the search); one asking it to 再查一遍 searches twice (with 图表, compares twice), in two rounds, each call under the
 same id (as a service that numbers its calls afresh in each reply does); one asking it to 不停地查 searches in every reply,
@@ -235,7 +236,8 @@ class _Handler(BaseHTTPRequestHandler):
         elif body.get("tools") and answered and "长篇" in asked:
             chunks = self._long(said[-1].startswith(WRITE_ON))
         elif body.get("tools") and answered and "想得很久" in asked:
-            chunks = self._answer() if body.get("thinking") == {"type": "disabled"} else self._overthought()
+            less = body.get("thinking") == {"type": "disabled"} or body.get("reasoning_effort") == "low"
+            chunks = self._answer() if less else self._overthought()
         elif body.get("tools") and BOTH in asked:
             chunks = self._said(PARTIAL_ANSWER) if answered else self._two_calls()
         elif body.get("tools") and KEEP_CALLING in asked:
@@ -485,6 +487,9 @@ def _upstream_request(raw: bytes) -> bytes:
     if body.get("model") in (None, "", PUBLIC_MODEL):
         body["model"] = UPSTREAM_MODEL
     body.setdefault("reasoning_split", True)
+    if isinstance(body.get("thinking"), dict) and body["thinking"].get("type") == "disabled":  # M4 cannot think none: the least
+        del body["thinking"]
+        body.setdefault("reasoning_effort", "low")
     for m in body.get("messages") or []:
         for d in (m.get("reasoning_details") or []) if isinstance(m, dict) else []:
             if isinstance(d, dict) and str(d.get("format", "")).startswith("Tao-"):
