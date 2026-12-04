@@ -80,6 +80,7 @@ Return JSON: {"databases": [string], "queries": [{"source": "pubmed"|"europepmc"
  * off mid-phrase — and the other name of the term it was found under, if it was).  @param {import("./evidence.js").Evidence} r */
 const brief = (r) => (r.source_type === "classical_text"
   ? { id: r.evidence_id, type: r.source_type, book: r.title, dynasty: r.dynasty, year: r.publication_year,
+    ...(/** @type {any} */ (r).passage_dynasty ? { passage_dynasty: /** @type {any} */ (r).passage_dynasty } : {}),
     // read whole before (classics.js): a short passage with its neighbours, each marked as context
     passage: /** @type {any} */ (r).context ? String(/** @type {any} */ (r).context).slice(0, 700) : r.abstract ? r.abstract.slice(0, 600) : null,
     ...(/** @type {any} */ (r).via ? { found_via: /** @type {any} */ (r).via } : {}),
@@ -98,7 +99,8 @@ A classical passage (type "classical_text") is included only if it concerns the 
 its names, causes, signs, treatment or course. It is excluded as "off_topic" when it concerns another condition that shares a word with it (one
 found under another name of the search term, "found_via", or marked "read_strictly", is read strictly), when it is a philological debate about a
 character or a reading, when it concerns only children and the topic does not, or when it merely lists the term. A passage marked "quotes" quotes an
-earlier work: it is judged by what it says itself. Its context, where given, is marked as such and only helps to read it.
+earlier work: it is judged by what it says itself. Its context, where given, is marked as such and only helps to read it. A passage's
+"passage_dynasty", where given, is the period of the passage itself — a later commentary or addition in its book — not the book's "dynasty".
 <evidence>${data(batch.map(brief))}</evidence>
 Return JSON: {"decisions": [{"id": string, "include": boolean, "reason": string (one short clause; required), "category": "off_topic"|"design"|"population"|"other"|null}]}
 — one for every record.`,
@@ -123,7 +125,9 @@ Return JSON: {"records": [{"id": string, "study_design": "randomized_controlled_
 /** What a record says, as the later stages read it.  @param {import("./evidence.js").Evidence} r */
 export const summary = (r) => ({
   id: r.evidence_id, type: r.source_type, year: r.publication_year, design: r.study_design, title: r.title,
-  ...(r.source_type === "classical_text" ? { book: r.title, dynasty: r.dynasty, passage: r.abstract ? r.abstract.slice(0, 500) : null } : {}),
+  ...(r.source_type === "classical_text" ? { book: r.title, dynasty: r.dynasty,
+    ...(/** @type {any} */ (r).passage_dynasty ? { passage_dynasty: /** @type {any} */ (r).passage_dynasty } : {}),
+    passage: r.abstract ? r.abstract.slice(0, 500) : null } : {}),
   population: r.research_population, n: r.sample_size, full_text: r.full_text_access,
   findings: r.key_findings.map((f) => ({ text: f.text, quote: f.quote })), limitations: r.limitations,
   ...(r.key_findings.length ? {} : { abstract: r.abstract ? r.abstract.slice(0, 600) : null }),
@@ -191,6 +195,7 @@ State a number only as a record states it, with that record cited. Say how stron
 ${tm ? (DISCLAIMING.includes(section.role)
     ? "Present the classical texts as historical and theoretical evidence, and say once, here, that they are not proof of modern clinical efficacy (that needs a modern clinical study)."
     : "Present the classical texts as historical and theoretical evidence — what each records, in its time — and claim no modern efficacy from them. Add no disclaimer about their evidential status: the introduction and the conclusions state it once for the whole review.") : ""}
+${tm ? "A passage's \"passage_dynasty\", where a record has one, is the period of that passage itself (a later commentary or addition in its book): date the passage by it, not by the book's \"dynasty\"." : ""}
 ${CHRONOLOGICAL.includes(section.role) ? "Follow the classical sources in the order of their dates, earliest first (the records are given in that order), so that the reader sees how each era built on or departed from the one before; where the section has subheadings, let them follow the eras." : ""}
 ${section.limits?.length ? `Where the evidence is thin, say so once and briefly, in the place it bears on: ${data(section.limits)}.` : ""}
 ${section.scope?.length ? `The review's scope leaves out (no evidence was found): ${data(section.scope)} — state this boundary once, briefly.` : ""}

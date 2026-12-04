@@ -58,8 +58,15 @@ experience of eminent clinicians (名老中医, 国医大师).
 **Stage 3 — what comes in is relevant, one, and true to its time.**  The screening judges a classical passage by what it
 says about the condition (not a word it shares with it); its relevance exclusions are named as such in the flow.  The
 same quotation in several books is folded into the earliest (normalised text — punctuation, simplified and traditional
-forms, 欬/咳, 萎/痿 — and Jaccard similarity of character shingles above 0.80), counted among the duplicates; a passage
-quoting an earlier work is marked as a secondary quotation.  A passage holding a modern term (水针, antibiotics, cells …)
+forms, 欬/咳, 萎/痿 — and Jaccard similarity of character shingles above 0.80), counted among the duplicates.  The
+corpus's editions of one work cut its text in other places (顾从德本 against 林亿校正本 of the 素问, 邓珍本 against the
+Ming printing of the 金匮), so a passage in one is a fragment of the other's and their Jaccard falls to 0.4–0.6: two
+witnesses of one work (the canon's title) and one date, in two books, are one passage too when one holds 0.80 of the
+other's shingles.  A later book quoting a passage is folded only by the Jaccard; a commentary, which the corpus dates by
+its commentator, never into its base text.  Run against the runtime over the whole web corpus, the lung review's
+classical search folded four such pairs the Jaccard alone had kept.  A passage of a later layer than its book (王冰's
+注 in the 素问, the 集注's Song commentators) keeps its own period beside its book's, and the screening and the text
+date it by that.  A passage quoting an earlier work is marked as a secondary quotation.  A passage holding a modern term (水针, antibiotics, cells …)
 is excluded as an anachronism; a work written outside China is dated by its country and era (日本·江户, 朝鲜·李朝 …),
 in the corpus's catalogue and at the review; a toxic herb (马兜铃, 青木香, 关木通 …) the text names carries a safety note.
 

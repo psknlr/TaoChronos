@@ -14,6 +14,7 @@ import {
   tierOf, titleKey, toSimplified, TOXIC, toxicIn, tracePrimary,
 } from "../../web/js/review/classics.js";
 import { LANGS } from "../../web/js/review/config.js";
+import { screen as screenAsk, summary } from "../../web/js/review/prompts.js";
 import { FOLD, T2S, WORDS } from "../../web/js/review/script-data.js";
 
 /** The runtime's tools as a script: every call recorded (name and arguments) and answered by `answer` — a value, or what it
@@ -413,6 +414,33 @@ test("recordOf: a hydrated hit as evidence — whole text, context, how it was f
   assert.equal(recordOf({ text: "no id" }, "t", "q"), null);
 });
 
+test("a passage of a later layer than its book (a commentary) keeps its own period for the screening and the text; an overseas work's layers never replace its country", async () => {
+  // the 集注's commentary: the book dated by the 难经 (东汉), the passage, as classics.get_passage dates it, by its commentator (北宋)
+  const GLOSS = "楊曰：息，長也。賁，膈也。言肺在膈上，其氣不行，漸長而逼於膈，故曰息賁。";
+  const read = runtime((name, args) => ({ passage_id: args.passage_id, text: GLOSS, prev: null, next: null, edition: "四部丛刊影印日本庆安五年刊本",
+    temporal: { dynasty: args.passage_id === "nanjing_jizhu.004.01075" ? "北宋" : "东汉", t_composition: { start: 1100, end: 1100 } } }));
+  const { hits } = await hydrate([card("nanjing_jizhu.004.01075", "…息賁…", { title: "王翰林集注黄帝八十一难经", dynasty: "东汉", year: 1100 }),
+    card("nanjing_jizhu.004.01074", "…息賁…", { title: "王翰林集注黄帝八十一难经", dynasty: "东汉", year: 100 })], read.call);
+  assert.deepEqual(hits.map((h) => h.layer), ["北宋", "东汉"]);
+  const [gloss, base] = hits.map((h) => recordOf(h, "2026-12-04T00:00:00Z", "息贲"));
+  assert.deepEqual([gloss.dynasty, gloss.passage_dynasty, gloss.publication_year], ["东汉", "北宋", 1100]);
+  assert.equal(base.passage_dynasty, undefined, "the base text, of its book's own period");
+  // a label that names the passage's period already (an abridgement of a Northern Song work, made in the Qing)
+  assert.equal(recordOf({ ...card("sj.1", GLOSS, { title: "圣济总录纂要", dynasty: "清（原书北宋）", year: 1681 }), full: true, layer: "清" }, "t", "息贲").passage_dynasty, undefined);
+  // an overseas work: its country and era, never the Chinese dynasty the corpus dates its layers by
+  const kampo = recordOf({ ...card("zabing.c055", GLOSS, { title: "杂病广要", dynasty: "清", year: 1853 }), full: true, layer: "清" }, "t", "肺痿");
+  assert.deepEqual([kampo.dynasty, kampo.passage_dynasty], ["日本·江户", undefined]);
+  const kampoLater = recordOf({ ...card("zabing.c056", GLOSS, { title: "杂病广要", dynasty: "清", year: 1853 }), full: true, layer: "明" }, "t", "肺痿");
+  assert.equal(kampoLater.passage_dynasty, undefined);
+  // what the model reads: the passage's own period beside its book's, in the screening's brief and the writing's summary
+  const record = { ...gloss, evidence_id: "ev_000001", key_findings: [], limitations: [] };
+  const asked = screenAsk({ inclusion: [], exclusion: [] }, [record]);
+  assert.match(asked.user, /"dynasty":"东汉","year":1100,"passage_dynasty":"北宋"/);
+  assert.match(asked.user, /"passage_dynasty", where given, is the period of the passage itself/);
+  assert.deepEqual([summary(record).dynasty, summary(record).passage_dynasty], ["东汉", "北宋"]);
+  assert.equal(summary({ ...base, evidence_id: "ev_000002", key_findings: [], limitations: [] }).passage_dynasty, undefined);
+});
+
 // ------------------------------------------------------------------ characters
 test("fold: for comparison only — punctuation and spaces dropped, traditional and variant forms folded, 萎 made 痿 only in its names", () => {
   assert.equal(fold("肺之積，名曰息賁。"), fold("肺之积名曰息贲"));
@@ -548,6 +576,41 @@ test("nearDuplicates: one cluster a passage (Jaccard over 3-grams of the folded 
   assert.deepEqual([undated.kept.map((x) => x.ref), undated.dropped[0].kept], [["b"], "b"]);
   assert.equal(r.why, r.clusters.map((c) => c.why).join("; "));
   assert.deepEqual(nearDuplicates([]), { kept: [], dropped: [], clusters: [], why: "" });
+});
+
+test("nearDuplicates: witnesses of one work and date that divide a passage otherwise are one passage; a commentary, a quotation, one book's passages are not", () => {
+  // the corpus's own witnesses (顾从德本 against 林亿校正本; 邓珍本 against 明刊本): the editions cut the text in other places
+  const SU = "其傳為風消，其傳為息賁者，死不治。";
+  const SU_FULL = "曰：「二陽之病發心脾，有不得隱曲，女子不月。其傳為風消，其傳為息賁者，死不治。」";
+  const JK = "問曰：熱在上焦者，因欬為肺痿。肺痿之病，何從得之？師曰：或從汗出，或從嘔吐，或從消渴，小便利數，或從便難，又被快藥下利，重亡津液，故得之。";
+  const JK_FULL = `${JK.replace(/[：，。？]/g, "")}曰寸口脈數其人欬口中反有濁唾涎沫者何師曰為肺痿之病若口中辟辟燥欬即胸中隱隱痛脈反滑數此為肺癰`;
+  const hit = (passage_id, title, text, year = null) => ({ passage_id, book_id: passage_id.split(".")[0], title, text, year, full: true });
+  const witnesses = [
+    hit("cm_suwen_gucongde.01367", "重广补注黄帝内经素问（顾从德本）", SU),
+    hit("jc_a001.00255", "重广补注黄帝内经素问", SU_FULL),
+    hit("cm_jingui_dengzhen.00434", "新编金匮方论（邓珍本）", JK),
+    hit("jinkui_yaolue.001.00175", "新编金匮要略方论", JK_FULL),
+  ];
+  assert.ok(similarity(SU, SU_FULL) < 0.8 && similarity(JK, JK_FULL) < 0.8, "too unlike for the Jaccard alone");
+  const r = nearDuplicates(witnesses);
+  assert.deepEqual(r.kept.map((x) => x.passage_id), ["jc_a001.00255", "jinkui_yaolue.001.00175"], "of each, the fuller text");
+  assert.deepEqual(r.dropped.map((d) => [d.id, d.kept, d.measure]), [["cm_suwen_gucongde.01367", "jc_a001.00255", "overlap"],
+    ["cm_jingui_dengzhen.00434", "jinkui_yaolue.001.00175", "overlap"]]);
+  assert.equal(r.dropped[0].similarity, 1);
+  assert.ok(r.dropped[1].similarity >= 0.8);
+  assert.match(r.dropped[0].why, /one held in the other at ≥ 0\.8\): 重广补注黄帝内经素问 kept, of the same date and standing, the fuller text/);
+  // a commentary dated by its commentator is not its base text, however much of it it holds
+  const BASE = "肺之積名曰息賁，在右脇下，覆大如杯。久不已，令人洒淅寒熱，喘咳，發肺壅。";
+  const glossed = [hit("jc_a300.00092", "八十一难经", BASE, 100), hit("nanjing_jizhu.004.01075", "王翰林集注黄帝八十一难经", `${BASE}楊曰息長也賁膈也言肺在膈上其氣不行漸長而逼於膈故曰息賁`, 1100)];
+  assert.equal(nearDuplicates(glossed).dropped.length, 0);
+  // nor is a quotation in another work of the same date, two passages of one book, or a fragment too short to tell
+  const quoting = `《千金》論曰：${JK}又療肺痿涎唾多出血心中溫溫液液者甘草湯方甘草二兩右一味切以水三升煮取一升半分溫三服又療肺痿咳唾涎沫不止咽燥而渴生薑甘草湯方`;
+  assert.ok(similarity(JK, quoting) < 0.8);
+  assert.equal(nearDuplicates([hit("qianjin.091.00001", "备急千金要方", JK, 652), hit("waitai.010.00002", "外台秘要", quoting, 652)]).dropped.length, 0);
+  assert.equal(nearDuplicates([hit("jc_a001.00255", "重广补注黄帝内经素问", SU_FULL), hit("jc_a001.00300", "重广补注黄帝内经素问", SU)]).dropped.length, 0);
+  assert.equal(nearDuplicates([hit("jc_a001.00255", "重广补注黄帝内经素问", SU_FULL), hit("cm_suwen_gucongde.00001", "黄帝内经素问", "息賁者死不治")]).dropped.length, 0);
+  // the same date: years both unknown count as one; a known year against an unknown one does not
+  assert.equal(nearDuplicates([hit("jc_a001.00255", "重广补注黄帝内经素问", SU_FULL, 762), hit("cm_suwen_gucongde.01367", "黄帝内经素问", SU)]).dropped.length, 0);
 });
 
 // ------------------------------------------------------------------ quotations at second hand

@@ -233,8 +233,9 @@ for each era with any, and the earliest witness of each foundational classic (�
 ranked below it are counted on a line of their own in the flow, never screened.  Each passage kept is read whole before
 it is screened (a short one with the passages around it, marked as context); one that could not be read is set aside,
 never screened on its search card.  The same passage in several books (a Jaccard similarity of 0.8 or more over the
-character 3-grams of its normalised text) is kept once, in its earliest witness, and the rest are counted among the
-duplicates.  A passage quoting an earlier work is a secondary quotation, and a few are traced to the passage they quote.
+character 3-grams of its normalised text, or, in two witnesses of one work and date that divide the text otherwise, one
+holding 0.8 of the other's) is kept once, in its earliest witness, and the rest are counted among the duplicates.  A
+passage of a later layer than its book (a commentary) is dated by its own period, which the model is given.  A passage quoting an earlier work is a secondary quotation, and a few are traced to the passage they quote.
 A passage holding a modern term before its time (水针, 抗生素 …) is excluded as an anachronism.  An overseas work the
 corpus dates by a Chinese dynasty is dated by its country and era (丹波元坚's 杂病广要: 日本·江户).  A toxic drug the
 text names (马兜铃, 关木通 …) carries a safety note.  The classics take at most 40 of a review's 100 calls when it

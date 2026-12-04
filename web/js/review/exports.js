@@ -385,7 +385,7 @@ export function docx(m, s, images = {}) {
 export function evidenceRows(s) {
   const head = ["evidence_id", "decision", "reason", "source_type", "title", "authors", "year", "journal", "doi", "pmid", "pmcid", "passage_id", "study_design",
     "population", "sample_size", "findings (in the source's words)", "limitations", "full_text_read", "metadata_verified", "retraction_status", "verification_status", "found_in",
-    "period", "edition", "quotes", "found_via"];
+    "period", "passage_period", "edition", "quotes", "found_via"];
   const rows = s.order.map((id) => {
     const r = s.evidence[id];
     const sc = s.screening[id] || { decision: "", reason: "" };
@@ -393,9 +393,10 @@ export function evidenceRows(s) {
       r.identifiers.doi, r.identifiers.pmid, r.identifiers.pmcid, r.identifiers.passage_id, r.study_design, r.research_population, r.sample_size,
       r.key_findings.map((f) => `"${f.quote}"`).join(" | "), r.limitations.join(" | "), r.full_text_access ? "yes" : "no", r.metadata_verified ? "yes" : "no",
       r.retraction_status, r.verification_status, r.source_locations.map((l) => l.source).join(", "),
-      // a classical passage: its period (and country), the edition it was read in, the work it quotes, the names that found it
-      ...(r.source_type === "classical_text" ? [r.dynasty || "", /** @type {any} */ (r).edition || "", /** @type {any} */ (r).quotes || "",
-        (/** @type {any} */ (r).via || []).join(", ")] : ["", "", "", ""])];
+      // a classical passage: its book's period (and country), its own where later (a commentary's), the edition it was read
+      // in, the work it quotes, the other names it was found under
+      ...(r.source_type === "classical_text" ? [r.dynasty || "", /** @type {any} */ (r).passage_dynasty || "", /** @type {any} */ (r).edition || "",
+        /** @type {any} */ (r).quotes || "", (/** @type {any} */ (r).via || []).join(", ")] : ["", "", "", "", ""])];
   });
   return [head, ...rows];
 }

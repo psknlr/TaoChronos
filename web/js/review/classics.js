@@ -60,6 +60,7 @@ import { FOLD, T2S, WORDS } from "./script-data.js";
  * @property {string | null} [prev]
  * @property {string | null} [next]
  * @property {string | null} [edition]  the witness it is read in (classics.get_passage)
+ * @property {string | null} [layer]    the passage's own period (classics.get_passage's temporal layer): a later commentary's in its book
  * @property {string} [hydrate_error]
  */
 /**
@@ -686,6 +687,9 @@ export async function hydrate(hits, call, { maxCalls = Infinity, minChars = 60, 
     h.next = str(field(r.res, "next"));
     const edition = str(field(r.res, "edition"));
     if (edition) h.edition = edition;
+    // the passage's own period (classics.get_passage's temporal layer): a later commentary's or addition's in its book
+    const layer = str(/** @type {any} */ (field(r.res, "temporal"))?.dynasty);
+    if (layer) h.layer = layer;
     for (const key of /** @type {const} */ (["title", "book_id", "dynasty", "locator"])) if (!h[key]) h[key] = str(field(r.res, key));
     if (yearOf(h) === null && yearOf(r.res) !== null) h.year = yearOf(r.res);
   });
@@ -730,9 +734,14 @@ export function recordOf(hit, at, query) {
   if (!r) return null;
   const nation = nationalityOf(hit);
   const full = hit?.full === true;
+  // a passage of a later layer than its book (a commentary, an addition): its own period, which the text dates it by; an
+  // overseas work's layers are the Chinese dynasties the corpus dates it by, which its country and era replace
+  const own = nation ? null : str(hit?.layer);
+  const later = own && !fold(str(hit?.dynasty) ?? "").includes(fold(own)) ? own : null;
   return {
     ...r,
     ...(nation ? { dynasty: nation.dynasty, country: nation.country } : {}),
+    ...(later ? { passage_dynasty: later } : {}),
     full_text_access: full,
     ...(full ? { full_text: String(hit.text) } : {}),
     ...(full && hit.context ? { context: /** @type {string} */ (screenText(hit)) } : {}),
@@ -747,28 +756,58 @@ export function recordOf(hit, at, query) {
 /** @param {any} r @param {number} i */
 const idOf = (r, i) => str(r?.evidence_id) ?? str(r?.ref) ?? str(r?.identifiers?.passage_id) ?? str(r?.passage_id) ?? `#${i}`;
 
+/** The share of the smaller set's 3-grams the larger holds (the overlap coefficient).  @param {Set<string>} a @param {Set<string>} b */
+function overlap(a, b) {
+  if (!a.size || !b.size) return 0;
+  const [small, large] = a.size <= b.size ? [a, b] : [b, a];
+  let inter = 0;
+  for (const g of small) if (large.has(g)) inter++;
+  return inter / small.size;
+}
+// a passage shorter than this (in 3-grams) is held in another by chance as often as as a witness of it
+const HELD_GRAMS = 8;
+/** The book a passage is in: the hit's, else its id's first part (an id begins with its book's id).  @param {any} r */
+const bookOf = (r) => str(r?.book_id) ?? str(r?.identifiers?.passage_id ?? r?.passage_id)?.split(".")[0] ?? null;
+/** The work a witness is of: its title as a key, a foundational work's witnesses under the canon's title.  @param {any} r */
+const workOf = (r) => { const k = titleKey(r?.title); return k ? SAME_WORK.get(k) ?? k : null; };
+
 /**
  * The same passage in several witnesses (editions, transcriptions, a later book copying it whole): records whose folded
- * texts' character 3-grams have a Jaccard similarity of at least `threshold` are one cluster, and of each the primary is
- * kept — the earliest dated witness, then the one the canon ranks higher (its prior, or priorOf with `prior`), then the
- * one read whole, then the first.  kept: the records kept, in their order; dropped: one line a record left out; clusters:
- * one line a cluster; why: those lines in one, for the log ("" when every record is a passage of its own).
+ * texts' character 3-grams have a Jaccard similarity of at least `threshold` are one cluster; and so are two witnesses of
+ * one work and one date in two books of which one holds the other's 3-grams at `threshold` or more (the overlap
+ * coefficient) — the editions divide the text otherwise, one passage a fragment of the other's.  A later book quoting a
+ * passage is folded only by the Jaccard; a commentary, dated by its commentator, never into its base text; two passages of
+ * one book never.  Of each cluster the primary is kept — the earliest dated witness, then the one the canon ranks higher
+ * (its prior, or priorOf with `prior`), then the one read whole, then the fuller text, then the first.  kept: the records
+ * kept, in their order; dropped: one line a record left out, its similarity to the one kept by the measure that joined
+ * them (jaccard, or overlap); clusters: one line a cluster; why: those lines in one, for the log ("" when every record is a
+ * passage of its own).
  * @template R
  * @param {R[]} records @param {number} [threshold] @param {Map<string, number> | null} [prior]
- * @returns {{ kept: R[], dropped: { id: string, kept: string, why: string, similarity: number }[],
+ * @returns {{ kept: R[], dropped: { id: string, kept: string, why: string, similarity: number, measure: "jaccard" | "overlap" }[],
  *   clusters: { kept: string, dropped: string[], why: string }[], why: string }}
  */
 export function nearDuplicates(records, threshold = 0.8, prior = null) {
   const rs = Array.isArray(records) ? records : [];
   const grams = rs.map((r) => gramsOf(fold(textOf(r))));
+  const books = rs.map(bookOf);
+  const works = rs.map(workOf);
+  const years = rs.map((r) => yearOf(r));
   const parent = rs.map((_, i) => i);
   /** @param {number} i */
   const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  /** Two witnesses of one work and date, in two books, one passage held in the other.  @param {number} i @param {number} j */
+  const divided = (i, j) => books[i] !== null && books[j] !== null && books[i] !== books[j] && works[i] !== null && works[i] === works[j]
+    && years[i] === years[j] && Math.min(grams[i].size, grams[j].size) >= HELD_GRAMS && overlap(grams[i], grams[j]) >= threshold;
+  /** @type {Set<number>} the records joined to another as a witness dividing the passage otherwise */
+  const held = new Set();
   for (let i = 0; i < rs.length; i++) {
     for (let j = i + 1; j < rs.length; j++) {
       const a = grams[i], b = grams[j];
-      if (!a.size || !b.size || Math.min(a.size, b.size) / Math.max(a.size, b.size) < threshold) continue; // Jaccard ≤ the ratio
-      if (jaccard(a, b) >= threshold) parent[find(i)] = find(j);
+      if (!a.size || !b.size) continue;
+      // the Jaccard is at most the ratio of the sizes: only where that reaches the threshold is it worth counting
+      if (Math.min(a.size, b.size) / Math.max(a.size, b.size) >= threshold && jaccard(a, b) >= threshold) parent[find(i)] = find(j);
+      else if (divided(i, j)) { parent[find(i)] = find(j); held.add(i); held.add(j); }
     }
   }
   /** @type {Map<number, number[]>} */
@@ -778,7 +817,7 @@ export function nearDuplicates(records, threshold = 0.8, prior = null) {
   const read = (/** @type {number} */ i) => { const r = /** @type {any} */ (rs[i]); return r?.full === true || r?.full_text_access === true ? 1 : 0; };
   const yr = (/** @type {number} */ i) => yearOf(rs[i]) ?? Infinity;
   /** @param {number} a @param {number} b */
-  const primary = (a, b) => yr(a) - yr(b) || priorAt(b) - priorAt(a) || read(b) - read(a) || a - b;
+  const primary = (a, b) => yr(a) - yr(b) || priorAt(b) - priorAt(a) || read(b) - read(a) || grams[b].size - grams[a].size || a - b;
   /** @param {number} i */
   const label = (i) => { const r = /** @type {any} */ (rs[i]); const y = yearOf(r); return `${str(r?.title) ?? idOf(r, i)}${y !== null ? ` (${y < 0 ? `${-y} BCE` : y})` : ""}`; };
   /** @type {Set<number>} */
@@ -791,12 +830,20 @@ export function nearDuplicates(records, threshold = 0.8, prior = null) {
     const [lead, next] = order;
     const reason = yr(lead) < yr(next) ? "the earliest dated witness"
       : priorAt(lead) > priorAt(next) ? "of the same date, the one the canon ranks higher"
-      : read(lead) > read(next) ? "of the same date and standing, the one read whole" : "of the same date and standing, the first";
-    const why = `the same passage in ${members.length} witnesses (Jaccard ≥ ${threshold} over the character 3-grams of their folded texts): ${label(lead)} kept, ${reason}`;
+      : read(lead) > read(next) ? "of the same date and standing, the one read whole"
+      : grams[lead].size > grams[next].size ? "of the same date and standing, the fuller text" : "of the same date and standing, the first";
+    const divides = members.some((i) => held.has(i));
+    const rule = divides
+      ? `Jaccard ≥ ${threshold} over the character 3-grams of their folded texts, or, in witnesses of one work and date, one held in the other at ≥ ${threshold}`
+      : `Jaccard ≥ ${threshold} over the character 3-grams of their folded texts`;
+    const why = `the same passage in ${members.length} witnesses (${rule}): ${label(lead)} kept, ${reason}`;
     const keep = idOf(rs[lead], lead);
     for (const i of order.slice(1)) {
       out.add(i);
-      dropped.push({ id: idOf(rs[i], i), kept: keep, why, similarity: round(jaccard(grams[i], grams[lead])) });
+      const j = jaccard(grams[i], grams[lead]);
+      // to the one kept: its Jaccard, unless the cluster is of witnesses dividing the passage otherwise and that falls short
+      const [similarity, measure] = j >= threshold || !divides ? [j, /** @type {const} */ ("jaccard")] : [overlap(grams[i], grams[lead]), /** @type {const} */ ("overlap")];
+      dropped.push({ id: idOf(rs[i], i), kept: keep, why, similarity: round(similarity), measure });
     }
     clusters.push({ kept: keep, dropped: order.slice(1).map((i) => idOf(rs[i], i)), why });
   }

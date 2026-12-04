@@ -785,7 +785,8 @@ async function searchClassical(s, d, stamp) {
   }
   // the same passage in several witnesses: the earliest kept, the rest counted as duplicates
   const nd = nearDuplicates(hits, 0.8, res.prior);
-  c.near = nd.dropped.map((x) => ({ kept: `passage:${x.kept}`, dropped: `passage:${x.id}`, why: `the same passage (similarity ${x.similarity})` }));
+  c.near = nd.dropped.map((x) => ({ kept: `passage:${x.kept}`, dropped: `passage:${x.id}`,
+    why: x.measure === "overlap" ? `the same passage, divided otherwise in another witness of the work (held at ${x.similarity})` : `the same passage (similarity ${x.similarity})` }));
   for (const h of nd.kept) {
     const r = recordOf(h, stamp, h.found?.[0]?.term || c.names[0]);
     if (!r) continue;
