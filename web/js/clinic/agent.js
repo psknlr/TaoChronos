@@ -1,0 +1,181 @@
+// @ts-check
+// The assistant's part, checked (docs/clinic.md, the assistant; ADR 0047): what a model is asked — to turn a case told
+// in free text into the form's facts, or to explain what the decision support shows — and what is kept of its answers.
+// The model never decides.  An intake becomes facts only as the clinician confirms each, and only facts the form knows
+// (its finding ids, a measure within range, a goal, a product of the list); an explanation is given the support's own
+// output and its sources — nothing of the patient's own words —, keeps only the citations it was given, and any item it
+// names that the support did not show is named back as such.  This module sends nothing: ../clinic-model.js does, to an
+// approved model only.
+
+import { ACTION, BOOKS, DERIVED, DO_NOT, FINDING, FINDINGS, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, PRODUCTS, SOURCES, URGENT } from "./knowledge.js";
+import { LANGUAGE, T } from "../i18n.js";
+
+/** @typedef {import("./record.js").Encounter} Encounter */
+/** @typedef {import("./knowledge.js").State} State */
+
+/** The findings an intake may set: every one the form asks, but those it derives from a measure. */
+const INTAKE = FINDINGS.filter((f) => !DERIVED.includes(f.id));
+const INTAKE_IDS = new Set(INTAKE.map((f) => f.id));
+const GOAL_IDS = new Set(GOALS.map(([id]) => id));
+
+/** The first JSON object in a model's answer (bare, or in a fenced block), or null.  @param {string} text @returns {any} */
+export function jsonIn(text) {
+  const s = String(text || "");
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
+  const body = fenced ? fenced[1] : s;
+  const start = body.indexOf("{"), end = body.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(body.slice(start, end + 1)); } catch { return null; }
+}
+
+/** What the model is asked to make of a case told in free text: the form's facts, as JSON.  @param {string} text */
+export function intakeMessages(text) {
+  const system = [
+    "You turn a physician's free-text account of a de-identified adult knee-pain encounter into the facts of a structured form.",
+    "Record only what the text states. A finding is \"present\" when the text says the patient has it, and \"absent\" only when the text says the patient does not; leave out everything the text does not state. Never infer, guess, diagnose or suggest a treatment.",
+    "Answer with one JSON object and nothing else: {\"findings\": {\"<finding id>\": \"present\" | \"absent\"}, \"age\": number | null, \"sex\": \"female\" | \"male\" | null, \"bmi\": number | null, \"goals\": [\"<goal id>\"], \"meds\": [{\"product\": \"<product id>\", \"status\": \"current\" | \"proposed\"}], \"unmatched\": [\"<a short phrase of the text that fits no id>\"]}",
+    "Use only these ids.",
+    "Findings:", ...INTAKE.map((f) => `${f.id}: ${f.zh}`),
+    "Goals:", ...GOALS.map(([id, zh]) => `${id}: ${zh}`),
+    "Products:", ...PRODUCTS.map((p) => `${p.id}: ${p.zh}`),
+  ].join("\n");
+  return { system, text: String(text || "").slice(0, 4000) };
+}
+
+/**
+ * What is kept of an intake: known findings with a state, measures within range, known goals and products — nothing else.
+ * @param {string} answer
+ * @returns {{ findings: { id: string, state: "present" | "absent" }[], age: number | null, sex: "female" | "male" | null, bmi: number | null,
+ *   goals: string[], meds: { product: string, status: "current" | "proposed" }[], unmatched: string[] } | null}
+ */
+export function parseIntake(answer) {
+  const j = jsonIn(answer);
+  if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+  /** @type {{ id: string, state: "present" | "absent" }[]} */
+  const findings = [];
+  const f = j.findings && typeof j.findings === "object" && !Array.isArray(j.findings) ? j.findings : {};
+  for (const [id, v] of Object.entries(f)) if (INTAKE_IDS.has(id) && (v === "present" || v === "absent")) findings.push({ id, state: v });
+  const num = (/** @type {any} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => (typeof v === "number" && Number.isFinite(v) && v > lo && v < hi ? Math.round(v * 10) / 10 : null);
+  const goals = [...new Set((Array.isArray(j.goals) ? j.goals : []).filter((/** @type {any} */ g) => typeof g === "string" && GOAL_IDS.has(g)))];
+  /** @type {{ product: string, status: "current" | "proposed" }[]} */
+  const meds = [];
+  for (const m of Array.isArray(j.meds) ? j.meds : []) {
+    if (m && typeof m.product === "string" && PRODUCT[m.product] && (m.status === "current" || m.status === "proposed") && !meds.some((x) => x.product === m.product)) {
+      meds.push({ product: m.product, status: m.status });
+    }
+  }
+  const unmatched = (Array.isArray(j.unmatched) ? j.unmatched : []).filter((/** @type {any} */ x) => typeof x === "string" && x.trim()).map((/** @type {string} */ x) => x.trim().slice(0, 80)).slice(0, 10);
+  return { findings: findings.slice(0, INTAKE.length), age: num(j.age, 0, 120), sex: j.sex === "female" || j.sex === "male" ? j.sex : null,
+    bmi: num(j.bmi, 10, 80), goals, meds: meds.slice(0, 20), unmatched };
+}
+
+/** A message of the tables in Chinese, its arguments by their Chinese names (what the model reads).  @param {string} zh @param {string[]} [args] */
+function zhMessage(zh, args = []) {
+  const name = (/** @type {string} */ a) => {
+    const k = a.slice(0, 2), v = a.slice(2);
+    if (k === "f:") return FINDING[v]?.zh || v;
+    if (k === "a:") return ACTION[v]?.zh || v;
+    if (k === "i:") return INGREDIENTS[v]?.zh || v;
+    return v;
+  };
+  const values = args.map(name);
+  const slots = new Set([...zh.matchAll(/\{(\d+)\}/g)].map((m) => m[1]));
+  if (slots.size === 1 && slots.has("0") && values.length > 1) return zh.replace(/\{0\}/g, values.join("、"));
+  return zh.replace(/\{(\d+)\}/g, (m, i) => values[Number(i)] ?? m);
+}
+
+/**
+ * What the model is given to explain the support: the support's own output, the formulas and cases it showed, and the
+ * sources they rest on — the patient as recorded facts only, none of their own words or the plan's note.
+ * @param {Encounter} rec @param {any} s the support (engine.js) @param {ReturnType<typeof import("./recommend.js").recommend>} rx
+ */
+export function explainContext(rec, s, rx) {
+  /** @type {Record<string, string>} */
+  const sources = {};
+  const cite = (/** @type {string} */ id, /** @type {string} */ where = "") => {
+    const x = SOURCES[id];
+    if (x) sources[id] = `${x.cite}${x.title ? ` — ${x.title}` : ""}`;
+    return where ? `${id} ${where}` : id;
+  };
+  const passage = (/** @type {string} */ pid) => {
+    const book = BOOKS[pid.split(".")[0]];
+    if (book) sources[pid] = `《${book.zh}》 ${pid}`;
+    return pid;
+  };
+  const facts = Object.fromEntries(Object.entries(/** @type {Record<string, State>} */ (s.states)).filter(([, v]) => v === "present" || v === "absent")
+    .map(([id, v]) => [FINDING[id]?.zh || id, v]));
+  return {
+    patient: { age: rec.age, sex: rec.sex, bmi: rec.bmi, findings: facts, goals: rec.goals.map((g) => GOALS.find(([id]) => id === g)?.[1] || g) },
+    initialPlan: rec.plan.actions.map((id) => ACTION[id]?.zh || DO_NOT.find((d) => d.id === id)?.zh || id),
+    urgent: s.urgent.met.map((/** @type {any} */ u) => URGENT.find((x) => x.id === u.id)?.zh || u.id),
+    items: s.candidates.filter((/** @type {any} */ c) => c.tier !== "none").map((/** @type {any} */ c) => ({ id: c.id, name: ACTION[c.id].zh, tier: c.tier,
+      inPlan: c.inPlan, reasons: c.reasons.map((/** @type {any} */ r) => zhMessage(r.zh, r.args)), sources: ACTION[c.id].src.map(([id, where]) => cite(id, where)) })),
+    reminder: s.prompt.pick ? { id: s.prompt.pick.id, name: ACTION[s.prompt.pick.id].zh, B: s.prompt.pick.B, G: s.prompt.pick.G, D: s.prompt.pick.D,
+      R: s.prompt.pick.R, T: s.prompt.pick.T } : null,
+    medicines: s.meds.problems.map((/** @type {any} */ p) => ({ severity: p.sev, text: zhMessage(p.zh, p.args), sources: p.src.map((/** @type {[string, string]} */ [id, where]) => cite(id, where)) })),
+    patterns: s.tcm.list.map((/** @type {any} */ p) => ({ name: p.zh, status: p.status, support: p.support.map((/** @type {string} */ id) => FINDING[id]?.zh || id), quote: p.quote, source: passage(p.pid) })),
+    formulas: rx.formulas.map((f) => ({ id: f.id, name: PRODUCT[f.product].zh, standing: f.standing, quote: f.quote, source: passage(f.pid),
+      note: "classical source; modern evidence for knee osteoarthritis is limited" })),
+    cases: rx.cases.map((c) => ({ id: c.card.id, physician: PEOPLE[c.card.who]?.zh || c.card.who, book: BOOKS[c.card.book]?.zh || c.card.book,
+      quote: c.card.quote, reading: c.card.reading, outcome: c.card.outcome, source: passage(c.card.pid), historical: true })),
+    sources,
+  };
+}
+
+/** What the model is asked to explain, in the page's language.  @param {string} question @param {ReturnType<typeof explainContext>} ctx */
+export function explainMessages(question, ctx) {
+  const system = [
+    "You explain to a physician what a rule-based clinical decision support has shown for a de-identified adult knee-pain encounter (the JSON in the message).",
+    "You do not decide and you do not recommend: you explain why an item appears, what its sources say, and what remains uncertain. Mention only items, formulas and cases that are in the JSON.",
+    "Historical cases and classical formulas are historical: say so, and never present them as modern evidence or as a prescription. Never give a dose.",
+    `Cite sources by the ids in "sources". Answer briefly, in ${LANGUAGE?.english || "English"}.`,
+    "Answer with one JSON object and nothing else: {\"answer\": \"…\", \"cites\": [\"<source id>\"]}",
+  ].join("\n");
+  return { system, text: `${String(question || "").slice(0, 1000)}\n\nThe decision support's output:\n${JSON.stringify(ctx)}` };
+}
+
+/** Every item of the tables a model might name, by the names the page and the tables give it. */
+function namesOf() {
+  /** @type {[string, string[]][]} */
+  const out = [];
+  const short = (/** @type {string} */ zh) => zh.split(/[（(]/)[0].trim();
+  for (const p of PRODUCTS) out.push([`p:${p.id}`, [short(p.zh), short(String(T(p.zh))), ...(p.formula ? [p.formula] : [])]]);
+  for (const [id, x] of Object.entries(INGREDIENTS)) out.push([`i:${id}`, [short(x.zh), short(String(T(x.zh))), ...(x.herb ? [x.herb] : [])]]);
+  for (const d of DO_NOT) out.push([`d:${d.id}`, [short(d.zh), short(String(T(d.zh)))]]);
+  return out.map(([id, names]) => /** @type {[string, string[]]} */ ([id, [...new Set(names.filter((n) => n.length >= 2))]]));
+}
+
+/**
+ * What is kept of an explanation: its text, the citations among those it was given, and the products, medicinals or
+ * not-offered items it names that the support did not show (to be named back to the physician).
+ * @param {string} answer @param {ReturnType<typeof explainContext>} ctx @param {Encounter} rec @param {ReturnType<typeof import("./recommend.js").recommend>} rx
+ */
+export function parseExplain(answer, ctx, rec, rx) {
+  const j = jsonIn(answer);
+  const text = typeof j?.answer === "string" ? j.answer.trim().slice(0, 4000) : !j ? String(answer || "").trim().slice(0, 4000) : "";
+  const cites = [...new Set((Array.isArray(j?.cites) ? j.cites : []).filter((/** @type {any} */ c) => typeof c === "string" && ctx.sources[c]))];
+  // what the support showed: its medicines and formulas, their ingredients, the patient's own medicines, the plan's items
+  const shown = new Set();
+  const add = (/** @type {string} */ product) => {
+    shown.add(`p:${product}`);
+    for (const i of PRODUCT[product]?.items || []) shown.add(`i:${i}`);
+  };
+  for (const d of rx.drugs) for (const p of d.products) add(p.id);
+  for (const f of rx.formulas) add(f.product);
+  for (const m of rec.meds) { if (PRODUCT[m.product]) add(m.product); for (const i of m.items) shown.add(`i:${i.ingredient}`); }
+  for (const id of rec.plan.actions) shown.add(`d:${id}`);
+  // and what the cases it showed record (a formula a historical case used is the case's, not a new item)
+  const recorded = rx.cases.flatMap((x) => (x.card.options || []).map((/** @type {string} */ o) => HISTORICAL[o]?.zh || "")).join("|");
+  const named = namesOf().filter(([id, names]) => !shown.has(id) && names.some((n) => text.includes(n) && !recorded.includes(n))).map(([id]) => id);
+  return { text, cites, offList: [...new Set(named)] };
+}
+
+/** An item named back, by its name on the page.  @param {string} id "p:…", "i:…" or "d:…" */
+export function offListName(id) {
+  const k = id.slice(0, 2), v = id.slice(2);
+  if (k === "p:") return PRODUCT[v] ? (PRODUCT[v].formula ? PRODUCT[v].zh : String(T(PRODUCT[v].zh))) : v;
+  if (k === "i:") return INGREDIENTS[v] ? String(T(INGREDIENTS[v].zh)) : v;
+  if (k === "d:") return String(T(DO_NOT.find((d) => d.id === v)?.zh || v));
+  return v;
+}
+

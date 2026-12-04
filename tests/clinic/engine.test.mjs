@@ -21,6 +21,10 @@ import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medicati
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
 import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
 import { message } from "../../web/js/clinic/labels.js";
+import { recommend } from "../../web/js/clinic/recommend.js";
+import { explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
+import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
+import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -488,6 +492,128 @@ test("nothing identifying anywhere in a record: every string and key of it, and 
   assert.deepEqual(recordIdentifiers(got), []);
 });
 
+test("the candidates to click: the pathway's medicines and their products, the formulas of the supported pattern, the cases — each checked as if proposed", () => {
+  const w = walkthrough();
+  let rx = recommend(w, support(w, { now: T0 + 3 * MIN }));
+  assert.deepEqual(rx.drugs.map((d) => [d.id, d.tier]), [["topical_nsaid", "optional"], ["oral_nsaid", "pending"], ["ia_steroid", "optional"]]);
+  assert.deepEqual(rx.drugs[0].products.map((p) => [p.id, p.standing]), [["diclofenac_gel", "optional"], ["flurbiprofen_patch", "optional"]]);
+  // 痛痹 supported (worse in the cold, fixed pain, a pale tongue): its two formulas, the one with fewer cautions first
+  assert.deepEqual(rx.formulas.map((f) => [f.id, f.pattern, f.standing]), [["juanbi_tang", "cold", "optional"], ["wutou_tang", "cold", "optional"]]);
+  const wutou = rx.formulas[1];
+  for (const id of ["aconite", "ephedra_htn", "licorice_htn", "licorice_diuretic"]) assert.ok(wutou.problems.some((p) => p.id === id), id); // her pressure, her thiazide
+  assert.deepEqual(wutou.fit, ["worse_cold"]);
+  assert.ok(rx.cases.some((c) => c.kind === "similar") && rx.cases.some((c) => c.kind === "compare" && c.ask));
+  // an NSAID allergy: the pathway's NSAIDs contraindicated, their products too
+  const allergic = walkthrough();
+  setFinding(allergic, "allergy_nsaid", "present", T0 + 3 * MIN);
+  rx = recommend(allergic, support(allergic, { now: T0 + 4 * MIN }));
+  assert.equal(rx.drugs.find((d) => d.id === "topical_nsaid").tier, "prohibited");
+  assert.ok(rx.drugs.find((d) => d.id === "topical_nsaid").products.every((p) => p.standing === "prohibited"));
+  // a woman of 40, 痛痹: a formula waits until a pregnancy is ruled out; in pregnancy, it is held; with heart disease, ephedra is held
+  const young = patient();
+  setMeasure(young, "age", 40, T0);
+  setMeasure(young, "sex", "female", T0);
+  setFinding(young, "oa_established", "present", T0);
+  for (const id of ["worse_cold", "fixed_pain", "tongue_pale", "meds_reconciled"]) setFinding(young, id, "present", T0);
+  rx = recommend(young, support(young, { now: T0 }));
+  assert.ok(rx.formulas.length && rx.formulas.every((f) => f.standing === "pending" && f.problems.some((p) => p.id === "prerequisites" && p.args[0] === "f:pregnancy")));
+  setFinding(young, "pregnancy", "present", T0);
+  rx = recommend(young, support(young, { now: T0 }));
+  assert.ok(rx.formulas.every((f) => f.problems.some((p) => p.id === "herbal_pregnancy")));
+  setFinding(young, "pregnancy", "absent", T0);
+  setFinding(young, "cv_disease", "present", T0);
+  rx = recommend(young, support(young, { now: T0 }));
+  assert.equal(rx.formulas.find((f) => f.id === "wutou_tang").standing, "pending");
+  assert.equal(rx.formulas.find((f) => f.id === "juanbi_tang").standing, "optional");
+  // nothing while something urgent is met; nothing while cold and heat signs contradict, or too little is observed
+  const urgent = walkthrough();
+  setFinding(urgent, "hot_joint", "present", T0 + 3 * MIN);
+  setFinding(urgent, "swelling", "present", T0 + 3 * MIN);
+  rx = recommend(urgent, support(urgent, { now: T0 + 4 * MIN }));
+  assert.deepEqual([rx.formulas.length, rx.cases.length, rx.unresolved], [0, 0, "urgent"]);
+  const clash = walkthrough();
+  for (const id of ["tongue_red_yellow", "pulse_rapid", "pulse_tight"]) setFinding(clash, id, "present", T0 + 3 * MIN);
+  rx = recommend(clash, support(clash, { now: T0 + 4 * MIN }));
+  assert.deepEqual([rx.formulas.length, rx.unresolved], [0, "none"]); // each pattern now has findings against it
+  rx = recommend(patient(), support(patient(), { now: T0 }));
+  assert.deepEqual([rx.formulas.length, rx.unresolved], [0, "few"]);
+  // a selection is a proposal with no amount; every formula's product, medicinals, patterns, book and cautions are the tables'
+  assert.ok(medFrom("wutou_tang", "x", T0).items.every((i) => i.mg === null) && medFrom("wutou_tang", "x", T0).status === "proposed");
+  for (const f of K.FORMULAS) {
+    assert.ok(K.PRODUCT[f.product]?.formula, f.id);
+    for (const i of K.PRODUCT[f.product].items) assert.ok(K.INGREDIENTS[i], `${f.id}: ${i}`);
+    for (const p of f.patterns) assert.ok(K.PATTERNS.some((x) => x.id === p), `${f.id}: ${p}`);
+    assert.ok(K.BOOKS[f.book] && f.pid.startsWith(`${f.book}.`), f.id);
+    for (const k of [...f.cautions]) assert.ok(K.CAUTIONS[k], `${f.id}: ${k}`);
+    for (const id of f.fit) assert.ok(K.FINDING[id], `${f.id}: ${id}`);
+  }
+});
+
+test("the assistant's part: an intake kept only where it is the form's, an explanation given the support's output and none of the patient's words", () => {
+  const ask = intakeMessages("左膝痛");
+  assert.ok(ask.system.includes("walk_difficulty:") && !ask.system.includes("age_45:") && ask.text === "左膝痛");
+  const got = parseIntake("```json\n" + JSON.stringify({ findings: { walk_difficulty: "present", age_45: "present", nosuch: "present", fever: "maybe" },
+    age: 300, sex: "x", bmi: 26.5, goals: ["walk", "fly", "walk"], meds: [{ product: "valsartan", status: "current" }, { product: "nosuch", status: "current" },
+      { product: "valsartan", status: "proposed" }], unmatched: ["想去市场", 3] }) + "\n```");
+  assert.deepEqual(got, { findings: [{ id: "walk_difficulty", state: "present" }], age: null, sex: null, bmi: 26.5, goals: ["walk"],
+    meds: [{ product: "valsartan", status: "current" }], unmatched: ["想去市场"] });
+  assert.equal(parseIntake("no answer"), null);
+  // the explanation's context: what the support showed and its sources — not the patient's own words, not the plan's note
+  const w = walkthrough();
+  const s = support(w, { now: T0 + 3 * MIN });
+  const rx = recommend(w, s);
+  const ctx = explainContext(w, s, rx);
+  const sent = JSON.stringify(explainMessages("为什么提示助行器评估？", ctx));
+  assert.ok(!sent.includes(w.goalNote) && !sent.includes(w.plan.note));
+  assert.equal(ctx.reminder.id, "walking_aid");
+  assert.deepEqual(ctx.formulas.map((f) => f.id), ["juanbi_tang", "wutou_tang"]);
+  assert.ok(ctx.sources.ng226 && ctx.sources["jc_o038.02104"]);
+  assert.deepEqual(identifiers(sent), []);
+  // an answer: only the sources it was given, and what the support did not show named back
+  const a = parseExplain(JSON.stringify({ answer: "因为步行困难。也有人用曲马多，或乌头汤。", cites: ["ng226", "invented"] }), ctx, w, rx);
+  assert.deepEqual(a.cites, ["ng226"]);
+  assert.ok(a.offList.includes("p:tramadol") && !a.offList.some((x) => x.includes("wutou")), a.offList.join(" "));
+  assert.equal(parseExplain("plain words, no JSON", ctx, w, rx).text, "plain words, no JSON");
+});
+
+test("the gate: never the relay, only an endpoint approved as it is now, over HTTPS, and never text with an identifier", async () => {
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  setRelay({ url: "https://relay.example", ok: true, model: "Tao-R1", models: ["Tao-R1"], logs: false });
+  const hospital = { id: "custom-h", label: "Hospital", format: "openai", base_url: "https://llm.hospital.example/v1", model: "clin-1" };
+  const settings = { ...loadSettings({}), provider: RELAY_ID, customProviders: [hospital, { id: "custom-plain", label: "Plain", format: "openai", base_url: "http://llm.example/v1", model: "m" }] };
+  const list = approvable(settings);
+  assert.deepEqual(list.map((p) => p.id), ["custom-h"]); // not the relay, not plain HTTP; the presets want keys
+  assert.ok(!list.some(isRelay));
+  assert.throws(() => approve(null, { ...list[0], relay: true }, T0), /relay/);
+  assert.equal(approvedProvider(settings, null), null);
+  await assert.rejects(askClinicalModel({ settings, user: null, system: "s", text: "左膝痛" }), (e) => e.code === "not_approved");
+  approve(null, list[0], T0);
+  assert.equal(approvedProvider(settings, null)?.id, "custom-h");
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: init.body });
+    return new Response(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content: "{\"answer\":\"ok\"}" }, finish_reason: "stop" }] }), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    await assert.rejects(askClinicalModel({ settings, user: null, system: "s", text: "电话 13812345678，左膝痛" }), (e) => e.code === "identifiers");
+    assert.equal(calls.length, 0);
+    const r = await askClinicalModel({ settings, user: null, system: "s", text: "左膝痛" });
+    assert.deepEqual([calls.length, calls[0].url, r.host, r.text], [1, "https://llm.hospital.example/v1/chat/completions", "llm.hospital.example", "{\"answer\":\"ok\"}"]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  // the approval is bound to the address and the model, and is this person's
+  assert.equal(approvedProvider({ ...settings, customProviders: [{ ...hospital, model: "clin-2" }] }, null), null);
+  assert.equal(approvedProvider({ ...settings, customProviders: [{ ...hospital, base_url: "https://other.example/v1" }] }, null), null);
+  assert.equal(approvedProvider(settings, "someone_else"), null);
+  revoke(null);
+  assert.equal(approvedProvider(settings, null), null);
+  setRelay(null);
+  delete globalThis.localStorage;
+});
+
 test("every quotation is the corpus's own text, in the passage it cites", () => {
   const want = new Map();
   // a quotation may stand in any of the passages given for it (a reading: the case itself or the commentary on it)
@@ -500,6 +626,7 @@ test("every quotation is the corpus's own text, in the passage it cites", () => 
     for (const pid of c.cluster) need(pid, "", `${c.id} cluster`);
   }
   for (const p of K.PATTERNS) need(p.pid, p.quote, `pattern ${p.id}`);
+  for (const f of K.FORMULAS) need(f.pid, f.quote, `formula ${f.id}`);
   const text = new Map();
   const lines = zlib.gunzipSync(fs.readFileSync(new URL("corpus/web/passages.jsonl.gz", ROOT))).toString("utf8").split("\n");
   for (const line of lines) {
@@ -532,6 +659,7 @@ test("every string the page shows of the tables is in the English dictionary, so
   for (const x of Object.values(K.INGREDIENTS)) if (!x.herb) shown.push(x.zh);
   for (const x of K.PRODUCTS) if (!x.formula) shown.push(x.zh);
   for (const x of K.INTERACTIONS) shown.push(x.zh);
+  shown.push(...Object.values(K.CAUTIONS), ...K.FORMULAS.map((f) => f.place));
   // the messages the medication review and the controller build, and the demo's notes (written in the page's language)
   for (const file of ["web/js/clinic/medication.js", "web/js/clinic/engine.js"]) {
     for (const m of fs.readFileSync(new URL(file, ROOT), "utf8").matchAll(/zh: "([^"]+)"/g)) shown.push(m[1]);

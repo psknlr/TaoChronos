@@ -1397,6 +1397,61 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
 .clinic-audit summary { cursor: pointer; font-size: 12.5px; color: var(--ink-3); }
 .clinic-audit .table-wrap { max-height: 320px; overflow: auto; }
 .clinic-ws .table-wrap { overflow-x: auto; }
+/* the guided mode (view/clinic-guide.js): one column, the workspace asking and the clinician answering by clicking */
+.clinic-enc.guided { max-width: 860px; }
+.clinic-mode .seg button { font-size: 12.5px; }
+.clinic-guide { display: grid; gap: 10px; margin-top: 8px; }
+.cg-msg { display: flex; }
+.cg-msg.me { justify-content: flex-end; }
+.cg-bubble { max-width: 100%; display: grid; gap: 6px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14px; line-height: 1.6; }
+.cg-msg.bot .cg-bubble { border-start-start-radius: 4px; width: 100%; }
+.cg-msg.me .cg-bubble { border-start-end-radius: 4px; max-width: 80%; background: color-mix(in srgb, var(--teal-soft) 60%, var(--surface)); border-color: color-mix(in srgb, var(--teal) 30%, var(--line)); }
+.cg-msg.urgent .cg-bubble { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: color-mix(in srgb, var(--danger-soft) 55%, var(--surface)); }
+.cg-msg.pending .cg-bubble { border-color: color-mix(in srgb, var(--ochre) 40%, var(--line)); background: color-mix(in srgb, var(--ochre-soft) 45%, var(--surface)); }
+.cg-msg.ai .cg-bubble { border-style: dashed; border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); }
+.cg-q { margin: 0; font-weight: 600; }
+.cg-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.cg-row .field { min-width: 140px; }
+.cg-sec { display: grid; gap: 4px; }
+.cg-sec > .lb, .cg-sec > summary { font-size: 12px; color: var(--ink-3); }
+.cg-sec > summary { cursor: pointer; }
+.clinic-guide .chip.no { text-decoration: line-through; color: var(--ink-3); border-style: dashed; }
+.cg-assistant { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); border: 1px dashed var(--line-2); border-radius: 12px; padding: 8px 12px; }
+.cg-assistant.on { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); }
+details.cg-assistant { display: block; }
+details.cg-assistant > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+details.cg-assistant > * + * { margin-top: 6px; }
+.cg-models { display: grid; gap: 4px; }
+.cg-intake { display: grid; gap: 6px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.cg-intake textarea, .clinic-guide input[type="text"] { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink); font: inherit; }
+.cg-confirm { display: grid; gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface-2); }
+.cg-answer { white-space: pre-wrap; margin: 0; }
+.cg-pick { margin: 0; color: var(--teal); }
+.clinic-guide .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.clinic-guide .row input[type="text"] { flex: 1; min-width: 180px; width: auto; }
+/* the candidates to click (shared with the form's support) */
+.cg-rx { display: grid; gap: 10px; }
+.cg-rx h4, .cg-rx h5, .cg-cases h4, .cg-together h4 { margin: 0; }
+.cg-rx h5 { font-size: 13px; color: var(--ink-2); }
+.rx-group { display: grid; gap: 8px; }
+.rx { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.rx header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rx.tier-prohibited, .rx.standing-prohibited { opacity: 0.75; border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
+.rx.tier-pending, .rx.standing-pending { border-color: color-mix(in srgb, var(--ochre) 35%, var(--line)); }
+.rx-products { display: grid; gap: 4px; justify-items: start; }
+.rx-product { width: 100%; }
+.rx-product { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rx-product > span:first-child { flex: 1; min-width: 160px; }
+.rx .btn.sm.on { background: var(--teal); border-color: var(--teal); color: #fff; }
+.cg-problems { margin: 0; padding-inline-start: 18px; }
+.cg-problems .sev, .cg-together .sev { font-weight: 600; }
+.cg-problems .sev-block .sev, .cg-together .sev-block .sev { color: var(--danger); }
+.cg-problems .sev-hold .sev, .cg-together .sev-hold .sev { color: var(--ochre); }
+.cg-cases { display: grid; gap: 8px; }
+.clinic-panel.p-rx { grid-column: 1 / -1; }
+.cg-bubble p, .rx p, .cg-cases p, .cg-together p { margin: 0; }
+.rx > .btn, .cg-bubble > .btn { justify-self: start; }
+.cg-cases .clinic-case { display: grid; gap: 4px; }
 @media (max-width: 1100px) {
   .clinic-q4 { grid-template-columns: minmax(0, 1fr); }
 }

@@ -226,6 +226,14 @@ function check(meds, st, sums) {
   if (proposedTopical.length && open(st, "allergy_nsaid")) {
     out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: ["f:allergy_nsaid"], meds: proposedTopical.map((m) => m.id), src: [["ng226", "1.4.4"]] });
   }
+  // a formula or patent medicine proposed in pregnancy, or while a pregnancy may be: held for the pharmacopoeia's cautions
+  // and a specialist's view, as an NSAID is
+  const herbal = meds.filter((m) => m.status === "proposed" && m.source === "herbal");
+  if (herbal.length && st.pregnancy === "present") {
+    out.push({ id: "herbal_pregnancy", sev: "hold", zh: "妊娠或可能妊娠：中药方剂须按药典【注意】与专科意见核对", args: [], meds: herbal.map((m) => m.id), src: [["cn_pharm", ""]] });
+  } else if (herbal.length && st.female === "present" && st.age_45 === "absent" && open(st, "pregnancy")) {
+    out.push({ id: "prerequisites", sev: "hold", zh: "拟用中药方剂前须知道：{0}", args: ["f:pregnancy"], meds: herbal.map((m) => m.id), src: [["cn_pharm", ""]] });
+  }
   const proposed = meds.filter((m) => m.status === "proposed");
   if (proposed.length && st.meds_reconciled !== "present") {
     out.push({ id: "unreconciled", sev: "hold", zh: "自行用药尚未核对，清单可能不完整：暂缓拟用药物", args: [], meds: proposed.map((m) => m.id), src: [["ng226", "1.4.4"]] });

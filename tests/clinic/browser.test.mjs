@@ -20,23 +20,46 @@ let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { /* not installed: skipped */ }
 const executablePath = process.env.TAOCHRONOS_CHROMIUM || undefined; // as the Python browser tests take it; else Playwright's own
 
-/** The page's own files, and nothing else (every other path is a 404). */
+/**
+ * The page's own files, and nothing else (every other path is a 404) — but for a stand-in for an institution's approved
+ * model at /mock/v1 (OpenAI's format, answering whole), which records what it was sent.
+ */
 function serve() {
-  const seen = [];
+  const seen = [], asked = [];
   const server = http.createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
     const url = new URL(req.url, "http://x");
+    if (req.method === "POST" && url.pathname === "/mock/v1/chat/completions") {
+      let body = "";
+      req.on("data", (d) => { body += d; });
+      req.on("end", () => {
+        const j = JSON.parse(body);
+        asked.push(j);
+        const system = j.messages.find((m) => m.role === "system")?.content || "";
+        const content = system.includes("free-text account")
+          ? JSON.stringify({ findings: { activity_pain: "present", walk_difficulty: "present", stairs_difficulty: "present", nosuch: "present" }, age: 62, sex: "female",
+            bmi: null, goals: ["walk", "nosuch"], meds: [{ product: "valsartan", status: "current" }], unmatched: ["想去市场"] })
+          : JSON.stringify({ answer: "提示助行器评估，是因为步行困难且目标是独立步行（NICE NG226 1.3.10）。也有人用曲马多止痛。", cites: ["ng226", "made_up"] });
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] }));
+      });
+      return;
+    }
     const file = path.join(WEB, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname));
     if (req.method !== "GET" || !file.startsWith(WEB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
     fs.createReadStream(file).pipe(res);
   });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, base: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, asked, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
-async function page(browser, base, lang = "zh-CN") {
+async function page(browser, base, lang = "zh-CN", { mode = "form", settings = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: lang });
-  await ctx.addInitScript(() => { localStorage.setItem("tc.consent", JSON.stringify({ v: 1, logs: false, at: "2026-12-04T00:00:00Z" })); });
+  await ctx.addInitScript(([mode, settings]) => {
+    localStorage.setItem("tc.consent", JSON.stringify({ v: 1, logs: false, at: "2026-12-04T00:00:00Z" }));
+    localStorage.setItem("tc.clinic.mode", JSON.stringify(mode));
+    if (settings) localStorage.setItem("tc.settings", JSON.stringify(settings));
+  }, [mode, settings]);
   const p = await ctx.newPage();
   const errors = [], requests = [];
   p.on("pageerror", (e) => errors.push(e.message));
@@ -151,6 +174,142 @@ test("silent mode records what it does not show; the medicines' review waits for
     assert.ok(rec.shown.length >= 1 && rec.shown.every((x) => x.items.length && x.items.every((i) => i.startsWith("silent:"))), JSON.stringify(rec.shown));
     assert.ok(rec.shown[0].items.some((i) => i.startsWith("silent:pending:")));
     assert.ok(!JSON.stringify(rec).includes("13800138000"));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+/** The encounters kept in this browser's own database. */
+const kept = (p) => p.evaluate(() => new Promise((resolve) => {
+  const req = indexedDB.open("taoclin", 1);
+  req.onsuccess = () => {
+    const all = req.result.transaction("encounters").objectStore("encounters").getAll();
+    all.onsuccess = () => resolve(all.result);
+  };
+}));
+
+test("the guided mode: questions one at a time, symptoms clicked, the plan first, then prescriptions and cases to click; signed", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.click('[data-k="demo"]');
+    await p.waitForSelector(".clinic-guide");
+    await p.click('[data-k="g-next:basics"]');
+    // the symptoms clicked to select: present, and clicked again, unknown
+    await p.click('[data-k="sym:walk_difficulty"]');
+    await p.click('[data-k="sym:stairs_difficulty"]');
+    await p.click('[data-k="sym:stairs_difficulty"]');
+    await p.click('[data-k="g-next:symptoms"]');
+    // an urgent rule not yet ruled out asks first
+    assert.ok(await p.$('.cg-msg.pending [data-k="ans:hot_joint:absent"]'));
+    await p.click('[data-k="ans:hot_joint:absent"]');
+    await p.click('[data-k="g-next:goals"]');
+    await p.click('[data-k="g-next:meds"]');
+    // nothing is suggested before the plan is frozen
+    assert.equal(await p.$(".cg-rx"), null);
+    assert.equal(await p.$(".cg-pick"), null);
+    await p.click('[data-k="g-freeze"]');
+    await p.waitForSelector(".cg-rx");
+    assert.ok((await p.innerText(".cg-pick")).includes("评估助行器（如手杖）"));
+    // the candidates: the pathway's medicines with their products, the formulas of the supported pattern (痛痹), the cases
+    const rx = await p.$$eval("[data-k^='rx']", (els) => els.map((e) => e.dataset.k));
+    for (const k of ["rx-p:diclofenac_gel", "rx-p:ibuprofen", "rx-a:ia_steroid", "rx:juanbi_tang", "rx:wutou_tang"]) assert.ok(rx.includes(k), k);
+    assert.ok((await p.innerText(".cg-rx")).includes("《明医指掌》"));
+    assert.ok((await p.innerText(".cg-cases")).includes("薛己"));
+    // a formula clicked: proposed, checked, no amount
+    await p.click('[data-k="rx:juanbi_tang"]');
+    await p.waitForFunction(() => document.querySelector('[data-k="rx:juanbi_tang"]')?.getAttribute("aria-pressed") === "true");
+    // the reminder accepted, weight management not, then signed
+    await p.click('[data-k="v:walking_aid:accept"]');
+    await p.click('[data-k="v:weight:reject"]');
+    await p.click('[data-k="g-sign"]');
+    await p.waitForSelector('[data-k="g-followup"]');
+    const [rec] = await kept(p);
+    assert.deepEqual(rec.decision.final, ["education", "exercise", "topical_nsaid", "review", "walking_aid"]);
+    const formula = rec.meds.find((m) => m.product === "juanbi_tang");
+    assert.equal(formula.status, "proposed");
+    assert.ok(formula.items.length && formula.items.every((i) => i.mg === null));
+    assert.ok(rec.findings.walk_difficulty.state === "present" && !rec.findings.stairs_difficulty);
+    assert.ok(rec.audit.some((a) => a.what === "selected" && a.detail === "+juanbi_tang"));
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the assistant: an approved model only; the intake confirmed item by item; an identifier never sent; an explanation with its sources", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base, asked } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.click('[data-k="demo"]');
+    await p.waitForSelector(".clinic-guide");
+    // off until approved: no intake box, and approving needs the attestation
+    assert.equal(await p.$('[data-k="ai-text"]'), null);
+    await p.click("details.cg-assistant > summary");
+    await p.click('[data-k="ai-pick:custom-hosp"]');
+    assert.equal(await p.$eval('[data-k="ai-approve"]', (b) => b.disabled), true);
+    await p.click('[data-k="ai-attest"]');
+    await p.click('[data-k="ai-approve"]');
+    await p.waitForSelector(".cg-assistant.on");
+    await p.click('[data-k="g-next:basics"]');
+    // an identifier in the account: refused before anything is sent
+    await p.fill('[data-k="ai-text"]', "电话 13812345678，左膝痛");
+    await p.click('[data-k="ai-extract"]');
+    await p.waitForTimeout(300);
+    assert.equal(asked.length, 0);
+    // the account told in words: what the model proposes is shown, and kept only as confirmed
+    await p.fill('[data-k="ai-text"]', "62岁女性，左膝活动时痛，走不到市场，上下楼也难；在吃缬沙坦。");
+    await p.click('[data-k="ai-extract"]');
+    await p.waitForSelector(".cg-confirm");
+    assert.equal(asked.length, 1);
+    assert.ok(asked[0].messages.some((m) => m.content.includes("走不到市场")));
+    const chips = await p.$$eval(".cg-confirm [data-k^='ai-keep:']", (els) => els.map((e) => e.dataset.k));
+    assert.ok(chips.includes("ai-keep:f:stairs_difficulty") && !chips.some((k) => k.includes("nosuch")), chips.join(" "));
+    await p.click('[data-k="ai-keep:f:stairs_difficulty"]'); // not this one
+    await p.click('[data-k="ai-confirm"]');
+    await p.waitForFunction(() => !document.querySelector(".cg-confirm"));
+    let [rec] = await kept(p);
+    assert.equal(rec.findings.walk_difficulty.state, "present");
+    assert.equal(rec.findings.stairs_difficulty, undefined);
+    assert.ok(rec.audit.some((a) => a.what === "assistant" && a.detail.startsWith("intake → 127.0.0.1")));
+    assert.ok(rec.audit.some((a) => a.what === "assistant intake"));
+    // then the plan, frozen, and a question about what the support shows
+    await p.click('[data-k="g-next:symptoms"]');
+    await p.click('[data-k="ans:hot_joint:absent"]');
+    await p.click('[data-k="g-next:goals"]');
+    await p.click('[data-k="g-next:meds"]');
+    await p.click('[data-k="g-freeze"]');
+    await p.waitForSelector('[data-k="ai-q"]');
+    await p.fill('[data-k="ai-q"]', "为什么提示助行器评估？");
+    await p.click('[data-k="ai-ask"]');
+    await p.waitForSelector(".cg-msg.ai");
+    const answer = await p.innerText(".cg-msg.ai");
+    assert.ok(answer.includes("步行困难"), answer);
+    assert.ok(answer.includes("NICE NG226") && !answer.includes("made_up"), answer); // only the sources it was given
+    assert.ok(answer.includes("曲马多"), answer); // named back: the support did not show it
+    assert.equal(asked.length, 2);
+    const context = asked[1].messages.find((m) => m.role === "user").content;
+    assert.ok(!context.includes("想自己走到附近的市场"), "the patient's own words are not sent with an explanation");
+    // every request: the page's files, and the approved model — nothing else, and never anything with the number
+    for (const r of requests) {
+      assert.ok(r.url.startsWith(base) || r.url.startsWith("data:") || r.url.startsWith("blob:"), r.url);
+      assert.ok(r.method === "GET" || r.url === `${base}/mock/v1/chat/completions`, `${r.method} ${r.url}`);
+      assert.ok(!r.body.includes("13812345678"));
+    }
+    [rec] = await kept(p);
+    assert.equal(rec.audit.filter((a) => a.what === "assistant").length, 2);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

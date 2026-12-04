@@ -1,6 +1,8 @@
 # ADR 0046 — TaoClin · 临床决策支持: the clinician's plan first, one reminder at most, and nothing of a case leaves the page
 
-**Status:** accepted · 2026-12-04 · a pilot (adult knee pain), not validated for clinical use.  Adds a workspace to the
+**Status:** accepted · 2026-12-04 · a pilot (adult knee pain), not validated for clinical use.  Amended by
+[ADR 0047](0047-taoclin-guided-mode-candidates-and-assistant.md): a guided conversation, candidates to click, and an
+optional assistant behind an approved model only.  Adds a workspace to the
 web client ([ADR 0034](0034-what-the-site-ships.md): `web/` ships as it is, so `web/js/clinic/` with it); touches no
 server, Worker, relay or harness.
 

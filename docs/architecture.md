@@ -284,7 +284,10 @@ its budget.  Every citation is a record a search returned; every number is in wh
 after two revisions is marked in the manuscript for its authors.
 
 Its clinical decision support (TaoClin · 临床决策支持, `web/js/clinic/`, [clinic.md](clinic.md),
-[ADR 0046](adr/0046-taoclin-clinical-decision-support.md)) runs in the page alone, with no model: decision tables with
+[ADR 0046](adr/0046-taoclin-clinical-decision-support.md)) runs in the page, its engine with no model: decision tables with
 their sources and a review date, four-valued facts with two clocks, the clinician's plan frozen before anything is shown,
 urgent rules first, tiers, at most one reminder, questions chosen by their effect, historical cases from the corpus for
-comparison, and the medicines checked together.  Nothing of a case leaves the browser.
+comparison, and the medicines checked together; a guided conversation over it, and candidates to click once the plan is
+frozen.  Nothing of a case leaves the browser, unless the clinician approves a model for its optional assistant — then
+only what they ask it, to that model alone, through one gate (`web/js/clinic-model.js`, never the relay;
+[ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).
