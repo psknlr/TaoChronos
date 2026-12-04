@@ -2625,4 +2625,7 @@ export default {
   "请说明这个推荐方案：每一项为何推荐、依据什么、还有哪些不确定。": "Explica este plan recomendado: por qué se recomienda cada elemento, en qué se basa y qué sigue siendo incierto.",
   "AI 说明此方案": "IA: explicar este plan",
   "采用推荐方案": "Plan recomendado adoptado",
+  "方剂的依据是古籍方书与辨证用方；用于膝骨关节炎的现代临床证据有限、质量偏低。组成与用量按原书，用量只是历史记录；选用后不带用量。": "Las fórmulas se basan en los compendios clásicos de fórmulas y en su uso según la diferenciación de patrones; la evidencia clínica moderna en la artrosis de rodilla es limitada y de calidad más bien baja. La composición y las cantidades siguen el libro original, y las cantidades son solo un registro histórico; lo que selecciones no lleva ninguna cantidad.",
+  "古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Los casos de los libros clásicos solo sirven para comparar y plantear preguntas, nunca por sí solos como base del tratamiento; las fórmulas y las cantidades que recogen son un registro histórico y nunca entran en el plan.",
+  "历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Los casos históricos solo pueden sugerir qué preguntar, nunca servir por sí solos de base para el tratamiento; las fórmulas y las cantidades que recogen son un registro histórico y nunca entran en el plan.",
 };

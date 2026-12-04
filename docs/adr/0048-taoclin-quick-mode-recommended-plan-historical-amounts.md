@@ -27,24 +27,28 @@ site's relay, and a model only through the gate (`clinic-model.js`).  The measur
    dose" now reads: no modern dose.
 2. **One-click approval** (`view/clinic-guide.js`): opening a panel, picking the endpoint, ticking the attestation and
    approving become one button whose label is the attestation ("I confirm my institution approved this model for
-   de-identified cases"); with several approvable endpoints the clinician picks which first, with none the panel links to
-   the settings.  Nothing the approval guards changed: it binds the provider, its address and its model for this person
+   de-identified cases"); each endpoint named with its address; with several approvable endpoints the clinician picks
+   which first (none preselected), with none the panel links to the settings.  Nothing the approval guards changed: it binds the provider, its address and its model for this person
    in this browser, lapses when one changes, can be withdrawn; the relay is never approvable; HTTPS or this machine only;
    identifiers refused; every request audited.
 3. **The quick mode** (`快速`, beside `逐步`; kept in this browser): age, sex and BMI, the common findings as chips (a
-   click marks one present, never absent), the urgent questions first and no plan until they are answered, the key
-   questions (what the clinical diagnosis waits on), then 生成推荐方案.  Generating freezes an empty plan and writes
-   `quick` to the audit — the record says this decision had no plan of the clinician's own before the support was seen.
+   click marks one present, never absent), the medicines, the urgent questions first and no plan until they are
+   answered, the key questions (what the clinical diagnosis waits on), then 生成推荐方案.  Generating freezes the plan —
+   one written before as it is; none, and then `quick` in the audit: the record says this decision had no plan of the
+   clinician's own before the support was seen.
 4. **The recommended plan** (`web/js/clinic/plan.js`, pure, no model): the "agent" that retrieves and matches is the
    rules — over the pathway's tiers, the reminder, the candidates (`recommend.js`, each already put through the medication
    review) and the similar cases.  It drafts the required items and the reminder; the first product of the first-line
    medicine that nothing holds, where pain is a goal or a finding; the formula of the supported pattern that nothing
    holds, with its recorded amounts; what must be verified first, answerable in place (the plan redrafts); and up to two
-   reference cases recorded as recovered, without harm or a toxic or banned medicinal.  Nothing routine while an urgent
-   rule is met.  Each line can be unticked; adopting puts the ticked items into the decision draft (the reminder's
-   verdict follows its tick) and proposes the ticked medicines, every amount blank, and writes `adopted` to the audit;
-   signing keeps every check of ADR 0047.  The full support stays below the plan, folded.  A model, where approved, may
-   explain the plan; it cannot draft or change it.
+   reference cases recorded as recovered, without harm or a toxic or banned medicinal.  One NSAID and one formula at
+   most, none beside the patient's or the clinician's own; each with its cautions and what the review says of it.
+   Nothing routine while an urgent rule is met or not yet ruled out.  Each line is ticked as already decided (a verdict
+   given, with its reason, or an earlier adoption), ticked otherwise; adopting puts the ticked items into the decision
+   draft, proposes the ticked medicines with every amount blank, takes back what a click or an adoption added that is
+   now unticked, and writes to the audit what it changed; it can be repeated as the plan or the ticks change.  Signing
+   keeps every check of ADR 0047.  The full support stays below the plan, folded.  A model, where approved, may explain
+   the plan; it cannot draft or change it, and an answer giving a dose — in Arabic or Chinese numerals — is not shown.
 
    Why rules and not a model: every line of the plan must be traceable to a rule or a passage and the same for the same
    facts; a model drafting treatment would be the AI generating the prescription the regulation forbids; and most
@@ -61,6 +65,14 @@ site's relay, and a model only through the gate (`clinic-model.js`).  The measur
   answered in place and the plan redrafting with diclofenac, adopted and signed: the decision has the items, the two
   proposed medicines have no amount, the audit has `quick` and `adopted`, the record's own plan is empty, no request but
   the page's files; the assistant approved with one click; the English page with every new string translated.
+* A third adversarial review before merging found eleven defects, each fixed and now a test: adopting overwrote verdicts
+  already given; a plan with medicines could be drafted and adopted while an urgent rule was not yet ruled out; a plan
+  written before was recorded as "no initial plan"; adopting named no medicine in the audit; the card said "adopted"
+  while redrafting, could not be adopted again in step with the record, and left unticked selections proposed; the
+  formula's cautions and the review's findings were missing from the card; the approval preselected an endpoint and
+  never showed its address; a second topical NSAID was drafted beside the clinician's own; the new strings were not yet
+  translated, and two sentences contradicted the amounts now shown; the folded grounds closed on every click.  Also: the
+  dose filter now reads Chinese numerals, and the quick screen takes the medicines.
 
 ## Not done here
 

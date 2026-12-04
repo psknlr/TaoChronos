@@ -2622,4 +2622,7 @@ export default {
   "请说明这个推荐方案：每一项为何推荐、依据什么、还有哪些不确定。": "Hãy giải thích phương án khuyến nghị này: vì sao khuyến nghị từng mục, dựa trên căn cứ nào, và điều gì còn chưa chắc chắn.",
   "AI 说明此方案": "Nhờ AI giải thích phương án này",
   "采用推荐方案": "Áp dụng phương án khuyến nghị",
+  "方剂的依据是古籍方书与辨证用方；用于膝骨关节炎的现代临床证据有限、质量偏低。组成与用量按原书，用量只是历史记录；选用后不带用量。": "Căn cứ của các phương thuốc là sách phương thuốc kinh điển và việc dùng phương theo biện chứng; bằng chứng lâm sàng hiện đại cho thoái hóa khớp gối còn hạn chế và chất lượng thấp. Thành phần và lượng dùng theo sách gốc, lượng dùng chỉ là ghi chép lịch sử; mục được chọn không kèm lượng dùng.",
+  "古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Ca bệnh trong kinh điển chỉ dùng để đối chiếu và đặt câu hỏi, không bao giờ tự nó làm căn cứ điều trị; các phương thuốc và lượng dùng nêu trong đó là ghi chép lịch sử và không bao giờ được đưa vào kế hoạch.",
+  "历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Ca bệnh lịch sử chỉ có thể gợi ý nên hỏi gì, không bao giờ tự nó làm căn cứ điều trị; các phương thuốc và lượng dùng nêu trong đó là ghi chép lịch sử và không bao giờ được đưa vào kế hoạch.",
 };

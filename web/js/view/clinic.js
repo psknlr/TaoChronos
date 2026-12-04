@@ -204,7 +204,7 @@ function start(c, ctx) {
         T("先记录事实与你自己的初始计划；计划冻结后才显示建议。急症规则不受此限，始终即时提示。"),
         T("路径中的每个项目分为必需、可选、暂缓、禁用；计划中没有的项目最多提示一项，附此患者特有的理由、撤回条件与复评时间。"),
         T("下一步只问一两个最能改变处理的问题。"),
-        T("古籍病例只用于对照与提问，不能单独作为治疗依据；其中的方药只在学术视图中出现，不会进入计划。"),
+        T("古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。"),
         T("一起核对处方药、自行用药、中成药、保健品与药膳能否合用；它不生成处方，也不给剂量。"),
         T("病例只保存在本浏览器：不经过模型，不上传，不同步，不进入记忆。它拒收身份证号、手机号、电话、邮箱与病历号，但认不出自由文本中的姓名——请勿填写。"),
       ].map((x) => h("li", x)))));
@@ -455,32 +455,55 @@ function freezeQuick(c, ctx) {
   const rec = c.rec;
   change(c, ctx, () => {
     const now = nowMs();
+    // a plan written before (in the steps or the form) is frozen as it is; "no initial plan" only when there was none
+    const none = !rec.plan.actions.length && !rec.plan.note.trim();
     freeze(rec, now);
-    log(rec, now, "quick", "no initial plan");
+    if (none) log(rec, now, "quick", "no initial plan");
     recordShown(rec, support(rec, { records: c.list, now }), now);
   });
 }
 
 /**
- * The recommended plan adopted into the decision's draft: its items as ticked (a reminder accepted or, unticked, not),
- * its medicine and formula proposed (entries of their own, sel_…); nothing signed until the clinician signs.
+ * The recommended plan adopted into the decision's draft, as ticked (`tick`: each part's key → kept or not): its items
+ * added or removed, a reminder accepted or not by its tick — a verdict already given the same way kept, with its reason —;
+ * its medicine and formula proposed (entries of their own, sel_…) or, unticked, taken back where a click or an adoption
+ * added them (never the patient's or the clinician's own entry).  May be repeated: what it changes each time is
+ * written to the audit.  Nothing is signed until the clinician signs.
  */
-function adoptPlan(c, ctx, s, draft, off) {
+function adoptPlan(c, ctx, s, draft, tick) {
   const rec = c.rec;
   const m = decisionModel(c, s);
   const d = m.d;
   const asked = new Set([m.prompt, ...m.reminders.map((x) => x.id)].filter(Boolean));
+  const verdict = (id, keep) => {
+    if (asked.has(id) && d.verdicts[id]?.verdict !== (keep ? "accept" : "reject")) d.verdicts[id] = keep ? { verdict: "accept", reason: "" } : { verdict: "reject", reason: "other" };
+  };
   change(c, ctx, () => {
     const now = nowMs();
+    const kept = [], dropped = [], added = [], withdrawn = [];
     for (const id of draft.actions) {
-      const keep = !off[`a:${id}`];
+      const keep = tick[`a:${id}`] !== false;
+      (keep ? kept : dropped).push(id);
       if (keep) d.final.add(id); else d.final.delete(id);
-      if (asked.has(id)) d.verdicts[id] = keep ? { verdict: "accept", reason: "" } : { verdict: "reject", reason: "other" };
+      verdict(id, keep);
     }
-    const propose = (product) => { if (!rec.meds.some((x) => x.product === product && x.status !== "stopped")) rec.meds.push(medFrom(product, uid(SELECTED), now)); };
-    for (const p of draft.products) if (!off[`p:${p.product}`]) { propose(p.product); d.final.add(p.action); }
-    if (draft.formula && !off[`f:${draft.formula.id}`]) propose(draft.formula.product);
-    log(rec, now, "adopted", [...d.final].join(","));
+    const meds = [...draft.products.map((p) => [`p:${p.product}`, p.product, p.action]), ...(draft.formula ? [[`f:${draft.formula.id}`, draft.formula.product, ""]] : [])];
+    for (const [key, product, action] of meds) {
+      if (tick[key] !== false) {
+        if (!rec.meds.some((x) => x.product === product && x.status !== "stopped")) { rec.meds.push(medFrom(product, uid(SELECTED), now)); added.push(product); }
+        if (action) { d.final.add(action); verdict(action, true); }
+      } else {
+        const n = rec.meds.length;
+        rec.meds = rec.meds.filter((x) => !(x.product === product && x.status === "proposed" && x.id.startsWith(SELECTED)));
+        if (rec.meds.length < n) withdrawn.push(product);
+        // the action goes too, unless the initial plan had it or another of its products is still there
+        const others = (ACTION_PRODUCTS[action] || []).some((p) => rec.meds.some((x) => x.product === p && x.status !== "stopped"));
+        if (action && !rec.plan.actions.includes(action) && !others) d.final.delete(action);
+      }
+    }
+    d.adopted = true;
+    log(rec, now, "adopted", [`+${kept.join(",")}`, dropped.length ? `-${dropped.join(",")}` : "", added.length ? `proposed +${added.join(",")}` : "",
+      withdrawn.length ? `proposed -${withdrawn.join(",")}` : ""].filter((x) => x && x !== "+").join("; "));
   });
 }
 
@@ -614,7 +637,7 @@ function casesPanel(c, s, ctx) {
     h("div.clinic-subtabs", { role: "tablist" }, ...tabs.map(([id, label]) => h("button", { type: "button", role: "tab", class: tab === id ? "on" : "",
       "aria-selected": String(tab === id), "data-k": `ct:${id}`, on: { click: () => { c.caseTab = id; ctx.redraw(); } } }, label))),
     ...content,
-    h("p.muted.small", T("历史病例只能提示该问什么，不能单独作为治疗依据；其中的方药只在下方学术视图中，不会进入计划。")),
+    h("p.muted.small", T("历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。")),
     scholarly(s));
 }
 

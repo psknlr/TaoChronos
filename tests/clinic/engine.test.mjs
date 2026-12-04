@@ -21,9 +21,9 @@ import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medicati
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
 import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
 import { message } from "../../web/js/clinic/labels.js";
-import { recommend } from "../../web/js/clinic/recommend.js";
+import { SELECTED, recommend } from "../../web/js/clinic/recommend.js";
 import { draftPlan } from "../../web/js/clinic/plan.js";
-import { explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
+import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
@@ -605,19 +605,71 @@ test("the recommended plan: the pathway's items and the reminder, the first-line
   assert.equal(plan.formula?.id, "juanbi_tang");
   assert.ok(plan.formula.dosage.length && plan.formula.dosage.some(([, t]) => t.includes("一錢半")));
   assert.ok(plan.cases.length && plan.cases.every((x) => x.card.outcome === "recovered" && !x.card.flags.length));
-  // little known yet: what the diagnosis waits on is asked in place
+  // little known yet: an urgent rule not yet ruled out first — no routine plan, nothing to adopt, only its questions
   const thin = newEncounter({ id: "cl_test00010", now: T0, synthetic: true, patient: "T10" });
   setMeasure(thin, "age", 64, T0);
   setFinding(thin, "activity_pain", "present", T0);
   freeze(thin, T0 + MIN);
   s = support(thin, { now: T0 + 2 * MIN });
   plan = draftPlan(thin, s, recommend(thin, s));
+  assert.ok(plan.waiting.includes("septic") && plan.ask.includes("hot_joint"), plan.waiting.join(" "));
+  assert.ok(!plan.urgent && !plan.actions.length && !plan.products.length && !plan.formula && !plan.cases.length);
+  // ruled out: then what the diagnosis waits on is asked in place
+  for (const id of plan.ask) setFinding(thin, id, "absent", T0 + 2 * MIN);
+  s = support(thin, { now: T0 + 3 * MIN });
+  plan = draftPlan(thin, s, recommend(thin, s));
+  assert.deepEqual(plan.waiting, []);
   assert.ok(plan.ask.includes("morning_stiff_long") && plan.verify.length, plan.ask.join(" "));
   // something urgent: no routine plan at all
   const urgent = walkthrough();
   setFinding(urgent, "calf_swelling", "present", T0 + 3 * MIN);
   s = support(urgent, { now: T0 + 4 * MIN });
-  assert.deepEqual(draftPlan(urgent, s, recommend(urgent, s)), { urgent: true, actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [] });
+  assert.deepEqual(draftPlan(urgent, s, recommend(urgent, s)), { urgent: true, waiting: [], actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [] });
+});
+
+test("the recommended plan drafts one NSAID and one formula at most: the one already selected, none beside the patient's or the clinician's own", () => {
+  const base = () => {
+    const q = demoEncounter("cl_demo00003", T0);
+    q.plan.actions = [];
+    freeze(q, T0 + MIN);
+    setFinding(q, "hot_joint", "absent", T0 + 2 * MIN);
+    setFinding(q, "walk_difficulty", "present", T0 + 2 * MIN);
+    return q;
+  };
+  const draft = (q) => { const s = support(q, { now: T0 + 3 * MIN }); return draftPlan(q, s, recommend(q, s)); };
+  const add = (q, product, id, status = "proposed") => { const m = medFrom(product, id, T0 + 2 * MIN); m.status = status; q.meds.push(m); };
+  // the clinician's own topical NSAID: no second one drafted (the review's duplicate check covers oral use only)
+  let q = base();
+  add(q, "diclofenac_gel", "m_own1");
+  assert.deepEqual(draft(q).products, []);
+  // an oral NSAID the patient takes, or one selected: none either
+  q = base();
+  add(q, "ibuprofen", "m_own2", "current");
+  assert.deepEqual(draft(q).products, []);
+  q = base();
+  add(q, "celecoxib", `${SELECTED}x1`);
+  assert.deepEqual(draft(q).products, []);
+  // a topical one selected from the candidates: that one, not another
+  q = base();
+  add(q, "flurbiprofen_patch", `${SELECTED}x2`);
+  assert.deepEqual(draft(q).products, [{ product: "flurbiprofen_patch", action: "topical_nsaid" }]);
+  // a formula selected: that one; one selected that the review holds (乌头汤's raw aconite, for the pharmacist): none
+  // beside it; a formula of the clinician's own: none either
+  q = base();
+  add(q, "juanbi_tang", `${SELECTED}x3`);
+  assert.equal(draft(q).formula?.id, "juanbi_tang");
+  q = base();
+  add(q, "wutou_tang", `${SELECTED}x4`);
+  assert.equal(draft(q).formula, null);
+  q = base();
+  add(q, "juanbi_tang", "m_own3");
+  assert.equal(draft(q).formula, null);
+});
+
+test("an answer that gives a dose is caught in Chinese numerals too, the source's own amounts and everyday words not", () => {
+  const ctx = { formulas: [{ recordedAmounts: "當歸（一錢半）　芍藥（一錢半）　生薑三片" }] };
+  for (const t of ["当归约合现代五克", "可用当归十克", "每次两片，每日两次", "黄芪三钱", "每次1片", "当归 6 g"]) assert.ok(doses(t, ctx).length, t);
+  for (const t of ["一两个月后复诊", "两三天", "逐一克服困难", "减重五千克", "原书用當歸一錢半", "生薑三片", "疼痛评分7分", "水一升"]) assert.deepEqual(doses(t, ctx), [], t);
 });
 
 test("the amounts the sources record — each formula's and each case's treatment — are the corpus's own text", () => {

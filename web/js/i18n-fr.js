@@ -2625,4 +2625,7 @@ export default {
   "请说明这个推荐方案：每一项为何推荐、依据什么、还有哪些不确定。": "Expliquez ce plan recommandé : pourquoi chaque élément est recommandé, sur quoi il s'appuie et ce qui reste incertain.",
   "AI 说明此方案": "IA : expliquer ce plan",
   "采用推荐方案": "Plan recommandé adopté",
+  "方剂的依据是古籍方书与辨证用方；用于膝骨关节炎的现代临床证据有限、质量偏低。组成与用量按原书，用量只是历史记录；选用后不带用量。": "Les formules reposent sur les recueils classiques de formules et leur emploi selon la différenciation des syndromes ; les preuves cliniques modernes dans la gonarthrose sont limitées et de qualité plutôt faible. La composition et les quantités suivent l'ouvrage d'origine, les quantités n'étant qu'un document historique ; une sélection ne reprend aucune quantité.",
+  "古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Les cas des textes classiques servent uniquement à la comparaison et au questionnement, jamais à eux seuls de base thérapeutique ; les formules et les quantités qu'ils rapportent sont un document historique et n'entrent jamais dans le plan.",
+  "历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Les cas historiques peuvent seulement suggérer quoi demander, jamais servir à eux seuls de base thérapeutique ; les formules et les quantités qu'ils rapportent sont un document historique et n'entrent jamais dans le plan.",
 };

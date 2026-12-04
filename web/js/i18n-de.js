@@ -2622,4 +2622,7 @@ export default {
   "请说明这个推荐方案：每一项为何推荐、依据什么、还有哪些不确定。": "Bitte erläutern Sie diesen empfohlenen Plan: warum jeder Punkt empfohlen wird, worauf er sich stützt und was noch unsicher ist.",
   "AI 说明此方案": "KI: diesen Plan erläutern",
   "采用推荐方案": "Empfohlener Plan übernommen",
+  "方剂的依据是古籍方书与辨证用方；用于膝骨关节炎的现代临床证据有限、质量偏低。组成与用量按原书，用量只是历史记录；选用后不带用量。": "Die Rezepturen stützen sich auf klassische Rezeptursammlungen und die Auswahl nach Musterdifferenzierung; die moderne klinische Evidenz bei Kniearthrose ist begrenzt und von eher geringer Qualität. Die Zusammensetzung und die Mengen folgen dem Originalwerk, wobei die Mengen nur eine historische Aufzeichnung sind; Ausgewähltes wird ohne Mengen übernommen.",
+  "古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Fälle aus den Klassikern dienen nur dem Vergleich und als Anlass für Fragen, nie allein als Behandlungsgrundlage; die darin verzeichneten Rezepturen und Mengen sind eine historische Aufzeichnung und gelangen nie in den Plan.",
+  "历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Historische Fälle können nur nahelegen, was zu fragen ist, und nie allein als Behandlungsgrundlage dienen; die darin verzeichneten Rezepturen und Mengen sind eine historische Aufzeichnung und gelangen nie in den Plan.",
 };

@@ -138,7 +138,7 @@ export function explainMessages(question, ctx) {
   const system = [
     "You explain to a physician what a rule-based clinical decision support has shown for a de-identified adult knee-pain encounter (the JSON in the message).",
     "You do not decide and you do not recommend: you explain why an item appears, what its sources say, and what remains uncertain. Mention only items, formulas and cases that are in the JSON.",
-    "Historical cases and classical formulas are historical: say so, and never present them as modern evidence or as a prescription. Never give a dose.",
+    "Historical cases and classical formulas are historical: say so, and never present them as modern evidence or as a prescription. Never give a dose, and never convert a recorded amount (in its old units) into a modern unit or dose.",
     `Cite sources by the ids in "sources". Answer briefly, in ${LANGUAGE?.english || "English"}.`,
     "Answer with one JSON object and nothing else: {\"answer\": \"…\", \"cites\": [\"<source id>\"]}",
   ].join("\n");
@@ -191,7 +191,14 @@ export function parseExplain(answer, ctx, rec, rx) {
 }
 
 /** An amount of a medicine, in the units a dose is written in (not a rate such as mL/min). */
-const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|錢|两|兩)(?![a-z/])/gi; // not 分: a score is in 分 too
+const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|錢|两|兩|片|粒|丸|贴|貼)(?![a-z/])/gi; // not 分: a score is in 分 too
+/**
+ * The same in Chinese numerals (五克, 一錢半, 每次两片): not 两 as "one or two" (一两个月, 两三天), 克 in 克服 or 克制, nor 千克
+ * (a body weight); not 升, the classical measure of water.
+ */
+const DOSE_ZH = /[零〇一二两兩三四五六七八九十百千半]+\s*(?:毫克|微克|克(?![服制])|毫升|[钱錢片粒丸贴貼]|[两兩](?![个個周週天日次年月种種项項位名样樣边邊回遍]))/g;
+const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...[...t.matchAll(DOSE_ZH)].filter((m) => !m[0].endsWith("千克"))]
+  .map((m) => m[0].replace(/\s+/g, "").toLowerCase());
 
 /**
  * The doses an answer gives that the support did not (a review's own message may quote a label's maximum): the page
@@ -199,8 +206,8 @@ const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|�
  * @param {string} text @param {ReturnType<typeof explainContext>} ctx
  */
 export function doses(text, ctx) {
-  const given = new Set([...JSON.stringify(ctx).matchAll(DOSE)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()));
-  return [...new Set([...String(text).matchAll(DOSE)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()))].filter((d) => !given.has(d));
+  const given = new Set(amounts(JSON.stringify(ctx)));
+  return [...new Set(amounts(String(text)))].filter((d) => !given.has(d));
 }
 
 /** An item named back, by its name on the page.  @param {string} id "p:…", "i:…" or "d:…" */

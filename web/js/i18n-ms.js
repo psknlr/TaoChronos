@@ -2626,4 +2626,7 @@ export default {
   "请说明这个推荐方案：每一项为何推荐、依据什么、还有哪些不确定。": "Sila terangkan pelan yang disyorkan ini: mengapa setiap item disyorkan, apakah asasnya dan apakah yang masih belum pasti.",
   "AI 说明此方案": "AI: terangkan pelan ini",
   "采用推荐方案": "Pelan yang disyorkan diterima pakai",
+  "方剂的依据是古籍方书与辨证用方；用于膝骨关节炎的现代临床证据有限、质量偏低。组成与用量按原书，用量只是历史记录；选用后不带用量。": "Formula ini berasaskan kitab formula klasik dan penggunaan mengikut pola; bukti klinikal moden untuk osteoartritis lutut adalah terhad dan berkualiti rendah. Komposisi dan amaun mengikut kitab asal, dan amaun itu hanyalah rekod sejarah; pilihan anda tidak disertai amaun.",
+  "古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Kes daripada kitab klasik hanya untuk perbandingan dan soalan, tidak sekali-kali menjadi asas rawatan dengan sendirinya; formula dan amaun yang tercatat di dalamnya ialah rekod sejarah dan tidak masuk ke dalam pelan.",
+  "历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Kes sejarah hanya boleh mencadangkan apa yang perlu ditanya, tidak sekali-kali menjadi asas rawatan dengan sendirinya; formula dan amaun yang tercatat di dalamnya ialah rekod sejarah dan tidak masuk ke dalam pelan.",
 };

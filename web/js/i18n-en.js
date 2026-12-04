@@ -2623,4 +2623,7 @@ export default {
   "请说明这个推荐方案：每一项为何推荐、依据什么、还有哪些不确定。": "Please explain this recommended plan: why each item is recommended, on what evidence, and what remains uncertain.",
   "AI 说明此方案": "AI: explain this plan",
   "采用推荐方案": "Recommended plan adopted",
+  "方剂的依据是古籍方书与辨证用方；用于膝骨关节炎的现代临床证据有限、质量偏低。组成与用量按原书，用量只是历史记录；选用后不带用量。": "The formulas rest on classical formularies and pattern-based prescribing; modern clinical evidence for knee osteoarthritis is limited and of low quality. Composition and amounts are as the source gives them, the amounts a historical record only; a selection carries no amount.",
+  "古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Classical cases are for comparison and for questions, never on their own a basis for treatment; the medicines and amounts they record are a historical record, and never enter the plan.",
+  "历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。": "Historical cases can only suggest what to ask, never on their own a basis for treatment; the medicines and amounts they record are a historical record, and never enter the plan.",
 };
