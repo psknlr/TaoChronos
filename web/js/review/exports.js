@@ -10,7 +10,7 @@ import { DATABASES, textOfSection } from "./pipeline.js";
 import { captionHead, flowOf, flowSVG, plan } from "./figures.js";
 import { blocks } from "./outline.js";
 import { releaseCheck } from "./release.js";
-import { harmonize, safetyNote, toxicIn } from "./classics.js";
+import { ERAS, eraLabel, harmonize, safetyNote, toxicIn } from "./classics.js";
 
 /** @typedef {import("./pipeline.js").ReviewState} ReviewState */
 /** @typedef {import("./evidence.js").Evidence} Evidence */
@@ -105,24 +105,38 @@ export function manuscriptOf(s, model = "") {
 }
 
 /** @typedef {{ safety: string, abstract: string, keywords: string, references: string, disclosure: string, issues: string, gates: string,
- *   report: string, withheld: string, stop: string, colon: string, sep: string }} Labels  the manuscript's own headings (and its
- *   verification report's), and its punctuation: after the abstract's run-in heading (stop), after a label (colon), and between keywords (sep) */
+ *   report: string, withheld: string, searches: string, classics: string, duplicates: string, excluded: string, stop: string, colon: string,
+ *   sep: string }} Labels  the manuscript's own headings (and its verification report's), and its punctuation: after the abstract's run-in
+ *   heading (stop), after a label (colon), and between keywords (sep) */
 /** @type {Readonly<Record<string, Labels>>} */
 const LABELS = Object.freeze({
   en: { safety: "Safety note: ", abstract: "Abstract", keywords: "Keywords", references: "References", disclosure: "Disclosure", issues: "Unresolved issues for the authors",
-    gates: "Verification record", report: "Verification report", withheld: "Sentences withheld from the text", stop: ". ", colon: ": ", sep: "; " },
-  zh: { safety: "安全提示：", abstract: "摘要", keywords: "关键词", references: "参考文献", disclosure: "声明", issues: "待作者处理的问题", gates: "核验记录", report: "核验报告", withheld: "从正文中移出的句子", stop: "：", colon: "：", sep: "；" },
-  "zh-Hant": { safety: "安全提示：", abstract: "摘要", keywords: "關鍵詞", references: "參考文獻", disclosure: "聲明", issues: "待作者處理的問題", gates: "核驗記錄", report: "核驗報告", withheld: "從正文中移出的句子", stop: "：", colon: "：", sep: "；" },
-  ja: { safety: "安全上の注意：", abstract: "要旨", keywords: "キーワード", references: "参考文献", disclosure: "開示", issues: "著者が対応すべき未解決の問題", gates: "検証記録", report: "検証報告", withheld: "本文から外した文", stop: "：", colon: "：", sep: "、" },
-  ko: { safety: "안전 주의: ", abstract: "초록", keywords: "키워드", references: "참고문헌", disclosure: "고지 사항", issues: "저자가 해결해야 할 문제", gates: "검증 기록", report: "검증 보고서", withheld: "본문에서 뺀 문장", stop: ": ", colon: ": ", sep: ", " },
+    gates: "Verification record", report: "Verification report", withheld: "Sentences withheld from the text",
+    searches: "Searches", classics: "The classical search", duplicates: "Duplicates removed", excluded: "Records excluded at screening", stop: ". ", colon: ": ", sep: "; " },
+  zh: { safety: "安全提示：", abstract: "摘要", keywords: "关键词", references: "参考文献", disclosure: "声明", issues: "待作者处理的问题", gates: "核验记录", report: "核验报告", withheld: "从正文中移出的句子",
+    searches: "检索记录", classics: "古籍检索", duplicates: "剔除的重复记录", excluded: "筛选时排除的记录", stop: "：", colon: "：", sep: "；" },
+  "zh-Hant": { safety: "安全提示：", abstract: "摘要", keywords: "關鍵詞", references: "參考文獻", disclosure: "聲明", issues: "待作者處理的問題", gates: "核驗記錄", report: "核驗報告", withheld: "從正文中移出的句子",
+    searches: "檢索記錄", classics: "古籍檢索", duplicates: "剔除的重複記錄", excluded: "篩選時排除的記錄", stop: "：", colon: "：", sep: "；" },
+  ja: { safety: "安全上の注意：", abstract: "要旨", keywords: "キーワード", references: "参考文献", disclosure: "開示", issues: "著者が対応すべき未解決の問題", gates: "検証記録", report: "検証報告", withheld: "本文から外した文",
+    searches: "検索記録", classics: "古典籍の検索", duplicates: "除いた重複記録", excluded: "スクリーニングで除外した記録", stop: "：", colon: "：", sep: "、" },
+  ko: { safety: "안전 주의: ", abstract: "초록", keywords: "키워드", references: "참고문헌", disclosure: "고지 사항", issues: "저자가 해결해야 할 문제", gates: "검증 기록", report: "검증 보고서", withheld: "본문에서 뺀 문장",
+    searches: "검색 기록", classics: "고전 문헌 검색", duplicates: "제거한 중복 기록", excluded: "선별에서 제외한 기록", stop: ": ", colon: ": ", sep: ", " },
   fr: { safety: "Note de sécurité\u00a0: ", abstract: "Résumé", keywords: "Mots-clés", references: "Références", disclosure: "Déclaration", issues: "Problèmes non résolus, à traiter par les auteurs",
-    gates: "Registre de vérification", report: "Rapport de vérification", withheld: "Phrases retirées du texte", stop: ". ", colon: "\u00a0: ", sep: "\u00a0; " },
+    gates: "Registre de vérification", report: "Rapport de vérification", withheld: "Phrases retirées du texte",
+    searches: "Recherches", classics: "La recherche dans les textes classiques", duplicates: "Doublons retirés", excluded: "Références exclues à la sélection",
+    stop: ". ", colon: "\u00a0: ", sep: "\u00a0; " },
   de: { safety: "Sicherheitshinweis: ", abstract: "Zusammenfassung", keywords: "Schlüsselwörter", references: "Literatur", disclosure: "Erklärung", issues: "Offene Punkte für die Autorinnen und Autoren",
-    gates: "Prüfprotokoll", report: "Prüfbericht", withheld: "Aus dem Text genommene Sätze", stop: ". ", colon: ": ", sep: "; " },
+    gates: "Prüfprotokoll", report: "Prüfbericht", withheld: "Aus dem Text genommene Sätze",
+    searches: "Recherchen", classics: "Die Recherche in den klassischen Texten", duplicates: "Entfernte Dubletten", excluded: "Beim Screening ausgeschlossene Datensätze",
+    stop: ". ", colon: ": ", sep: "; " },
   es: { safety: "Nota de seguridad: ", abstract: "Resumen", keywords: "Palabras clave", references: "Referencias", disclosure: "Declaración", issues: "Problemas pendientes para los autores",
-    gates: "Registro de verificación", report: "Informe de verificación", withheld: "Frases retiradas del texto", stop: ". ", colon: ": ", sep: "; " },
+    gates: "Registro de verificación", report: "Informe de verificación", withheld: "Frases retiradas del texto",
+    searches: "Búsquedas", classics: "La búsqueda en los textos clásicos", duplicates: "Duplicados eliminados", excluded: "Registros excluidos en el cribado",
+    stop: ". ", colon: ": ", sep: "; " },
   ru: { safety: "Примечание о безопасности: ", abstract: "Аннотация", keywords: "Ключевые слова", references: "Список литературы", disclosure: "Заявление", issues: "Нерешённые вопросы для авторов",
-    gates: "Протокол проверки", report: "Отчёт о проверке", withheld: "Предложения, изъятые из текста", stop: ". ", colon: ": ", sep: "; " },
+    gates: "Протокол проверки", report: "Отчёт о проверке", withheld: "Предложения, изъятые из текста",
+    searches: "Поиски", classics: "Поиск по классическим текстам", duplicates: "Удалённые дубликаты", excluded: "Записи, исключённые при отборе",
+    stop: ". ", colon: ": ", sep: "; " },
 });
 /** The manuscript's own headings and punctuation, in its language (its disclosure is in Chinese, or else English).  @param {string} lang @returns {Labels} */
 export const labelsFor = (lang) => L(lang);
@@ -197,8 +211,36 @@ export function verificationReport(m, s) {
   const out = [`# ${l.report}: ${m.title || s.config.topic}`, "", `## ${l.gates}`, "", "| Gate | Status | Checked | Problems |", "|---|---|---:|---|",
     ...Object.entries(m.gates).map(([g, r]) => `| ${g} | ${r.status} | ${r.checked} | ${cellOf(r.problems.slice(0, 3).join("; "))} |`),
     `| release | ${m.release.ok ? "pass" : "fail"} | ${m.sections.length + m.references.length + 3} | ${cellOf(m.release.leaks.slice(0, 3).map((x) => `${x.kind} (${x.where}): ${x.excerpt}`).join("; "))} |`, ""];
+  // the audit of the flow's numbers: every search and what it found, the classical search, the duplicates, the exclusions
+  const searches = s.searches || [];
+  if (searches.length) out.push(`## ${l.searches}`, "", "| Source | Query | Status | Found |", "|---|---|---|---:|",
+    ...searches.map((q) => `| ${q.source === "corpus" ? "classics (TaoChronos corpus)" : q.kind === "citations" ? `${q.source} (citations)` : q.source} | ${cellOf(q.query)} `
+      + `| ${cellOf(q.status)} | ${q.count} |`), "");
+  const c = s.classics;
+  if (c?.done) out.push(`## ${l.classics}`, "", "| Item | Value |", "|---|---|",
+    `| Names searched (${c.via === "bridge.reverse" ? "the protocol's, and the bridge's 今病溯古" : "the protocol's"}) | ${cellOf(c.names.join(", ")) || "—"} |`,
+    `| Passages found · selected · ranked below the selection | ${c.found} · ${c.kept} · ${c.ranked} |`,
+    ...ERAS.map((e) => `| ${eraLabel(e.key, m.language)}: found · selected | ${c.eras?.[e.key]?.found ?? 0} · ${c.eras?.[e.key]?.kept ?? 0} |`),
+    `| Read whole before screening | ${c.read} |`,
+    `| Secondary quotations · traced to the passage they quote | ${c.quotations} · ${c.traced} |`,
+    `| Runtime calls | ${c.calls} |`, "");
+  const duplicates = (s.duplicates || []).filter((d) => d.dropped);
+  if (duplicates.length) out.push(`## ${l.duplicates}`, "", ...duplicates.map((d) => `- ${d.dropped} → ${d.kept} (${d.why})`), "");
+  const excluded = (s.order || []).filter((id) => s.screening?.[id]?.decision === "exclude" && s.evidence[id]);
+  if (excluded.length) out.push(`## ${l.excluded}`, "", "| Record | Identifier | Title | Reason | By |", "|---|---|---|---|---|",
+    ...excluded.map((id) => {
+      const r = s.evidence[id];
+      const ids = [["passage", r.identifiers.passage_id], ["doi", r.identifiers.doi], ["pmid", r.identifiers.pmid]].filter(([, v]) => v).map(([k, v]) => `${k}:${v}`);
+      return `| ${id} | ${cellOf(ids.join(", ")) || "—"} | ${cellOf(r.title || "")} | ${cellOf(s.screening[id].reason || "")} | ${s.screening[id].by || ""} |`;
+    }), "");
   if (m.withheld.length) out.push(`## ${l.withheld}`, "", ...m.withheld.map((w) => `- ${w.heading}: “${w.sentence}” — ${w.why.join("; ")}`), "");
-  if (m.issues.length) out.push(`## ${l.issues}`, "", ...m.issues.map((i) => `- **${i.gate}** (${i.severity}): ${i.message}`), "");
+  if (m.issues.length) {
+    // one line an issue, however many sentences raised it
+    /** @type {Map<string, number>} */
+    const lines = new Map();
+    for (const i of m.issues) { const line = `- **${i.gate}** (${i.severity}): ${i.message}`; lines.set(line, (lines.get(line) || 0) + 1); }
+    out.push(`## ${l.issues}`, "", ...[...lines].map(([line, n]) => (n > 1 ? `${line} (×${n})` : line)), "");
+  }
   return out.join("\n");
 }
 
@@ -342,14 +384,18 @@ export function docx(m, s, images = {}) {
 /** Every record found, with what became of it: the evidence table (the supplementary record).  @param {ReviewState} s */
 export function evidenceRows(s) {
   const head = ["evidence_id", "decision", "reason", "source_type", "title", "authors", "year", "journal", "doi", "pmid", "pmcid", "passage_id", "study_design",
-    "population", "sample_size", "findings (in the source's words)", "limitations", "full_text_read", "metadata_verified", "retraction_status", "verification_status", "found_in"];
+    "population", "sample_size", "findings (in the source's words)", "limitations", "full_text_read", "metadata_verified", "retraction_status", "verification_status", "found_in",
+    "period", "edition", "quotes", "found_via"];
   const rows = s.order.map((id) => {
     const r = s.evidence[id];
     const sc = s.screening[id] || { decision: "", reason: "" };
     return [id, sc.decision, sc.reason, r.source_type, r.title, r.authors.map((a) => `${a.family}${a.given ? ` ${a.given}` : ""}`).join("; "), r.publication_year, r.journal,
       r.identifiers.doi, r.identifiers.pmid, r.identifiers.pmcid, r.identifiers.passage_id, r.study_design, r.research_population, r.sample_size,
       r.key_findings.map((f) => `"${f.quote}"`).join(" | "), r.limitations.join(" | "), r.full_text_access ? "yes" : "no", r.metadata_verified ? "yes" : "no",
-      r.retraction_status, r.verification_status, r.source_locations.map((l) => l.source).join(", ")];
+      r.retraction_status, r.verification_status, r.source_locations.map((l) => l.source).join(", "),
+      // a classical passage: its period (and country), the edition it was read in, the work it quotes, the names that found it
+      ...(r.source_type === "classical_text" ? [r.dynasty || "", /** @type {any} */ (r).edition || "", /** @type {any} */ (r).quotes || "",
+        (/** @type {any} */ (r).via || []).join(", ")] : ["", "", "", ""])];
   });
   return [head, ...rows];
 }

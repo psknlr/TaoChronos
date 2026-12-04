@@ -264,7 +264,9 @@ twice a review, 25 records a search) and `NCBI_API_KEY`, the variables `NCBI_EMA
 The workspace shows the manuscript (each section editable — an edit is verified again), the evidence (every record found,
 included or excluded and why, its verification), the search log, the gates (R0–R10 and R_table_sync, R_prisma_math,
 R_chrono_order, R_anachronism_safety) with the release check, and what is left to resolve; and exports it as Markdown,
-Word, PDF (the browser's print), BibTeX, RIS, an Excel evidence table and its verification report.  A classical work is
+Word, PDF (the browser's print), BibTeX, RIS, an Excel evidence table and its verification report (the audit: each
+gate, each search and its count, the classical search by era, each duplicate removed and each exclusion, with their ids).
+A classical work is
 cited as a bibliography names it — its period, author, title, juan and chapter, edition (GB/T 7714:
 `（东汉）张机. 伤寒论: 卷二 · 辨太阳病脉证并治上[M]. 明万历二十七年赵开美刻本.`) — never by the corpus's internal ids.  A page closed in the middle takes the review up when opened again, without a new admission and without
 searching anything twice.  The workspace is kept in this browser; another device shows the review in the person's list

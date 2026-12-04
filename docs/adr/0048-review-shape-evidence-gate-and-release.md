@@ -83,12 +83,17 @@ included; the methods' numbers are one sentence the page writes from the search 
 R_chrono_order, R_anachronism_safety.  **The release gate** reads the manuscript as its reader will — title, abstract,
 keywords, sections, tables, references — for an evidence id, a verification mark, an internal field or identifier, an
 instruction or a check's record; at assembly a sentence holding one is withheld, and while one remains (an author's
-edit) the Markdown, Word and PDF of the text are refused.  The audit (each gate, what was withheld and why, what is left)
-is its own export, the verification report, never part of the manuscript.
+edit) the Markdown, Word and PDF of the text are refused.  The audit is its own export, the verification report, never
+part of the manuscript: each gate; every search and what it found (their counts add up to the flow's identified); the
+classical search (its names, each era's passages found and selected, those ranked below the selection, those read whole,
+the quotations traced); each duplicate removed and the record it was folded into; each record excluded at screening with
+its identifier and reason; what was withheld and why; what is left, an issue raised by several sentences said once.
 
 **Stage 6 — a bibliography a journal would print.**  A classical work is cited by its period, author, title, juan and
 chapter, and edition (GB/T 7714: `（东汉）张机. 伤寒论: 卷二 · 辨太阳病脉证并治上[M]. 明万历二十七年赵开美刻本.`; the
-runtime's `classics.get_passage` now gives the edition); the corpus's ids stay in the evidence table and the report.
+runtime's `classics.get_passage` now gives the edition, and so does the site's D1 backup, from the book's record); the
+corpus's ids stay in the evidence table (where a classical passage also has its period, edition, the work it quotes and
+the other names it was found under) and the report.
 The manuscript's Chinese is made one script and one form of each term (harmonize), its quotations kept as written.
 
 ## Consequences

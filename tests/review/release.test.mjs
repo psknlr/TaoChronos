@@ -12,7 +12,8 @@ import { claimsEfficacy, DISCLAIMING, disclaims, negated, sentences, verify } fr
 import { archetypeOf, chronological, gate, sectionsFor } from "../../web/js/review/outline.js";
 import { flowOf, prismaSentence } from "../../web/js/review/figures.js";
 import { DATABASES, methodsFacts, newState, run, textOfSection, upgrade, UNVERIFIED, view } from "../../web/js/review/pipeline.js";
-import { manuscriptOf, markdown } from "../../web/js/review/exports.js";
+import { evidenceRows, manuscriptOf, markdown, verificationReport } from "../../web/js/review/exports.js";
+import { ERAS, eraLabel } from "../../web/js/review/classics.js";
 import { citedIn, reference } from "../../web/js/review/styles.js";
 import { numbersIn } from "../../web/js/review/evidence.js";
 import { CONFIG, deps, LUNG_BRIDGE, LUNG_PASSAGES } from "./world.mjs";
@@ -277,6 +278,44 @@ test("a review of the classics alone: its names in three tiers, every era kept, 
   assert.ok(c.calls <= 70, `${c.calls} calls`);
   assert.equal(s.question.archetype, "historical");
   assert.ok(!s.sections.some((x) => ["modern", "mechanisms"].includes(x.role)));
+});
+
+test("the verification report audits the flow — each search and what it found, the classical search, the duplicates, the exclusions — by the ids the text never names", async () => {
+  const CL = { ...CONFIG, type: "traditional", scope: "classical" };
+  const { s } = await review(CL, { faults: { lung: true }, passages: LUNG_PASSAGES, bridge: LUNG_BRIDGE });
+  assert.equal(s.status, "succeeded", JSON.stringify(s.error));
+  const m = manuscriptOf(s, "Tao-R1");
+  const report = verificationReport(m, s);
+  const f = flowOf(s, DATABASES);
+  const section = (h) => report.split(`## ${h}\n`)[1]?.split("\n## ")[0] || "";
+  // every search, one row each, and their counts add up to the records the flow identified
+  const rows = section("Searches").split("\n").filter((x) => /^\| (?!Source|---)/.test(x));
+  assert.equal(rows.length, s.searches.length);
+  assert.equal(rows.reduce((a, x) => a + Number(x.split("|").at(-2)), 0), f.identified);
+  assert.ok(rows.every((x) => x.startsWith("| classics (TaoChronos corpus) |")));
+  // the classical search: its names, each era's passages, what was ranked below the selection
+  const c = s.classics;
+  const classics = section("The classical search");
+  assert.ok(classics.includes(`| ${c.names.join(", ")} |`));
+  assert.ok(classics.includes(`| Passages found · selected · ranked below the selection | ${c.found} · ${c.kept} · ${c.ranked} |`));
+  for (const e of ERAS) assert.ok(classics.includes(`| ${eraLabel(e.key, "en")}: found · selected | ${c.eras[e.key].found} · ${c.eras[e.key].kept} |`), e.key);
+  // the passage another book copies, folded into its earliest witness; the anachronism, excluded with its reason
+  assert.match(section("Duplicates removed"), /^- passage:yixue\.c412 → passage:nanjing\.c056 \(the same passage/m);
+  assert.match(section("Records excluded at screening"), /\| ev_\d{6} \| passage:zhenzhi\.c900 \| [^|]* \| anachronism: holds 水针[^|]* \| [^|]+ \|/);
+  // the ids are the audit's: the manuscript names none of them
+  const md = markdown(m, s);
+  assert.ok(!/passage:|ev_\d{6}|zhenzhi\.c900/.test(md));
+  // the evidence table: a classical passage's period (its country's, for an overseas work), its edition, the work it quotes
+  const [head, ...table] = evidenceRows(s);
+  const col = (name) => head.indexOf(name);
+  const rowOf = (pid) => table.find((r) => r[col("passage_id")] === pid);
+  assert.equal(rowOf("jinkui.c071")[col("edition")], "明万历二十七年赵开美刻本");
+  assert.equal(rowOf("zabing.c055")[col("period")], "日本·江户");
+  assert.equal(rowOf("neijing_zhu.c014")[col("quotes")], "黄帝内经素问");
+  assert.ok(table.every((r) => r[col("period")] && r.length === head.length && r.every((v) => v !== undefined)));
+  // an issue raised by several sentences is one line, with its count
+  const issues = section("Unresolved issues for the authors").split("\n").filter((x) => x.startsWith("- "));
+  assert.equal(new Set(issues.map((x) => x.replace(/ \(×\d+\)$/, ""))).size, issues.length);
 });
 
 test("a classical passage that could not be read whole is never screened on its search card: set aside, and counted so", async () => {
