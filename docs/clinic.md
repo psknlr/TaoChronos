@@ -125,8 +125,9 @@ last 12 months with a recorded decision — the first eligible opportunity per p
 
 Every string the workspace shows is in the site's sixteen languages; the decision tables are written in Chinese and shown
 through the dictionaries (`tests/clinic/engine.test.mjs` holds every one of them to the English dictionary, and
-`tools/typecheck/languages.mjs` the rest).  Herbs, formulas, physicians and books are proper nouns: in Chinese, with
-their romanisation on a page in another language.  The classical quotations are not translated.
+`tools/typecheck/languages.mjs` the rest).  Herbs, formulas, physicians and books are proper nouns: in Chinese (in
+their Traditional forms on a Traditional Chinese page), with their romanisation on a page in another language.  The
+classical quotations are not translated.
 
 ## Files
 

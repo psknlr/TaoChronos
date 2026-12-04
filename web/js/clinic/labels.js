@@ -16,8 +16,14 @@ import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIEN
 /** Whether the page reads Chinese characters as its own (its proper nouns need no romanisation). */
 export const HAN = LANG === "zh" || LANG === "zh-Hant";
 
-/** A proper noun: Chinese, with its romanisation on a page in another language.  @param {string} zh @param {string} latin */
-export const proper = (zh, latin) => (HAN || !latin ? zh : `${zh} (${latin})`);
+/** A Chinese name in the page's own characters: its Traditional form on a Traditional Chinese page.  @param {string} zh */
+const hanzi = (zh) => (LANG === "zh-Hant" ? T(zh) : zh);
+
+/**
+ * A proper noun: Chinese, with its romanisation on a page in another language.
+ * @param {string} zh @param {string} latin @param {(s: string) => string} [wrap] how it is written, e.g. a title in 《》
+ */
+export const proper = (zh, latin, wrap = (s) => s) => (HAN ? wrap(hanzi(zh)) : latin ? `${wrap(zh)} (${latin})` : wrap(zh));
 
 /** Items joined as the page's language joins them.  @param {string[]} items @param {"conjunction" | "disjunction"} [type] */
 export function joined(items, type = "conjunction") {
@@ -44,7 +50,7 @@ export function ingredientName(id) {
 export function medName(m) {
   if (m.product.startsWith("food:")) {
     const f = /** @type {Record<string, { zh: string, en: string }>} */ (FOODS)[m.product.slice(5)];
-    return f ? (HAN ? f.zh : f.en) : m.name;
+    return f ? (HAN ? hanzi(f.zh) : f.en) : m.name;
   }
   const p = PRODUCT[m.product];
   if (!p) return m.name || "—";
@@ -55,7 +61,7 @@ export const personName = (id) => (PEOPLE[id] ? proper(PEOPLE[id].zh, PEOPLE[id]
 /** @param {string} id */
 export const eraName = (id) => (PEOPLE[id] ? T(PEOPLE[id].era) : "");
 /** @param {string} id */
-export const bookName = (id) => (BOOKS[id] ? proper(`《${BOOKS[id].zh}》`, BOOKS[id].latin) : id);
+export const bookName = (id) => (BOOKS[id] ? proper(BOOKS[id].zh, BOOKS[id].latin, (s) => `《${s}》`) : id);
 /** @param {string} id */
 export const historicalName = (id) => (HISTORICAL[id] ? T(HISTORICAL[id].zh) : id);
 /** @param {string} id */
