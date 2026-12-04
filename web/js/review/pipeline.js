@@ -42,6 +42,8 @@ import { proseFindings } from "./prose.js";
 import * as P from "./prompts.js";
 import { citedIn, reference } from "./styles.js";
 import { ANCHOR, anchors, leaksIn, resolvedForCheck } from "./release.js";
+import { anachronisms, ERAS, eraLabel, expandTerms, hydrate, nearDuplicates, quotationOf, queriesOf, recordOf, searchClassics, titleKey, toSimplified,
+  tracePrimary } from "./classics.js";
 
 /** @typedef {import("./evidence.js").Evidence} Evidence */
 /** @typedef {import("./config.js").ReviewConfig} ReviewConfig */
@@ -64,6 +66,7 @@ import { ANCHOR, anchors, leaksIn, resolvedForCheck } from "./release.js";
  * @property {{ call_id: string, source: string, query: string, status: string, count: number, at: string, kind?: string }[]} searches
  *   kind "citations": a citation search (snowballing), apart from the databases' searches
  * @property {{ done: boolean, seeds: number, found: number, added: number } | null} [chase]  the citation searching, once done
+ * @property {ClassicsLog} [classics]  the classical search, once done (classics.js)
  * @property {boolean} [polished]  the editing pass done
  * @property {boolean} [coherent]  the reading of the whole for its coherence done
  * @property {any[]} found    the records the searches returned, before they are made one
@@ -94,10 +97,27 @@ import { ANCHOR, anchors, leaksIn, resolvedForCheck } from "./release.js";
  */
 
 /**
+ * @typedef {object} ClassicsLog  what the classical search did, as the flow and the methods count it
+ * @property {boolean} done
+ * @property {string[]} names        the names searched (each once without bounds and once in each era)
+ * @property {string} via            where the names came from: "bridge.reverse" (今病溯古) or "model"
+ * @property {number} found          the distinct passages the searches found
+ * @property {number} kept           those selected (a quota for each era, a place for each foundational classic)
+ * @property {number} ranked         those ranked below the selection, never screened (the flow counts them apart)
+ * @property {number} read           those read whole before screening
+ * @property {{ kept: string, dropped: string, why: string }[]} near  the same passage in several witnesses, folded into the earliest
+ * @property {number} quotations     passages quoting an earlier work (secondary quotations)
+ * @property {number} traced         quotations traced to the passage they quote, which joined the records
+ * @property {number} calls          the runtime calls the classics took
+ * @property {Record<string, { found: number, kept: number }>} eras
+ */
+
+/**
  * @typedef {object} Deps  what a review is run with (app.js gives them)
  * @property {(ask: P.Ask, meta: { stage: string, call: string }) => Promise<{ text: string, usage: { input: number, output: number } }>} model
  * @property {(body: any) => Promise<any>} literature  the site's gateway for this review; throws an error with `status` and `code`
- * @property {(name: string, args: any) => Promise<any>} tool   the runtime's tools (classics.search, classics.get_passage)
+ * @property {(name: string, args: any) => Promise<any>} tool   the runtime's tools (classics.search, classics.get_passage, classics.canon,
+ *   classics.list_books, bridge.reverse)
  * @property {(spent: { call_id: string, input_tokens?: number, output_tokens?: number, revisions?: number }) => Promise<any>} report
  * @property {(state: ReviewState) => Promise<void>} save
  * @property {() => number} now
@@ -119,6 +139,14 @@ const CHASE_MOST = 30;   // records a citation search brings back
 /** The modern sources the protocol may search (cloud/site/src/literature.js: SOURCES). */
 export const SOURCES = Object.freeze(["pubmed", "europepmc", "crossref", "openalex", "semanticscholar", "clinicaltrials"]);
 const MOST_CLASSICAL = 6;
+/** The classics' share of a review's runtime calls: a review of the classics alone may spend most of its allowance on
+ * them; one of both literatures keeps back what the stages after discovery need (full texts, registry lookups, citation
+ * searching).  `reading`: at most so many of the share to read the selected passages whole. */
+const CLASSICS = Object.freeze({ alone: { most: 70, reserve: 4 }, both: { most: 40, reserve: 16 }, reading: 26 });
+const CLASSICAL_NAMES = 7;   // the names searched, each without bounds and in each era
+const CLASSICAL_QUOTA = 2;   // the passages each era with any keeps at least
+const TRACES = 2;            // quotations traced to the passage they quote
+const SCREEN_PASSAGE = 600;  // a passage as the screening and the tables read it: this many characters around its name
 const DESIGNS = new Set(["randomized_controlled_trial", "clinical_trial", "observational", "systematic_review", "meta_analysis", "review", "case_report", "animal",
   "in_vitro", "in_silico", "classical_text", "other"]);
 /** The databases by the names they publish under. */
@@ -279,7 +307,8 @@ const RUN = {
     number(unique);
     s.evidence = Object.fromEntries(unique.map((r) => [/** @type {string} */ (r.evidence_id), r]));
     s.order = unique.map((r) => /** @type {string} */ (r.evidence_id));
-    s.duplicates = duplicates;
+    // the same classical passage in several witnesses, folded into the earliest before (classics.js): duplicates too
+    s.duplicates = [...duplicates, ...(s.classics?.near || [])];
     s.found = [];
     if (!s.order.length) throw new Stop("R2", "the searches found no literature");
   },
@@ -334,10 +363,13 @@ const RUN = {
         const id = /** @type {string} */ (r.evidence_id);
         try {
           if (r.source_type === "classical_text" && r.identifiers.passage_id) {
+            // read whole before its screening (discovery), its edition known: not again
+            if (r.full_text_access && typeof /** @type {any} */ (r).edition === "string") continue;
             s.spent.local_tools += 1;
             const out = await d.tool("classics.get_passage", { passage_id: r.identifiers.passage_id });
             const text = String(out?.text || out?.passage?.text || out?.result?.text || "");
-            if (text) s.evidence[id] = { ...s.evidence[id], full_text: text.slice(0, 12_000), full_text_access: true };
+            const edition = String(out?.edition || "").trim();
+            if (text) s.evidence[id] = { ...s.evidence[id], full_text: text.slice(0, 12_000), full_text_access: true, ...(edition ? { edition } : {}) };
           } else if (r.full_text_available && r.identifiers.pmcid && reads < s.budget.fulltexts) {
             reads += 1;
             const out = await d.literature({ call_id: `fulltext-${r.identifiers.pmcid}`, action: "fulltext", pmcid: r.identifiers.pmcid });
@@ -649,28 +681,168 @@ function relaxedQueries(s) {
     .slice(0, Math.max(0, Math.floor(left / 25))).map((q) => ({ ...q, limit: 25 }));
 }
 
-/** The classical searches, through the runtime, one a step after the modern ones.  @param {ReviewState} s @param {Deps} d @param {string} stamp */
+/**
+ * The classics searched as the classics name things (classics.js), in one step after the modern searches: the
+ * condition's names in three tiers (its names in the classics, the bridge's anchors — 今病溯古 — and findings two
+ * together), each searched without bounds and in each era; the hits reranked by the canon's rank of their works and
+ * selected with a quota for each era and a place for each foundational classic; each read whole before it is screened
+ * (a short one with its neighbours); a passage quoting an earlier work marked as such, and a few such quotations traced
+ * to the passage they quote; the same passage in several witnesses folded into the earliest.  Within the classics'
+ * share of the runtime calls; what it did is kept (s.classics) for the flow and the methods.
+ * @param {ReviewState} s @param {Deps} d @param {string} stamp
+ */
 async function searchClassical(s, d, stamp) {
   const p = s.protocol;
-  const total = (/** @type {ReviewState} */ x) => x.spent.tool_calls + x.spent.local_tools;
-  for (let j = s.step - p.queries.length; j < p.classical_queries.length; j++) {
-    halt(d);
-    if (total(s) >= s.budget.tool_calls) { issue(s, "R1", "the tool budget is spent: classical searches stopped"); break; }
-    const term = p.classical_queries[j];
-    s.spent.local_tools += 1;
-    try {
-      const out = await d.tool("classics.search", { query: term, k: 10 });
-      const hits = Array.isArray(out?.hits) ? out.hits : Array.isArray(out?.result?.hits) ? out.result.hits : [];
-      const records = hits.map((/** @type {any} */ h) => fromPassage(h, stamp, term)).filter(Boolean);
-      s.found.push(...records.map((/** @type {any} */ r) => ({ ...r, classical: true })));
-      s.searches.push({ call_id: `classics-${j}`, source: "corpus", query: term, status: "ok", count: records.length, at: stamp });
-    } catch {
-      s.searches.push({ call_id: `classics-${j}`, source: "corpus", query: term, status: "failed", count: 0, at: stamp });
-      issue(s, "R1", `the classics could not be searched for "${term}"`);
-    }
-    s.step = p.queries.length + j + 1;
-    await d.save(s);
+  if (!looksIn(s.config.scope).classical || s.classics?.done) return;
+  halt(d);
+  const share = looksIn(s.config.scope).modern ? CLASSICS.both : CLASSICS.alone;
+  let left = Math.min(share.most, s.budget.tool_calls - s.spent.tool_calls - s.spent.local_tools - share.reserve);
+  /** @type {ClassicsLog} */
+  const c = { done: true, names: [], via: "model", found: 0, kept: 0, ranked: 0, read: 0, near: [], quotations: 0, traced: 0, calls: 0, eras: {} };
+  if (left < 3) {
+    s.classics = c;
+    issue(s, "R1", "the tool budget is spent: the classics were not searched");
+    return;
   }
+  /** @type {(name: string, args: any) => Promise<any>} */
+  const call = async (name, args) => {
+    halt(d);
+    if (left <= 0) throw new Error("the classics' share of the runtime calls is spent");
+    left -= 1;
+    c.calls += 1;
+    s.spent.local_tools += 1;
+    return d.tool(name, args);
+  };
+  // the names: the protocol's and the understanding's, the bridge's anchors where it knows the condition
+  const concepts = Array.isArray(s.question?.concepts) ? s.question.concepts : [];
+  const lead = concepts[0];
+  const terms = await expandTerms({
+    disease: lead ? lead.chinese || lead.term : null,
+    modernTerms: concepts.flatMap((/** @type {any} */ x) => [x.term, x.chinese]).filter(Boolean),
+    classicalTerms: [...p.classical_queries, ...concepts.flatMap((/** @type {any} */ x) => x.classical || [])],
+  }, call);
+  halt(d);
+  c.via = terms.via;
+  if (terms.error) log(s, `classics: the bridge (今病溯古) gave no names (${terms.error}); the protocol's stand alone`);
+  // the searches, by era, within the share less what reading the selection takes: as many names as can each be searched
+  // without bounds and in every era (the canon's ranking asked once first)
+  const searching = Math.max(2, left - Math.min(CLASSICS.reading, Math.ceil(left * 0.4)));
+  c.names = namesToSearch(terms, concepts, Math.max(1, Math.min(CLASSICAL_NAMES, Math.floor((searching - 1) / (ERAS.length + 1)))));
+  if (!c.names.length) {
+    s.classics = c;
+    issue(s, "R1", "no classical name to search the classics for");
+    return;
+  }
+  const res = await searchClassics({ terms: c.names, quotaPerEra: CLASSICAL_QUOTA, k: 8, call, maxCalls: searching });
+  halt(d);
+  /** @type {Map<string, { n: number, ok: number, failed: number, error: string }>} */
+  const byName = new Map();
+  for (const x of res.searches) {
+    const e = byName.get(x.term) || { n: 0, ok: 0, failed: 0, error: "" };
+    e.n += x.n;
+    if (x.ok) e.ok += 1;
+    else { e.failed += 1; e.error ||= String(x.error || ""); }
+    byName.set(x.term, e);
+  }
+  let j = 0;
+  for (const [term, e] of byName) {
+    // one line a name: its searches' records as they came (one passage found in two eras' searches is two)
+    s.searches.push({ call_id: `classics-${j++}`, source: "corpus", query: term, status: e.ok ? "ok" : "failed", count: e.n, at: stamp });
+    if (!e.ok) issue(s, "R1", `the classics could not be searched for "${term}"${e.error ? ` (${e.error.slice(0, 80)})` : ""}`);
+    else if (e.failed) log(s, `classics: "${term}" — ${e.failed} of ${e.ok + e.failed} searches failed`);
+  }
+  if (!res.complete) issue(s, "R1", `the classics' share of the runtime calls ran out: ${c.names.length * (ERAS.length + 1) - res.searches.length} of their searches not run`);
+  c.eras = res.counts;
+  c.found = Object.values(res.counts).reduce((a, x) => a + x.found, 0);
+  c.kept = res.hits.length;
+  c.ranked = Math.max(0, c.found - c.kept);
+  // each read whole before it is screened
+  const read = await hydrate(res.hits, call, { maxCalls: Math.max(0, left) });
+  halt(d);
+  c.read = read.read;
+  // a passage not read whole is never screened on its search card (a fragment, "…則肺脹肺"): it is set aside, so counted
+  if (read.missing) issue(s, "R1", `${read.missing} classical passage(s) could not be read whole: set aside unscreened`);
+  /** @type {any[]} */
+  const hits = read.hits;
+  // a passage quoting an earlier work is a secondary quotation; a few are traced to the passage they quote
+  const titles = [...new Set(hits.map((h) => String(h.title || "")).filter(Boolean))];
+  for (const h of hits) {
+    const q = quotationOf(h.text, titles.filter((t) => t !== h.title));
+    if (q.quotes) { h.quotes = q.quotes; c.quotations += 1; }
+  }
+  const held = new Set(hits.map((h) => titleKey(h.title)));
+  let tried = 0;
+  for (const h of hits.filter((x) => x.quotes && !held.has(titleKey(x.quotes)))) {
+    if (tried >= TRACES || left < 4) break;
+    tried += 1;
+    const primary = await tracePrimary(h, call, { maxCalls: 4, knownTitles: titles });
+    halt(d);
+    if (!primary || hits.some((x) => x.passage_id === primary.passage_id)) continue;
+    hits.push({ ...primary, found: [{ term: primary.span, era: null }], found_via: [`quoted in ${h.title}`], matched: [] });
+    held.add(titleKey(primary.title));
+    c.traced += 1;
+    s.searches.push({ call_id: `classics-trace-${c.traced}`, source: "corpus", query: `${primary.quotes}: ${String(primary.span).slice(0, 40)}`, status: "ok", count: 1, at: stamp });
+  }
+  // the same passage in several witnesses: the earliest kept, the rest counted as duplicates
+  const nd = nearDuplicates(hits, 0.8, res.prior);
+  c.near = nd.dropped.map((x) => ({ kept: `passage:${x.kept}`, dropped: `passage:${x.id}`, why: `the same passage (similarity ${x.similarity})` }));
+  for (const h of nd.kept) {
+    const r = recordOf(h, stamp, h.found?.[0]?.term || c.names[0]);
+    if (!r) continue;
+    const text = String(r.full_text || r.abstract || "");
+    s.found.push({
+      ...r, classical: true,
+      // the passage as the screening and the tables read it: around the name it was found under, never mid-phrase at random
+      abstract: Array.from(text).length > SCREEN_PASSAGE ? around(text, [...(h.matched || []), ...c.names], SCREEN_PASSAGE) : text,
+      // its edition, for the bibliography, where the passage was read ("" where its book names none); one whole in its
+      // excerpt was not read, and is read for it at the extraction
+      ...(h.edition ? { edition: String(h.edition) } : "prev" in h ? { edition: "" } : {}),
+      ...(h.quotes ? { quotes: String(h.quotes) } : {}),
+      ...(h.full === true ? {} : { unread: true }),
+    });
+  }
+  s.classics = c;
+  const eras = ERAS.map((e) => `${eraLabel(e.key, "en")} ${res.counts[e.key]?.kept ?? 0}`).join(", ");
+  log(s, `classics: ${c.names.length} name(s) (${c.via}) searched in ${ERAS.length} eras — ${c.found} passage(s) found, ${c.kept} selected (${eras}), ${c.read} read whole, `
+    + `${c.near.length} the same passage in another witness, ${c.quotations} secondary quotation(s), ${c.traced} traced; ${c.calls} runtime call(s)`);
+  await d.save(s);
+}
+
+/**
+ * The names the classics are searched for, at most `n`: each concept's first classical name the tiers hold (so that each
+ * concept is searched for), then two core names for each of the bridge's anchors, and a pair of findings where room is left.
+ * @param {import("./classics.js").Terms} terms @param {any[]} concepts @param {number} n @returns {string[]}
+ */
+function namesToSearch(terms, concepts, n) {
+  const all = queriesOf(terms, { pairs: 1 });
+  /** @type {string[]} */
+  const out = [];
+  const add = (/** @type {string | undefined} */ t) => { if (t && !out.includes(t) && out.length < n) out.push(t); };
+  for (const x of concepts) add((Array.isArray(x?.classical) ? x.classical : []).find((/** @type {string} */ t) => all.includes(t)));
+  const core = [...terms.core], anchors = [...terms.anchors], pairs = all.filter((t) => !core.includes(t) && !anchors.includes(t));
+  while (out.length < n && (core.length || anchors.length || pairs.length)) {
+    add(core.shift());
+    add(core.shift());
+    add(anchors.shift());
+    if (!core.length && !anchors.length) add(pairs.shift());
+  }
+  return out;
+}
+
+/** A passage cut to `most` characters around the first of the names it holds (in either script), marked "…" where cut.
+ * @param {string} text @param {string[]} names @param {number} most */
+function around(text, names, most) {
+  const chars = Array.from(text);
+  if (chars.length <= most) return text;
+  const plain = Array.from(toSimplified(text)).join("");
+  let at = -1;
+  for (const t of names) {
+    const i = t ? plain.indexOf(toSimplified(t)) : -1;
+    if (i >= 0 && (at < 0 || i < at)) at = i;
+  }
+  const centre = at < 0 ? 0 : Array.from(plain.slice(0, at)).length;
+  const start = Math.max(0, Math.min(chars.length - most, centre - Math.floor(most / 3)));
+  return `${start > 0 ? "…" : ""}${chars.slice(start, start + most).join("")}${start + most < chars.length ? "…" : ""}`;
 }
 
 /** The figures and tables a section introduces, as its text should name them: "Figure 1 (the flow …)".
@@ -981,7 +1153,11 @@ function rules(s, ids) {
   for (const id of ids) {
     if (s.screening[id]) continue;
     const r = s.evidence[id];
-    const why = r.retraction_status === "retracted" ? "retracted publication"
+    // a classical passage holding a modern term (水针, 抗生素 …) before the term came into use: no ancient source as it stands
+    const modern = r.source_type === "classical_text" ? anachronisms(String(r.full_text || r.abstract || ""), { year: r.publication_year ?? null }) : [];
+    const why = modern.length ? `anachronism: holds ${modern.slice(0, 3).join(", ")} — a modern term in a text presented as pre-modern, set apart for a human to read`
+      : r.source_type === "classical_text" && /** @type {any} */ (r).unread ? "not read whole: the passage could not be retrieved before screening"
+      : r.retraction_status === "retracted" ? "retracted publication"
       : r.source_type === "retraction_notice" ? "a retraction notice, not a study"
         : !r.title ? "no title"
           : r.source_type !== "classical_text" && p.years.from && r.publication_year && r.publication_year < p.years.from ? "published before the years searched"
@@ -1080,7 +1256,12 @@ function chunks(list, n) {
 }
 
 /** What a record's checks read it in: its full text when it was read, else its abstract.  @param {Evidence & { full_text?: string }} r */
-export const sourceText = (r) => [r.abstract || "", r.full_text || ""].filter(Boolean).join("\n\n");
+export const sourceText = (r) => {
+  const a = r.abstract || "", f = r.full_text || "";
+  // a classical passage's excerpt is cut from its whole text: the whole alone
+  if (r.source_type === "classical_text" && f && a && f.includes(a.replace(/^…|…$/g, ""))) return f;
+  return [a, f].filter(Boolean).join("\n\n");
+};
 
 /**
  * The search log as the methods state it: the prompt's facts (what was searched, where, how and when — no counts of
@@ -1102,18 +1283,30 @@ export function methodsFacts(s) {
     full_texts: fulltexts ? "the open full texts of included studies were read where available" : "titles and abstracts",
     years: s.protocol?.years || {}, inclusion: s.protocol?.inclusion || [], exclusion: s.protocol?.exclusion || [],
     ...(s.scope?.length ? { scope_boundary: s.scope } : {}),
+    ...(s.classics?.names?.length ? { classical_corpus_method: classicalMethod(s.classics) } : {}),
   };
   const records_found = flow.databases.reduce((a, x) => a + x.n, 0);
   /** @type {Record<string, number>} */
   const facts = { records_found, classical_passages_found: flow.classical, after_deduplication: flow.screened, identified: flow.identified,
     duplicates: flow.duplicates, screened: flow.screened, excluded_at_screening: flow.excluded, included: flow.included, full_texts_read: fulltexts,
     databases: prompt.databases.length, searches: modern.length, records_from_citation_searching: flow.citations };
+  // the classical search's own numbers, which the methods may state (its names, eras and quota; what it kept and ranked out)
+  if (s.classics?.names?.length) Object.assign(facts, { classical_names: s.classics.names.length, eras: ERAS.length, quota_per_era: CLASSICAL_QUOTA,
+    passages_selected: s.classics.kept, ranked_out: flow.ranked || 0 });
   citing.forEach((x, i) => { facts[`citations_${i}`] = x.count; });
   modern.forEach((x, i) => { facts[`search_${i}`] = x.count; });
   if (prompt.years.from) facts.from = prompt.years.from;
   if (prompt.years.to) facts.to = prompt.years.to;
   return { prompt, facts };
 }
+
+/** How the classics were searched, as the methods' facts give it to the model (in English; it writes the methods in the
+ * review's language).  @param {ClassicsLog} c */
+const classicalMethod = (c) => `each name searched once without date bounds and once within each of ${ERAS.length} eras (${ERAS.map((e) => eraLabel(e.key, "en")).join("; ")}); `
+  + `the passages found ranked by their match and by the canon's ranking of their works (要籍), and at least ${CLASSICAL_QUOTA} kept for each era with passages, `
+  + `with the earliest witness of each foundational classic found; each passage kept read whole (a short one with the passages around it) before it was screened; `
+  + `the same passage in several books kept once, in its earliest witness; a passage quoting an earlier work marked as a secondary quotation; `
+  + `the names from ${c.via === "bridge.reverse" ? "the protocol and the corpus's modern-to-classical bridge (今病溯古)" : "the protocol"}`;
 
 /** A review its author edited: the gates run again (no model asked: the independent reading of an edited section is
  * set aside, its words read against its sources instead), the gates' issues listed anew — the searches' kept.

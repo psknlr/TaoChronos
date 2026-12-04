@@ -13,7 +13,7 @@
 //   * every disagreement between sources the integration found is discussed (R8);
 //   * the text, the evidence tables and the references hold the same records, one to one (R_table_sync): a record
 //     included is cited, and one cited nowhere is not included;
-//   * the flow's numbers add up (R_prisma_math): identified − duplicates = screened, screened − excluded = included;
+//   * the flow's numbers add up (R_prisma_math): identified − duplicates − ranked = screened, screened − excluded = included;
 //   * a historical section follows its sources in the order of their dates (R_chrono_order);
 //   * a classical passage holding a modern term is not cited as ancient, and a toxic herb the text names carries its
 //     safety note (R_anachronism_safety).
@@ -60,14 +60,21 @@ export function sentences(text) {
   return blocks(text).filter((b) => b.kind === "paragraph").flatMap((b) => sentencesOf(b.text));
 }
 
-/** One paragraph's sentences.  @param {string} text */
+// a quotation's own stops, which end no sentence of the text quoting it: each held by a mark of its own while it is split
+const HELD = /** @type {Record<string, string>} */ ({ ".": "\u0000", "。": "\u0001", "！": "\u0002", "？": "\u0003", "!": "\u0004", "?": "\u0005" });
+const RELEASED = Object.fromEntries(Object.entries(HELD).map(([k, v]) => [v, k]));
+const QUOTED = /“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|"[^"\n]*"/g;
+
+/** One paragraph's sentences: a quotation's stops end none ("《难经》云：“肺之积，名曰息贲。久不已……”" is one), the
+ * stop just before its closing mark does, with the citation after it.  @param {string} text */
 export function sentencesOf(text) {
   const protectedText = String(text || "")
     .replace(/\b(et al|e\.g|i\.e|cf|vs|Fig|Figs|No|Vol|approx|ca)\./gi, (m) => m.replace(/\./g, "\u0000"))
-    .replace(/(\d)\.(\d)/g, "$1\u0000$2");
+    .replace(/(\d)\.(\d)/g, "$1\u0000$2")
+    .replace(QUOTED, (q) => q.replace(/[.。！？!?](?![.。！？!?]*[”」』"]$)/g, (c) => HELD[c]));
   const out = [];
-  for (const m of protectedText.matchAll(/[^.!?。！？]+(?:[.!?。！？]+(?:\s*\[(?:ev_\d{6}(?:\s*[;,]\s*)?)+\])?|$)/g)) {
-    const s = m[0].replace(/\u0000/g, ".").trim();
+  for (const m of protectedText.matchAll(/[^.!?。！？]+(?:[.!?。！？]+[”’」』"]*(?:\s*\[(?:ev_\d{6}(?:\s*[;,]\s*)?)+\]。?)?|$)/g)) {
+    const s = m[0].replace(/[\u0000-\u0005]/g, (c) => RELEASED[c]).trim();
     if (s) out.push(s);
   }
   return out;
@@ -140,7 +147,7 @@ const STRONG = /\b(showed|shown|demonstrat\w*|significant\w*|increase[sd]?|decre
  * @property {{ facts: Record<string, number> }} methods  the search log's numbers, which the methods section states
  * @property {number} budgetWords
  * @property {{ kind: "figure" | "table", n: number }[]} [figures]  the figures and tables the text must name
- * @property {{ identified: number, duplicates: number, screened: number, excluded: number, included: number }} [flow]  the flow diagram's numbers
+ * @property {{ identified: number, duplicates: number, ranked?: number, screened: number, excluded: number, included: number }} [flow]  the flow diagram's numbers
  * @property {Set<string>} [anachronistic]  the classical records holding a modern term, set apart for a human to read
  */
 
@@ -394,15 +401,16 @@ export function verify(v) {
       task: `cite each of these records where it bears on what the section says, adding at most a sentence for each (or none: a record that adds nothing will be left out of the review): ${ids.slice(0, 6).map((id) => `[${id}]`).join(" ")}` });
     gates.R_table_sync = result(p, uncited.length > 0, included.length);
   }
-  // R_prisma_math — the flow's arithmetic: identified − duplicates = screened, screened − excluded = included, and each
-  // record screened has its decision
+  // R_prisma_math — the flow's arithmetic: identified − duplicates − ranked (the classical passages below their
+  // selection) = screened, screened − excluded = included, and each record screened has its decision
   {
     const p = [];
     const f = v.flow;
     if (f) {
-      if (f.identified - f.duplicates !== f.screened) p.push(`identified ${f.identified} − duplicates ${f.duplicates} ≠ screened ${f.screened}`);
+      const ranked = f.ranked || 0;
+      if (f.identified - f.duplicates - ranked !== f.screened) p.push(`identified ${f.identified} − duplicates ${f.duplicates}${ranked ? ` − ranked out ${ranked}` : ""} ≠ screened ${f.screened}`);
       if (f.screened - f.excluded !== f.included) p.push(`screened ${f.screened} − excluded ${f.excluded} ≠ included ${f.included}`);
-      if (f.duplicates < 0) p.push(`more records screened (${f.screened}) than identified (${f.identified})`);
+      if (f.duplicates < 0 || f.identified - ranked < f.screened) p.push(`more records screened (${f.screened}) than identified (${f.identified})`);
       if (f.included !== included.length) p.push(`the flow includes ${f.included}, the evidence tables ${included.length}`);
     }
     const undecided = [...v.evidence.keys()].filter((id) => !v.screening.has(id)).length;
@@ -444,7 +452,9 @@ export function verify(v) {
       const r = v.evidence.get(id);
       if (!r || r.source_type !== "classical_text") return [];
       if (v.anachronistic?.has(id)) return ["a modern term"];
-      return anachronisms(String(/** @type {any} */ (r).full_text || r.abstract || ""));
+      // its text read with its date (a passage dated after a term came into use may hold it); the corpus's flags of a
+      // later edition's layer (a name written before its time) are the screening's to weigh, not a modern term
+      return anachronisms(String(/** @type {any} */ (r).full_text || r.abstract || ""), { year: r.publication_year ?? null });
     };
     for (const { s, list } of parts) list.forEach((sentence, index) => {
       for (const id of citedIn(sentence)) {

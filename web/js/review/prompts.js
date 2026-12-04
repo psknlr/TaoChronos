@@ -79,8 +79,12 @@ Return JSON: {"databases": [string], "queries": [{"source": "pubmed"|"europepmc"
 /** A record as the screening reads it (a classical passage: its book, its date, its text — read whole, never an excerpt cut
  * off mid-phrase — and the other name of the term it was found under, if it was).  @param {import("./evidence.js").Evidence} r */
 const brief = (r) => (r.source_type === "classical_text"
-  ? { id: r.evidence_id, type: r.source_type, book: r.title, dynasty: r.dynasty, year: r.publication_year, passage: r.abstract ? r.abstract.slice(0, 600) : null,
-    ...(/** @type {any} */ (r).via ? { found_via: /** @type {any} */ (r).via } : {}) }
+  ? { id: r.evidence_id, type: r.source_type, book: r.title, dynasty: r.dynasty, year: r.publication_year,
+    // read whole before (classics.js): a short passage with its neighbours, each marked as context
+    passage: /** @type {any} */ (r).context ? String(/** @type {any} */ (r).context).slice(0, 700) : r.abstract ? r.abstract.slice(0, 600) : null,
+    ...(/** @type {any} */ (r).via ? { found_via: /** @type {any} */ (r).via } : {}),
+    ...(/** @type {any} */ (r).strict ? { read_strictly: true } : {}),
+    ...(/** @type {any} */ (r).quotes ? { quotes: /** @type {any} */ (r).quotes } : {}) }
   : { id: r.evidence_id, title: r.title, year: r.publication_year, type: r.source_type, design: r.study_design, abstract: r.abstract ? r.abstract.slice(0, 420) : null });
 
 /** Stage 4: title-and-abstract screening of a batch.  @param {any} p the protocol @param {any[]} batch @returns {Ask} */
@@ -92,8 +96,9 @@ Inclusion: ${data(p.inclusion)}
 Exclusion: ${data(p.exclusion)}
 A classical passage (type "classical_text") is included only if it concerns the topic's condition itself, under one of its names in the classics:
 its names, causes, signs, treatment or course. It is excluded as "off_topic" when it concerns another condition that shares a word with it (one
-found under another name of the search term, "found_via", is read strictly), when it is a philological debate about a character or a reading,
-when it concerns only children and the topic does not, or when it merely lists the term.
+found under another name of the search term, "found_via", or marked "read_strictly", is read strictly), when it is a philological debate about a
+character or a reading, when it concerns only children and the topic does not, or when it merely lists the term. A passage marked "quotes" quotes an
+earlier work: it is judged by what it says itself. Its context, where given, is marked as such and only helps to read it.
 <evidence>${data(batch.map(brief))}</evidence>
 Return JSON: {"decisions": [{"id": string, "include": boolean, "reason": string (one short clause; required), "category": "off_topic"|"design"|"population"|"other"|null}]}
 — one for every record.`,

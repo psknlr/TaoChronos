@@ -201,7 +201,7 @@ it; the review then runs in the page, and shows its ten stages as they go:
 
 1. the question understood (R0) · 2. a protocol — 8 to 14 searches over the databases, a broad one and narrower ones for
    each, and the criteria (R1) · 3. the literature: PubMed, Europe PMC, Crossref, OpenAlex, Semantic Scholar and
-   ClinicalTrials.gov through the site's gateway, the classics through the runtime ·
+   ClinicalTrials.gov through the site's gateway, the classics through the runtime, by era, each passage read whole ·
 4. duplicates made one, every exclusion with its reason; then citation searching — the references of the included
    records and the works citing them, through OpenAlex, screened the same way; the registries asked for what an
    aggregator alone said (R2, R3) ·
@@ -223,6 +223,22 @@ mechanisms, appraisal, directions); one of both is translational, as before.  Th
 (a person who asked for the classics alone always gets the historiography).  **The evidence gate**: a section is written
 only on the records it holds — none, and it is left out, the methods saying what the review does not cover; one, and it
 joins its neighbour, its thinness said there — never a section that apologises for the evidence it lacks.
+
+**Its classics** (web/js/review/classics.js; ADR 0048) are searched as the classics name things: the condition's names
+in three tiers — its names in the classics (the protocol's), the names used by the passages that the bridge's 今病溯古
+finds (肺积, 息贲, 肺岩 … for lung cancer), and its findings, searched only two together — as many as the review's
+calls let each be searched once without bounds and once in each of four eras (pre-Qin and Han; Wei–Jin to Sui–Tang;
+Song, Jin and Yuan; Ming and Qing).  The passages found are ranked by their match and by the canon's ranking of their works (要籍, classics.canon); a selection keeps at least two
+for each era with any, and the earliest witness of each foundational classic (内经, 难经, 伤寒, 金匮, 病源, 千金).  Those
+ranked below it are counted on a line of their own in the flow, never screened.  Each passage kept is read whole before
+it is screened (a short one with the passages around it, marked as context); one that could not be read is set aside,
+never screened on its search card.  The same passage in several books (a Jaccard similarity of 0.8 or more over the
+character 3-grams of its normalised text) is kept once, in its earliest witness, and the rest are counted among the
+duplicates.  A passage quoting an earlier work is a secondary quotation, and a few are traced to the passage they quote.
+A passage holding a modern term before its time (水针, 抗生素 …) is excluded as an anachronism.  An overseas work the
+corpus dates by a Chinese dynasty is dated by its country and era (丹波元坚's 杂病广要: 日本·江户).  A toxic drug the
+text names (马兜铃, 关木通 …) carries a safety note.  The classics take at most 40 of a review's 100 calls when it
+reads both literatures, and 70 when it reads the classics alone.
 
 **Its figures and tables** (web/js/review/figures.js), made from what the review holds and from nothing else, numbered
 in the order they stand, placed after the section that introduces them and named in its text — a sentence of its own
@@ -258,8 +274,8 @@ searching anything twice.  The workspace is kept in this browser; another device
 
 * every citation is a record a real search returned and the screening included; an id that is none is taken out;
 * every number a cited sentence states is in what it cites; the methods state no count of their own — the sentence that
-  follows them is the page's, from the search log, so that identified − duplicates = screened and screened − excluded =
-  included hold alike in the text, Figure 1 and the disclosure (R_prisma_math);
+  follows them is the page's, from the search log, so that identified − duplicates − ranked out = screened and
+  screened − excluded = included hold alike in the text, Figure 1 and the disclosure (R_prisma_math);
 * the text, the tables and the references are one set of records: an included record the text cites nowhere is first
   asked to be cited where it bears, then left out of the review with its reason ("not synthesized"), counted in the flow
   (R_table_sync);

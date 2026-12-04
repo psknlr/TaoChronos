@@ -108,15 +108,103 @@ export function gateway({ budget = { tool_calls: 100, candidates: 300, fulltexts
   return { fn, spent, asked };
 }
 
-/** The runtime's classics tools.  */
-export function tools(passages = PASSAGES) {
+/**
+ * A corpus for a review of the classics on lung cancer and its classical names (肺积, 息贲, 肺痿 …): the foundational
+ * classics, a later book quoting the 难经 word for word (the same passage in another witness), a passage holding a
+ * modern term (水针) presented as Ming, a Japanese work the corpus dates by a Chinese dynasty (杂病广要, 丹波元坚), a
+ * commentary quoting the 内经, and more Ming and Qing passages than a selection keeps — each in a book of its own.
+ */
+export const LUNG_PASSAGES = (() => {
+  const named = [
+    { passage_id: "nanjing.c056", book_id: "nanjing", title: "难经", authors: ["秦越人"], dynasty: "东汉", year: 106, locator: "五十六难",
+      text: "肺之积，名曰息贲，在右胁下，覆大如杯。久不已，令人洒淅寒热，喘咳，发肺壅。以春甲乙日得之。" },
+    { passage_id: "jinkui.c071", book_id: "jinkui", title: "金匮要略", authors: ["张仲景"], dynasty: "东汉", year: 210, locator: "肺痿肺痈咳嗽上气病脉证治第七",
+      edition: "明万历二十七年赵开美刻本",
+      text: "问曰：热在上焦者，因咳为肺痿。肺痿之病，从何得之？师曰：或从汗出，或从呕吐，或从消渴，小便利数，或从便难，又被快药下利，重亡津液，故得之。" },
+    { passage_id: "bingyuan.c133", book_id: "bingyuan", title: "诸病源候论", authors: ["巢元方"], dynasty: "隋", year: 610, locator: "卷十九·积聚候",
+      text: "肺之积，名曰息贲，在右胁下，覆大如杯，久不愈，令人洒淅寒热，喘嗽，发痈疽。脉来浮而毛，按之辟易，胁下气逆，背相引痛，少气善忘，目瞑，皮肤寒。" },
+    { passage_id: "qianjin.c210", book_id: "qianjin", title: "备急千金要方", authors: ["孙思邈"], dynasty: "唐", year: 652, locator: "卷十七·肺脏",
+      text: "肺痿吐涎沫而不咳者，其人不渴，必遗溺，小便数。所以然者，以上虚不能制下故也。此为肺中冷，必眩，多涎唾，甘草干姜汤以温其脏。" },
+    { passage_id: "waitai.c088", book_id: "waitai", title: "外台秘要", authors: ["王焘"], dynasty: "唐", year: 752, locator: "卷十二·积聚方",
+      text: "息贲者，肺之积也，在右胁下，大如覆杯，喘息奔溢，是为肺积。其治以散结为要，佐以降气。" },
+    { passage_id: "jisheng.c031", book_id: "jisheng", title: "济生方", authors: ["严用和"], dynasty: "宋", year: 1253, locator: "积聚论治",
+      text: "息贲之状，在右胁下，覆大如杯，喘息奔溢，是为肺积。诊其脉浮而毛，其色白，其病气逆背痛少气，宜息贲汤主之。" },
+    { passage_id: "yixue.c412", book_id: "yixue_rumen", title: "医学入门", authors: ["李梴"], dynasty: "明", year: 1575, locator: "卷五·积聚",
+      text: "《难经》曰：肺之积，名曰息贲，在右胁下，覆大如杯。久不已，令人洒淅寒热，喘咳，发肺壅。以春甲乙日得之。" },
+    { passage_id: "zhenzhi.c900", book_id: "zhenzhi_xinbian", title: "针灸新编", authors: ["佚名"], dynasty: "明", year: 1600, locator: "卷一",
+      text: "肺积久咳不止，胸痛气短者，以水针注于肺俞，日一次，旬日可减。" },
+    { passage_id: "zabing.c055", book_id: "zabing_guangyao", title: "杂病广要", authors: ["丹波元坚"], dynasty: "清", year: 1853, locator: "积聚",
+      text: "息贲，肺之积也。其证右胁下有块，喘咳寒热，久则形瘦。诸家多以宣肺散结、降气化痰为治，兼顾正气。" },
+    { passage_id: "neijing_zhu.c014", book_id: "neijing_zhu", title: "内经知要", authors: ["李中梓"], dynasty: "明", year: 1642, locator: "病能",
+      text: "《内经》曰：肺积者，息贲也。此言肺气郁结，痰瘀互阻，日久成积，治宜宣肺化痰，软坚散结，不可专事攻伐。" },
+  ];
+  const phrases = ["喘咳上气，胸背引痛，日久不已。", "右胁下有块，覆大如杯，寒热时作。", "咳唾脓血，形瘦骨立，脉细而数。", "气逆不降，痰涎壅盛，治宜降气化痰。",
+    "久咳伤肺，阴虚火旺，当滋阴清肺。", "积聚日深，正气渐衰，宜扶正祛邪。", "胸中痞塞，饮食减少，宜健脾和胃。", "喉中如有物阻，吞吐不得，宜理气开郁。",
+    "皮毛枯槁，声音嘶哑，宜润肺生津。", "背寒如掌大，咳而遗溺，宜温肺散寒。", "面色晦暗，唇甲青紫，宜活血化瘀。", "痰中带有血丝，胸痛彻背，宜宁络止血。",
+    "午后潮热，盗汗颧红，宜养阴退热。", "喘不得卧，面浮足肿，宜泻肺利水。", "气短乏力，自汗恶风，宜益气固表。", "痰黄稠黏，口渴便秘，宜清热化痰。",
+    "久病入络，刺痛不移，宜通络散结。", "胁下坚硬，按之不移，宜软坚消积。", "咳声低怯，神疲纳呆，宜培土生金。", "寒热往来，胸满心烦，宜和解少阳。",
+    "肌肤甲错，两目黯黑，宜缓中补虚。", "痰多清稀，畏寒肢冷，宜温阳化饮。"];
+  const names = ["肺积", "息贲", "肺痿"];
+  const filler = phrases.map((t, i) => ({ passage_id: `book${i}.c001`, book_id: `book${i}`, title: `医书${i + 1}`, authors: [`医家${i + 1}`],
+    dynasty: i < 4 ? "宋" : i < 13 ? "明" : "清", year: i < 4 ? 1100 + i * 40 : i < 13 ? 1400 + (i - 4) * 25 : 1650 + (i - 13) * 25, locator: "卷一",
+    text: `${names[i % 3]}之为病，${t}` }));
+  return [...named, ...filler];
+})();
+
+/** The bridge's answer for lung cancer (今病溯古): the historical names its passages use, and the forms of its findings. */
+export const LUNG_BRIDGE = { 肺癌: { disease: { id: "lung_cancer", label: "肺癌", en: "lung cancer" },
+  names: [{ term: "肺积" }, { term: "息贲" }, { term: "肺岩" }, { term: "咳血" }], forms: { cough: ["咳嗽", "咳逆"], hemoptysis: ["咳血", "咯血"] } } };
+
+/** The canon's ranking of the works (classics.canon), as far as the tests need it. */
+export const CANON = [
+  { rank: 1, title: "黄帝内经素问", work: "huangdi_neijing_suwen" },
+  { rank: 3, title: "伤寒论", work: "shanghanlun", books: ["shanghanlun"] },
+  { rank: 4, title: "金匮要略方论", work: "jingui_yaolue", books: ["jinkui"] },
+  { rank: 5, title: "难经集注", work: "nanjing", books: ["nanjing"] },
+  { rank: 8, title: "诸病源候论", work: "zhubing_yuanhou_lun", books: ["bingyuan"] },
+  { rank: 9, title: "备急千金要方", work: "beiji_qianjin_yaofang", books: ["qianjin"] },
+];
+
+/**
+ * The runtime's tools the classics need, as the runtime answers: classics.search (its era bounds — after inclusive,
+ * before exclusive — its books, and its excerpt: a passage of at most 120 characters whole, a longer one cut with "…"),
+ * classics.get_passage (the whole text, the passages before and after it in its book, its edition), classics.canon,
+ * classics.list_books, and bridge.reverse (a disease it has no profile of is refused, as the runtime refuses it).
+ * `unreadable`: passages whose reading fails.
+ * @param {any[]} [passages] @param {{ canon?: any[], bridge?: Record<string, any>, unreadable?: string[] }} [o]
+ */
+export function tools(passages = PASSAGES, { canon = CANON, bridge = {}, unreadable = [] } = {}) {
   const asked = [];
+  const excerpt = (t) => (Array.from(t).length > 120 ? `${Array.from(t).slice(0, 119).join("")}…` : t);
   return {
     asked,
     fn: async (name, args) => {
       asked.push([name, args]);
-      if (name === "classics.search") return { hits: passages.filter((p) => p.text.includes(args.query) || p.title.includes(args.query)).map((p) => ({ ...p, text: p.text.slice(0, 120) })) };
-      if (name === "classics.get_passage") { const p = passages.find((x) => x.passage_id === args.passage_id); return p ? { text: p.text } : {}; }
+      if (name === "classics.search") {
+        const words = String(args.query).split(/\s+/).filter(Boolean);
+        const hits = passages.filter((p) => (!args.books?.length || args.books.includes(p.book_id))
+          && (args.after === undefined || p.year >= args.after) && (args.before === undefined || p.year < args.before)
+          && words.every((w) => p.text.includes(w) || p.title.includes(w)));
+        return { hits: hits.slice(0, args.k ?? 10).map((p, i) => ({ ...p, text: excerpt(p.text), score: 10 - i })) };
+      }
+      if (name === "classics.get_passage") {
+        const p = passages.find((x) => x.passage_id === args.passage_id);
+        if (!p || unreadable.includes(p.passage_id)) throw new Error(`no passage ${args.passage_id}`);
+        const book = passages.filter((x) => x.book_id === p.book_id);
+        const at = book.indexOf(p);
+        return { passage_id: p.passage_id, title: p.title, text: p.text, edition: p.edition ?? null,
+          prev: at > 0 ? book[at - 1].passage_id : null, next: at + 1 < book.length ? book[at + 1].passage_id : null };
+      }
+      if (name === "classics.canon") return { works: canon, listed: 200 };
+      if (name === "classics.list_books") {
+        const q = String(args.query || "");
+        const books = [...new Map(passages.map((p) => [p.book_id, { book_id: p.book_id, title: p.title, composition: String(p.year) }])).values()];
+        return { books: books.filter((b) => !q || b.title.includes(q)) };
+      }
+      if (name === "bridge.reverse") {
+        if (!bridge[args.disease]) throw new Error(`no disease profile for ${args.disease}`);
+        return bridge[args.disease];
+      }
       throw new Error(`no tool ${name}`);
     },
   };
@@ -162,6 +250,18 @@ export function model(faults = {}) {
     calls.push(meta);
     const u = ask.user;
     if (ask.json && bad > 0) { bad--; return answer("Sure! Here is what you asked for, roughly."); }
+    if (u.startsWith("Stage 1 —") && faults.lung) {
+      return answer(JSON.stringify({ objective: "To trace how the classics described the conditions now read as lung cancer, and how their treatment developed.",
+        scope: "the classical names of lung cancer, their causes and their treatment", population: null, methodology: "historiographical narrative synthesis",
+        contribution: "a history of the idea", archetype: "historical",
+        concepts: [{ term: "lung cancer", synonyms: ["pulmonary carcinoma"], chinese: "肺癌", classical: ["肺积", "息贲"] }],
+        classical_terms: ["肺积", "息贲", "肺痿"], years: { from: null, to: null } }));
+    }
+    if (u.startsWith("Stage 2 —") && faults.lung) {
+      return answer(JSON.stringify({ databases: [], queries: [], classical_queries: ["肺积", "息贲", "肺痿", "咳血"],
+        inclusion: ["classical passages on 肺积, 息贲 or 肺痿: their names, causes, signs or treatment"], exclusion: ["passages on another condition sharing a word"],
+        years: { from: null, to: null }, study_types: ["classical_text"], languages: ["lzh"] }));
+    }
     if (u.startsWith("Stage 1 —")) {
       const tm = /classical/.test(u);
       return answer(JSON.stringify({ objective: "To review how artificial intelligence supports drug discovery in traditional Chinese medicine.", scope: "AI methods for TCM drug discovery",
@@ -343,10 +443,10 @@ export function model(faults = {}) {
 }
 
 /** Everything a review runs with, scripted: the model, the gateway, the tools, a store in memory, a clock. */
-export function deps({ faults = {}, gw = {}, start = Date.UTC(2026, 10, 29, 22, 0, 0) } = {}) {
+export function deps({ faults = {}, gw = {}, start = Date.UTC(2026, 10, 29, 22, 0, 0), passages = PASSAGES, bridge = {}, unreadable = [] } = {}) {
   const m = model(faults);
   const g = gateway(gw);
-  const t = tools();
+  const t = tools(passages, { bridge, unreadable });
   const saved = [];
   const reports = [];
   let now = start;

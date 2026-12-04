@@ -36,13 +36,23 @@ section with none is left out and the boundary is said once, in the methods and 
 cover …"); a section with one record joins its neighbour, its thinness said there; a modern section holds modern records
 only.  A sentence about the review's own evidence base ("in the provided evidence", "现有证据库") is never content (R9).
 
-**Stage 2 — the classics searched as the classics name things** (classics.js).  Three tiers of terms: the modern
-disease, its core syndromes, and its classical anchors (the bridge's 今病溯古 and the understanding's classical terms),
-with symptoms last; one vocabulary for the plan, the searches and R1.  The canon's own ranking of the works (要籍) is
-the prior; the results are stratified by era (pre-Qin and Han, Wei–Jin to Tang, Song–Jin–Yuan, Ming–Qing), a quota for
-each, so that one dynasty does not fill the review.  Every passage is read whole before it is screened (its sentence, its
-chapter's neighbours), never as a fragment.  The modern search tries simpler queries once when the protocol's find next
-to nothing (never for a review of the classics alone), and asks for guidelines and consensus statements and the
+**Stage 2 — the classics searched as the classics name things** (classics.js, pipeline.js `searchClassical`).  Three
+tiers of names, with the modern disease's own names beside them.  The first tier is the condition's core names in the
+classics (the protocol's and the understanding's).  The second is the anchors: the names used by the passages that the
+bridge's 今病溯古 (`bridge.reverse`) finds.  The third is its findings, searched only two together, since one alone puts a
+passage on no topic.  This is one vocabulary for the plan, the searches and R1, and every concept is searched for under
+one of its names.  As many names are searched as the classics' share of the calls lets each be searched in every era
+(seven at most, four in a review of both literatures), each once without date bounds and once within each of four eras
+(pre-Qin and Han ≤ 220; Wei–Jin to Sui–Tang and the Five Dynasties 221–959; Song, Jin and Yuan 960–1367; Ming and Qing
+1368–1911).  The hits are merged by passage and ranked by their match × (1 + 0.6 × the canon's prior of their work); the
+prior is 1 − ln rank / ln (N + 1) from `classics.canon` (要籍).  A selection keeps at least two for each era with any and
+the earliest witness of each foundational classic (内经, 难经, 伤寒, 金匮, 病源, 千金), so that one dynasty does not
+fill the review.  The passages ranked below it are counted in the flow on a line of their own, never screened.  Every
+passage kept is read whole before it is screened (`classics.get_passage`; a short one with the passages before and
+after it, marked as context), never on its 120-character search card ("…則肺脹肺"); one that could not be read is set
+aside with that reason.  The classics take at most 40 of the review's 100 calls when it reads both literatures, and 70
+when it reads the classics alone.  The modern search tries simpler queries once when the protocol's find next to
+nothing (never for a review of the classics alone), and asks for guidelines and consensus statements and the
 experience of eminent clinicians (名老中医, 国医大师).
 
 **Stage 3 — what comes in is relevant, one, and true to its time.**  The screening judges a classical passage by what it
@@ -68,7 +78,7 @@ Citation anchors are made one form before anything reads them (`[[ev_000017]]`, 
 `[ev_000017]`).  R8 and R_table_sync and R_chrono_order hand the reviser repairs, not only flags; at most two rounds.
 What still fails is withheld from the text — never marked in it — and listed with why.  R9 reads a denial as no claim
 (clause-bounded negation in nine languages, and the independent reading's own judgement where it gave one).  New rules:
-R_table_sync (text = tables = references), R_prisma_math (identified − duplicates = screened; screened − excluded =
+R_table_sync (text = tables = references), R_prisma_math (identified − duplicates − ranked out = screened; screened − excluded =
 included; the methods' numbers are one sentence the page writes from the search log, never the model),
 R_chrono_order, R_anachronism_safety.  **The release gate** reads the manuscript as its reader will — title, abstract,
 keywords, sections, tables, references — for an evidence id, a verification mark, an internal field or identifier, an
@@ -93,8 +103,11 @@ The manuscript's Chinese is made one script and one form of each term (harmonize
 * `literature.modern_evidence` — the runtime's own tool, over a small curated file (corpus/modern/evidence.yaml) — is not
   the review's modern literature, which comes from the site's gateway; a modern search that finds next to nothing now
   says which sources answered and with what, and tries simpler queries once.
+* A sentence quoting a classic is one sentence: a quotation's own stops ("《难经》云：“肺之积，名曰息贲。久不已……”")
+  end none, so its citation stays with it for every gate.
 * Tests: tests/review/release.test.mjs (anchors, the release gate, withholding, the flow's arithmetic, coverage, R9's
-  negation, the disclaimers, the shapes and the evidence gate, chronology, coherence, the upgrade, the bibliography),
+  negation, the disclaimers, the shapes and the evidence gate, chronology, coherence, the upgrade, the bibliography, and a
+  review of the classics alone on lung cancer from its names to its flow),
   tests/review/classics.test.mjs (the classics' terms, eras, hydration, near-duplicates, quotations, anachronisms,
   nationality, toxic herbs, harmonisation), tests/test_catalog_overseas.py (the catalogue's overseas works);
   TaotReviewBench's 500 cases still pass.

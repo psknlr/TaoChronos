@@ -15,7 +15,7 @@ import { DATABASES, methodsFacts, newState, run, textOfSection, upgrade, UNVERIF
 import { manuscriptOf, markdown } from "../../web/js/review/exports.js";
 import { citedIn, reference } from "../../web/js/review/styles.js";
 import { numbersIn } from "../../web/js/review/evidence.js";
-import { CONFIG, deps } from "./world.mjs";
+import { CONFIG, deps, LUNG_BRIDGE, LUNG_PASSAGES } from "./world.mjs";
 
 const T0 = Date.UTC(2026, 10, 29, 22, 0, 0);
 const TM = { ...CONFIG, type: "traditional", scope: "classical_modern" };
@@ -222,4 +222,94 @@ test("a classical work's reference: its period, its author, its title, its juan 
     assert.deepEqual(leaksIn("ref", reference(bare, style)), [], style);
     assert.ok(!/tab_390|shanghanlun|TaoChronos/.test(reference(bare, style)), style);
   }
+});
+
+test("a review of the classics alone: its names in three tiers, every era kept, each passage read whole, one witness of a passage, the anachronism and the overseas work, and the flow counting what was ranked out", async () => {
+  const CL = { ...CONFIG, type: "traditional", scope: "classical" };
+  const { s, w } = await review(CL, { faults: { lung: true }, passages: LUNG_PASSAGES, bridge: LUNG_BRIDGE });
+  assert.equal(s.status, "succeeded", JSON.stringify(s.error));
+  const c = s.classics;
+  // the names: the protocol's, the bridge's anchor (肺岩), a pair of findings (never one alone)
+  assert.equal(c.via, "bridge.reverse");
+  assert.deepEqual(c.names, ["肺积", "息贲", "肺岩", "肺痿", "咳血 咳嗽"]);
+  const searched = w.t.asked.filter(([n, a]) => n === "classics.search" && !a.books);
+  assert.equal(searched.length, c.names.length * 5, "each name without bounds and in each of the four eras");
+  assert.ok(searched.some(([, a]) => a.query === "肺积" && a.before === 221) && searched.some(([, a]) => a.query === "肺积" && a.after === 1368));
+  // every era with hits keeps two places, and each foundational classic found its best witness
+  for (const e of ["pre_han", "wei_tang", "song_yuan", "ming_qing"]) assert.ok(c.eras[e].kept >= Math.min(2, c.eras[e].found), e);
+  const kept = Object.values(s.evidence).map((r) => r.identifiers.passage_id);
+  for (const id of ["nanjing.c056", "jinkui.c071", "bingyuan.c133", "qianjin.c210"]) assert.ok(kept.includes(id), id);
+  // found but ranked out: counted apart in the flow, whose arithmetic holds in the figure and the methods
+  assert.ok(c.found > c.kept && c.ranked === c.found - c.kept);
+  const f = flowOf(s, DATABASES);
+  assert.equal(f.ranked, c.ranked);
+  assert.equal(f.identified - f.duplicates - f.ranked, f.screened);
+  assert.equal(f.screened - f.excluded, f.included);
+  assert.equal(s.gates.R_prisma_math.status, "pass");
+  const methods = s.sections.find((x) => x.role === "methods");
+  assert.match(textOfSection(s, methods), new RegExp(`${f.ranked} classical passages ranked below the era-stratified selection`));
+  // the 医学入门 quoting the 难经 word for word: one passage, kept in its earliest witness, counted among the duplicates
+  assert.ok(s.duplicates.some((d) => d.dropped === "passage:yixue.c412" && d.kept === "passage:nanjing.c056"));
+  assert.ok(!kept.includes("yixue.c412"));
+  // the passage holding 水针, presented as Ming: excluded as an anachronism, so counted in the flow
+  const needle = Object.values(s.evidence).find((r) => r.identifiers.passage_id === "zhenzhi.c900");
+  assert.ok(needle, "selected");
+  assert.equal(s.screening[needle.evidence_id].decision, "exclude");
+  assert.match(s.screening[needle.evidence_id].reason, /^anachronism: holds 水针/);
+  assert.ok(f.reasons.some((r) => r.key === "anachronism" && r.n >= 1));
+  // the Japanese work the corpus dates by a Chinese dynasty, dated by its country and era
+  const zabing = Object.values(s.evidence).find((r) => r.identifiers.passage_id === "zabing.c055");
+  assert.ok(zabing, "selected");
+  assert.equal(zabing.dynasty, "日本·江户");
+  // the commentary quoting the 内经: a secondary quotation, no primary source in the matrix
+  const commentary = Object.values(s.evidence).find((r) => r.identifiers.passage_id === "neijing_zhu.c014");
+  assert.ok(commentary?.quotes, "a secondary quotation");
+  const row = (s.matrix || []).find((m) => m.id === commentary.evidence_id);
+  if (row) assert.equal(row.is_primary_source, false);
+  assert.ok(c.quotations >= 1);
+  // each passage read whole before its screening, the whole text kept; a passage's edition kept for its reference
+  for (const id of included(s)) assert.ok(s.evidence[id].full_text_access, id);
+  const jinkui = Object.values(s.evidence).find((r) => r.identifiers.passage_id === "jinkui.c071");
+  assert.equal(jinkui.edition, "明万历二十七年赵开美刻本");
+  assert.equal(jinkui.full_text, LUNG_PASSAGES.find((x) => x.passage_id === "jinkui.c071").text);
+  // every runtime call counted, within the classics' share; and the review's shape a historiography
+  assert.equal(s.spent.local_tools, w.t.asked.length);
+  assert.ok(c.calls <= 70, `${c.calls} calls`);
+  assert.equal(s.question.archetype, "historical");
+  assert.ok(!s.sections.some((x) => ["modern", "mechanisms"].includes(x.role)));
+});
+
+test("a classical passage that could not be read whole is never screened on its search card: set aside, and counted so", async () => {
+  const CL = { ...CONFIG, type: "traditional", scope: "classical" };
+  const { s } = await review(CL, { faults: { lung: true }, passages: LUNG_PASSAGES, bridge: LUNG_BRIDGE, unreadable: ["jisheng.c031"] });
+  assert.equal(s.status, "succeeded", JSON.stringify(s.error));
+  const r = Object.values(s.evidence).find((x) => x.identifiers.passage_id === "jisheng.c031");
+  assert.ok(r && r.unread && !r.full_text_access);
+  assert.deepEqual(s.screening[r.evidence_id], { decision: "exclude", reason: "not read whole: the passage could not be retrieved before screening", by: "rule" });
+  assert.ok(s.issues.some((i) => i.gate === "R1" && /1 classical passage\(s\) could not be read whole: set aside unscreened/.test(i.message)));
+  const f = flowOf(s, DATABASES);
+  assert.ok(f.reasons.some((x) => x.key === "not_retrieved" && x.n === 1));
+  assert.equal(f.identified - f.duplicates - f.ranked, f.screened);
+  assert.equal(f.screened - f.excluded, f.included);
+});
+
+test("two passages of one book are two records, however long its title: a classical passage is made one with another only by its id", async () => {
+  const { dedupe } = await import("../../web/js/review/evidence.js");
+  const { fromPassage } = await import("../../web/js/review/evidence.js");
+  const title = "黄帝内经素问补注释文附刻灵枢经脉翼与类经图翼附翼合刊本卷之一至卷之二十四";
+  const a = fromPassage({ passage_id: "x.c001", title, year: 1600, text: "肺之积，名曰息贲。" }, "2026-12-04T00:00:00Z", "息贲");
+  const b = fromPassage({ passage_id: "x.c002", title, year: 1600, text: "肺痿吐涎沫而不咳者。" }, "2026-12-04T00:00:00Z", "肺痿");
+  const c = fromPassage({ passage_id: "x.c001", title, year: 1600, text: "肺之积，名曰息贲。" }, "2026-12-04T00:00:00Z", "肺积");
+  const { unique, duplicates } = dedupe([a, b, c]);
+  assert.equal(unique.length, 2);
+  assert.deepEqual(duplicates.map((d) => d.why), ["passage"]);
+});
+
+test("a review of both literatures keeps the classics to their share of the calls: as many names as can each be searched in every era", async () => {
+  const { s, w } = await review({ ...CONFIG, type: "traditional", scope: "classical_modern" }, { faults: { lung: true }, passages: LUNG_PASSAGES, bridge: LUNG_BRIDGE });
+  const c = s.classics;
+  assert.equal(c.names.length, 4, "four names of five searches each, within the 40 calls of the share");
+  assert.equal(w.t.asked.filter(([n, a]) => n === "classics.search" && !a.books).length, c.names.length * 5);
+  assert.ok(!s.issues.some((i) => /of their searches not run/.test(i.message)));
+  assert.ok(c.calls <= 40, `${c.calls} calls`);
 });

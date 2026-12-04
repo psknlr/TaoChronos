@@ -171,8 +171,13 @@ test("an ancient text is no proof of clinical efficacy: the sentence that says s
   const fixed = await review(TM, { faults: { efficacy: true } });
   assert.notEqual(fixed.s.gates.R9.status, "fail");
   assert.ok(!/clinically effective/.test(allText(fixed.s)));
-  // and the classics were read through the runtime, whole
-  assert.deepEqual(fixed.w.t.asked.map(([n]) => n).sort(), ["classics.get_passage", "classics.get_passage", "classics.search", "classics.search"]);
+  // and the classics were searched through the runtime by era, and read whole once, before their screening
+  const asked = fixed.w.t.asked.map(([n]) => n);
+  assert.deepEqual([...new Set(asked)].sort(), ["bridge.reverse", "classics.canon", "classics.get_passage", "classics.search"]);
+  assert.equal(asked.filter((n) => n === "classics.search").length, 10, "two names, each without bounds and in each of the four eras");
+  assert.equal(asked.filter((n) => n === "classics.get_passage").length, 2, "each passage read whole once, not again at the extraction");
+  assert.deepEqual(fixed.s.classics.names, ["桂枝汤", "消渴"]);
+  assert.equal(fixed.s.spent.local_tools, asked.length, "every runtime call counted");
   const classical = included(fixed.s).map((id) => fixed.s.evidence[id]).filter((r) => r.source_type === "classical_text");
   assert.ok(classical.length === 2 && classical.every((r) => r.full_text_access && r.metadata_verified));
 });
