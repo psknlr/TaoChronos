@@ -266,13 +266,11 @@ test("the assistant: an approved model only; the intake confirmed item by item; 
     await p.waitForSelector(".clinic-ws");
     await p.click('[data-k="demo"]');
     await p.waitForSelector(".clinic-guide");
-    // off until approved: no intake box, and approving needs the attestation
+    // off until approved: no intake box; approving is one click on a button that names the confirmation
     assert.equal(await p.$('[data-k="ai-text"]'), null);
-    await p.click("details.cg-assistant > summary");
-    await p.click('[data-k="ai-pick:custom-hosp"]');
-    assert.equal(await p.$eval('[data-k="ai-approve"]', (b) => b.disabled), true);
-    await p.click('[data-k="ai-attest"]');
-    await p.click('[data-k="ai-approve"]');
+    assert.ok((await p.innerText(".cg-assistant")).includes("Hospital model · clin-1"));
+    assert.ok((await p.innerText('[data-k="ai-enable"]')).includes("机构已批准"));
+    await p.click('[data-k="ai-enable"]');
     await p.waitForSelector(".cg-assistant.on");
     await p.click('[data-k="g-next:basics"]');
     // an identifier in the account: refused before anything is sent
@@ -325,6 +323,182 @@ test("the assistant: an approved model only; the intake confirmed item by item; 
     }
     [rec] = await kept(p);
     assert.equal(rec.audit.filter((a) => a.what === "assistant").length, 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the quick mode: a new case, symptoms clicked, the urgent questions answered, a recommended plan with its recorded amounts, adopted and signed", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    await p.addInitScript(() => localStorage.setItem("tc.clinic.gmode", JSON.stringify("quick")));
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide");
+    await p.fill('[data-k="g-age"]', "64");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:female"]');
+    await p.fill('[data-k="g-bmi"]', "25.4");
+    await p.locator('[data-k="g-bmi"]').blur();
+    for (const id of ["activity_pain", "chronic", "worse_cold", "fixed_pain", "tongue_pale", "walk_difficulty", "meds_reconciled"]) await p.click(`[data-k="sym:${id}"]`);
+    // the urgent rules not yet ruled out ask first: no plan until they are answered
+    assert.equal(await p.$eval('[data-k="q-generate"]', (b) => b.disabled), true);
+    for (let i = 0; i < 8; i++) {
+      const b = await p.$('.cg-msg.pending [data-k$=":absent"]');
+      if (!b) break;
+      await b.click();
+      await p.waitForTimeout(100);
+    }
+    await p.click('[data-k="ans:morning_stiff_long:absent"]'); // a key question: what the clinical diagnosis waits on
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector(".cg-msg.plan");
+    const plan = await p.innerText(".cg-msg.plan");
+    for (const x of ["解释病情与自我管理", "个体化治疗性运动", "体重管理", "蠲痹汤", "當歸（一錢半）", "原书用量", "须先核实"]) assert.ok(plan.includes(x), x);
+    // the NSAID allergy, what the first-line medicine waits on, answered in place: the plan redrafts with it
+    await p.click('.cg-msg.plan [data-k="ans:allergy_nsaid:absent"]');
+    await p.waitForFunction(() => document.querySelector(".cg-msg.plan")?.innerText.includes("双氯芬酸"));
+    await p.click('[data-k="pl-adopt"]');
+    await p.waitForSelector('[data-k="g-sign"]:not([disabled])');
+    await p.click('[data-k="g-sign"]');
+    await p.waitForSelector('[data-k="g-followup"]');
+    const [rec] = await kept(p);
+    assert.ok(["education", "exercise", "weight", "review", "topical_nsaid"].every((a) => rec.decision.final.includes(a)), rec.decision.final.join(","));
+    assert.deepEqual(rec.meds.filter((m) => m.status === "proposed").map((m) => m.product).sort(), ["diclofenac_gel", "juanbi_tang"]);
+    assert.ok(rec.meds.every((m) => m.items.every((i) => i.mg === null)));
+    assert.ok(rec.audit.some((a) => a.what === "quick") && rec.audit.some((a) => a.what === "adopted"));
+    assert.equal(rec.plan.actions.length, 0); // the record says no plan was written first
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the recommended plan as decided: a plan written first frozen as it is, the review's cautions, verdicts kept, adopted again in step with the record", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    await p.addInitScript(() => localStorage.setItem("tc.clinic.gmode", JSON.stringify("quick")));
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    // the demo comes with the clinician's own plan: the quick screen shows it and freezes it as it is — not "no plan"
+    await p.click('[data-k="demo"]');
+    await p.waitForSelector(".clinic-guide");
+    assert.ok((await p.innerText(".clinic-guide")).includes("我的初始计划："));
+    assert.ok(await p.$('[data-k="g-add-med"]')); // the medicines, which the review needs, are on the quick screen too
+    await p.click('[data-k="sym:walk_difficulty"]');
+    for (let i = 0; i < 8; i++) {
+      const b = await p.$('.cg-msg.pending [data-k$=":absent"]');
+      if (!b) break;
+      await b.click();
+      await p.waitForTimeout(100);
+    }
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector(".cg-msg.plan");
+    let [rec] = await kept(p);
+    assert.ok(!rec.audit.some((a) => a.what === "quick"));
+    assert.ok(!(await p.innerText(".clinic-guide")).includes("快速模式：未先写初始计划"));
+    // the formula with what the review says of it for this patient: her blood pressure, her diuretic
+    const card = await p.innerText(".cg-msg.plan");
+    for (const x of ["蠲痹汤", "甘草与利尿剂合用", "甘草（甘草酸）可升高血压", "双氯芬酸"]) assert.ok(card.includes(x), x);
+    // weight management rejected before adopting, with its reason: shown unticked, and kept so
+    await p.click('[data-k="v:weight:reject"]');
+    await p.selectOption('[data-k="vr:weight"]', "declined");
+    assert.equal(await p.$eval('[data-k="pl:a:weight"]', (b) => b.checked), false);
+    await p.click('[data-k="pl-adopt"]');
+    await p.waitForFunction(() => !document.querySelector('[data-k="pl-adopt"]'));
+    [rec] = await kept(p);
+    const adopted = rec.audit.filter((a) => a.what === "adopted");
+    assert.equal(adopted.length, 1);
+    assert.ok(adopted[0].detail.includes("-weight") && adopted[0].detail.includes("proposed +diclofenac_gel,juanbi_tang"), adopted[0].detail);
+    // the formula unticked afterwards: adopting again takes back what the adoption added, and says so
+    await p.click('[data-k="pl:f:juanbi_tang"]');
+    await p.click('[data-k="pl-adopt"]');
+    await p.waitForFunction(() => !document.querySelector('[data-k="pl-adopt"]'));
+    [rec] = await kept(p);
+    assert.ok(!rec.meds.some((m) => m.product === "juanbi_tang"));
+    assert.ok(rec.audit.filter((a) => a.what === "adopted")[1].detail.includes("proposed -juanbi_tang"));
+    // signed: the reminder's verdict and its reason as given, the medicine as adopted
+    await p.fill('[data-k="g-handoff"]', "药师——核对感冒药的成分与含量");
+    await p.locator('[data-k="g-handoff"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="g-sign"]').disabled);
+    await p.click('[data-k="g-sign"]');
+    await p.waitForSelector('[data-k="g-followup"]');
+    [rec] = await kept(p);
+    assert.deepEqual(rec.decision.verdicts.weight, { verdict: "reject", reason: "declined" });
+    assert.ok(!rec.decision.final.includes("weight") && rec.decision.final.includes("walking_aid"));
+    assert.deepEqual(rec.meds.filter((m) => m.status === "proposed" && m.id.startsWith("sel_")).map((m) => m.product), ["diclofenac_gel"]);
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("nothing routine before the urgent questions; the folded grounds stay open; the approval asks which model and names its address", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const lookalike = { ...hospital, id: "custom-other", base_url: "https://api.openai.example/v1" };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-other", customProviders: [hospital, lookalike] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    // two endpoints named alike: neither is approved by default, each shows where it sends
+    await p.click('[data-k="demo"]');
+    await p.waitForSelector(".clinic-guide");
+    assert.equal(await p.$eval('[data-k="ai-enable"]', (b) => b.disabled), true);
+    const options = await p.$$eval('[data-k="ai-model"] option', (os) => os.map((o) => o.textContent));
+    assert.ok(options.some((o) => o.includes("api.openai.example")) && options.some((o) => o.includes("127.0.0.1")), options.join(" | "));
+    await p.selectOption('[data-k="ai-model"]', "custom-hosp");
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    assert.ok((await p.evaluate(() => localStorage.getItem("tc.clinic.model"))).includes("127.0.0.1"));
+    // the steps, the urgent question left unanswered: the recommended plan waits for it, with nothing to adopt
+    for (const k of ["basics", "symptoms", "goals", "meds"]) await p.click(`[data-k="g-next:${k}"]`);
+    await p.click('[data-k="g-freeze"]');
+    await p.waitForSelector(".cg-msg.plan");
+    const waiting = await p.innerText(".cg-msg.plan");
+    assert.ok(waiting.includes("请先回答急症问题") && waiting.includes("尚未排除"), waiting);
+    assert.equal(await p.$('[data-k="pl-adopt"]'), null);
+    assert.equal(await p.$('[data-k^="pl:p:"]'), null);
+    await p.click('.cg-msg.pending [data-k="ans:hot_joint:absent"]');
+    await p.waitForSelector('[data-k="pl-adopt"]');
+    // a new case in the quick mode: the grounds are folded; opened, they stay open whatever is clicked inside
+    await p.click('[data-k="gm:quick"]');
+    await p.click("button.new");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector('[data-k="q-generate"]');
+    await p.fill('[data-k="g-age"]', "64");
+    await p.locator('[data-k="g-age"]').blur();
+    for (const id of ["activity_pain", "chronic", "walk_difficulty"]) await p.click(`[data-k="sym:${id}"]`);
+    for (let i = 0; i < 8; i++) {
+      const b = await p.$('.cg-msg.pending [data-k$=":absent"]');
+      if (!b) break;
+      await b.click();
+      await p.waitForTimeout(100);
+    }
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector("details.cg-details");
+    await p.click("details.cg-details > summary");
+    await p.click('details.cg-details [data-k="ans:morning_stiff_long:absent"]');
+    await p.waitForFunction(() => document.querySelector('details.cg-details [data-k="ans:morning_stiff_long:absent"]')?.classList.contains("on")
+      || !document.querySelector('details.cg-details [data-k="ans:morning_stiff_long:absent"]'));
+    await p.waitForTimeout(150);
+    assert.equal(await p.$eval("details.cg-details", (d) => d.open), true);
+    for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
+    assert.ok(!requests.some((r) => r.url.includes("api.openai.example")));
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -8,8 +8,11 @@ prescription alone cannot show which decisions the clinician had already made, w
 errors it introduced.  It never writes a prescription or a dose; nothing of a case leaves the page unless the clinician
 has approved a model for the assistant, and then only what they ask it, to that model alone.  It opens as a guided
 conversation (the form one click away); after the freeze, the prescriptions and formulas the symptoms suggest and the
-cases worth reading can be clicked to select.  The decisions and their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)
-and [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md).  The code: `web/js/clinic/` (the engine and its
+cases worth reading can be clicked to select, each with the amounts its source records, as history.  Its quick mode turns
+clicked symptoms into a recommended plan the rules draft, for the clinician to adopt, change and sign.  The decisions and
+their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
+[ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md) and
+[ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
 `tests/test_clinic.py`.
@@ -93,6 +96,49 @@ the candidates to click, the cases, the medicines' review and the decision to si
 record, engine, decision draft and audit as the form (`view/clinic.js` passes its parts to it), and `完整表单` switches to
 the form at any step.
 
+## The quick mode and the recommended plan (`plan.js`)
+
+`快速` (beside `逐步`, the step-by-step conversation; the choice is kept in this browser) puts it on one screen: age, sex
+and BMI; the common symptoms and signs as chips, a click to mark one present, more one click away; the medicines taken
+or proposed (the review needs them); an urgent rule not yet ruled out asked first — no plan until it is answered —; the
+key questions, the facts the clinical diagnosis waits on; then **生成推荐方案**.  That freezes the plan: one written
+before (in the steps or the form) as it is, shown on the screen; none, and the audit says so (`quick`: "no initial plan
+written first"), so the record shows that this decision had no plan of the clinician's own before the support was seen.
+
+The recommended plan is drafted by the rules, with no model: retrieval and matching over what the engine has already
+decided —
+
+* **处理项目**: the pathway's required items here (a check only once indicated) and the one reminder;
+* **首选药物**: where pain is a goal or a finding, the first product of the first-line medicine (topical before oral)
+  that nothing holds, with what the review says of it; the second line and the injection are never drafted, and one
+  NSAID at most — the topical one already selected, or none while another NSAID is entered or selected;
+* **方剂（依证型）**: the formula of the supported pattern that nothing holds, the closest fit first, with the amounts its
+  source records (below), its cautions and what the review says of it for this patient — the one already selected, or
+  none beside a formula that is the patient's or the clinician's own;
+* **须先核实**: what waits on a fact or a check before it can be offered, with the questions to answer in place — the
+  plan redrafts as they are answered;
+* **参考病例**: the two most similar cases the source records as recovered, without harm, a toxic medicinal or a banned
+  one, each with its treatment and amounts as recorded.
+
+While something urgent is met there is no routine plan, only the urgent step; while an urgent rule is not yet ruled out
+(in the steps, or after a fact is changed), none either — the card names what to answer first.  Each line is ticked as
+already decided: a verdict given in the decision (its reason kept), or what was adopted; ticked otherwise.
+**采用此方案** puts the ticked items into the decision draft (a reminder accepted or not by its tick), adds the ticked
+medicines as *proposed*, every amount blank, and takes back what a click or an earlier adoption added that is now
+unticked (never the patient's or the clinician's own entry); the audit names what it changed, items and medicines.  The
+card says when the draft and the decision agree; when a new fact changes the plan, or a tick is changed, it can be
+adopted again.  Then the clinician changes what they will and signs with the same checks as everywhere (the review's
+blocks and holds, the handoff).  The full support (what needs attention, the candidates, the cases, the review) stays
+below, folded until opened.  The assistant, where approved, can be asked to explain the plan; it does not change it.
+
+## Historical amounts
+
+Every formula shows the amounts its source records, and every historical case its treatment as recorded — quoted
+verbatim (the corpus's own text, in its old units: 錢, 兩, 分, 升; a test finds every piece in the passage it names), under
+the label that they are a historical record whose measures cannot be converted into a modern dose.  No modern dose is
+given anywhere: an amount entered for a proposed medicine is the clinician's, and an assistant's answer that gives one —
+in Arabic or Chinese numerals (五克, 每次两片), in modern units or old ones not quoted from the source — is not shown.
+
 ## Candidates to click: prescriptions, formulas and cases (`recommend.js`)
 
 Only after the plan is frozen, and none while an urgent rule is met:
@@ -126,8 +172,10 @@ medicinal of it there.
 ## The assistant: an approved model only (`clinic-model.js`, `agent.js`)
 
 Off until the clinician approves an endpoint — one of their own model settings (an address over HTTPS or on this
-machine, a model, a key where needed) — and confirms that their institution approved it for de-identified clinical
-data.  The approval binds the provider, its address and its model (change one and it lapses), is this person's in this
+machine, a model, a key where needed) — with one click on a button that is itself the confirmation that their institution
+approved it for de-identified cases.  Each endpoint is named with its address; with several, the clinician picks which
+first (none is preselected); with none, a link to the settings.  The
+approval binds the provider, its address and its model (change one and it lapses), is this person's in this
 browser, and can be withdrawn.  The site's default service (道乃久默认服务) is never offered and never sent to, whatever
 is approved.  Nothing with an identifier (`privacy.js`) is sent.  It decides nothing:
 
@@ -226,8 +274,9 @@ classical quotations are not translated.
 | `web/js/clinic/exports.js` | JSON and the Markdown summary |
 | `web/js/clinic/labels.js` | the tables' words in the page's language |
 | `web/js/clinic/demo.js` | the synthetic walkthrough (62, knee osteoarthritis, wants to walk to the market) |
-| `web/js/clinic/recommend.js` | the candidates to click: the pathway's medicines and their products, the formulas of the supported patterns, the cases — each checked as if proposed |
+| `web/js/clinic/recommend.js` | the candidates to click: the pathway's medicines and their products, the formulas of the supported patterns (with the amounts their sources record), the cases — each checked as if proposed |
+| `web/js/clinic/plan.js` | the recommended plan of the quick mode, drafted from the engine's tiers, the reminder, the candidates and the cases |
 | `web/js/clinic/agent.js` | the assistant's prompts and what is kept of its answers (sends nothing) |
 | `web/js/clinic-model.js` | the gate: the one module that may send anything of a case — to an approved endpoint only, never the relay |
 | `web/js/view/clinic.js` | the workspace as a form, and the parts it shares |
-| `web/js/view/clinic-guide.js` | the workspace as a conversation, and the candidates panel |
+| `web/js/view/clinic-guide.js` | the workspace as a conversation (step by step, or quick with the recommended plan), and the candidates panel |

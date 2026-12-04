@@ -55,7 +55,8 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   medicine: T("用药"), "medicine after freeze": T("冻结后修改用药"), plan: T("初始计划"), "plan note": T("计划说明"), silent: T("静默模式"),
   "plan frozen": T("冻结初始计划"), shown: T("显示建议"), decision: T("决策"), "follow-up": T("随访"), "next visit": T("下一次就诊"), settings: T("设置"),
   goals: T("患者的目标"), "goal note": T("患者自己的话"), patient: T("代号"), demo: T("合成示例"), imported: T("导入"),
-  selected: T("点选候选"), assistant: T("AI 助手请求"), "assistant intake": T("AI 助手提取（已确认）") });
+  selected: T("点选候选"), assistant: T("AI 助手请求"), "assistant intake": T("AI 助手提取（已确认）"), quick: T("快速模式：未先写初始计划"),
+  adopted: T("采用推荐方案") });
 const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
@@ -203,7 +204,7 @@ function start(c, ctx) {
         T("先记录事实与你自己的初始计划；计划冻结后才显示建议。急症规则不受此限，始终即时提示。"),
         T("路径中的每个项目分为必需、可选、暂缓、禁用；计划中没有的项目最多提示一项，附此患者特有的理由、撤回条件与复评时间。"),
         T("下一步只问一两个最能改变处理的问题。"),
-        T("古籍病例只用于对照与提问，不能单独作为治疗依据；其中的方药只在学术视图中出现，不会进入计划。"),
+        T("古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。"),
         T("一起核对处方药、自行用药、中成药、保健品与药膳能否合用；它不生成处方，也不给剂量。"),
         T("病例只保存在本浏览器：不经过模型，不上传，不同步，不进入记忆。它拒收身份证号、手机号、电话、邮箱与病历号，但认不出自由文本中的姓名——请勿填写。"),
       ].map((x) => h("li", x)))));
@@ -449,6 +450,63 @@ function freezeNow(c, ctx) {
   });
 }
 
+/** The quick mode's freeze: no initial plan of the clinician's own, and the audit saying so.  */
+function freezeQuick(c, ctx) {
+  const rec = c.rec;
+  change(c, ctx, () => {
+    const now = nowMs();
+    // a plan written before (in the steps or the form) is frozen as it is; "no initial plan" only when there was none
+    const none = !rec.plan.actions.length && !rec.plan.note.trim();
+    freeze(rec, now);
+    if (none) log(rec, now, "quick", "no initial plan");
+    recordShown(rec, support(rec, { records: c.list, now }), now);
+  });
+}
+
+/**
+ * The recommended plan adopted into the decision's draft, as ticked (`tick`: each part's key → kept or not): its items
+ * added or removed, a reminder accepted or not by its tick — a verdict already given the same way kept, with its reason —;
+ * its medicine and formula proposed (entries of their own, sel_…) or, unticked, taken back where a click or an adoption
+ * added them (never the patient's or the clinician's own entry).  May be repeated: what it changes each time is
+ * written to the audit.  Nothing is signed until the clinician signs.
+ */
+function adoptPlan(c, ctx, s, draft, tick) {
+  const rec = c.rec;
+  const m = decisionModel(c, s);
+  const d = m.d;
+  const asked = new Set([m.prompt, ...m.reminders.map((x) => x.id)].filter(Boolean));
+  const verdict = (id, keep) => {
+    if (asked.has(id) && d.verdicts[id]?.verdict !== (keep ? "accept" : "reject")) d.verdicts[id] = keep ? { verdict: "accept", reason: "" } : { verdict: "reject", reason: "other" };
+  };
+  change(c, ctx, () => {
+    const now = nowMs();
+    const kept = [], dropped = [], added = [], withdrawn = [];
+    for (const id of draft.actions) {
+      const keep = tick[`a:${id}`] !== false;
+      (keep ? kept : dropped).push(id);
+      if (keep) d.final.add(id); else d.final.delete(id);
+      verdict(id, keep);
+    }
+    const meds = [...draft.products.map((p) => [`p:${p.product}`, p.product, p.action]), ...(draft.formula ? [[`f:${draft.formula.id}`, draft.formula.product, ""]] : [])];
+    for (const [key, product, action] of meds) {
+      if (tick[key] !== false) {
+        if (!rec.meds.some((x) => x.product === product && x.status !== "stopped")) { rec.meds.push(medFrom(product, uid(SELECTED), now)); added.push(product); }
+        if (action) { d.final.add(action); verdict(action, true); }
+      } else {
+        const n = rec.meds.length;
+        rec.meds = rec.meds.filter((x) => !(x.product === product && x.status === "proposed" && x.id.startsWith(SELECTED)));
+        if (rec.meds.length < n) withdrawn.push(product);
+        // the action goes too, unless the initial plan had it or another of its products is still there
+        const others = (ACTION_PRODUCTS[action] || []).some((p) => rec.meds.some((x) => x.product === p && x.status !== "stopped"));
+        if (action && !rec.plan.actions.includes(action) && !others) d.final.delete(action);
+      }
+    }
+    d.adopted = true;
+    log(rec, now, "adopted", [`+${kept.join(",")}`, dropped.length ? `-${dropped.join(",")}` : "", added.length ? `proposed +${added.join(",")}` : "",
+      withdrawn.length ? `proposed -${withdrawn.join(",")}` : ""].filter((x) => x && x !== "+").join("; "));
+  });
+}
+
 /** What the support says, recorded with the encounter (marked silent: computed, not shown).  @param {any} rec @param {any} s @param {number} now */
 function recordShown(rec, s, now) {
   const items = shownItems(s);
@@ -579,7 +637,7 @@ function casesPanel(c, s, ctx) {
     h("div.clinic-subtabs", { role: "tablist" }, ...tabs.map(([id, label]) => h("button", { type: "button", role: "tab", class: tab === id ? "on" : "",
       "aria-selected": String(tab === id), "data-k": `ct:${id}`, on: { click: () => { c.caseTab = id; ctx.redraw(); } } }, label))),
     ...content,
-    h("p.muted.small", T("历史病例只能提示该问什么，不能单独作为治疗依据；其中的方药只在下方学术视图中，不会进入计划。")),
+    h("p.muted.small", T("历史病例只能提示该问什么，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。")),
     scholarly(s));
 }
 
@@ -595,6 +653,7 @@ function caseCard(ctx, x) {
     h("p.small", h("span.lb", T("共有：")), joined(m.shared.map(findingName)) || "—"),
     m.divergent.length ? h("p.small", h("span.lb", T("不同：")), joined(m.divergent.map(findingName))) : null,
     m.missing.length ? h("p.small", h("span.lb", T("病例记载、此患者未知（可问）：")), joined(m.missing.map(findingName))) : null,
+    x.regimen ? h("p.small", h("span.lb", T("原书所载治法与用量：")), quote(x.regimen)) : null,
     h("p.small", h("span.lb", T("后来：")), T(x.course), " · ", CASE_OUTCOME()[x.outcome]),
     ...x.flags.map((f) => h("p.warn.small", icon("warn", "sm"), " ", T(FLAGS[f]))),
     h("p.small.muted", fill(T("相似度 S {0} · 覆盖 {1} · 冲突 {2}"), num(m.S, 2), num(m.coverage, 2), num(m.conflict, 2)), x.bonus ? fill(T(" · 偏好加分 {0}"), num(x.bonus, 2)) : ""),
@@ -978,5 +1037,5 @@ async function remove(c, ctx) {
 }
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
-const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, decisionModel, verdictWidget,
-  roleSelect, signNow, selectProduct, selectAction, toForm };
+const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan,
+  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm };

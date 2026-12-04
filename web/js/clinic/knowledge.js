@@ -384,7 +384,7 @@ export const BOOKS = {
 /**
  * @typedef {{ id: string, cluster: string[], comment?: string, book: string, volume: string, section: string, page: string,
  *   who: string, attribution: number, site: "knee" | "leg", features: Record<string, "present" | "absent">, quote: string,
- *   reading: string, readingQuote: string, options: string[], outcome: "recovered" | "died" | "unknown", course: string,
+ *   reading: string, readingQuote: string, regimen: string, options: string[], outcome: "recovered" | "died" | "unknown", course: string,
  *   approach: string, flags: string[], disagree?: { pid: string, quote: string, who: string } }} HistCase
  */
 /**
@@ -399,36 +399,36 @@ export const CASES = [
     volume: "卷七", section: "膝痛", page: "525", who: "xu_keyu", attribution: 1, site: "knee",
     features: { swelling: "present", bilateral: "present", migratory: "present", fixed_pain: "absent", heat_response: "present", chest_symptoms: "present", night_pain: "present", female: "present" },
     quote: "以熱熨則攻左。熨左攻右", reading: "湿淫所中，继以惊伤胆；按语：痰随气动，升降作痛", readingQuote: "是濕淫所中，繼復驚傷膽",
-    options: ["emesis"], outcome: "recovered", course: "涌吐后发作渐止，三日不复作而愈", approach: "gongxie", flags: [] },
+    regimen: "卽令以帛纒胸少間。探咽喉間，涌青白涎沫幾斗許", options: ["emesis"], outcome: "recovered", course: "涌吐后发作渐止，三日不复作而愈", approach: "gongxie", flags: [] },
   { id: "zhang_tianze", cluster: ["cm_gujin_yian_an.01435", "cm_mingyi_leian.01234"], comment: "cm_gujin_yian_an.01437", book: "cm_gujin_yian_an",
     volume: "卷七", section: "鹤膝风", page: "526", who: "xue_ji", attribution: 0.8, site: "knee",
     features: { swelling: "present", bilateral: "absent", chest_symptoms: "present", phlegm_signs: "present", fatigue_poor_appetite: "present" },
     quote: "左膝腫痛。胸膈痞滿。飲食少思", reading: "按语：鹤膝风乃足三阴经亏损，寒湿乘虚而入", readingQuote: "鶴膝風乃足三陰經虧損",
-    options: ["scallion", "liujunzi", "buzhong", "dafangfeng"], outcome: "recovered", course: "温熨与补益后诸症渐退，约四十余剂而消", approach: "bu", flags: [] },
+    regimen: "用蔥熨法。及六君加炮薑。諸證頓退。飲食稍進。用補中益氣加蔓荆子。頭目清爽。肢體康徤。間與大防風湯十餘劑。補中益氣三十餘劑。而消。", options: ["scallion", "liujunzi", "buzhong", "dafangfeng"], outcome: "recovered", course: "温熨与补益后诸症渐退，约四十余剂而消", approach: "bu", flags: [] },
   { id: "woman_liuwei", cluster: ["cm_gujin_yian_an.01436", "cm_mingyi_leian.01235"], comment: "cm_gujin_yian_an.01437", book: "cm_gujin_yian_an",
     volume: "卷七", section: "鹤膝风", page: "526", who: "xue_ji", attribution: 0.8, site: "knee",
     features: { swelling: "present", bilateral: "present", deficiency_heat: "present", fatigue_poor_appetite: "present", chronic: "present", female: "present" },
     quote: "一婦人發熱口乾。月經不調", reading: "足三阴血虚火燥", readingQuote: "作足三陰血虚火燥治之",
-    options: ["liuwei"], outcome: "recovered", course: "两月余渐健，半年而愈", approach: "bu", flags: [] },
+    regimen: "用六味地黄丸。兩月餘。形體漸徤。飲食漸進。膝腫漸消。半載而痊。", options: ["liuwei"], outcome: "recovered", course: "两月余渐健，半年而愈", approach: "bu", flags: [] },
   { id: "li_gao", cluster: ["cm_gujin_yian_an.01438"], book: "cm_gujin_yian_an", volume: "卷七", section: "脚气", page: "527", who: "li_gao",
     attribution: 1, site: "leg", features: { hot_joint: "present", swelling: "present", overweight: "present", age_45: "absent" },
     quote: "足脛赤腫，痛不可忍", reading: "饮酒伤脾，湿热下流", readingQuote: "飲食下流之所致",
-    options: ["niantong", "bloodletting", "zhishi"], outcome: "recovered", course: "服药后痛减肿除；食湿面后复痛，再服而止", approach: "qingre", flags: ["redflag"] },
+    regimen: "投以當歸拈痛湯一兩二錢，其痛减半。再服。腫悉除。只有右手指末微赤腫，以三稜針刺指爪甲端，多出黑血，赤腫全去。數日後，因食濕麵，肢體覺痛，再以枳實五分，大黄酒煨三錢，當歸一錢，羌活一錢五分。名曰枳實大黄湯。利兩行而痛止。", options: ["niantong", "bloodletting", "zhishi"], outcome: "recovered", course: "服药后痛减肿除；食湿面后复痛，再服而止", approach: "qingre", flags: ["redflag"] },
   { id: "zhang_congzheng", cluster: ["cm_gujin_yian_an.01439"], book: "cm_gujin_yian_an", volume: "卷七", section: "脚气", page: "528",
     who: "zhang_congzheng", attribution: 1, site: "knee",
     features: { swelling: "present", sudden_onset: "present", bilateral: "absent", cannot_bear_weight: "present" },
     quote: "忽一足發腫如瓠", reading: "肾脏风攻注脚膝", readingQuote: "此腎臟風攻注脚膝也",
-    options: ["gansui"], outcome: "recovered", course: "泻下脓水后痛止，外敷而愈", approach: "gongxie", flags: ["toxic"],
+    regimen: "乃以甘遂一兩木鱉子二箇，一雄一雌爲末，獖猪腰子二箇，批開，藥末一錢糝勻，濕紙裹數重，慢火煨熟，五更初細嚼，米飲下。", options: ["gansui"], outcome: "recovered", course: "泻下脓水后痛止，外敷而愈", approach: "gongxie", flags: ["toxic"],
     disagree: { pid: "cm_gujin_yian_an.01446", quote: "戴人項公之治法，殊可不必", who: "yu_zhen" } },
   { id: "zhao_liangren", cluster: ["cm_gujin_yian_an.01442"], book: "cm_gujin_yian_an", volume: "卷七", section: "脚气", page: "529",
     who: "zhao_liangren", attribution: 0.7, site: "leg",
     features: { bilateral: "present", heaviness: "present", walk_difficulty: "present", swelling: "present", recurrent: "present", overweight: "present" },
     quote: "一醫用北法瀉之，卽死於溺器上", reading: "精血不足于下，湿热太盛于上", readingQuote: "精血不足，濕熱太盛",
-    options: ["purge"], outcome: "died", course: "拒服补益之方；他医泻下后死亡", approach: "xia", flags: ["harm"] },
+    regimen: "因用益精血於其下，清濕熱於其上。二方與之。", options: ["purge"], outcome: "died", course: "拒服补益之方；他医泻下后死亡", approach: "xia", flags: ["harm"] },
   { id: "xu_gutang", cluster: ["cm_gujin_yian_an.01445"], book: "cm_gujin_yian_an", volume: "卷七", section: "脚气", page: "529", who: "xu_gutang",
     attribution: 0.9, site: "leg", features: { age_45: "present", walk_difficulty: "present", cannot_bear_weight: "present", muscle_wasting: "present", chronic: "present" },
     quote: "患脚痛，卧不能起。年餘，脛與腿肉俱消", reading: "久痹致虚，先清后补", readingQuote: "初用當歸拈痛湯",
-    options: ["niantong", "shiquan", "tigerbone"], outcome: "recovered", course: "先清后补，服三年而康健", approach: "bu", flags: ["banned"] },
+    regimen: "初用當歸拈痛湯，二服效，次用十全大補湯加枸杞子、防己、牛膝、萆薢，朝用六味地黄丸加虎脛骨、牛膝、川萆薢、鹿角膠。服三年矍鑠如初。", options: ["niantong", "shiquan", "tigerbone"], outcome: "recovered", course: "先清后补，服三年而康健", approach: "bu", flags: ["banned"] },
 ];
 /**
  * Formulas recorded for the patterns of the traditional reading: candidates a physician may select once their own plan
@@ -440,30 +440,32 @@ export const CASES = [
  * modern trials for knee osteoarthritis are few and of low quality, and the page says so.  A pattern with no formula
  * whose source the corpus holds has none here (痰湿).
  * @typedef {{ id: string, product: string, patterns: string[], book: string, pid: string, place: string, quote: string,
- *   composition: string[], fit: string[], cautions: string[] }} Formula  `composition`: the passages its composition is taken from
+ *   composition: string[], fit: string[], cautions: string[], dosage: [string, string][] }} Formula  `composition`: the passages its
+ *   composition is taken from; `dosage`: the amounts and the use its source records, verbatim, passage by passage — history in
+ *   old units, shown as such, never a modern dose
  * @type {Formula[]}
  */
 export const FORMULAS = [
   { id: "fangfeng_tang", product: "fangfeng_tang", patterns: ["wind"], book: "jc_o038", pid: "jc_o038.02085", place: "卷七 痹证",
-    quote: "防風湯治風痹、血痹", composition: ["jc_o038.02086"], fit: ["migratory"], cautions: [] },
+    quote: "防風湯治風痹、血痹", composition: ["jc_o038.02086"], fit: ["migratory"], cautions: [], dosage: [["jc_o038.02086", "防風（一錢半）　當歸（一錢）　赤茯苓（八分）　秦艽（八分）　赤芍藥（八分）　黃芩（八分）　獨活（八分）　桂心（五分）　杏仁（十四粒）　甘草（五分）"], ["jc_o038.02087", "薑水煎服。"]] },
   { id: "wutou_tang", product: "wutou_tang", patterns: ["cold"], book: "jinkui_yaolue", pid: "jinkui_yaolue.001.00142", place: "中风历节病",
-    quote: "歷節不可屈伸疼痛烏頭湯主之", composition: ["jinkui_yaolue.001.00143"], fit: ["worse_cold", "pulse_tight"], cautions: ["aconite", "ephedra"] },
+    quote: "歷節不可屈伸疼痛烏頭湯主之", composition: ["jinkui_yaolue.001.00143"], fit: ["worse_cold", "pulse_tight"], cautions: ["aconite", "ephedra"], dosage: [["jinkui_yaolue.001.00143", "麻黄　芍藥　黄氐（各三两）　甘草　川烏（五枚㕮咀以蜜二升煎取一升即出烏豆）　右五味㕮咀四味以水三升煮取一升去滓内蜜煎中更煎之服七合不知盡服之"]] },
   { id: "juanbi_tang", product: "juanbi_tang", patterns: ["cold"], book: "jc_o038", pid: "jc_o038.02104", place: "卷七 痹证",
-    quote: "蠲痹湯治寒痹", composition: ["jc_o038.02105"], fit: ["worse_cold", "heaviness"], cautions: [] },
+    quote: "蠲痹湯治寒痹", composition: ["jc_o038.02105"], fit: ["worse_cold", "heaviness"], cautions: [], dosage: [["jc_o038.02105", "當歸（一錢半）　芍藥（一錢半）　黃　（一錢半）　羌活（一錢半）　甘草（一錢）　片子薑黃（一錢半）"], ["jc_o038.02106", "薑、棗煎服。"]] },
   { id: "yiyiren_tang", product: "yiyiren_tang", patterns: ["damp"], book: "jc_o038", pid: "jc_o038.02103", place: "卷七 痹证",
-    quote: "寒濕痹痛，薏苡仁湯", composition: ["jc_o038.02111", "jc_o038.02112"], fit: ["worse_damp", "worse_cold"], cautions: ["ephedra"] },
+    quote: "寒濕痹痛，薏苡仁湯", composition: ["jc_o038.02111", "jc_o038.02112"], fit: ["worse_damp", "worse_cold"], cautions: ["ephedra"], dosage: [["jc_o038.02111", "當歸（一兩）　芍藥（炒，一兩）　薏苡仁（一兩）　麻黃（一兩）　肉桂（一兩）　甘草（炙，一兩）"], ["jc_o038.02112", "蒼朮（米泔浸，炒，四兩）"], ["jc_o038.02113", "上銼，每服七錢，生薑三片，煎服。"], ["jc_o038.02114", "自汗減麻黃，熱減桂。"]] },
   { id: "fuling_chuanxiong", product: "fuling_chuanxiong", patterns: ["damp"], book: "jc_o038", pid: "jc_o038.02095", place: "卷七 痹证",
     quote: "濕勝，脈沉緩，留住不去，四肢麻木拘急，浮腫，茯苓川芎湯", composition: ["jc_o038.02096", "jc_o038.02097"], fit: ["heaviness", "swelling", "pulse_slippery"],
-    cautions: ["ephedra"] },
+    cautions: ["ephedra"], dosage: [["jc_o038.02096", "赤茯苓（一兩）　桑白皮（一兩）　防風（半兩）　肉桂（半兩）　麻黃（去節，半兩）　川芎（半兩）"], ["jc_o038.02097", "芍藥（半兩）　當歸（半兩）　甘草（半兩）"], ["jc_o038.02098", "每用五錢，薑、棗煎服。"]] },
   // the source treats warm malaria (heat without cold, aching joints, a pulse "as normal"); later teaching applies it to heat bi
   { id: "baihu_guizhi", product: "baihu_guizhi", patterns: ["heat"], book: "jinkui_yaolue", pid: "jinkui_yaolue.001.00124", place: "疟病",
-    quote: "身無寒但熱骨節疼煩時嘔白虎加桂枝湯主之", composition: ["jinkui_yaolue.001.00125"], fit: [], cautions: ["extended", "redflag"] },
+    quote: "身無寒但熱骨節疼煩時嘔白虎加桂枝湯主之", composition: ["jinkui_yaolue.001.00125"], fit: [], cautions: ["extended", "redflag"], dosage: [["jinkui_yaolue.001.00125", "知毋（六两）甘草（二两炙）石膏（一斤）粳米（二合）桂（去皮三两）　右剉每五錢水一盞半煎至八分去滓温服汗出即愈"]] },
   { id: "duhuo_jisheng", product: "duhuo_jisheng", patterns: ["deficiency"], book: "qianjin_yaofang", pid: "qianjin_yaofang.027.02084", place: "",
-    quote: "喜流入脚膝為偏枯冷痺緩弱疼重", composition: ["qianjin_yaofang.027.02084"], fit: ["chronic", "worse_cold", "worse_damp"], cautions: [] },
+    quote: "喜流入脚膝為偏枯冷痺緩弱疼重", composition: ["qianjin_yaofang.027.02084"], fit: ["chronic", "worse_cold", "worse_damp"], cautions: [], dosage: [["qianjin_yaofang.027.02084", "獨活（三兩）　寄生（古今録驗用續斷）　杜仲　牛膝　細辛　秦芃　茯苓　桂心　防風　芎藭　乾地黄　人參　甘草　當歸　芍藥（各二兩）　右十五味㕮咀以水一斗煮取三升分三服温身勿冷"]] },
   { id: "dafangfeng_tang", product: "dafangfeng_tang", patterns: ["deficiency"], book: "jc_i001", pid: "jc_i001.00465", place: "卷三",
-    quote: "此鶴膝風也。與大防風湯", composition: ["yizong_jinjian.070.34782"], fit: ["swelling", "worse_cold"], cautions: ["aconite"] },
+    quote: "此鶴膝風也。與大防風湯", composition: ["yizong_jinjian.070.34782"], fit: ["swelling", "worse_cold"], cautions: ["aconite"], dosage: [["yizong_jinjian.070.34782", "人參（二錢）　防風　白术（土炒）　黄耆　牛膝　杜仲　當歸　熟地　白芍（酒炒）　川芎　羌活　甘草　附子（各一錢製）"], ["yizong_jinjian.070.34783", "生薑三片水二鍾煎八分食前服"]] },
   { id: "liuwei_dihuang", product: "liuwei_dihuang", patterns: ["deficiency"], book: "cm_gujin_yian_an", pid: "cm_gujin_yian_an.01436", place: "卷七 鹤膝风",
-    quote: "作足三陰血虚火燥治之。用六味地黄丸", composition: ["jc_p0008a.00211"], fit: ["deficiency_heat", "fatigue_poor_appetite"], cautions: [] },
+    quote: "作足三陰血虚火燥治之。用六味地黄丸", composition: ["jc_p0008a.00211"], fit: ["deficiency_heat", "fatigue_poor_appetite"], cautions: [], dosage: [["jc_p0008a.00211", "熟地 (蒸曬九次) 八兩　山藥四兩　茯苓 ( 乳拌 ) 三兩　山萸肉 (酒浸) 四兩　丹皮三兩　澤瀉三兩煉蜜為丸，如梧桐子大，每服三錢。"]] },
 ];
 export const FORMULA = Object.fromEntries(FORMULAS.map((x) => [x.id, x]));
 /** What to know before a formula is selected. */

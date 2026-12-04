@@ -94,8 +94,9 @@ function zhMessage(zh, args = []) {
  * What the model is given to explain the support: the support's own output, the formulas and cases it showed, and the
  * sources they rest on — the patient as recorded facts only, none of their own words or the plan's note.
  * @param {Encounter} rec @param {any} s the support (engine.js) @param {ReturnType<typeof import("./recommend.js").recommend>} rx
+ * @param {ReturnType<typeof import("./plan.js").draftPlan> | null} [draft] the recommended plan, when it is what is asked about
  */
-export function explainContext(rec, s, rx) {
+export function explainContext(rec, s, rx, draft = null) {
   /** @type {Record<string, string>} */
   const sources = {};
   const cite = (/** @type {string} */ id, /** @type {string} */ where = "") => {
@@ -121,9 +122,13 @@ export function explainContext(rec, s, rx) {
     medicines: s.meds.problems.map((/** @type {any} */ p) => ({ severity: p.sev, text: zhMessage(p.zh, p.args), sources: p.src.map((/** @type {[string, string]} */ [id, where]) => cite(id, where)) })),
     patterns: s.tcm.list.map((/** @type {any} */ p) => ({ name: p.zh, status: p.status, support: p.support.map((/** @type {string} */ id) => FINDING[id]?.zh || id), quote: p.quote, source: passage(p.pid) })),
     formulas: rx.formulas.map((f) => ({ id: f.id, name: PRODUCT[f.product].zh, standing: f.standing, quote: f.quote, source: passage(f.pid),
-      note: "classical source; modern evidence for knee osteoarthritis is limited" })),
+      recordedAmounts: f.dosage.map(([, t]) => t.replace(/\s+/g, " ")).join(" "),
+      note: "classical source; modern evidence for knee osteoarthritis is limited; the recorded amounts are history in old units, not a modern dose" })),
     cases: rx.cases.map((c) => ({ id: c.card.id, physician: PEOPLE[c.card.who]?.zh || c.card.who, book: BOOKS[c.card.book]?.zh || c.card.book,
-      quote: c.card.quote, reading: c.card.reading, outcome: c.card.outcome, source: passage(c.card.pid), historical: true })),
+      quote: c.card.quote, reading: c.card.reading, recordedTreatment: c.card.regimen, outcome: c.card.outcome, source: passage(c.card.pid), historical: true })),
+    recommendedPlan: draft && !draft.urgent ? { items: draft.actions.map((id) => ACTION[id]?.zh || id), reminder: draft.prompt ? ACTION[draft.prompt]?.zh : null,
+      medicines: draft.products.map((p) => PRODUCT[p.product]?.zh || p.product), formula: draft.formula ? PRODUCT[draft.formula.product]?.zh : null,
+      toVerify: draft.verify.map((v) => ACTION[v.id]?.zh || v.id), drafted: "by the rules: the pathway, the formula of the supported pattern, the similar cases" } : null,
     sources,
   };
 }
@@ -133,7 +138,7 @@ export function explainMessages(question, ctx) {
   const system = [
     "You explain to a physician what a rule-based clinical decision support has shown for a de-identified adult knee-pain encounter (the JSON in the message).",
     "You do not decide and you do not recommend: you explain why an item appears, what its sources say, and what remains uncertain. Mention only items, formulas and cases that are in the JSON.",
-    "Historical cases and classical formulas are historical: say so, and never present them as modern evidence or as a prescription. Never give a dose.",
+    "Historical cases and classical formulas are historical: say so, and never present them as modern evidence or as a prescription. Never give a dose, and never convert a recorded amount (in its old units) into a modern unit or dose.",
     `Cite sources by the ids in "sources". Answer briefly, in ${LANGUAGE?.english || "English"}.`,
     "Answer with one JSON object and nothing else: {\"answer\": \"…\", \"cites\": [\"<source id>\"]}",
   ].join("\n");
@@ -186,7 +191,14 @@ export function parseExplain(answer, ctx, rec, rx) {
 }
 
 /** An amount of a medicine, in the units a dose is written in (not a rate such as mL/min). */
-const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|錢|两|兩)(?![a-z/])/gi; // not 分: a score is in 分 too
+const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|錢|两|兩|片|粒|丸|贴|貼)(?![a-z/])/gi; // not 分: a score is in 分 too
+/**
+ * The same in Chinese numerals (五克, 一錢半, 每次两片): not 两 as "one or two" (一两个月, 两三天), 克 in 克服 or 克制, nor 千克
+ * (a body weight); not 升, the classical measure of water.
+ */
+const DOSE_ZH = /[零〇一二两兩三四五六七八九十百千半]+\s*(?:毫克|微克|克(?![服制])|毫升|[钱錢片粒丸贴貼]|[两兩](?![个個周週天日次年月种種项項位名样樣边邊回遍]))/g;
+const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...[...t.matchAll(DOSE_ZH)].filter((m) => !m[0].endsWith("千克"))]
+  .map((m) => m[0].replace(/\s+/g, "").toLowerCase());
 
 /**
  * The doses an answer gives that the support did not (a review's own message may quote a label's maximum): the page
@@ -194,8 +206,8 @@ const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|�
  * @param {string} text @param {ReturnType<typeof explainContext>} ctx
  */
 export function doses(text, ctx) {
-  const given = new Set([...JSON.stringify(ctx).matchAll(DOSE)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()));
-  return [...new Set([...String(text).matchAll(DOSE)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()))].filter((d) => !given.has(d));
+  const given = new Set(amounts(JSON.stringify(ctx)));
+  return [...new Set(amounts(String(text)))].filter((d) => !given.has(d));
 }
 
 /** An item named back, by its name on the page.  @param {string} id "p:…", "i:…" or "d:…" */

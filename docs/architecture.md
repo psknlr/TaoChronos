@@ -287,7 +287,8 @@ Its clinical decision support (TaoClin · 临床决策支持, `web/js/clinic/`, 
 [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)) runs in the page, its engine with no model: decision tables with
 their sources and a review date, four-valued facts with two clocks, the clinician's plan frozen before anything is shown,
 urgent rules first, tiers, at most one reminder, questions chosen by their effect, historical cases from the corpus for
-comparison, and the medicines checked together; a guided conversation over it, and candidates to click once the plan is
-frozen.  Nothing of a case leaves the browser, unless the clinician approves a model for its optional assistant — then
+comparison, and the medicines checked together; a guided conversation over it, candidates to click once the plan is
+frozen, and a quick mode whose recommended plan the rules draft from the clicked symptoms
+([ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)).  Nothing of a case leaves the browser, unless the clinician approves a model for its optional assistant — then
 only what they ask it, to that model alone, through one gate (`web/js/clinic-model.js`, never the relay;
 [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).

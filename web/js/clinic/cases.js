@@ -180,7 +180,7 @@ export function readCases(patient, rec, records, prefs) {
 function card(c) {
   return { id: c.id, pid: c.cluster[0], cluster: c.cluster.slice(1), comment: c.comment || "", book: c.book, bookName: BOOKS[c.book],
     volume: c.volume, section: c.section, page: c.page, who: c.who, attribution: c.attribution, features: c.features, quote: c.quote,
-    reading: c.reading, readingQuote: c.readingQuote, options: c.options, outcome: c.outcome, course: c.course, flags: c.flags,
+    reading: c.reading, readingQuote: c.readingQuote, regimen: c.regimen, options: c.options, outcome: c.outcome, course: c.course, flags: c.flags,
     approach: c.approach, approachName: APPROACHES[c.approach] || "", disagree: c.disagree || null };
 }
 

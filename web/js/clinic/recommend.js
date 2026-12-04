@@ -21,8 +21,8 @@ import { medFrom, reviewMeds } from "./medication.js";
  * A formula as a candidate: the pattern it is recorded for and the findings supporting it, the findings its passage
  * describes that this patient has (fit), its source, its cautions, whether it is already proposed, and the review's word.
  * @typedef {{ id: string, product: string, pattern: string, support: string[], fit: string[], book: string, pid: string, place: string,
- *   quote: string, composition: string[], cautions: string[], selected: boolean, entered: string, score: number, standing: Standing,
- *   problems: Problem[] }} FormulaCandidate
+ *   quote: string, composition: string[], dosage: [string, string][], cautions: string[], selected: boolean, entered: string, score: number,
+ *   standing: Standing, problems: Problem[] }} FormulaCandidate  `dosage`: the amounts its source records — history, never a modern dose
  */
 
 const TRIAL = "__trial";
@@ -74,7 +74,7 @@ export function recommend(rec, s) {
         if (formulas.some((x) => x.id === f.id)) continue;
         const fit = f.fit.filter((id) => st[id] === "present");
         formulas.push({ id: f.id, product: f.product, pattern: p.id, support: p.support, fit, book: f.book, pid: f.pid, place: f.place,
-          quote: f.quote, composition: f.composition, cautions: f.cautions, selected: selected(f.product), entered: entered(f.product),
+          quote: f.quote, composition: f.composition, dosage: f.dosage, cautions: f.cautions, selected: selected(f.product), entered: entered(f.product),
           score: p.support.length * 2 + fit.length, ...trial(rec, st, f.product, lapsed) });
       }
     }
