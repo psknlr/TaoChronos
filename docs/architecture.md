@@ -282,3 +282,9 @@ page too, in ten stages, with the person's model service: the site admits each o
 (`cloud/site/src/literature.js`) searches PubMed, Europe PMC, Crossref and OpenAlex for an admitted review only, within
 its budget.  Every citation is a record a search returned; every number is in what it cites; what fails the gates R0–R10
 after two revisions is marked in the manuscript for its authors.
+
+Its clinical decision support (TaoClin · 临床决策支持, `web/js/clinic/`, [clinic.md](clinic.md),
+[ADR 0046](adr/0046-taoclin-clinical-decision-support.md)) runs in the page alone, with no model: decision tables with
+their sources and a review date, four-valued facts with two clocks, the clinician's plan frozen before anything is shown,
+urgent rules first, tiers, at most one reminder, questions chosen by their effect, historical cases from the corpus for
+comparison, and the medicines checked together.  Nothing of a case leaves the browser.

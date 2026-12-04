@@ -502,6 +502,11 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   page in ten stages (`web/js/review/pipeline.js`) with the person's model service, its literature through the site's
   gateway and its classics through the runtime; saved after each step in `taot-review-u-<user>` and taken up where it
   stopped; its manuscript editable and verified again; exported as Markdown, Word, PDF, BibTeX, RIS and Excel.
+* **临床决策支持** (below 科研综述; `#/clinic`, `web/js/view/clinic.js`, [clinic.md](clinic.md),
+  [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)): TaoClin, clinical decision support for adult knee pain —
+  facts, the clinician's initial plan frozen before any suggestion, the four questions (attention now, a missed action,
+  cases worth reading, the plan used together), the decision and the follow-up; no model and no server, the encounters
+  in `taoclin-u-<user>` in this browser only, identifiers refused.
 
 ## 我的资料 — the user's own data
 

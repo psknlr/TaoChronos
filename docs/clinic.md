@@ -1,0 +1,160 @@
+# TaoClin · 临床决策支持 — clinical decision support, a pilot for adult knee pain
+
+A workspace of its own in the web client, below 科研综述 in the side bar: a clinician records the facts of an encounter
+and **their own initial plan first**, freezes it, and only then sees what the workspace has to say — what needs
+attention now, what might have been missed, whose cases are worth reading, and whether the plan can be used together.
+It records the change of mind (what was accepted or rejected, why, who signed, what happened next), because a final
+prescription alone cannot show which decisions the clinician had already made, what the system helped uncover or what
+errors it introduced.  It never writes a prescription or a dose, and nothing of a case leaves the page.  The decision
+and its reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md).  The code: `web/js/clinic/` (the engine and
+its tables, typed under `tsc --strict`) and `web/js/view/clinic.js` (the workspace); tests: `tests/clinic/` and
+`tests/test_clinic.py`.
+
+**Not validated for clinical use.**  The tables are a pilot, checked against their sources on 2026-12-04 and due again on
+2027-06-04 (`knowledge.js`); past that day every item they decide is held.  The example pathway follows NICE (England);
+a deployment uses the sources its own institution approves.  Use it with synthetic or de-identified cases only.
+
+```
+ clinician ──► 临床决策支持 (side bar, #/clinic)                       the page only — no model, no server
+               │                                                ┌────────────────────────────────────────┐
+               ├─ 事实    facts (present/absent/unknown/conflicting, │ record.js   two clocks, audit, snapshot  │
+               │          onset, when known), goals, medicines    │ privacy.js  identifiers refused          │
+               ├─ 初始计划 the clinician's plan ── freeze ───────► │ snapshot of what was known then          │
+               ├─ 决策支持 the four questions ◄────────────────── │ engine.js   urgent → tiers → reminder    │
+               │                                                │             → questions → cases → meds   │
+               ├─ 决策    accept / reject + reason, signer role ─► │ decide()    added / removed, verdicts    │
+               └─ 随访    outcome, walking, pain, done ─────────► │ addFollowUp()  done ≠ suggested again    │
+                                                                │ store.js    IndexedDB taoclin-u-<user>   │
+                                                                └────────────────────────────────────────┘
+```
+
+## The steps
+
+1. **事实 — facts.**  Age, sex and BMI (overweight by the Chinese adult standard, WS/T 428—2013); the patient's goals and
+   their own words; findings in eight sections (symptoms and site, course and triggers, red flags, function,
+   examination, the TCM four examinations — judged separately —, comorbidities, previous responses), each **present,
+   absent, unknown or conflicting**, with when it began and when it reached the clinician (the two clocks); the
+   medicines — prescribed, self-bought, Chinese formulas and patent medicines, medicinal diet and food, supplements — as
+   current, stopped or proposed, with each ingredient's daily amount from the label in hand (blank: unknown), and
+   mutually exclusive ones in an alternative group.  Nothing unknown is ever imputed.
+2. **初始计划 — the initial plan.**  The clinician ticks their plan from the pathway (core, optional, tests and checks,
+   and the items the pathway does not recommend, if the plan has them) and freezes it.  Freezing keeps a snapshot of
+   exactly what was known at that moment; later changes go to the audit log and never into the snapshot.  Until then no
+   suggestion is shown — the urgent rules excepted, which alert at once; the medicines' review too waits for the
+   freeze.  **Silent mode** computes and records the suggestions without showing them (at the freeze and again at the
+   signing): the control arm of an evaluation.
+3. **决策支持 — decision support**, the four questions of the design:
+   * **What needs attention now?**  Urgent findings first (septic arthritis, fracture after injury, deep vein
+     thrombosis, a tumour), each with what to do; while one is met the routine plan, the reminder and the cases wait.
+     A rule not yet ruled out asks its question in a banner.  Then the working assessment (the NICE clinical diagnosis,
+     atypical features), the alternatives worth comparing with the point that tells them apart and the test only when
+     its result would change management, and the next one or two questions.
+   * **What might I have missed?**  At most one optional action missing from the plan, only with a trigger specific to
+     this patient, low risk and an unmet goal; with why, the trigger, the goals it serves, when to withdraw it, when to
+     review it, its source and its scores — or the slot left empty, saying why.
+   * **Whose cases are worth reading?**  Historical cases from the classical case collections in the corpus: similar
+     ones, a contrasting one at the same site with the finding that distinguishes them (ask it), a later commentator's
+     disagreement, two readings of one case and the observation that would tell them apart; the practitioners by an
+     adjusted mean; the clinician's own decided cases in this browser.  The formulas the cases record appear only in a
+     scholarly view and never enter the plan.
+   * **Can the plan be used together?**  The medicines reviewed together, under each combination of alternatives:
+     duplicates and daily totals (only where ingredient, unit and route compare), two systemic NSAIDs, NSAIDs with
+     anticoagulants, antiplatelets, SSRIs, steroids, ACE inhibitors or ARBs, diuretics and with the patient's kidneys,
+     stomach, heart, allergy and pregnancy, warfarin with 丹参, 当归, 枸杞子 and ginkgo, 甘草 with diuretics, steroids and
+     high blood pressure, the Eighteen Incompatibilities (十八反), toxic medicines and aconite, banned substances, food
+     that is also in the formula; what was not checked is said.  Problems that block or hold name who must resolve them.
+   Every combination of the alternatives is checked apart; beyond 256 of them, all of them together (stricter, never
+   laxer), and the panel says so.  An entry that lists an ingredient twice counts both amounts.
+   Every action of the pathway is listed in its tier — **required, optional, on hold, contraindicated** (or paused while
+   something urgent is met) — with its reasons, its evidence, the facts against it and the facts it lacks.
+4. **决策 — the decision.**  The plan's items kept or removed; each item shown accepted or rejected, with a reason
+   (patient does not want it, not applicable, already done, later, disagree with the evidence, other); the signer's role
+   (never a name), the review date and the handoff (required while something urgent is met).  A contraindicated item
+   cannot be accepted here: a decision whose final plan holds one is not signed, nor one with an item on hold or an urgent
+   finding and no handoff (`engine.js`, `sign`, checks the final plan as a plan).  Amending a decision replaces it, both
+   in the log.
+5. **随访 — follow-up.**  Outcome against what was agreed — walking distance, pain, what was actually used and tolerated;
+   what is marked done is not suggested again, and the next visit carries the facts and the medicines over with the
+   times they were known — one proposed stays proposed, with its alternatives, until someone confirms it was started.
+
+## How an item is placed and ranked (`engine.js`, `rank.js`)
+
+1. **Urgent rules** run first and alone (`assess.js`).
+2. **Tiers.**  An action is *paused* while something urgent is met; *on hold* while a fact it needs is unknown, a rule
+   has lapsed, a caution needs the physician's weighing, it may only go with another action the plan lacks, an NSAID is
+   already in use, or the medication review has a blocking problem; *contraindicated* when a contraindication holds —
+   which outranks the pause: an injection planned into a joint that may be infected shows contraindicated, with why;
+   otherwise *required* or *optional*.  An item the plan lacks is listed only when it is not done, may be eligible and
+   is triggered (a check — hip examination, urate, reconciliation, reconsidering the diagnosis — once it is indicated);
+   an item of the plan is always checked, done before or not: one whose conditions this patient does not meet is
+   *optional*, the physician's to decide.  Where several findings each make a contraindication hold, each is named.
+3. **B** ranks within a tier, with no probability: `B = clip(0.35E + 0.30F + 0.20P + 0.15A − 0.25U)` — evidence, fit to
+   this patient, fit to their goals, acceptability, and the burden of what is still unknown.
+4. **The reminder**: optional, not planned, not done, low risk, triggered by this patient's findings;
+   `T = 0.45B + 0.25G + 0.20D + 0.10R` with `B ≥ 0.65, G ≥ 0.50, D ≥ 0.40, T ≥ 0.68`, where G is what it adds to the
+   patient's goals beyond the plan, D one minus its largest Jaccard similarity to a planned action, and R how seldom it
+   is documented: only with n ≥ 50 eligible opportunities and a one-sided 95% Wilson upper bound H < 0.15
+   (R = 1 − H/0.15).  Sparse records (0 of 8), an incomplete log (more than a tenth undecided) or a frequent action:
+   no reminder.  The plan is checked again with the reminder added — nothing else may become held or contraindicated
+   by it.  The frequency term can be switched off for an ablation: `T = (0.45B + 0.25G + 0.20D) / 0.90`.  The design's
+   worked example — 4 of 120, H = 7.22 %, R = 0.519, B = 0.845, T = 0.827 — is a test.
+5. **The next questions**: for each unanswered one, the engine is run again with its answer yes and no; its value is
+   the expected change in what the workspace decides (urgent, contraindicated, held, shown, the reminder, the
+   alternatives, weighted by what they mean for care) times its prior, less the burden of asking; a question whose
+   answer could make something urgent comes first.  At most two.
+6. **Cases** (`cases.js`): similarity by finding groups (site, course, pattern, associated findings, response,
+   background) over what both records know, `S = sim·√coverage − 0.3·conflict`; a case below S = 0.10 is not called
+   similar; a disagreement on a decisive finding at the same site sends it to the comparison with the open finding to
+   ask; lists fused by reciprocal rank (k = 60) and diversified (MMR, λ = 0.7); practitioners by
+   `M = (n·m + κ·m₀)/(n + κ)`, κ = 5, and `A = 0.65M + 0.20Q + 0.15P`.  A preference adds at most 0.06, only above
+   S = 0.55 and without a key disagreement, and never touches the urgent rules or a contraindication; the neutral order is
+   always one click away.
+
+Where the reminder's denominator comes from: for the synthetic demo, labelled synthetic counts (or a sparse or an
+incomplete log, to show abstention); for a de-identified encounter, this browser's own de-identified encounters of the
+last 12 months with a recorded decision — the first eligible opportunity per patient.
+
+## What is kept, and where
+
+* **Only in this browser**: IndexedDB `taoclin-u-<user>` (`taoclin` where nobody signs in), apart from the
+  conversations, the memory and the reviews.  No model reads a case; nothing is uploaded, synced, sent to the relay,
+  counted by analytics or put in the memory.  Signing out with this browser's copy deleted deletes it.
+* **Identifiers refused** (`privacy.js`): a resident identity number (the mainland's and Taiwan's), a mobile or landline
+  number (with spaces, hyphens or brackets, in full-width digits too), an e-mail address, a labelled record number or
+  name (after a colon, 为 or 是, or a space) in any free-text field or the pseudonym is not recorded, and an encounter
+  carrying one anywhere — its audit and snapshot included — is neither saved, exported nor imported.  The patient is a
+  pseudonym of letters, digits, - and _; the audit says it changed, not to what.  A name written freely cannot be
+  recognised — the form says so.  An import is refused whole unless every field the page reads is of its type
+  (`record.js`, `validate`); a record the page cannot read is never the page's failure — it can be deleted.
+* **Exports**: the encounter as JSON (with the knowledge version it was decided under), read back by the workspace in
+  another browser under a new id, the import in its audit log; and a Markdown summary in the page's language for the
+  clinician's notes.
+* **The audit log** of each encounter: created, facts and medicines changed (and whether after the freeze), the freeze,
+  what was shown, the decision, follow-ups, settings, imports.
+
+## Languages
+
+Every string the workspace shows is in the site's sixteen languages; the decision tables are written in Chinese and shown
+through the dictionaries (`tests/clinic/engine.test.mjs` holds every one of them to the English dictionary, and
+`tools/typecheck/languages.mjs` the rest).  Herbs, formulas, physicians and books are proper nouns: in Chinese (in
+their Traditional forms on a Traditional Chinese page), with their romanisation on a page in another language.  The
+classical quotations are not translated.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `web/js/clinic/knowledge.js` | the decision tables: sources, findings, goals, urgent rules, differentials, questions, actions, what is not offered, TCM patterns, historical cases and their options, ingredients, products, interactions; version and review dates |
+| `web/js/clinic/facts.js` | rules read over four-valued facts: yes, no, or maybe — and which unknown facts they wait for |
+| `web/js/clinic/record.js` | the encounter: two clocks, the snapshot, the freeze, what was shown, the decision, follow-ups, the next visit, the audit log, validation |
+| `web/js/clinic/privacy.js` | identifiers refused |
+| `web/js/clinic/assess.js` | urgent rules, the clinical diagnosis and atypical features, differentials, TCM patterns |
+| `web/js/clinic/medication.js` | the medicines reviewed together, under each combination of alternatives |
+| `web/js/clinic/rank.js` | B, T, the Wilson bound, G, D, the documented frequency |
+| `web/js/clinic/cases.js` | case similarity, fusion and diversity, practitioners, the comparison |
+| `web/js/clinic/engine.js` | one pass over an encounter: tiers, the reminder, the next questions, the cases |
+| `web/js/clinic/store.js` | IndexedDB, this browser only |
+| `web/js/clinic/exports.js` | JSON and the Markdown summary |
+| `web/js/clinic/labels.js` | the tables' words in the page's language |
+| `web/js/clinic/demo.js` | the synthetic walkthrough (62, knee osteoarthritis, wants to walk to the market) |
+| `web/js/view/clinic.js` | the workspace |
