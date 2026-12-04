@@ -61,6 +61,7 @@ import { ensure, forget, serveLedgerStats } from "../../../security/ledger-d1.js
 import { assess, bearerOk, fingerprint, ipKey, isHoneypot, keptPath, ledFrom, logLine, readText, sentinelConfig, serveSecurity, WatchCore } from "../../../security/sentinel.js";
 import { place, serveStats, usageConfig, usageDay } from "../../../security/usage.js";
 import { clearCookie, identify, ledgerConfig, OFF, passFor, setCookie } from "../../../security/visitor.js";
+import { consolePassKey, passHolder } from "../../../security/passes.js";
 import { ACCOUNT_PATH, accountsOn, me as personsData, proxy as accountProxy, signedIn } from "./account.js";
 import { answer as backupAnswer, ready as backupReady } from "./backup/api.js";
 import { isReviewPath, reviews as personsReviews } from "./review.js";
@@ -437,9 +438,15 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     if (s) note(s, route, 429);
     return json({ error: "请求太频繁，请稍候再试", rate_limited: true }, 429, { ...cors, "Retry-After": "60" });
   }
-  if (accountsOn(env) && !(await ownersCheck(request, url, env))) {
-    const user = await person(request, env, deps);
-    if (user instanceof Response) return withCors(user, cors);
+  if (accountsOn(env) && !(await ownersCheck(request, url, env)) && !openToGuests(request, url, env)) {
+    // a guest asking their one question (docs/adr/0045-a-guests-first-question.md): the corpus read and called for it,
+    // with the guest's pass the console signed — otherwise a signed-in person's
+    const guest = await guestOf(request, url, env, deps);
+    if (guest instanceof Response) return withCors(guest, cors);
+    if (!guest) {
+      const user = await person(request, env, deps);
+      if (user instanceof Response) return withCors(user, cors);
+    }
   }
   if (s) {
     // every API call is seen by the sentinel: an address it refuses gets nothing from the corpus, and one over its
@@ -506,6 +513,29 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
  * without an account; no other path, and no other token, does. */
 async function ownersCheck(request, url, env) {
   return (url.pathname === "/api/info" || url.pathname === "/api/call") && bearerOk(request, env.LOG_EXPORT_TOKEN || "");
+}
+
+/** What a guest's pass opens (docs/adr/0045-a-guests-first-question.md): the corpus read and called for one question's
+ * tools — no research run (a queue all share, which a pass taken for no question could fill), never a person's data. */
+const GUEST_ROUTE = /^(?:GET \/api\/(?:info|catalog|passage)|POST \/api\/call)$/;
+
+const guestsOn = (env) => String(env.GUESTS ?? "on").trim().toLowerCase() !== "off";
+
+/** Where guests may ask, the corpus's description answers anyone: a guest's page starts with it, before it has a pass. */
+const openToGuests = (request, url, env) => guestsOn(env) && request.method === "GET" && url.pathname === "/api/info";
+
+/** The guest a request's guest's pass names, on a route it opens (null: none — the request is then a person's to make;
+ * GUESTS "off": guests' passes open nothing here), or the answer that says the site cannot check one now (503: the
+ * console's key cannot be had — the site's failure, not a guest refused). */
+async function guestOf(request, url, env, deps) {
+  const text = request.headers.get("X-Tao-Guest");
+  if (!text || !guestsOn(env) || !GUEST_ROUTE.test(`${request.method} ${url.pathname}`)) return null;
+  try {
+    return await passHolder(text, "guest", async () => (deps.passKey ? deps.passKey() : consolePassKey(env)), deps.now ? deps.now() : Date.now());
+  } catch (err) {
+    console.error("accounts", "guest", err?.message || "Error");
+    return json({ error: "账户服务暂时无法核对访客，请稍后再试", accounts: "unavailable" }, 503, { "Retry-After": "10" });
+  }
 }
 
 /** The signed-in person a request is, or the answer that says why there is none: 401 to sign in, 503 when the console

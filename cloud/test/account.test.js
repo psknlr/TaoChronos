@@ -46,7 +46,7 @@ function consoleWorker({ down = false } = {}) {
 }
 
 /** The site with the console bound (or not), the corpus a plain object, each person's data a core of their own. */
-function site({ consoleBound = true, down = false, accounts, limits, limit, ownerToken } = {}) {
+function site({ consoleBound = true, down = false, accounts, limits, limit, ownerToken, passKey, guests } = {}) {
   const corpus = [];
   const console_ = consoleWorker({ down });
   const env = {
@@ -55,6 +55,7 @@ function site({ consoleBound = true, down = false, accounts, limits, limit, owne
     ...(consoleBound ? { CONSOLE: console_ } : {}),
     ...(accounts ? { ACCOUNTS: accounts } : {}),
     ...(ownerToken ? { LOG_EXPORT_TOKEN: ownerToken } : {}),
+    ...(guests ? { GUESTS: guests } : {}),
   };
   const stores = new Map();
   let t = T0;
@@ -62,6 +63,7 @@ function site({ consoleBound = true, down = false, accounts, limits, limit, owne
     now: () => t,
     sessions: new Map(),
     ...(limit ? { limit } : {}),
+    ...(passKey ? { passKey } : {}),
     userData: (user) => {
       if (!stores.has(user)) stores.set(user, new UserDataCore(sqlStore(), limits || DATA_LIMITS));
       return stores.get(user);
@@ -106,7 +108,7 @@ test("signing in is the console's: the page's own request passed on with what it
 });
 
 test("with the console bound, the corpus is a signed-in person's: 401 to sign in, the session asked once a minute", async () => {
-  const s = site();
+  const s = site({ guests: "off" });
   const none = await s.call("/api/info", { headers: PAGE_FETCH });
   assert.equal(none.status, 401);
   assert.deepEqual(await none.json(), { error: "请先登录", sign_in: true });
@@ -130,7 +132,7 @@ test("with the console bound, the corpus is a signed-in person's: 401 to sign in
 
 test("a console that cannot be asked is the site's failure (503), not a person signed out; without the console the site is open", async () => {
   const down = site({ down: true });
-  const res = await down.call("/api/info", as(TOKEN_A));
+  const res = await down.call("/api/catalog", as(TOKEN_A));
   assert.equal(res.status, 503);
   assert.equal((await res.json()).accounts, "unavailable");
   assert.equal((await down.call("/auth/me", as(TOKEN_A))).status, 503);
@@ -294,7 +296,8 @@ test("an address's limit is counted before the console is asked whose a session 
 
 test("the owner's check of a deploy passes the sign-in gate with the collector's token — its two paths only", async () => {
   const token = "owner-collector-token-0123456789";
-  const s = site({ ownerToken: token });
+  // (guests off: where guests may ask, the corpus's description answers anyone)
+  const s = site({ ownerToken: token, guests: "off" });
   const owner = (extra = {}) => ({ headers: { ...PAGE_FETCH, Authorization: `Bearer ${token}`, ...extra } });
   assert.equal((await s.call("/api/info", owner())).status, 200);
   assert.equal((await s.call("/api/call", { method: "POST", body: "{}", ...owner({ "Content-Type": "application/json" }) })).status, 200);
@@ -303,5 +306,56 @@ test("the owner's check of a deploy passes the sign-in gate with the collector's
   assert.equal((await s.call("/api/info", { headers: { ...PAGE_FETCH, Authorization: "Bearer not-the-owners-token-at-all" } })).status, 401);
   assert.equal((await s.call("/api/me/sync", owner())).status, 401);
   // a site with no collector's token: nothing passes without a session
-  assert.equal((await site().call("/api/info", owner())).status, 401);
+  assert.equal((await site({ guests: "off" }).call("/api/info", owner())).status, 401);
+});
+
+// ------------------------------------------------------------------ a guest's one question (docs/adr/0045-a-guests-first-question.md)
+const GUEST = "gst_" + "g".repeat(26);
+
+/** The console's key pair, and a guest's pass (and a person's) as rust/platform/core/src/pass.rs signs them. */
+async function passes() {
+  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const sign = async (words, version, who, until) => {
+    const sig = await crypto.subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(`${words}|${who}|${until}`));
+    return `${version}.${who}.${until}.${Buffer.from(new Uint8Array(sig)).toString("base64url")}`;
+  };
+  return { key: pair.publicKey, guest: (who, until) => sign("taochronos-guest-pass/v1", "tg1", who, until), person: (who, until) => sign("taochronos-account-pass/v1", "tp1", who, until) };
+}
+
+test("a guest's pass opens the corpus for one question — its reads and calls — and nothing else", async () => {
+  const p = await passes();
+  const s = site({ passKey: async () => p.key });
+  const until = Math.floor(T0 / 1000) + 1800;
+  const pass = await p.guest(GUEST, until);
+  const as_guest = (extra = {}) => ({ headers: { ...PAGE_FETCH, "X-Tao-Guest": pass, ...extra } });
+  for (const path of ["/api/info", "/api/catalog", "/api/passage?id=x"]) assert.equal((await s.call(path, as_guest())).status, 200, path);
+  assert.equal((await s.call("/api/call", { method: "POST", body: "{}", ...as_guest({ "Content-Type": "application/json" }) })).status, 200);
+  assert.equal(s.console.seen.length, 0, "no session was asked of the console");
+  assert.equal(s.corpus.at(-1).headers["x-tao-guest"], undefined, "the pass does not reach the corpus");
+  // a research run (a queue all share) and a person's own data: never a guest's
+  for (const path of ["/api/research", "/api/research/job_1/cancel"]) {
+    assert.equal((await s.call(path, { method: "POST", body: "{}", ...as_guest({ "Content-Type": "application/json" }) })).status, 401, path);
+  }
+  for (const path of ["/api/research/job_1", "/api/session/s_1", "/api/me/sync"]) assert.equal((await s.call(path, as_guest())).status, 401, path);
+  // the corpus's description answers anyone where guests may ask (a guest's page starts with it, before it has a pass);
+  // nothing else does
+  assert.equal((await s.call("/api/info", { headers: PAGE_FETCH })).status, 200);
+  assert.equal((await s.call("/api/catalog", { headers: PAGE_FETCH })).status, 401);
+  // no guest's pass: past its time, another key's, a person's shown as a guest's, made up
+  const other = await passes();
+  for (const bad of [await p.guest(GUEST, Math.floor(T0 / 1000) - 1), await other.guest(GUEST, until), await p.person(ALICE, until), "tg1.x.1.y"]) {
+    const res = await s.call("/api/catalog", { headers: { ...PAGE_FETCH, "X-Tao-Guest": bad } });
+    assert.equal(res.status, 401, bad);
+    assert.deepEqual(await res.json(), { error: "请先登录", sign_in: true });
+  }
+  // guests off here: a guest's pass opens nothing, nor is the description anyone's; the console's key not to be had: the
+  // site's failure, not a refusal
+  const off = site({ passKey: async () => p.key, guests: "off" });
+  assert.equal((await off.call("/api/catalog", as_guest())).status, 401);
+  assert.equal((await off.call("/api/info", { headers: PAGE_FETCH })).status, 401);
+  const keyless = await site({ passKey: async () => null }).call("/api/catalog", as_guest());
+  assert.equal(keyless.status, 503);
+  assert.equal((await keyless.json()).accounts, "unavailable");
+  // a signed-in person is as before, whatever else the request carries
+  assert.equal((await s.call("/api/info", as(TOKEN_A, { "X-Tao-Guest": "made up" }))).status, 200);
 });

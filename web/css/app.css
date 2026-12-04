@@ -582,6 +582,13 @@ pre.json { margin: 0; max-height: 280px; overflow: auto; background: var(--code-
 .send.stop .sq { width: 11px; height: 11px; border-radius: 3px; background: currentColor; }
 .attachments { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px 0; }
 .composer .pause { margin: 10px 12px 0; }
+/* a guest's one question (docs/adr/0045-a-guests-first-question.md): the note above the question box — and Turnstile's
+   box while its check runs, empty when it needs nobody */
+.composer .guest { margin: 10px 12px 0; align-items: center; }
+.composer .guest .guest-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.composer .guest .btn { flex: none; }
+.guest-check:empty { display: none; }
+.signin-later { display: block; margin: 12px auto 0; }
 .attachment { position: relative; width: 58px; height: 58px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .attachment img { width: 100%; height: 100%; object-fit: cover; }
 .attachment button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; line-height: 18px; padding: 0; }

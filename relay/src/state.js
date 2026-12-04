@@ -8,7 +8,7 @@ export const day = (now) => new Date(now).toISOString().slice(0, 10);
 
 /** The kinds of model call that answer a visitor (the default model's, the second model's): such a call marks its caller
  * as answered (a record of the conversation may follow) and is counted in the owner's daily counts. */
-export const ANSWERS = new Set(["chat", "openai"]);
+export const ANSWERS = new Set(["chat", "openai", "guest"]); // a guest's calls: the default model's, counted apart
 
 /**
  * Fixed windows: per caller per minute (in memory — a minute is lost at worst when the object is evicted), per caller

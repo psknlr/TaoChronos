@@ -190,6 +190,8 @@ async function send({ provider, route, url, target, headers, body, onEvent, mark
       // the default service does not know this person: their pass ended, or their session did.  The page asks for the
       // next pass (account.js), and signs them in again if it must; the round is asked again with it
       globalThis.dispatchEvent?.(new CustomEvent("tc:relay-sign-in"));
+      // a guest's (docs/adr/0045-a-guests-first-question.md): their one question is asked, or past its bounds
+      if (provider.guest) throw new ProviderError(T("访客只能问一个问题：注册并登录后即可继续提问。"), { status: 401, kind, retryable: false });
       throw new ProviderError(T("默认服务需要登录：登录已失效，请重新登录后再问一次"), { status: 401, kind, retryable: true });
     }
     const message = errorMessage(resp.status, text);

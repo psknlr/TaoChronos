@@ -39,6 +39,12 @@
 // A request the page of another site made a reader's browser send (security/sentinel.js, ledFrom) is answered 403
 // before any of that: it is none of the reader's doing, so nothing of it is counted or kept against the address.
 //
+// Where sign-in is required, a visitor who has not registered may ask one question: their page shows a guest's pass
+// (X-Tao-Guest, which the console signs behind Turnstile: POST /auth/guest) instead of a person's, and the relay lets one
+// question of the default model through for it — one a pass, GUEST_QUESTIONS_PER_NETWORK a network a day,
+// GUEST_QUESTIONS_PER_DAY all guests together (docs/adr/0045-a-guests-first-question.md).  The next is answered 401
+// sign_in: the page asks them to register.
+//
 // A question is a turn, not a call.  The page names each turn (X-Tao-Turn) on every call of it, and the turn's first
 // call is the question, whatever the calls after it end with (gate.js).  With the activity ledger (security/ledger.js:
 // the Worker has ACTIVITY_KEY and ACTIVITY_DB) each question and each model call is written down — for the visitor the
@@ -48,6 +54,7 @@
 import { EVENTS, RECORDS, serveArchive } from "../../security/archive.js";
 import { assess, bodyShape, clipped, fingerprint, ipKey, isHoneypot, ledFrom, logLine, sentinelConfig, serveSecurity } from "../../security/sentinel.js";
 import { place, serveStats, usageConfig, usageDay } from "../../security/usage.js";
+import { passHolder } from "../../security/passes.js";
 import { ledgerConfig, readPass, turnKey } from "../../security/visitor.js";
 import { normalizeSponsor, sealSponsor, sponsorReady, unseal } from "./sponsors.js";
 import { day } from "./state.js";
@@ -134,6 +141,19 @@ export const DEFAULTS = {
   // per person; off — anyone the origins allow, counted by address.  Required takes the console Worker bound (CONSOLE,
   // whose key checks the pass): without it, off
   ACCOUNTS: "off",
+  // a guest's one question, where sign-in is required (docs/adr/0045-a-guests-first-question.md): a guest's pass
+  // (X-Tao-Guest) lets one question of the default model through — one a pass; GUEST_QUESTIONS_PER_NETWORK a network
+  // (an IPv4 address, an IPv6 /64) a day, whoever asks from it; GUEST_QUESTIONS_PER_DAY all guests together; that one
+  // question's model calls and tokens at most (its tool rounds: a person's day is not a guest's); and all guests' calls
+  // and tokens of the day, counted apart from signed-in people's — guests never spend what they share.  "off", or any
+  // of these 0: none
+  GUESTS: "on",
+  GUEST_QUESTIONS_PER_NETWORK: "1",
+  GUEST_QUESTIONS_PER_DAY: "200",
+  GUEST_CALLS_PER_QUESTION: "40",
+  GUEST_TOKENS_PER_QUESTION: "800000",
+  GUEST_CALLS_PER_DAY: "2000",
+  GUEST_TOKENS_PER_DAY: "40000000",
 };
 
 export function config(env = {}) {
@@ -188,6 +208,13 @@ export function config(env = {}) {
     sponsorLimits: { perMinute: 3, perDay: num("SPONSOR_PER_DAY"), total: 0 },
     sponsorKeep: num("SPONSOR_KEEP"),
     accounts: String(get("ACCOUNTS")).trim().toLowerCase() === "required" && Boolean(env.CONSOLE),
+    // a guest's one question: only where sign-in is required (elsewhere anyone the origins allow may ask), and none
+    // when any of its bounds is 0 (in the counters, a bound of 0 would be none at all)
+    guests: ((g) => (String(get("ACCOUNTS")).trim().toLowerCase() === "required" && Boolean(env.CONSOLE) && String(get("GUESTS")).trim().toLowerCase() !== "off"
+      && Object.values(g).every((v) => v > 0) ? g : null))({
+      perNetwork: Math.floor(num("GUEST_QUESTIONS_PER_NETWORK")) || 0, total: Math.floor(num("GUEST_QUESTIONS_PER_DAY")) || 0,
+      calls: Math.floor(num("GUEST_CALLS_PER_QUESTION")) || 0, tokens: Math.floor(num("GUEST_TOKENS_PER_QUESTION")) || 0,
+      callsTotal: Math.floor(num("GUEST_CALLS_PER_DAY")) || 0, tokensTotal: Math.floor(num("GUEST_TOKENS_PER_DAY")) || 0 }),
   };
 }
 
@@ -247,7 +274,7 @@ export async function handle(request, env, deps) {
     return new Response(null, {
       status: 204,
       // (no Authorization: the page sends the relay no key, and reads nothing of it that needs one)
-      headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, X-Tao-Turn, X-Tao-Visitor, X-Tao-Account",
+      headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, X-Tao-Turn, X-Tao-Visitor, X-Tao-Account, X-Tao-Guest",
         "Access-Control-Max-Age": "86400" },
     });
   }
@@ -273,11 +300,22 @@ export async function handle(request, env, deps) {
         console.error("accounts", err?.message || err?.name || "Error");
         return error(503, "默认服务暂时无法核对登录，请稍后再试", "accounts_unavailable", cors, { "Retry-After": "10" });
       }
-      if (!account) {
+      // no person: a guest's one question, where guests may ask — a chat only, and only with a guest's pass
+      let guest = null;
+      if (!account && cfg.guests && url.pathname === "/v1/chat/completions") {
+        try {
+          guest = await guestOf(request, deps);
+        } catch (err) {
+          console.error("accounts", err?.message || err?.name || "Error");
+          return error(503, "默认服务暂时无法核对登录，请稍后再试", "accounts_unavailable", cors, { "Retry-After": "10" });
+        }
+      }
+      if (!account && !guest) {
         if (s) note(s, "other", 401);
         return error(401, "请先登录道乃久（chat.impf.ai）再使用默认服务", "sign_in", cors);
       }
-      A.account = account;
+      if (account) A.account = account;
+      else A.guest = guest;
     }
     switch (`${request.method} ${url.pathname}`) {
       case "GET /v1/health": return health(env, cfg, cors, deps.now(), A);
@@ -322,10 +360,11 @@ async function sha256(text) {
 
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-/** Who is calling, for the counters: a signed-in person, or else a hash of the address (an IPv6 one by its /64) — and
- * the day (neither the address nor the person's id is kept in a counter's key). */
-async function caller(request, now, account = null) {
+/** Who is calling, for the counters: a signed-in person, a guest (their pass's id), or else a hash of the address (an
+ * IPv6 one by its /64) — and the day (neither the address nor an id is kept in a counter's key). */
+async function caller(request, now, account = null, guest = null) {
   if (account) return hex(await sha256(`account:${account}|${day(now)}`)).slice(0, 24);
+  if (guest) return hex(await sha256(`guest:${guest}|${day(now)}`)).slice(0, 24);
   const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
   return hex(await sha256(`${ipKey(ip)}|${day(now)}`)).slice(0, 24);
 }
@@ -339,6 +378,14 @@ function fromB64url(text) {
   const b64 = text.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+/**
+ * The guest a request's guest's pass names (X-Tao-Guest), or null: none, malformed, past its time, or not signed with the
+ * console's key (security/passes.js).  Throws when the key cannot be had: the relay's failure, not a guest refused.
+ */
+export async function guestOf(request, deps) {
+  return passHolder(request.headers.get("X-Tao-Guest") || "", "guest", async () => (deps.passKey ? await deps.passKey() : null), deps.now());
 }
 
 /**
@@ -492,6 +539,8 @@ function health(env, cfg, cors, now, A) {
     activity: { turn: true, ...(A?.L ? { beacon: true, ids: A.lcfg.ids } : {}) },
     // a signed-in person's pass needed for what spends the service (X-Tao-Account: the site gives it, POST /auth/pass)
     accounts: cfg.accounts,
+    // a guest's one question with a guest's pass (X-Tao-Guest: the site gives it, POST /auth/guest), and its bounds
+    guests: cfg.guests ? { per_network: cfg.guests.perNetwork, per_day: cfg.guests.total } : null,
     limits: { per_minute: cfg.chat.perMinute, per_day: cfg.chat.perDay, tokens_per_day: cfg.chat.tokensPerDay,
       // a model counted in questions, not calls: questions per visitor per day
       ...(second ? { questions: { [second.publicModel]: second.questions.perDay } } : {}) },
@@ -531,8 +580,10 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   const shape = s ? await bodyShape(body) : null;
   const a = s ? assess(s.fp, { route: "chat", origins: cfg.origins, shape, knownPrompts: s.cfg.knownPrompts, ownPrefix: s.cfg.ownPrefix }) : null;
   const asked = body.model;
-  // the second model, by its public name (or OpenAI's): its own key, its own limits (secondChat)
+  // the second model, by its public name (or OpenAI's): its own key, its own limits (secondChat) — a person's, not a
+  // guest's: a guest's one question is the default model's
   if (typeof asked === "string" && asked && (asked === cfg.openai.publicModel || asked === cfg.openai.model) && secondReady(env, cfg)) {
+    if (A?.guest) return error(401, `${cfg.openai.publicModel} 需要登录：注册并登录道乃久后即可选用`, "sign_in", cors);
     return await secondChat(request, env, cfg, cors, deps, s, { body, raw, shape, a }, A);
   }
   if (!env.MINIMAX_API_KEY) return notConfigured();
@@ -565,7 +616,11 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   // the page asks for no thinking (a question about who answers): none is to reach the browser, whatever the model sends
   const noReasoning = body.thinking?.type === "disabled";
 
-  const who = await caller(request, deps.now(), A?.account);
+  const who = await caller(request, deps.now(), A?.account, A?.guest);
+  // a guest's one question: counted by their pass and by their network, and among all guests' of the day; their calls
+  // and tokens of a kind of their own, apart from what signed-in people share
+  const guestQuestions = A?.guest ? await guestLimits(request, body.messages, who, cfg, deps.now()) : null;
+  const kind = guestQuestions ? "guest" : "chat";
   // tokens charged now from the request's size (about three bytes a token), reconciled when the answer's usage is known
   const reserve = Math.ceil(raw.length / 3);
   let gate;
@@ -573,7 +628,12 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
     // the call is counted with the gate's round trip for the owner's daily counts (security/usage.js): its day, its place,
     // and whether it is a question or a tool round of one
     const usage = s ? { day: usageDay(deps.now(), usageConfig(env).offset), ...place(s.fp), turn: Boolean(shape?.turn) } : null;
-    gate = await deps.gate({ who, kind: "chat", limits: cfg.chat, fp: s?.fp, a, shape, cfg: s?.cfg, reserve, usage,
+    // a guest's calls and tokens are their one question's, under all guests' of the day
+    const limits = guestQuestions
+      ? { perMinute: cfg.chat.perMinute, perDay: cfg.guests.calls, total: cfg.guests.callsTotal, tokensPerDay: cfg.guests.tokens, totalTokens: cfg.guests.tokensTotal }
+      : cfg.chat;
+    gate = await deps.gate({ who, kind, limits, fp: s?.fp, a, shape, cfg: s?.cfg, reserve, usage,
+      ...(guestQuestions ? { question: guestQuestions } : {}),
       activity: await activityOf(request, A, { who, messages: body.messages, model: cfg.publicModel }) });
   } catch (err) {
     // the counters cannot be asked (the object's day's allowance spent, or a failure): a call is never let through
@@ -582,12 +642,13 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
     return error(503, "默认服务暂时不可用，请稍后再试，或在“设置 → 模型”里填入自己的 API Key", "unavailable", { ...cors, "Retry-After": "60" });
   }
   if (s) logLine("relay", s.fp, a, gate.watch, gate.ok ? null : gate.reason === "blocked" ? 403 : 429, s.cfg);
+  if (!gate.ok && guestQuestions && GUEST_REFUSALS[gate.reason]) return error(401, GUEST_REFUSALS[gate.reason], "sign_in", cors);
   if (!gate.ok) return limited(gate, cfg.chat, cors);
   // what the answer costs, as the upstream reports it when the answer ends, counted against the visitor's day (less
   // what was reserved; an answer that never reports stays charged its reserve)
   const spend = (usage) => {
     const tokens = (Number(usage?.prompt_tokens) || 0) + (Number(usage?.completion_tokens) || 0);
-    if (tokens > 0) deps.defer(deps.spend(who, "chat", tokens - (gate.reserved || 0)));
+    if (tokens > 0) deps.defer(deps.spend(who, kind, tokens - (gate.reserved || 0)));
   };
 
   return relayed({ url: `${cfg.upstream}/chat/completions`, key: env.MINIMAX_API_KEY, payload, request, cors, view: cfg, spend, noReasoning, deps,
@@ -993,6 +1054,34 @@ async function questionOf(request, messages) {
   let user = null;
   for (let i = messages.length - 1; i >= 0; i--) if (messages[i]?.role === "user") { user = messages[i]; break; }
   return { id: `q${hex(await sha256(JSON.stringify(user?.content ?? ""))).slice(0, 24)}`, turn: messages[messages.length - 1]?.role === "user" };
+}
+
+/** What a guest is told when their one question is spent — theirs, their network's today, or all guests' today: to
+ * register (401 sign_in: the page asks them to). */
+const GUEST_REFUSALS = {
+  questions: "访客的免费问题已经问过了：注册并登录道乃久后即可继续提问",
+  total_questions: "今天的访客免费问题已经用完：注册并登录道乃久后即可继续提问",
+  no_question: "访客只能问一个问题：注册并登录道乃久后即可继续提问",
+  day: "访客的这个问题用量已到上限：注册并登录道乃久后即可继续",
+  tokens: "访客的这个问题用量已到上限：注册并登录道乃久后即可继续",
+  total: "今天的访客免费问题已经用完：注册并登录道乃久后即可继续提问",
+  total_tokens: "今天的访客免费问题已经用完：注册并登录道乃久后即可继续提问",
+};
+
+/** A guest's question, as the counters weigh it (gate.js: each a question of LimiterCore's): one a guest's pass — its
+ * turn, all its rounds (a pass lives half an hour; at 00:00 UTC every day's count starts anew, the network's with it);
+ * among all guests' questions of the day (GUEST_QUESTIONS_PER_DAY); and, when a pass asks its question, one of its
+ * network's GUEST_QUESTIONS_PER_NETWORK of the day — counted by the pass, not by a turn the client names, so that no
+ * client's name for a turn makes a second pass's question the first's; and not asked again for that question's later
+ * rounds, so that a guest whose network changes as they read on is not stopped mid-answer. */
+async function guestLimits(request, messages, who, cfg, now) {
+  const q = await questionOf(request, messages);
+  const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
+  const network = hex(await sha256(`guest-net:${ipKey(ip)}|${day(now)}`)).slice(0, 24);
+  return [
+    { who, kind: "guest-q", limits: { perDay: 1, total: cfg.guests.total }, id: q.id, turn: q.turn },
+    { who: network, kind: "guest-net-q", limits: { perDay: cfg.guests.perNetwork, total: 0 }, id: who, turn: q.turn, whenNew: true },
+  ];
 }
 
 /** A call for the second model: counted in questions per visitor per day (and, under them, in calls and tokens), sent

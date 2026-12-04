@@ -133,6 +133,18 @@ ALLOWED_ORIGINS = "https://chat.impf.ai,https://psknlr.github.io"
 # checked with the console's public key, and the limits above are per person; off — as before, per address.  Required
 # takes the console Worker bound (CONSOLE: .github/workflows/relay.yml binds it when the account has it): without it, off
 ACCOUNTS = "required"
+# with sign-in required, a visitor's one question before they register (docs/adr/0045-a-guests-first-question.md): a
+# guest's pass (X-Tao-Guest: the console signs it behind Turnstile) lets one question of the default model through —
+# one a pass; GUEST_QUESTIONS_PER_NETWORK a network a day; GUEST_QUESTIONS_PER_DAY all guests together; and that
+# question's calls and tokens at most; all guests' calls and tokens of the day, counted apart from signed-in people's.
+# "off", or any bound 0: no guests, every question needs an account
+GUESTS = "on"
+GUEST_QUESTIONS_PER_NETWORK = "1"
+GUEST_QUESTIONS_PER_DAY = "200"
+GUEST_CALLS_PER_QUESTION = "40"
+GUEST_TOKENS_PER_QUESTION = "800000"
+GUEST_CALLS_PER_DAY = "2000"
+GUEST_TOKENS_PER_DAY = "40000000"
 
 # per visitor and Cloudflare location, over ten seconds: the first gate on a model call or a record, before the counters
 # in the Durable Object are asked (cheap and local; approximate — the Durable Object keeps the exact per-day counts)

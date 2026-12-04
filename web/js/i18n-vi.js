@@ -1795,4 +1795,13 @@ export default {
   "导出…": "Xuất…",
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Tổng quan khoa học: từ câu hỏi nghiên cứu đến bản thảo tổng quan dựa trên bằng chứng",
   "科研综述": "Tổng quan khoa học",
+  // a guest's one question (docs/adr/0045-a-guests-first-question.md)
+  "正在确认你不是机器人…": "Đang xác minh bạn không phải là rô-bốt…",
+  "注册并登录后即可继续提问，这个对话也会保存到你的账户。": "Đăng ký và đăng nhập để tiếp tục đặt câu hỏi; cuộc trò chuyện này cũng sẽ được lưu vào tài khoản của bạn.",
+  "无需注册，你可以先问一个问题；之后请注册并登录，继续提问。": "Bạn có thể hỏi một câu mà không cần đăng ký; sau đó, hãy đăng ký và đăng nhập để tiếp tục đặt câu hỏi.",
+  "登录 / 注册": "Đăng nhập / Đăng ký",
+  "你已经问过一个免费问题了：注册并登录后即可继续提问。": "Bạn đã dùng câu hỏi miễn phí của mình: hãy đăng ký và đăng nhập để tiếp tục đặt câu hỏi.",
+  "注册并登录后即可提问。": "Hãy đăng ký và đăng nhập để đặt câu hỏi.",
+  "访客只能问一个问题：注册并登录后即可继续提问。": "Khách chỉ được hỏi một câu: hãy đăng ký và đăng nhập để tiếp tục đặt câu hỏi.",
+  "暂不登录": "Để sau",
 };

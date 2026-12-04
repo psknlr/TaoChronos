@@ -32,6 +32,9 @@ ALLOWED_ORIGINS = "https://chat.impf.ai"
 # (CONSOLE: deploy.sh binds it when the account has it), the corpus and a person's own data are for a signed-in person
 # only — required; off: nobody signs in, the site is what it was.  The relay asks for the same (relay/wrangler.toml)
 ACCOUNTS = "required"
+# a visitor's one question before they register (docs/adr/0045-a-guests-first-question.md): the corpus read and called
+# for it with a guest's pass (X-Tao-Guest, which the console signs behind Turnstile); "off" — a guest's pass opens nothing
+GUESTS = "on"
 HSTS_MAX_AGE = "86400"
 # the sentinel (security/README.md): observe — every API call scored and, flagged, recorded with its address, never
 # refused; enforce — an address over the block score is refused the API for six hours; off — nothing recorded

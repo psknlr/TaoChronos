@@ -1796,4 +1796,13 @@ export default {
   "导出…": "Export…",
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Scientific Review: from a research question to an evidence-grounded review",
   "科研综述": "Scientific Review",
+  // a guest's one question (docs/adr/0045-a-guests-first-question.md)
+  "正在确认你不是机器人…": "Checking that you're not a robot…",
+  "注册并登录后即可继续提问，这个对话也会保存到你的账户。": "Register and sign in to keep asking — this conversation will be saved to your account too.",
+  "无需注册，你可以先问一个问题；之后请注册并登录，继续提问。": "You can ask one question without registering; after that, register and sign in to keep asking.",
+  "登录 / 注册": "Sign in / Register",
+  "你已经问过一个免费问题了：注册并登录后即可继续提问。": "You've already asked your free question: register and sign in to keep asking.",
+  "注册并登录后即可提问。": "Register and sign in to ask questions.",
+  "访客只能问一个问题：注册并登录后即可继续提问。": "As a guest you can ask one question only: register and sign in to keep asking.",
+  "暂不登录": "Not now",
 };

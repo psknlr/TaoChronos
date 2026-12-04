@@ -5,7 +5,8 @@ passkey and the email code; the console's sessions used by a second origin), [AD
 (the site's relay counts a signed-in person, not an address), [ADR 0011](0011-web-client.md) (the page asks its reader
 to sign in where the site has accounts; the conversations kept in the account as well as in the browser),
 [ADR 0022](0022-the-users-own-data.md) (我的资料 stays in the browser, now per person on a shared one) and
-[ADR 0023](0023-workers-paid.md) (what the site's Worker answers before the corpus)
+[ADR 0023](0023-workers-paid.md) (what the site's Worker answers before the corpus); amended by
+[ADR 0045](0045-a-guests-first-question.md) (a visitor's first question before they register)
 
 ## Context
 

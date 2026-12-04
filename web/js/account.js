@@ -11,15 +11,21 @@
 //
 // The relay (chat-api.impf.ai) keeps no session: the page shows it a pass the console signed for this person, a few
 // minutes long (X-Tao-Account), and asks for the next one before it ends.
+//
+// A visitor who has not registered may ask one question first (docs/adr/0045-a-guests-first-question.md): the page is
+// theirs as a guest's, and their question carries a guest's pass (X-Tao-Guest) — the console signs it once Turnstile's
+// check is passed — to the relay and to the site's corpus.  This browser keeps that its question was asked; the next
+// one asks them to register or sign in.
 
 /** @typedef {{ user: string, address: string, locale?: string, password: boolean, passkeys: number, method?: string,
  *   strong?: boolean, fresh?: boolean }} Me */
-/** @typedef {{ registration: string, turnstile: string | null, rp_id?: string, password?: { least: number, most: number } }} Config */
+/** @typedef {{ registration: string, turnstile: string | null, rp_id?: string, password?: { least: number, most: number }, guest?: boolean }} Config */
 /** @typedef {{ ok: boolean, status: number, error?: string, retry?: number | null, left?: number | null, [k: string]: any }} Answer */
 
-/** What this page knows of its person: none — no accounts here; out — signed out; in — signed in (`me`). */
+/** What this page knows of its person: none — no accounts here; out — signed out; guest — signed out, with the one
+ * question a visitor may ask before they register; in — signed in (`me`). */
 export const account = {
-  /** @type {"unknown" | "none" | "out" | "in"} */
+  /** @type {"unknown" | "none" | "out" | "guest" | "in"} */
   state: "unknown",
   /** @type {Me | null} */
   me: null,
@@ -180,12 +186,14 @@ const TURNSTILE_LANG = /** @type {Record<string, string>} */ ({ zh: "zh-cn", "zh
   ko: "ko", de: "de" });
 
 /** A Turnstile widget in `box` for `action`: what reads its token (empty until it has one), and what resets it for the
- * next step (a token is good once).  Without Turnstile here, a token of nothing.
- * @param {HTMLElement} box @param {string} action @param {string} lang */
-export async function widget(box, action, lang) {
+ * next step (a token is good once).  Without Turnstile here, a token of nothing.  `quiet`: shown only should the check
+ * need its reader (a guest's question: most never see it).
+ * @param {HTMLElement} box @param {string} action @param {string} lang @param {{ quiet?: boolean }} [opts] */
+export async function widget(box, action, lang, opts = {}) {
   const ts = await loadTurnstile();
-  if (!ts) return { token: () => "", reset: () => {} };
-  const id = ts.render(box, { sitekey: account.config?.turnstile, action, language: TURNSTILE_LANG[lang] || "auto" });
+  if (!ts) return { token: () => "", reset: () => {}, none: true };
+  const id = ts.render(box, { sitekey: account.config?.turnstile, action, language: TURNSTILE_LANG[lang] || "auto",
+    ...(opts.quiet ? { appearance: "interaction-only" } : {}) });
   return { token: () => ts.getResponse(id) || "", reset: () => { try { ts.reset(id); } catch { /* gone with its box */ } } };
 }
 
@@ -233,10 +241,61 @@ export async function relayHeaders() {
   return p ? { "X-Tao-Account": p } : {};
 }
 
+// ------------------------------------------------------------------ a guest's one question (docs/adr/0045-a-guests-first-question.md)
+const GUEST_KEY = "tc.guest";
+
+/** Has this browser asked its one question as a guest? */
+export function guestAsked() {
+  try {
+    return localStorage.getItem(GUEST_KEY) === "asked";
+  } catch {
+    return false; // no storage: the relay and the site still count the question
+  }
+}
+
+/** @type {{ pass: string, until: number } | null}  until: by this browser's clock, as the person's pass's */
+let guest = null;
+
+/**
+ * A guest's pass for this browser's one question: Turnstile's check in `box` (where the site has it; most visitors see
+ * nothing of it), then the console's pass (POST /auth/guest), half an hour long — and this browser's question marked as
+ * asked, so that the next one is a sign-in.  The pass, or the console's answer that refused one (said() reads it).
+ * @param {HTMLElement} box @param {string} lang @returns {Promise<string | Answer>}
+ */
+export async function guestPass(box, lang) {
+  if (guest && guest.until > Date.now()) return guest.pass;
+  const w = await widget(box, "guest", lang, { quiet: true });
+  let token = w.token();
+  // a check that needs its reader waits for them, two minutes at most
+  for (let waited = 0; !w.none && !token && waited < 120_000; waited += 250) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    token = w.token();
+  }
+  if (!w.none && !token) return { ok: false, status: 0, error: "turnstile" };
+  const asked = Date.now();
+  const r = await api("POST", "/auth/guest", { turnstile: token });
+  if (!r.ok || typeof r.pass !== "string") return r;
+  guest = { pass: r.pass, until: asked + Math.min(Number(r.seconds) || 1800, 3600) * 1000 - 10_000 };
+  try {
+    localStorage.setItem(GUEST_KEY, "asked");
+  } catch { /* the relay counts it all the same */ }
+  return guest.pass;
+}
+
+/** The guest's pass as it is now (each call of their one question), or null: none, or it has ended. */
+export function guestNow() {
+  return account.state === "guest" && guest && guest.until > Date.now() ? guest.pass : null;
+}
+
 /** The relay said it does not know this person (its pass ended early, or the session did): the pass is forgotten and
- * asked for again — which signs the person in again if the session is gone (tc:sign-in). */
+ * asked for again — which signs the person in again if the session is gone (tc:sign-in).  A guest's question it would
+ * not take (theirs is asked, or past its bounds): they are asked to register. */
 if (typeof window !== "undefined") {
   window.addEventListener("tc:relay-sign-in", () => {
+    if (account.state === "guest") {
+      window.dispatchEvent(new CustomEvent("tc:sign-in"));
+      return;
+    }
     pass = null;
     relayPass();
   });

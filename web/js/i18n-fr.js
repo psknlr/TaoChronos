@@ -1798,4 +1798,13 @@ export default {
   "导出…": "Exporter…",
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Revue de la littérature : d'une question de recherche à une revue fondée sur les preuves",
   "科研综述": "Revue de la littérature",
+  // a guest's one question (docs/adr/0045-a-guests-first-question.md)
+  "正在确认你不是机器人…": "Nous vérifions que vous n'êtes pas un robot…",
+  "注册并登录后即可继续提问，这个对话也会保存到你的账户。": "Inscrivez-vous et connectez-vous pour continuer à poser des questions ; cette conversation sera aussi enregistrée dans votre compte.",
+  "无需注册，你可以先问一个问题；之后请注册并登录，继续提问。": "Vous pouvez poser une question sans vous inscrire ; ensuite, inscrivez-vous et connectez-vous pour continuer.",
+  "登录 / 注册": "Se connecter / S'inscrire",
+  "你已经问过一个免费问题了：注册并登录后即可继续提问。": "Vous avez déjà posé votre question gratuite : inscrivez-vous et connectez-vous pour continuer.",
+  "注册并登录后即可提问。": "Inscrivez-vous et connectez-vous pour poser des questions.",
+  "访客只能问一个问题：注册并登录后即可继续提问。": "En tant que visiteur, vous ne pouvez poser qu'une question : inscrivez-vous et connectez-vous pour continuer.",
+  "暂不登录": "Pas maintenant",
 };

@@ -50,6 +50,15 @@ const codeFor = async (address, after) => CODE.exec((await mailFor(address, afte
   // right to left, and the choice is kept
   await page.waitForSelector("#lang option", { state: "attached" });
   check("the language menu lists the sixteen languages", (await page.$$eval("#lang option", (o) => o.length)) === 16);
+  // a guest's one question on the website (docs/adr/0045-a-guests-first-question.md): the config says guests may ask, and
+  // a guest's pass is given (Turnstile off here) — a random guest's, half an hour long
+  const guest = await page.evaluate(async () => {
+    const config = await (await fetch("/auth/config")).json();
+    const r = await fetch("/auth/guest", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    return { guest: config.guest, status: r.status, ...(await r.json()) };
+  });
+  check("a guest's pass for one question: the console signs one", guest.guest === true && guest.status === 200 && guest.seconds === 1800
+    && /^tg1\.gst_[0-9a-z]{26}\.\d{10}\.[A-Za-z0-9_-]{86}$/.test(guest.pass || ""), guest);
   for (const [code, rtl] of [["ja", false], ["ar", true], ["de", false]]) {
     await page.selectOption("#lang", code);
     const want = await page.evaluate((c) => globalThis.TC_CONSOLE_LANGS[c].register, code);
