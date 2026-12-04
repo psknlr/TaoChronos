@@ -470,7 +470,7 @@ class _AnthropicHandler(_Handler):
 
 
 PUBLIC_MODEL = "Tao-R1"          # the default service's model, as the page knows it (relay/src/relay.js: PUBLIC_MODEL)
-UPSTREAM_MODEL = "MiniMax-M3"    # the model behind it (relay.js: MODELS)
+UPSTREAM_MODEL = "MiniMax-M4"    # the model behind it (relay.js: MODELS)
 # the relay's refusal once a visitor's free calls for the day are spent (relay.js: its gate's "day"), and the seconds it
 # asks the page to wait: to its midnight
 SPENT = "今天的免费额度已用完（每人每天 600 次模型调用），明天再来，或在“设置 → 模型”里填入自己的 API Key"

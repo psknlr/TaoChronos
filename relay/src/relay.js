@@ -57,7 +57,7 @@ const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export const DEFAULTS = {
   UPSTREAM_BASE: "https://api.minimax.cn/v1", // MiniMax's mainland platform; https://api.minimax.io/v1 for international keys
-  MODELS: "MiniMax-M3",                       // the first is the default
+  MODELS: "MiniMax-M4",                       // the first is the default
   // what a visitor sees of the upstream: nothing.  The page knows the default service's model by this name only; the
   // upstream's parameters are added here; its reasoning formats reach the page as "Tao-…" and go back as they came
   PUBLIC_MODEL: "Tao-R1",

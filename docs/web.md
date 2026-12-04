@@ -911,7 +911,7 @@ a request first carried the change.
 
 ## 道乃久默认服务 — asking without a key, and conversation records
 
-The published page lets a visitor ask at once: **道乃久默认服务** is MiniMax-M3 behind a relay of IMPF-AI's
+The published page lets a visitor ask at once: **道乃久默认服务** is MiniMax-M4 behind a relay of IMPF-AI's
 ([`relay/`](../relay/README.md), a Cloudflare Worker at `chat-api.impf.ai`).  The MiniMax key is a secret of that Worker,
 set from the repository's Actions secrets when it is deployed: it is never in the page, the site or the repository, and
 the page sends no key to the relay.  A key inside a static page cannot be kept, however it is encoded — the browser has to

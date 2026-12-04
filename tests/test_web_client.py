@@ -2749,7 +2749,7 @@ def test_a_conversation_in_the_browser(tmp_path):
             assert first["max_completion_tokens"] == 32768 and first["reasoning_split"] is True and first["tools"]  # the relay's ceiling
             # the page asks in the default service's own terms (the relay adds the upstream's), and reads them back
             asked = relay.chat[0]["body"]
-            assert asked["model"] == "Tao-R1" and "reasoning_split" not in asked and first["model"] == "MiniMax-M3"
+            assert asked["model"] == "Tao-R1" and "reasoning_split" not in asked and first["model"] == "MiniMax-M4"
             assert "MiniMax" not in json.dumps(relay.chat, ensure_ascii=False)
             assert first["messages"][0]["role"] == "system" and "[[passage_id]]" in first["messages"][0]["content"]
             system = first["messages"][0]["content"]
