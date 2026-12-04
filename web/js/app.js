@@ -2956,6 +2956,8 @@ async function openReviews(id = null) {
   reviewStore.useReviewsOf(account.state === "in" ? account.me.user : null);
   // the review running in this page is shown as it goes (its own object), any other as it was saved
   S.review.state = !id ? null : S.review.live?.id === id ? S.review.live : await reviewStore.loadReview(id);
+  // a review written before sentences were withheld: its marked sentences withheld now, and kept so
+  if (S.review.state && S.review.state !== S.review.live && reviews.upgrade(S.review.state)) await reviewStore.saveReview(S.review.state);
   // one a page left running when it closed: taken up when the person asks
   if (S.review.state?.status === "running" && S.review.running !== id) S.review.state.status = "paused";
   S.review.open = null;

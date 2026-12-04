@@ -524,8 +524,12 @@ test("classics.get_passage, list_books and canon, as the server gives them", { s
   assert.equal(p.ok, true, p.error);
   assert.equal(p.result.passage_id, "suwen_wangbing.000.00001");
   assert.deepEqual(Object.keys(p.result), ["passage_id", "book_id", "title", "authors", "dynasty", "year", "period", "locator", "text", "variants",
-    "collation_status", "notes", "temporal", "prev", "next"]);
+    "collation_status", "notes", "temporal", "prev", "next", "edition"]);
   assert.deepEqual([p.result.prev, p.result.next], ["suwen_wangbing.000.00000", "suwen_wangbing.000.00002"]);
+  // the witness it is read in, for a bibliography: the book's own edition (inspect_page names the same one)
+  assert.equal(typeof p.result.edition, "string");
+  const chain = await callTool("philology.inspect_page", { object_id: "suwen_wangbing.000.00001" });
+  assert.equal(chain.result.find((x) => x.level === "Edition")?.label, p.result.edition);
   // the next passage the pack keeps, over the chapters it leaves out, and back
   const on = await callTool("classics.get_passage", { passage_id: "suwen_wangbing.000.00044" });
   const back = await callTool("classics.get_passage", { passage_id: on.result.next });

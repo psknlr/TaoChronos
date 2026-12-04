@@ -166,9 +166,10 @@ def review_answer(user: str) -> str:
                            "keywords": ["artificial intelligence", "traditional Chinese medicine", "drug discovery"],
                            "sections": [{"key": x["key"], "heading": x.get("heading") or x["role"].replace("_", " ").title()} for x in sections]})
     if user.startswith('Stage 8 — write the "Literature Search Methods"'):
-        facts = _json_between(user, "PRISMA-compliant process): ", "\nWrite paragraphs only") or {}
-        return (f"This AI-assisted narrative search covered {', '.join(facts.get('databases') or [])}. The searches returned {facts.get('records_found')} records; "
-                f"after deduplication {facts.get('after_deduplication')} remained and {facts.get('included')} were included.")
+        # the counts are not the model's to state: a sentence from the search log follows its text (web/js/review/figures.js)
+        facts = _json_between(user, "state it in one sentence. ", "\n") or {}
+        return (f"This AI-assisted narrative search covered {', '.join(facts.get('databases') or [])}. Records were screened by title and abstract "
+                "against the protocol's criteria, and the included records were read for their findings.")
     if user.startswith("Stage 8 — write the section"):
         records = _json_between(user, "<evidence>", "</evidence>") or []
         out = []

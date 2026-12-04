@@ -104,7 +104,10 @@ def _get_passage(ctx: ToolContext, a: dict) -> Any:
         raise PermissionError(f"passage {a['passage_id']} is outside the research scope (e.g. temporal hold-out)")
     passage = find_passage(ctx, a["passage_id"])
     before, _, after = neighbours(ctx, passage.id)  # to read on: the passages before and after it in its book
-    return {**passage_card(ctx, passage, full=True), "prev": before, "next": after}
+    # the witness it is read in, for a bibliography (版本项): the passage's own edition, else its book's first
+    book = ctx.cap("corpus").book(passage.book_id)
+    ed = (book.edition(passage.locator.edition_id) if passage.locator.edition_id else None) or book.edition(None)
+    return {**passage_card(ctx, passage, full=True), "prev": before, "next": after, "edition": ed.name if ed else None}
 
 
 def _list_books(ctx: ToolContext, a: dict) -> Any:
