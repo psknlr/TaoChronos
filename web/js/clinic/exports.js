@@ -98,7 +98,7 @@ export function encounterMarkdown(rec, s, now) {
       out.push(`- **${/** @type {Record<string, string>} */ (TIER)[tier]}**: ${cs.map((/** @type {any} */ c) => `${actionName(c.id)}${c.inPlan ? " ✓" : ""}${c.reasons.length ? ` (${c.reasons.map((/** @type {any} */ r) => message(r.zh, r.args)).join("; ")})` : ""}`).join("; ")}`);
     }
     const p = s.prompt.pick;
-    out.push(`- **${T("可能遗漏")}**: ${p ? `${actionName(p.id)} — B ${p.B}, G ${p.G}, D ${p.D}, R ${p.R}, T ${p.T}` : T("无")}`);
+    out.push(`- **${T("可能遗漏")}**: ${p ? `${actionName(p.id)} — B ${p.B}, G ${p.G}, D ${p.D}, R ${p.R}, T ${p.T}` : T("没有")}`);
     if (s.meds.problems.length) out.push(`- **${T("用药核查")}**: ${s.meds.problems.map((/** @type {any} */ x) => message(x.zh, x.args)).join("; ")}`);
     out.push(`- ${T(NOT_CHECKED)}`);
   }
