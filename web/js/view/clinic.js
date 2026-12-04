@@ -11,10 +11,10 @@ import { download, h, icon, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, ATYPICAL_SRC, CASES, DERIVED, DIFFERENTIALS, DONOT, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PRODUCTS,
   QUESTIONS, REVIEWED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "../clinic/knowledge.js";
-import { addFollowUp, cleanPseudonym, decide, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, setFinding,
+import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, setFinding,
   setMeasure, stage } from "../clinic/record.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
-import { shownItems, support } from "../clinic/engine.js";
+import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { identifiers } from "../clinic/privacy.js";
 import { demoEncounter } from "../clinic/demo.js";
 import * as store from "../clinic/store.js";
@@ -86,10 +86,17 @@ const quote = (text) => h("q.clinic-quote", { lang: "zh-Hant" }, text);
 export function renderClinic(root, S, ctx) {
   const c = S.clinic;
   const focus = document.activeElement?.getAttribute?.("data-k");
-  const s = c.rec ? support(c.rec, { records: c.list, now: nowMs() }) : null;
+  let main;
+  try {
+    main = c.rec ? encounter(c, support(c.rec, { records: c.list, now: nowMs() }), ctx) : start(c, ctx);
+  } catch (err) { // never the whole page for one encounter: it can still be deleted
+    console.error("TaoClin", err);
+    main = h("div.clinic-broken", h("p.warn", T("此病例无法显示（记录不完整或已损坏）；可以删除它。")),
+      h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除")));
+  }
   root.replaceChildren(h("section.clinic-ws", { "aria-label": T("TaoClin · 临床决策支持") },
     header(), limits(),
-    h("div.clinic-body", list(c, ctx), h("div.clinic-main", c.rec ? encounter(c, s, ctx) : start(c, ctx)))));
+    h("div.clinic-body", list(c, ctx), h("div.clinic-main", main))));
   if (focus) root.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   if (c.jump) { root.querySelector(".clinic-steps")?.scrollIntoView({ block: "start" }); c.jump = false; } // a step changed: from its top
 }
@@ -179,7 +186,7 @@ function start(c, ctx) {
         h("label.check", h("input", { type: "checkbox", checked: d.synthetic, "data-k": "new-synthetic", on: { change: (e) => { d.synthetic = e.target.checked; ctx.redraw(); } } }),
           h("span", T("这是虚构的练习病例（合成）"))),
         h("button.btn", { type: "button", disabled: !d.confirmed, "data-k": "new-go",
-          on: { click: () => openNew(c, ctx, newEncounter({ id: uid("cl_"), now: nowMs(), synthetic: d.synthetic, patient: d.patient })) } }, T("新建病例"))),
+          on: { click: () => { if (admit(ctx, d.patient)) openNew(c, ctx, newEncounter({ id: uid("cl_"), now: nowMs(), synthetic: d.synthetic, patient: d.patient })); } } }, T("新建病例"))),
       h("article.clinic-card",
         h("h2", icon("upload", "sm"), T("导入")),
         h("p", T("读入从本工作区导出的病例（JSON），同样检查身份信息。")),
@@ -273,7 +280,11 @@ function facts(c, s, ctx) {
       h("h3", T("患者")),
       h("div.clinic-grid",
         field(T("代号"), h("input", { type: "text", value: rec.patient, maxlength: 24, "data-k": "patient",
-          on: { change: (e) => change(c, ctx, () => { const p = cleanPseudonym(e.target.value); if (p && p !== rec.patient) { log(rec, nowMs(), "patient", `${rec.patient} → ${p}`); rec.patient = p; } }) } })),
+          on: { change: (e) => {
+            const p = cleanPseudonym(e.target.value);
+            if (!p || p === rec.patient || !admit(ctx, p)) { ctx.redraw(); return; }
+            change(c, ctx, () => { log(rec, nowMs(), "patient"); rec.patient = p; }); // the audit says it changed, not to what
+          } } })),
         field(T("年龄"), h("input", { type: "number", min: 1, max: 119, value: rec.age ?? "", "data-k": "age",
           on: { change: (e) => change(c, ctx, () => setMeasure(rec, "age", e.target.value, nowMs())) } })),
         group(T("性别"), seg([["female", T("女")], ["male", T("男")], ["", T("未知")]], rec.sex || "", (v) => change(c, ctx, () => setMeasure(rec, "sex", v, nowMs())), "sex", T("性别"))),
@@ -324,13 +335,14 @@ function findingsBox(c, ctx, st, d, sec, zh) {
 function meds(c, s, ctx) {
   const rec = c.rec;
   const review = s.meds;
-  const held = new Set(review.held);
+  const shown = frozen(rec) && !rec.plan.silent; // the review is decision support: not before the plan is frozen
+  const held = new Set(shown ? review.held : []);
   return h("section.clinic-box.meds",
     h("h3", T("用药（含自行用药、中成药、保健品与药膳）")),
     h("p.muted.small", T("按手中产品的说明书填写每日总量；不填写即含量不明。本工作区不建议药物，也不给剂量。")),
     rec.meds.length ? h("div.table-wrap", h("table.clinic-meds",
       h("thead", h("tr", ...[T("产品名称"), T("状态"), T("来源"), T("途径"), T("成分与每日量"), T("备选组"), T("备注"), ""].map((x) => h("th", x)))),
-      h("tbody", ...rec.meds.map((m) => medRow(c, ctx, m, held.has(m.id), review.problems.filter((p) => p.meds.includes(m.id)).map((p) => p.sev))))))
+      h("tbody", ...rec.meds.map((m) => medRow(c, ctx, m, held.has(m.id), shown ? review.problems.filter((p) => p.meds.includes(m.id)).map((p) => p.sev) : [])))))
       : h("p.muted", T("尚无记录。")),
     h("div.clinic-add",
       h("select", { "aria-label": T("添加用药"), "data-k": "add-med", on: { change: (e) => { if (e.target.value) addMed(c, ctx, e.target.value); } } },
@@ -407,17 +419,28 @@ function plan(c, s, ctx) {
       on: { change: (e) => change(c, ctx, () => { rec.plan.silent = e.target.checked; log(rec, nowMs(), "silent", String(rec.plan.silent)); }) } }),
       h("span", T("静默模式：冻结后建议只记录、不显示（评估时作对照）"))),
     h("div.clinic-go",
-      h("button.btn.big", { type: "button", "data-k": "freeze", on: { click: () => change(c, ctx, () => { freeze(rec, nowMs()); c.tab = rec.plan.silent ? "decision" : "support"; c.jump = true; }) } },
+      h("button.btn.big", { type: "button", "data-k": "freeze", on: { click: () => change(c, ctx, () => {
+        const now = nowMs();
+        freeze(rec, now);
+        recordShown(rec, support(rec, { records: c.list, now }), now); // in silent mode never shown, so recorded here
+        c.tab = rec.plan.silent ? "decision" : "support";
+        c.jump = true;
+      }) } },
         icon("check", "sm"), T("冻结初始计划，查看决策支持")),
       h("small.muted", T("冻结时保存此刻已知的全部事实与用药；之后的修改另行记录。"))));
 }
 
 // ------------------------------------------------------------------ 3 · the support
 
+/** What the support says, recorded with the encounter (marked silent: computed, not shown).  @param {any} rec @param {any} s @param {number} now */
+function recordShown(rec, s, now) {
+  const items = shownItems(s);
+  return noteShown(rec, rec.plan.silent ? items.map((x) => `silent:${x}`) : items, now);
+}
+
 function supportView(c, s, ctx) {
   const rec = c.rec;
-  const items = shownItems(s);
-  if (noteShown(rec, rec.plan.silent ? items.map((x) => `silent:${x}`) : items, nowMs())) persist(c, ctx, false);
+  if (recordShown(rec, s, nowMs())) persist(c, ctx, false);
   if (rec.plan.silent) {
     return h("div.clinic-silent", h("p", T("静默模式：本次的建议已计算并记录，但不显示。")),
       h("button.btn.secondary", { type: "button", on: { click: () => change(c, ctx, () => { rec.plan.silent = false; log(rec, nowMs(), "silent", "false"); }) } }, T("结束静默，显示建议")));
@@ -635,6 +658,7 @@ function together(c, s) {
       h("tbody", ...multi.map((x) => h("tr", h("td", ingredientName(x.ingredient)), h("td", ROUTE()[x.route] || x.route),
         h("td.num", x.total === null ? T("含量不明") : `${num(x.total)} mg`), h("td", joined(x.meds.map(name)))))))) : null,
     r.scenarios > 1 ? h("p.muted.small", fill(T("按备选分别核对了 {0} 种组合。"), r.scenarios)) : null,
+    r.together ? h("p.warn.small", fill(T("备选组合过多（{0} 种）：已把所有备选放在一起核对，结果可能偏严。"), r.together)) : null,
     h("details", h("summary", T("核对了什么")), h("ul.small", ...r.checked.map((x) => h("li", T(x))))),
     h("p.muted.small", T(r.notChecked)),
     h("p.muted.small", T("未解决的问题交给谁、何时复核，在「决策」中填写。")));
@@ -670,7 +694,7 @@ function candidateRow(c, ctx, x) {
     x.reasons.length ? h("p.small.reasons", x.reasons.map((r) => message(r.zh, r.args)).join(sep())) : null,
     isOpen ? h("dl.cand-detail",
       pair(T("为何考虑"), T(x.why)),
-      x.eligibleOn.length ? pair(T("依据此患者的"), joined(x.eligibleOn.map(findingName))) : null,
+      x.eligibleOn.length ? pair(T("此患者的依据"), joined(x.eligibleOn.map(findingName))) : null,
       x.contrary.length ? pair(T("不利的发现"), joined(x.contrary.map(findingName))) : null,
       x.missing.length ? pair(T("缺少的事实"), joined(x.missing.map(findingName))) : null,
       pair(T("风险"), RISK()[x.risk]),
@@ -710,11 +734,9 @@ function draftFrom(rec) {
 
 function decision(c, s, ctx) {
   const rec = c.rec;
-  if (rec.decision && !c.amend) return decided(c, s, ctx);
-  if (c.dd?.id !== rec.id) c.dd = draftFrom(rec);
-  const d = c.dd;
+  if (rec.decision && c.amend !== rec.id) return decided(c, s, ctx);
+  const d = (c.dds ||= {})[rec.id] ||= draftFrom(rec); // a draft per encounter, kept while another is open
   const redraw = () => ctx.redraw();
-  const urgent = s.urgent.met.length > 0;
   const visible = !rec.plan.silent;
   const hidden = new Set(s.invalid);
   const notInPlan = s.candidates.filter((x) => !x.inPlan && x.tier !== "none" && x.tier !== "suppressed" && !hidden.has(x.id));
@@ -734,10 +756,12 @@ function decision(c, s, ctx) {
   };
   const decidable = [prompt, ...reminders.map((x) => x.id)].filter(Boolean);
   const open = decidable.filter((id) => !d.verdicts[id]);
-  const problems = [...open.length ? [fill(T("尚未判断：{0}"), joined(open.map(actionName)))] : [], ...urgent && !d.handoff.trim() ? [T("急症：须填写交接")] : []];
-  const pendingIn = [...d.final].filter((id) => s.candidates.find((x) => x.id === id)?.tier === "pending");
+  // what stops signing: a verdict not given; an item of the final plan contraindicated, or on hold without a handoff; an
+  // urgent finding without one (engine.js, signProblems: the same check the signing makes)
+  const problems = [...open.length ? [fill(T("尚未判断：{0}"), joined(open.map(actionName)))] : [],
+    ...signProblems(rec, { final: [...d.final], handoff: d.handoff }, nowMs()).map((p) => message(p.zh, p.args))];
   return h("div.clinic-decision",
-    c.amend ? h("p.clinic-note", icon("edit", "sm"), h("span", T("修改决策：新的决策会替换旧的，两者都记入变更记录。"))) : null,
+    c.amend === rec.id ? h("p.clinic-note", icon("edit", "sm"), h("span", T("修改决策：新的决策会替换旧的，两者都记入变更记录。"))) : null,
     h("section.clinic-box",
       h("h3", T("初始计划中的项目")),
       rec.plan.actions.length ? h("ul.clinic-checks", ...rec.plan.actions.map((id) => {
@@ -755,7 +779,6 @@ function decision(c, s, ctx) {
         on: { change: (e) => { if (e.target.checked) d.final.add(x.id); else d.final.delete(x.id); redraw(); } } }), h("span", actionName(x.id))),
         x.tier === "pending" ? h("small.warn", ` ${TIER().pending}: ${x.reasons.map((r) => message(r.zh, r.args)).join(sep())}`) : null)))) : null,
     prohibited.length ? h("p.muted.small", fill(T("禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。"), joined(prohibited.map((x) => actionName(x.id))))) : null,
-    pendingIn.length ? h("p.warn", fill(T("最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。"), joined(pendingIn.map(actionName)))) : null,
     h("section.clinic-box",
       h("h3", T("签署")),
       h("div.clinic-grid",
@@ -767,11 +790,13 @@ function decision(c, s, ctx) {
     problems.length ? h("ul.clinic-blockers", ...problems.map((p) => h("li", p))) : null,
     h("div.clinic-go",
       h("button.btn.big", { type: "button", disabled: problems.length > 0, "data-k": "decide", on: { click: () => change(c, ctx, () => {
-        decide(rec, { final: [...d.final], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note }, nowMs());
-        c.amend = false;
-        c.dd = null;
+        const now = nowMs();
+        recordShown(rec, s, now); // what the support said when the decision was made
+        sign(rec, { final: [...d.final], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note }, now);
+        c.amend = null;
+        delete c.dds[rec.id];
       }) } }, icon("check", "sm"), T("签署决策")),
-      c.amend ? h("button.btn.secondary", { type: "button", on: { click: () => { c.amend = false; c.dd = null; redraw(); } } }, T("取消")) : null,
+      c.amend === rec.id ? h("button.btn.secondary", { type: "button", on: { click: () => { c.amend = null; delete c.dds[rec.id]; redraw(); } } }, T("取消")) : null,
       h("small.muted", T("签署的是你的决策；本工作区不开具处方。"))));
 }
 
@@ -791,7 +816,7 @@ function decided(c, s, ctx) {
     d.note ? h("p", d.note) : null,
     h("div.clinic-go",
       h("button.btn", { type: "button", on: { click: () => { c.tab = "followup"; c.jump = true; ctx.redraw(); } } }, T("记录随访")),
-      h("button.btn.secondary", { type: "button", on: { click: () => { c.amend = true; c.dd = null; ctx.redraw(); } } }, icon("edit", "sm"), T("修改决策")),
+      h("button.btn.secondary", { type: "button", on: { click: () => { c.amend = rec.id; if (c.dds) delete c.dds[rec.id]; ctx.redraw(); } } }, icon("edit", "sm"), T("修改决策")),
       h("button.btn.secondary", { type: "button", on: { click: () => openNew(c, ctx, nextVisit(rec, uid("cl_"), nowMs())) } }, icon("plus", "sm"), T("下一次就诊"))));
 }
 
@@ -800,8 +825,7 @@ function decided(c, s, ctx) {
 function followup(c, s, ctx) {
   const rec = c.rec;
   if (!rec.decision) return h("p.muted", T("先签署决策。"));
-  if (c.fu?.id !== rec.id) c.fu = { id: rec.id, on: today(), outcome: "", walk: "", pain: "", used: new Set(), done: new Set(), note: "" };
-  const f = c.fu;
+  const f = (c.fus ||= {})[rec.id] ||= { on: today(), outcome: "", walk: "", pain: "", used: new Set(), done: new Set(), note: "" };
   const finalPlan = rec.decision.final;
   const checks = (set, key) => h("div.chips", ...finalPlan.map((a) => chip(actionName(a), set.has(a), () => { if (set.has(a)) set.delete(a); else set.add(a); ctx.redraw(); }, `${key}:${a}`)));
   const number = (key, label, max) => field(label, h("input", { type: "number", min: 0, max, value: f[key], "data-k": `fu-${key}`, on: { change: (e) => { f[key] = e.target.value; } } }));
@@ -826,7 +850,7 @@ function followup(c, s, ctx) {
         h("button.btn", { type: "button", disabled: !f.outcome, "data-k": "fu-save", on: { click: () => change(c, ctx, () => {
           const n = (v, max) => { const x = Number(v); return v === "" || !Number.isFinite(x) || x < 0 || x > max ? null : x; };
           addFollowUp(rec, { on: f.on, outcome: f.outcome, walk: n(f.walk, 100000), pain: n(f.pain, 10), used: [...f.used], done: [...f.done], note: f.note }, nowMs());
-          c.fu = null;
+          delete c.fus[rec.id];
         }) } }, T("记录随访")),
         h("button.btn.secondary", { type: "button", on: { click: () => openNew(c, ctx, nextVisit(rec, uid("cl_"), nowMs())) } }, icon("plus", "sm"), T("下一次就诊")))));
 }

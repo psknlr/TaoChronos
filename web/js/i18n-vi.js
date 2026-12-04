@@ -1796,6 +1796,7 @@ export default {
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Tổng quan khoa học: từ câu hỏi nghiên cứu đến bản thảo tổng quan dựa trên bằng chứng",
   "科研综述": "Tổng quan khoa học",
   // TaoClin · 临床决策支持 (web/js/view/clinic.js, web/js/clinic: its tables, messages and demo notes)
+  "BMI（kg/m²）": "BMI (kg/m²)",
   "有": "Có",
   "无": "Không có",
   "记录矛盾": "Mâu thuẫn",
@@ -2099,7 +2100,7 @@ export default {
   "计划中": "Trong kế hoạch",
   "计划中没有": "Chưa có trong kế hoạch",
   "为何考虑": "Vì sao cân nhắc",
-  "依据此患者的": "Căn cứ ở người bệnh này",
+  "此患者的依据": "Căn cứ ở người bệnh này",
   "不利的发现": "Dấu hiệu không ủng hộ",
   "缺少的事实": "Dữ kiện còn thiếu",
   "风险": "Nguy cơ",
@@ -2493,4 +2494,7 @@ export default {
   "患者想加用；含量未核对": "Người bệnh muốn dùng thêm; chưa kiểm tra hàm lượng",
   "药膳": "Món ăn bài thuốc",
   "外用 NSAID，4周后复诊": "NSAID dùng ngoài, tái khám sau 4 tuần",
+  "此患者不符合该项目的适用条件，由医师决定": "Bệnh nhân này không đáp ứng điều kiện áp dụng của mục này, bác sĩ quyết định",
+  "备选组合过多（{0} 种）：已把所有备选放在一起核对，结果可能偏严。": "Quá nhiều tổ hợp thay thế ({0}): đã kiểm tra tất cả cùng lúc, nên kết quả có thể chặt hơn mức cần thiết.",
+  "此病例无法显示（记录不完整或已损坏）；可以删除它。": "Không thể hiển thị ca bệnh này (hồ sơ không đầy đủ hoặc bị hỏng); bạn có thể xóa nó.",
 };

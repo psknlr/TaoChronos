@@ -9,12 +9,12 @@
 // when to withdraw it and when to review it (validateCandidate).
 
 import { ACTION, ACTIONS, DO_NOT, FINDING, FINDINGS, QUESTIONS, REVIEW_BY, SPARSE_COUNTS, SYNTHETIC_COUNTS, VERSION, HISTORICAL } from "./knowledge.js";
-import { open, tri, waitsFor } from "./facts.js";
+import { open, reads, tri, waitsFor } from "./facts.js";
 import { differentials, osteoarthritis, patterns, urgency } from "./assess.js";
 import { classesOf, reviewMeds } from "./medication.js";
 import { PROMPT_MIN, benefit, clip, distinctness, frequency, goalFit, goalGain, round3, total } from "./rank.js";
 import { readCases } from "./cases.js";
-import { statesOf } from "./record.js";
+import { decide, statesOf } from "./record.js";
 
 /** @typedef {import("./knowledge.js").Action} Action */
 /** @typedef {import("./knowledge.js").Ref} Ref */
@@ -35,13 +35,29 @@ const IDS = FINDINGS.map((f) => f.id);
 /** The day the tables lapse, at its end in China (UTC+8). */
 export const LAPSES = Date.parse(`${REVIEW_BY}T23:59:59+08:00`);
 
-/** The findings that make a rule hold: each present one that, absent, would not.  @param {(f: any) => boolean} rule @param {Record<string, State>} st @param {Set<string>} classes */
+/**
+ * The findings that make a rule hold: each present one that, absent, would not; where several each make it hold on their
+ * own (none is needed), each of those; else the present ones it reads.  None when it holds on the medicines alone.
+ * @param {(f: any) => boolean} rule @param {Record<string, State>} st @param {Set<string>} classes
+ */
 function because(rule, st, classes) {
-  return IDS.filter((id) => st[id] === "present" && tri(rule, { ...st, [id]: "absent" }, classes) !== "yes");
+  const present = IDS.filter((id) => st[id] === "present");
+  const needed = present.filter((id) => tri(rule, { ...st, [id]: "absent" }, classes) !== "yes");
+  if (needed.length) return needed;
+  /** @type {Record<string, State>} */
+  const none = Object.fromEntries(present.map((id) => [id, "absent"]));
+  if (tri(rule, { ...st, ...none }, classes) === "yes") return [];
+  const alone = present.filter((id) => tri(rule, { ...st, ...none, [id]: "present" }, classes) === "yes");
+  if (alone.length) return alone;
+  const read = new Set(reads(rule, st, classes));
+  return present.filter((id) => read.has(id));
 }
 
 /**
- * An action placed in its tier for this patient and plan.
+ * An action placed in its tier for this patient and plan.  An item of the plan is always checked — done before, not
+ * eligible or not triggered, it is still contraindicated, held or paused as any other —; one the plan lacks is offered
+ * only when it is not done, may be eligible and, where it has one, is triggered (a check: once indicated).  A
+ * contraindication outranks everything, an urgent finding too: the item is shown contraindicated, with why.
  * @param {Action} a @param {{ st: Record<string, State>, classes: Set<string>, plan: Set<string>, done: Set<string>, goals: string[],
  *   urgent: boolean, expired: boolean, meds: MedReview, full: boolean }} x @returns {Candidate}
  */
@@ -53,36 +69,38 @@ function candidate(a, x) {
   const missing = new Set();
   const eligibility = tri(a.eligible, st, classes);
   const trigger = a.trigger ? tri(a.trigger, st, classes) : null;
+  const contra = a.contra ? tri(a.contra, st, classes) : "no";
+  // a check not yet indicated: its facts are asked, not held
+  const offered = inPlan || (!done && eligibility !== "no" && (!trigger || trigger === "yes") && (a.kind !== "check" || eligibility === "yes"));
   /** @type {Tier} */
   let tier = a.kind === "optional" ? "optional" : "required";
-  if (x.urgent) { tier = "suppressed"; reasons.push({ zh: "急症优先：常规方案暂停", args: [] }); }
-  else if (done) tier = "none";
-  else if (eligibility === "no") tier = "none";
-  else if (trigger && trigger !== "yes" && !inPlan) tier = "none";
-  else if (a.kind === "check" && eligibility !== "yes" && !inPlan) tier = "none"; // a check not yet indicated: its facts are asked, not held
+  if (a.contra && contra === "yes" && (offered || x.urgent)) {
+    tier = "prohibited";
+    const by = because(a.contra, st, classes);
+    reasons.push(by.length ? { zh: "禁忌：{0}", args: by.map((id) => `f:${id}`) } : { zh: "禁用", args: [] });
+    if (x.urgent) reasons.push({ zh: "急症优先：常规方案暂停", args: [] });
+  }
+  else if (x.urgent) { tier = "suppressed"; reasons.push({ zh: "急症优先：常规方案暂停", args: [] }); }
+  else if (!offered) tier = "none";
   else {
+    // in the plan, though the pathway's conditions for it are not met here: the physician's to weigh
+    if (eligibility === "no") { tier = "optional"; reasons.push({ zh: "此患者不符合该项目的适用条件，由医师决定", args: [] }); }
     if (eligibility === "maybe") {
       tier = "pending";
       for (const id of x.full ? waitsFor(a.eligible, st, classes, IDS) : []) missing.add(id);
     }
-    const contra = a.contra ? tri(a.contra, st, classes) : "no";
-    if (contra === "yes" && a.contra) {
-      tier = "prohibited";
-      reasons.push({ zh: "禁忌：{0}", args: because(a.contra, st, classes).map((id) => `f:${id}`) });
-    } else {
-      if (contra === "maybe" && a.contra) { tier = "pending"; for (const id of x.full ? waitsFor(a.contra, st, classes, IDS) : []) missing.add(id); }
-      for (const id of a.needs || []) if (open(st, id)) { tier = "pending"; missing.add(id); }
-      if (a.caution && tri(a.caution, st, classes) === "yes") {
-        tier = "pending";
-        const by = because(a.caution, st, classes);
-        reasons.push(by.length ? { zh: "存在风险因素，由医师权衡：{0}", args: by.map((id) => `f:${id}`) } : { zh: "当前用药带来风险，由医师权衡", args: [] });
-      }
-      if (a.with && !x.plan.has(a.with)) { tier = "pending"; reasons.push({ zh: "仅能与{0}合用", args: [`a:${a.with}`] }); }
-      if (a.tags.includes("nsaid") && x.meds.nsaidInUse && !inPlan) { tier = "pending"; reasons.push({ zh: "已在使用含 NSAID 的产品：避免重复", args: [] }); }
-      if (a.drug && x.meds.problems.some((p) => p.sev === "block")) { tier = "pending"; reasons.push({ zh: "药物核查有须先解决的问题", args: [] }); }
-      if (x.expired) { tier = "pending"; reasons.push({ zh: "规则已过复核期（{0}），须重新核对来源", args: [`t:${REVIEW_BY}`] }); }
-      if (missing.size) reasons.unshift({ zh: "缺少事实：{0}", args: [...missing].map((id) => `f:${id}`) });
+    if (contra === "maybe" && a.contra) { tier = "pending"; for (const id of x.full ? waitsFor(a.contra, st, classes, IDS) : []) missing.add(id); }
+    for (const id of a.needs || []) if (open(st, id)) { tier = "pending"; missing.add(id); }
+    if (a.caution && tri(a.caution, st, classes) === "yes") {
+      tier = "pending";
+      const by = because(a.caution, st, classes);
+      reasons.push(by.length ? { zh: "存在风险因素，由医师权衡：{0}", args: by.map((id) => `f:${id}`) } : { zh: "当前用药带来风险，由医师权衡", args: [] });
     }
+    if (a.with && !x.plan.has(a.with)) { tier = "pending"; reasons.push({ zh: "仅能与{0}合用", args: [`a:${a.with}`] }); }
+    if (a.tags.includes("nsaid") && x.meds.nsaidInUse && !inPlan) { tier = "pending"; reasons.push({ zh: "已在使用含 NSAID 的产品：避免重复", args: [] }); }
+    if (a.drug && x.meds.problems.some((p) => p.sev === "block")) { tier = "pending"; reasons.push({ zh: "药物核查有须先解决的问题", args: [] }); }
+    if (x.expired) { tier = "pending"; reasons.push({ zh: "规则已过复核期（{0}），须重新核对来源", args: [`t:${REVIEW_BY}`] }); }
+    if (missing.size) reasons.unshift({ zh: "缺少事实：{0}", args: [...missing].map((id) => `f:${id}`) });
   }
   /** @type {Candidate["parts"]} */
   let parts = null, B = null;
@@ -114,7 +132,9 @@ export function validateCandidate(c) {
 
 /**
  * One evaluation of an encounter's facts (without the cases or the questions): what the questions compare.
- * @param {Encounter} rec @param {Record<string, State>} st @param {{ now: number, freq: (id: string) => ReturnType<typeof frequency>, full: boolean, plan?: string[] }} o
+ * @param {Encounter} rec @param {Record<string, State>} st
+ * @param {{ now: number, freq: (id: string) => ReturnType<typeof frequency>, full: boolean, plan?: string[], prompt?: boolean }} o
+ *   `plan`: read in place of the initial plan; `prompt: false`: no reminder chosen
  */
 export function evaluate(rec, st, o) {
   const classes = classesOf(rec.meds);
@@ -130,7 +150,7 @@ export function evaluate(rec, st, o) {
     const lifted = d.unless ? tri(d.unless, st, classes) === "yes" : false;
     return { id: d.id, inPlan: plan.has(d.id), lifted, src: d.src, except: d.except || "", differs: Boolean(d.differs) };
   });
-  const prompt = choosePrompt(rec, candidates, planIds, o, ctx);
+  const prompt = o.prompt === false ? { pick: null, considered: [], why: "none" } : choosePrompt(rec, candidates, planIds, o, ctx);
   return { urgent, oa: osteoarthritis(st, classes), diffs: differentials(st), candidates, doNot, prompt, meds, expired };
 }
 
@@ -227,8 +247,9 @@ export function support(rec, { records = [], now }) {
       const a = ACTION[id];
       cache.set(id, frequency(id, rec, records, { now, synthetic: SYNTHETIC_COUNTS, sparse: SPARSE_COUNTS,
         eligibleIn: (r) => {
-          const s = statesOf(/** @type {import("./record.js").Snapshot} */ (r.plan.snapshot));
-          const cls = classesOf(r.plan.snapshot?.meds || []);
+          if (!r.plan.snapshot) return false; // no snapshot, no record of what was known: not counted
+          const s = statesOf(r.plan.snapshot);
+          const cls = classesOf(r.plan.snapshot.meds);
           return tri(a.eligible, s, cls) === "yes" && (!a.trigger || tri(a.trigger, s, cls) === "yes");
         } }));
     }
@@ -242,6 +263,33 @@ export function support(rec, { records = [], now }) {
   const invalid = base.candidates.filter((c) => c.tier !== "none" && validateCandidate(c).length).map((c) => c.id);
   return { ...base, states: st, questions: nextQuestions(rec, st, base, o), cases, tcm: patterns(st), scholarly, invalid,
     knowledge: { version: VERSION, reviewBy: REVIEW_BY, expired: base.expired } };
+}
+
+/**
+ * What stops a decision being signed (docs/clinic.md, the decision): an item of the final plan contraindicated here; one
+ * on hold, or an urgent finding, without a handoff.  The final plan is checked as a plan: what it holds sets the tiers.
+ * @param {Encounter} rec @param {{ final: string[], handoff?: string }} d @param {number} now @returns {Reason[]}
+ */
+export function signProblems(rec, d, now) {
+  const final = [...new Set(d.final)];
+  const e = evaluate(rec, statesOf(rec), { now, freq: () => { throw new Error("no reminder here"); }, full: false, plan: final, prompt: false });
+  const tier = (/** @type {string} */ id) => e.candidates.find((c) => c.id === id)?.tier;
+  const handoff = Boolean(d.handoff?.trim());
+  /** @type {Reason[]} */
+  const out = [];
+  const prohibited = final.filter((id) => tier(id) === "prohibited");
+  if (prohibited.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: prohibited.map((id) => `a:${id}`) });
+  const pending = final.filter((id) => tier(id) === "pending");
+  if (pending.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: pending.map((id) => `a:${id}`) });
+  if (e.urgent.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
+  return out;
+}
+
+/** The decision signed (record.js), unless something stops it (signProblems).  @param {Encounter} rec @param {Parameters<typeof decide>[1]} d @param {number} now */
+export function sign(rec, d, now) {
+  const problems = signProblems(rec, d, now);
+  if (problems.length) throw new Error(`not signed: ${problems.map((p) => p.zh).join(" ")}`);
+  decide(rec, d, now);
 }
 
 /** The items a support view shows, as recorded with the decision.  @param {ReturnType<typeof support>} s */

@@ -7,32 +7,60 @@
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
+// Read after NFKC normalisation, so full-width digits, letters, colons and hyphens count as their ASCII forms.
 const PATTERNS = [
-  ["resident_id", /(?<![0-9])[1-9][0-9]{5}(?:18|19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{3}[0-9Xx](?![0-9])/],
+  // a resident identity number (18 characters, a date of birth inside, spaces or hyphens allowed between its parts); and
+  // Taiwan's (a letter, then 1 or 2, then eight digits)
+  ["resident_id", /(?<![0-9])[1-9][0-9]{5}[ -]?(?:18|19|20)[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[ -]?[0-9]{3}[0-9Xx](?![0-9])/],
+  ["resident_id", /(?<![A-Za-z0-9])[A-Z][12][0-9]{8}(?![0-9])/],
+  // a mobile number: the mainland's (+86, eleven digits from 13–19) and Taiwan's (ten digits from 09)
   ["mobile", /(?<![0-9])(?:\+?86[ -]?)?1[3-9][0-9][ -]?[0-9]{4}[ -]?[0-9]{4}(?![0-9])/],
-  ["landline", /(?<![0-9])0[1-9][0-9]{1,2}-[0-9]{7,8}(?![0-9])/],
+  ["mobile", /(?<![0-9])09[0-9]{2}[ -]?[0-9]{3}[ -]?[0-9]{3}(?![0-9])/],
+  // a landline: an area code from 0, in brackets or not, then seven or eight digits, with or without spaces or hyphens
+  ["landline", /(?<![0-9])(?:\(0[1-9][0-9]{1,2}\)|0[1-9][0-9]{1,2})[ -]?[0-9]{3,4}[ -]?[0-9]{4}(?![0-9])/],
   ["email", /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/],
-  ["record_number", /(?:病历号|病案号|住院号|门诊号|就诊卡号|医保卡号|身份证|MRN|Medical record)\s*[:：#]?\s*[A-Za-z0-9-]{4,}/i],
-  ["name_label", /(?:姓名|患者姓名|Name)\s*[:：]\s*\S/i],
+  // a labelled record or card number: the label, then (after a colon, #, 为 or 是, or nothing) a code with a digit in it
+  ["record_number", /(?:(?:病[历歷]|病案|住院|[门門][诊診]|就[诊診]卡|[医醫]保卡|健保卡)[号號][码碼]?|身[份分][证證](?:字?[号號][码碼]?)?|\bMRN\b|\bmedical record (?:number|no\.?|#)|\bhospital (?:number|no\.?))\s*(?:[:#]|为|為|是)?\s*(?=[A-Za-z0-9-]*[0-9])[A-Za-z0-9-]{4,}/i],
+  // a labelled name: 姓名 or 名字 and a name after a colon, 为, 是 or 叫, or a space; a person's "name:", not a brand's,
+  // a product's or a formula's
+  ["name_label", /(?:姓名|名字)(?:\s*:\s*|\s*(?:为|為|是|叫)\s*|\s+)[㐀-鿿A-Za-z]/],
+  ["name_label", /(?<!\b(?:brand|trade|product|generic|drug|file|user|herb|formula|medicine|device|display|company|manufacturer)\s+)\b(?:(?:patient(?:'s)?|full|family|given|first|last)\s+)?(?:sur)?name\s*:\s*\S/i],
 ];
 /** @typedef {"resident_id" | "mobile" | "landline" | "email" | "record_number" | "name_label"} Kind */
 
 /** The kinds of identifier a text carries.  @param {string} text @returns {Kind[]} */
 export function identifiers(text) {
-  const s = String(text || "");
+  const s = String(text || "").normalize("NFKC");
   if (!s) return [];
-  return /** @type {Kind[]} */ (PATTERNS.filter(([, re]) => /** @type {RegExp} */ (re).test(s)).map(([k]) => k));
+  return /** @type {Kind[]} */ ([...new Set(PATTERNS.filter(([, re]) => /** @type {RegExp} */ (re).test(s)).map(([k]) => k))]);
 }
 
-/** Every free-text field of an encounter that carries an identifier.  @param {Encounter} rec @returns {{ field: string, kinds: Kind[] }[]} */
+/**
+ * Every string of an encounter that carries an identifier — its free text, and every other string and key in it (an
+ * imported record may carry one anywhere: the audit, the snapshot, the decision).
+ * @param {Encounter} rec @returns {{ field: string, kinds: Kind[] }[]}
+ */
 export function recordIdentifiers(rec) {
-  /** @type {[string, string][]} */
-  const fields = [["patient", rec.patient], ["goalNote", rec.goalNote], ["plan.note", rec.plan.note]];
-  for (const [id, f] of Object.entries(rec.findings)) fields.push([`finding.${id}`, `${f.note} ${f.at}`]);
-  for (const m of rec.meds) fields.push([`med.${m.id}`, `${m.name} ${m.note}`]);
-  if (rec.decision) fields.push(["decision", `${rec.decision.note} ${rec.decision.handoff} ${Object.values(rec.decision.verdicts).map((v) => v.reason).join(" ")}`]);
-  rec.followups.forEach((f, i) => fields.push([`followup.${i}`, f.note]));
-  return fields.map(([field, text]) => ({ field, kinds: identifiers(text) })).filter((x) => x.kinds.length);
+  /** @type {{ field: string, kinds: Kind[] }[]} */
+  const out = [];
+  const name = (/** @type {string} */ k) => (/^[A-Za-z0-9_]{1,40}$/.test(k) ? k : "?"); // a path never repeats what it found
+  /** @param {unknown} v @param {string} path */
+  const walk = (v, path) => {
+    if (typeof v === "string") {
+      const kinds = identifiers(v);
+      if (kinds.length) out.push({ field: path, kinds });
+    } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        const at = path ? `${path}.${name(k)}` : name(k);
+        const kinds = identifiers(k);
+        if (kinds.length) out.push({ field: `${at} (key)`, kinds });
+        walk(x, at);
+      }
+    }
+  };
+  walk(rec, "");
+  return out;
 }
 
 /** A whole encounter's identifiers, as one thrown error for a store that refuses them.  @param {Encounter} rec */

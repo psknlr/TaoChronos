@@ -6,7 +6,7 @@
 // observations — left unresolved when they are too few or contradict each other.
 
 import { DIFFERENTIALS, FINDINGS, PATTERNS, URGENT, atypicalFeatures, oaCriteria } from "./knowledge.js";
-import { open, tri, waitsFor } from "./facts.js";
+import { open, reads, tri, waitsFor } from "./facts.js";
 
 /** @typedef {import("./facts.js").States} States */
 /** @typedef {import("./facts.js").Tri} Tri */
@@ -23,7 +23,12 @@ export function urgency(st, classes) {
   for (const u of URGENT) {
     const t = tri(u.when, st, classes);
     if (t === "yes") met.push({ id: u.id, raise: (u.raise || []).filter((id) => st[id] === "present") });
-    else if (t === "maybe") pending.push({ id: u.id, waits: waitsFor(u.when, st, classes, IDS) });
+    else if (t === "maybe") {
+      // what to ask: each finding whose answer alone settles it; for a rule of either-or parts, where none does, the open
+      // findings it reads
+      const waits = waitsFor(u.when, st, classes, IDS);
+      pending.push({ id: u.id, waits: waits.length ? waits : reads(u.when, st, classes).filter((id) => open(st, id)) });
+    }
   }
   return { met, pending };
 }

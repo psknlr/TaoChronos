@@ -1799,6 +1799,7 @@ export default {
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Revue de la littérature : d'une question de recherche à une revue fondée sur les preuves",
   "科研综述": "Revue de la littérature",
   // TaoClin · 临床决策支持 (web/js/view/clinic.js, web/js/clinic: its tables, messages and demo notes)
+  "BMI（kg/m²）": "IMC (kg/m²)",
   "有": "Présent",
   "无": "Absent",
   "记录矛盾": "Contradictoire",
@@ -2102,7 +2103,7 @@ export default {
   "计划中": "Dans le plan",
   "计划中没有": "Absent du plan",
   "为何考虑": "Pourquoi l'envisager",
-  "依据此患者的": "Éléments à l'appui chez ce patient",
+  "此患者的依据": "Éléments à l'appui chez ce patient",
   "不利的发现": "Éléments contraires",
   "缺少的事实": "Faits manquants",
   "风险": "Risque",
@@ -2496,4 +2497,7 @@ export default {
   "患者想加用；含量未核对": "La patiente veut l'ajouter ; dosage non vérifié",
   "药膳": "Plat médicinal",
   "外用 NSAID，4周后复诊": "AINS topique, revoir dans 4 semaines",
+  "此患者不符合该项目的适用条件，由医师决定": "Ce patient ne remplit pas les conditions de cet élément, à décider par le médecin",
+  "备选组合过多（{0} 种）：已把所有备选放在一起核对，结果可能偏严。": "Trop de combinaisons d'alternatives ({0}) : toutes ont été vérifiées ensemble, le résultat peut donc être plus strict que nécessaire.",
+  "此病例无法显示（记录不完整或已损坏）；可以删除它。": "Ce cas ne peut pas être affiché (dossier incomplet ou endommagé) ; vous pouvez le supprimer.",
 };

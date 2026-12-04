@@ -5,6 +5,7 @@
 // an identifier is refused (privacy.js).  Without IndexedDB (some private windows) the encounters live in the page.
 
 import { assertDeidentified } from "./privacy.js";
+import { validate } from "./record.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -54,7 +55,8 @@ function tx(db, mode, fn) {
 export async function listEncounters() {
   const db = await open();
   const all = db ? /** @type {Encounter[]} */ (await tx(db, "readonly", (s) => s.getAll()).catch(() => [])) : [...inPage.values()];
-  return all.sort((a, b) => b.updated - a.updated);
+  // a record the page cannot read whole is left out rather than failing the page (record.js, validate)
+  return all.filter((r) => !validate(r).length).sort((a, b) => b.updated - a.updated);
 }
 
 /** @param {string} id @returns {Promise<Encounter | null>} */

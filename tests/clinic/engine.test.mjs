@@ -14,10 +14,10 @@ import zlib from "node:zlib";
 import * as K from "../../web/js/clinic/knowledge.js";
 import { benefit, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
-import { LAPSES, shownItems, support, validateCandidate } from "../../web/js/clinic/engine.js";
+import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
 import { addFollowUp, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, setFinding, setMeasure, snapshot, stage, statesOf, validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
-import { medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
+import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
 import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
 import { message } from "../../web/js/clinic/labels.js";
@@ -145,8 +145,10 @@ test("urgent findings come first: the routine plan, the reminder and the cases w
   setFinding(w, "swelling", "present", T0 + 4 * MIN);
   const s = support(w, { now: T0 + 5 * MIN });
   assert.deepEqual(s.urgent.met.map((u) => u.id), ["septic"]);
-  assert.ok(s.candidates.every((c) => c.tier === "suppressed"));
-  assert.ok(s.candidates.every((c) => c.reasons[0]?.zh === "急症优先：常规方案暂停"));
+  // paused, all but what the urgent finding itself contraindicates: an injection into a joint that may be infected
+  assert.deepEqual(s.candidates.filter((c) => c.tier !== "suppressed").map((c) => [c.id, c.tier]), [["ia_steroid", "prohibited"]]);
+  assert.ok(s.candidates.every((c) => c.reasons.some((r) => r.zh === "急症优先：常规方案暂停")));
+  assert.deepEqual(s.candidates.find((c) => c.id === "ia_steroid").reasons[0], { zh: "禁忌：{0}", args: ["f:hot_joint"] });
   assert.equal(s.prompt.pick, null);
   assert.equal(s.prompt.why, "urgent");
   assert.equal(s.cases, null);
@@ -314,7 +316,10 @@ test("the decision, the follow-up and the next visit: what changed from the init
   assert.equal(next.visit, 2);
   assert.ok(next.plan.done.includes("walking_aid"));
   assert.equal(next.findings.walk_difficulty.known, T0 + 2 * MIN); // carried with the time it was known
-  assert.ok(next.meds.every((m) => m.status === "current" && !m.alt));
+  // the medicines current then, still current; the one proposed (the cold remedy), still proposed with its alternatives:
+  // nobody has said it was started
+  assert.deepEqual(next.meds.map((m) => [m.id, m.status, m.alt]), w.meds.filter((m) => m.status !== "stopped").map((m) => [m.id, m.status, m.alt]));
+  assert.ok(next.meds.some((m) => m.status === "proposed"));
   setFinding(next, "walk_difficulty", "present", T0 + 32 * DAY);
   assert.notEqual(support(next, { now: T0 + 32 * DAY }).prompt.pick?.id, "walking_aid");
   assert.deepEqual(validate(next), []);
@@ -358,6 +363,129 @@ test("the record exported and read back under a new id, its source recorded; the
   assert.ok(md.includes("临床决策支持，不是处方") && md.includes("本病例为合成示例。"));
   assert.ok(md.includes("评估助行器（如手杖） — B 0.788, G 0.54, D 0.8, R 0.519, T 0.701"));
   assert.ok(md.includes(K.NOT_CHECKED));
+});
+
+test("an item of the plan is always checked, whatever was done before; nothing contraindicated, or held without a handoff, is signed", () => {
+  // done at an earlier visit and planned again, now with a fever: contraindicated, not dropped from the list
+  const again = patient();
+  again.plan.done = ["ia_steroid"];
+  again.plan.actions.push("ia_steroid");
+  setFinding(again, "fever", "present", T0);
+  let s = support(again, { now: T0 });
+  assert.equal(tierOf(s, "ia_steroid"), "prohibited");
+  assert.deepEqual(s.candidates.find((c) => c.id === "ia_steroid").reasons[0], { zh: "禁忌：{0}", args: ["f:fever"] });
+  // not eligible (no clinical diagnosis of osteoarthritis), and two causes each enough: in the plan, both named
+  const young = newEncounter({ id: "cl_test00002", now: T0, synthetic: true, patient: "T2" });
+  setMeasure(young, "age", 40, T0);
+  setMeasure(young, "sex", "female", T0);
+  setFinding(young, "allergy_nsaid", "present", T0);
+  setFinding(young, "pregnancy", "present", T0);
+  young.plan.actions = ["oral_nsaid", "topical_nsaid"];
+  s = support(young, { now: T0 });
+  const oral = s.candidates.find((c) => c.id === "oral_nsaid");
+  assert.equal(oral.tier, "prohibited");
+  assert.deepEqual([...oral.reasons[0].args].sort(), ["f:allergy_nsaid", "f:pregnancy"]);
+  assert.ok(!message(oral.reasons[0].zh, oral.reasons[0].args).includes("{0}"));
+  assert.equal(tierOf(s, "topical_nsaid"), "prohibited");
+  // in the plan though the pathway's conditions for it are not met: optional, the physician's to decide
+  const lean = patient(); // BMI 22
+  lean.plan.actions.push("weight");
+  s = support(lean, { now: T0 });
+  assert.equal(tierOf(s, "weight"), "optional");
+  assert.ok(s.candidates.find((c) => c.id === "weight").reasons.some((r) => r.zh === "此患者不符合该项目的适用条件，由医师决定"));
+  // signing: refused with a contraindicated item in the final plan, the record left unsigned
+  freeze(young, T0 + MIN);
+  const bad = { final: ["oral_nsaid"], verdicts: {}, role: "physician", reviewOn: "", handoff: "药师——核对" };
+  assert.deepEqual(signProblems(young, bad, T0 + 2 * MIN), [{ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: ["a:oral_nsaid"] }]);
+  assert.throws(() => sign(young, bad, T0 + 2 * MIN), /not signed/);
+  assert.equal(young.decision, null);
+  // an item on hold (an oral NSAID, its kidneys and stomach unknown): signed only with a handoff
+  const held = patient();
+  held.plan.actions.push("oral_nsaid");
+  freeze(held, T0 + MIN);
+  const d = { final: [...held.plan.actions], verdicts: {}, role: "physician", reviewOn: "", handoff: "" };
+  assert.deepEqual(signProblems(held, d, T0 + 2 * MIN).map((p) => p.args), [["a:oral_nsaid"]]);
+  assert.throws(() => sign(held, d, T0 + 2 * MIN));
+  sign(held, { ...d, handoff: "医师——下次询问肾功能与胃病史" }, T0 + 2 * MIN);
+  assert.deepEqual(held.decision.final, d.final);
+  // an urgent finding: a handoff, whatever the plan
+  const urgent = walkthrough();
+  setFinding(urgent, "hot_joint", "present", T0 + 3 * MIN);
+  setFinding(urgent, "swelling", "present", T0 + 3 * MIN);
+  assert.deepEqual(signProblems(urgent, { final: [], handoff: "" }, T0 + 4 * MIN).map((p) => p.zh), ["急症：须填写交接"]);
+  // a rule of either-or parts not yet ruled out asks the findings it reads (septic arthritis, a tumour)
+  const fresh = support(newEncounter({ id: "cl_test00003", now: T0, synthetic: true, patient: "T3" }), { now: T0 });
+  assert.ok(fresh.urgent.pending.length >= 2);
+  for (const u of fresh.urgent.pending) assert.ok(u.waits.length > 0, u.id);
+});
+
+test("the medicines: every combination of the alternatives, one entry's repeated ingredient, the allergy before a topical NSAID", () => {
+  // four groups of two: sixteen combinations, each checked — the second member of the first group too
+  const groups = [med("diclofenac_gel", "a1", { alt: "A" }), med("ibuprofen", "a2", { alt: "A" }), med("paracetamol", "b1", { alt: "B" }),
+    med("tramadol", "b2", { alt: "B" }), med("omeprazole", "c1", { alt: "C" }), med("glucosamine", "c2", { alt: "C" }),
+    med("valsartan", "d1", { alt: "D" }), med("benazepril", "d2", { alt: "D" })];
+  let r = reviewMeds(groups, { allergy_nsaid: "present" });
+  assert.equal(r.scenarios, 16);
+  assert.equal(r.together, 0);
+  for (const id of ["a1", "a2"]) assert.ok(r.problems.some((p) => p.id === "nsaid_allergy" && p.meds.includes(id)), id);
+  // past the bound, everything together: stricter, never laxer, and said
+  const many = Array.from({ length: 9 }, (_, i) => [med("paracetamol", `p${i}a`, { alt: `G${i}` }), med("glucosamine", `p${i}b`, { alt: `G${i}` })]).flat();
+  r = reviewMeds(many, {});
+  assert.ok(2 ** 9 > MAX_SCENARIOS);
+  assert.equal(r.together, 2 ** 9);
+  assert.equal(r.scenarios, 1);
+  assert.ok(r.problems.some((p) => p.id === "possible_duplicate"));
+  // one entry listing an ingredient twice: its amounts summed, and it no duplicate of itself
+  r = reviewMeds([med("custom", "x", { name: "自配", source: "self", items: [{ ingredient: "paracetamol", mg: 500 }, { ingredient: "paracetamol", mg: 3800 }] })], {});
+  assert.deepEqual(r.problems.find((p) => p.id === "over_max")?.args, ["i:paracetamol", "n:4300", "n:4000"]);
+  assert.equal(r.problems.some((p) => p.id === "duplicate" || p.id === "possible_duplicate"), false);
+  // an NSAID proposed for the skin while the allergy is not known: held until it is
+  for (const state of [null, "unknown", "conflicting"]) {
+    r = reviewMeds([med("diclofenac_gel", "g")], state ? { allergy_nsaid: state } : {});
+    assert.deepEqual(r.problems.find((p) => p.id === "prerequisites")?.args, ["f:allergy_nsaid"], String(state));
+  }
+  assert.equal(reviewMeds([med("diclofenac_gel", "g")], { allergy_nsaid: "absent" }).problems.some((p) => p.id === "prerequisites"), false);
+});
+
+test("nothing identifying anywhere in a record: every string and key of it, and an import refused whole when it is not sound", () => {
+  // the patterns, both ways: full-width, spaced, bracketed, labelled without a colon — and ordinary clinical text
+  for (const t of ["(010) 62751234", "010 6275 1234", "01062751234", "Tel 021 6404 1990", "021－64041990", "１３８００１３８０００", "110101 19900307 123X",
+    "姓名 张三", "患者姓名为张三", "病历号为A123456", "住院号是 20261204", "Surname: Li", "0912-345-678", "A123456789", "病歷號：A20261204"]) {
+    assert.ok(identifiers(t).length, t);
+  }
+  for (const t of ["Medical record reviewed: no prior NSAID use", "medical record shows OA", "Brand name: Voltaren gel", "Product name: Y", "接种 mRNA-1273 疫苗",
+    "患者姓名不详", "请勿填写姓名、身份证号", "2026-10-04 09:30", "布洛芬 400 mg tid", "eGFR 58 mL/min/1.73m²", "taoclin-knee/2026-12-04"]) {
+    assert.deepEqual(identifiers(t), [], t);
+  }
+  // anywhere in the record: an audit entry, as an old pseudonym change once wrote; a key
+  const w = walkthrough();
+  assert.deepEqual(recordIdentifiers(w), []);
+  w.audit.push({ at: T0, what: "patient", detail: "DEMO-62 → 13800138000" });
+  assert.deepEqual(recordIdentifiers(w).map((x) => x.kinds), [["mobile"]]);
+  assert.throws(() => encounterJSON(w, T0), /identifiers/);
+  // an import: refused for an identifier anywhere, a name as the patient, or a record the page cannot read whole
+  const good = JSON.parse(encounterJSON(walkthrough(), T0));
+  const hostile = [
+    (x) => { x.encounter.patient = "张三"; },
+    (x) => { x.encounter.episode = "a@b.cn"; },
+    (x) => { x.encounter.plan.snapshot.findings.fever = { state: "absent", at: "", known: T0, note: "住院号：A20261204" }; },
+    (x) => { x.encounter.decision = { verdicts: { "13900139000": { verdict: "accept", reason: "" } } }; },
+    (x) => { delete x.encounter.plan.done; },
+    (x) => { x.encounter.plan.snapshot = null; },
+    (x) => { x.encounter.meds[0].items = "paracetamol"; },
+    (x) => { x.encounter.followups = [{ at: T0 }]; },
+  ];
+  hostile.forEach((f, i) => {
+    const x = structuredClone(good);
+    f(x);
+    assert.equal(readEncounter(JSON.stringify(x), "cl_imported01", T0).rec, null, String(i));
+  });
+  // the file's own version word is checked before the audit repeats it
+  const odd = structuredClone(good);
+  odd.knowledge = "电话13900139000";
+  const got = readEncounter(JSON.stringify(odd), "cl_imported02", T0).rec;
+  assert.ok(got && got.audit.at(-1).detail.endsWith("(?)"));
+  assert.deepEqual(recordIdentifiers(got), []);
 });
 
 test("every quotation is the corpus's own text, in the passage it cites", () => {

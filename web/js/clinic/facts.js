@@ -61,3 +61,18 @@ export function waitsFor(rule, st, classes, ids) {
   }
   return out;
 }
+
+/**
+ * The findings a rule reads, as far as it reads them strictly and loosely: what to ask when no single answer settles it
+ * (a rule of either-or parts), and what to name when several findings each make it hold.
+ * @param {(f: Facts) => boolean} rule @param {States} st @param {Set<string>} classes
+ */
+export function reads(rule, st, classes) {
+  /** @type {Set<string>} */
+  const seen = new Set();
+  for (const mode of /** @type {("strict" | "loose")[]} */ (["strict", "loose"])) {
+    const f = makeFacts(st, classes, mode);
+    rule({ ...f, is: (id) => { seen.add(id); return f.is(id); }, no: (id) => { seen.add(id); return f.no(id); } });
+  }
+  return [...seen];
+}

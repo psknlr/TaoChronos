@@ -34,9 +34,10 @@ export function readEncounter(text, id, now) {
   if (problems.length) return { rec: null, problems };
   try { assertDeidentified(rec); } catch { return { rec: null, problems: ["identifiers"] }; }
   const was = rec.id;
+  const version = typeof data.knowledge === "string" && /^[A-Za-z0-9._/-]{1,60}$/.test(data.knowledge) ? data.knowledge : "?"; // the file's word, checked
   rec.id = id;
   rec.updated = now;
-  rec.audit.push({ at: now, what: "imported", detail: `${was} (${data.knowledge || "?"})` });
+  rec.audit.push({ at: now, what: "imported", detail: `${was} (${version})` });
   return { rec, problems: [] };
 }
 

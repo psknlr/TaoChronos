@@ -21,7 +21,10 @@ import { open } from "./facts.js";
  * @typedef {{ id: string, sev: Severity, zh: string, args: string[], meds: string[], src: Ref[], when: string[] }} Problem
  */
 /** @typedef {{ ingredient: string, route: string, total: number | null, meds: string[] }} Sum */
-/** @typedef {{ problems: Problem[], sums: Sum[], held: string[], nsaidInUse: boolean, checked: string[], notChecked: string, scenarios: number }} Review */
+/**
+ * @typedef {{ problems: Problem[], sums: Sum[], held: string[], nsaidInUse: boolean, checked: string[], notChecked: string, scenarios: number,
+ *   together: number }} Review  `together`: the combinations there would have been, when there were too many to check apart (else 0)
+ */
 
 const ORDER = { block: 0, hold: 1, caution: 2, info: 3 };
 const ACTIVE = new Set(["current", "proposed"]);
@@ -62,10 +65,13 @@ export function foodHerbs() {
     .filter(([, f]) => f.herb).map(([key, f]) => ({ key, zh: f.zh, listed: f.homology }));
 }
 
+/** Beyond this many combinations of alternatives, they are checked all together instead (stricter, never laxer). */
+export const MAX_SCENARIOS = 256;
+
 /**
- * The combinations to check: the entries current or proposed, with one member of each alternative group at a time (at
- * most 8 combinations).
- * @param {Med[]} meds @returns {{ meds: Med[], when: string[] }[]}
+ * The combinations to check: the entries current or proposed, with one member of each alternative group at a time —
+ * every combination, or, past MAX_SCENARIOS of them, every entry together (`together`: how many there would have been).
+ * @param {Med[]} meds @returns {{ list: { meds: Med[], when: string[] }[], together: number }}
  */
 function scenarios(meds) {
   const active = meds.filter((m) => ACTIVE.has(m.status));
@@ -73,15 +79,17 @@ function scenarios(meds) {
   /** @type {Map<string, Med[]>} */
   const groups = new Map();
   for (const m of active) if (m.alt) groups.set(m.alt, [...(groups.get(m.alt) || []), m]);
+  const count = [...groups.values()].reduce((n, g) => n * g.length, 1);
+  if (count > MAX_SCENARIOS) return { list: [{ meds: active, when: [] }], together: count };
   /** @type {{ meds: Med[], when: string[] }[]} */
   let out = [{ meds: fixed, when: [] }];
   for (const [, members] of [...groups.entries()].sort()) {
     /** @type {{ meds: Med[], when: string[] }[]} */
     const next = [];
     for (const s of out) for (const m of members) next.push({ meds: [...s.meds, m], when: [...s.when, m.id] });
-    out = next.slice(0, 8);
+    out = next;
   }
-  return out;
+  return { list: out, together: 0 };
 }
 
 /**
@@ -93,7 +101,7 @@ export function reviewMeds(meds, st) {
   const found = new Map();
   /** @type {Map<string, Sum>} */
   const sums = new Map();
-  const all = scenarios(meds);
+  const { list: all, together } = scenarios(meds);
   all.forEach((sc, i) => {
     /** @type {Map<string, Sum>} */
     const here = new Map();
@@ -119,7 +127,7 @@ export function reviewMeds(meds, st) {
   const proposed = new Set(meds.filter((m) => m.status === "proposed").map((m) => m.id));
   const held = [...new Set(problems.filter((p) => p.sev === "block" || p.sev === "hold").flatMap((p) => p.meds.filter((id) => proposed.has(id))))];
   const nsaidInUse = meds.some((m) => m.status === "current" && classesOfMed(m).has("nsaid"));
-  return { problems, sums: [...sums.values()], held, nsaidInUse, checked: CHECKED, notChecked: NOT_CHECKED, scenarios: all.length };
+  return { problems, sums: [...sums.values()], held, nsaidInUse, checked: CHECKED, notChecked: NOT_CHECKED, scenarios: all.length, together };
 }
 
 /** @param {Med[]} meds @param {Record<string, State>} st @param {Map<string, Sum>} sums @returns {Omit<Problem, "when">[]} */
@@ -133,13 +141,17 @@ function check(meds, st, sums) {
   // the same ingredient in more than one entry: summed only where the route agrees and every amount is known
   /** @type {Map<string, Med[]>} */
   const byIngredient = new Map();
-  for (const m of meds) for (const d of m.items) byIngredient.set(d.ingredient, [...(byIngredient.get(d.ingredient) || []), m]);
+  for (const m of meds) for (const d of m.items) {
+    const had = byIngredient.get(d.ingredient) || [];
+    if (!had.includes(m)) byIngredient.set(d.ingredient, [...had, m]);
+  }
   for (const [ing, ms] of byIngredient) {
     /** @type {Map<string, Med[]>} */
     const routes = new Map();
     for (const m of ms) routes.set(m.route, [...(routes.get(m.route) || []), m]);
     for (const [route, rm] of routes) {
-      const amounts = rm.map((m) => m.items.find((d) => d.ingredient === ing)?.mg ?? null);
+      // an entry's amount of it: every item of it in the entry together, unknown if any is
+      const amounts = rm.map((m) => m.items.filter((d) => d.ingredient === ing).reduce((/** @type {number | null} */ s, d) => (s === null || d.mg === null ? null : s + d.mg), 0));
       const known = amounts.every((a) => a !== null);
       const total = known ? amounts.reduce((s, a) => s + /** @type {number} */ (a), 0) : null;
       sums.set(`${ing}|${route}`, { ingredient: ing, route, total, meds: rm.map((m) => m.id) });
@@ -202,12 +214,17 @@ function check(meds, st, sums) {
     }
   }
 
-  // a proposed medicine: what must be known first
+  // a proposed medicine: what must be known first — for an NSAID taken by mouth, the kidneys, the stomach, an allergy and
+  // a pregnancy that may be; for one on the skin, the allergy
   const proposedNsaids = systemic.filter((m) => m.status === "proposed" && classesOfMed(m).has("nsaid"));
   if (proposedNsaids.length) {
     const missing = ["ckd", "gi_bleed_history", "allergy_nsaid"].filter((id) => open(st, id));
     if (st.female === "present" && st.age_45 === "absent" && open(st, "pregnancy")) missing.push("pregnancy");
     if (missing.length) out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: missing.map((id) => `f:${id}`), meds: proposedNsaids.map((m) => m.id), src: [["ng226", "1.4.4"]] });
+  }
+  const proposedTopical = meds.filter((m) => m.route !== "oral" && m.status === "proposed" && classesOfMed(m).has("nsaid"));
+  if (proposedTopical.length && open(st, "allergy_nsaid")) {
+    out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: ["f:allergy_nsaid"], meds: proposedTopical.map((m) => m.id), src: [["ng226", "1.4.4"]] });
   }
   const proposed = meds.filter((m) => m.status === "proposed");
   if (proposed.length && st.meds_reconciled !== "present") {

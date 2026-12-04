@@ -72,8 +72,9 @@ def test_nothing_of_a_case_leaves_the_page():
             ok = spec in ALLOWED or (path.parent == CLINIC and spec.startswith("./")) or (path == VIEW and spec.startswith("../clinic/"))
             assert ok, f"{path.relative_to(ROOT)} imports {spec}"
     # the clinic is reached from the page's shell and its own view only: no sync, memory, relay or other module names it
+    # (the dictionaries hold its words, "TaoClin" among them, and import nothing)
     for path in (ROOT / "web" / "js").rglob("*.js"):
-        if path.parent == CLINIC or path in (VIEW, APP):
+        if path.parent == CLINIC or path in (VIEW, APP) or re.fullmatch(r"i18n-[A-Za-z-]+\.js", path.name):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         assert "clinic/" not in text and "taoclin" not in text.lower(), path.relative_to(ROOT)

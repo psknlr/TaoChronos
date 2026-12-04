@@ -1800,6 +1800,7 @@ export default {
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Ulasan saintifik: daripada persoalan kajian kepada ulasan yang disokong bukti",
   "科研综述": "Ulasan saintifik",
   // TaoClin · 临床决策支持 (web/js/view/clinic.js, web/js/clinic: its tables, messages and demo notes)
+  "BMI（kg/m²）": "BMI (kg/m²)",
   "有": "Ada",
   "无": "Tiada",
   "记录矛盾": "Bercanggah",
@@ -2103,7 +2104,7 @@ export default {
   "计划中": "Dalam pelan",
   "计划中没有": "Tiada dalam pelan",
   "为何考虑": "Sebab dipertimbangkan",
-  "依据此患者的": "Berdasarkan dapatan pesakit ini",
+  "此患者的依据": "Berdasarkan dapatan pesakit ini",
   "不利的发现": "Dapatan yang menentang",
   "缺少的事实": "Fakta yang kurang",
   "风险": "Risiko",
@@ -2497,4 +2498,7 @@ export default {
   "患者想加用；含量未核对": "Pesakit mahu menambahnya; kekuatan belum disemak",
   "药膳": "Hidangan ubatan",
   "外用 NSAID，4周后复诊": "NSAID topikal, lawatan semula selepas 4 minggu",
+  "此患者不符合该项目的适用条件，由医师决定": "Pesakit ini tidak memenuhi syarat untuk item ini, untuk diputuskan oleh doktor",
+  "备选组合过多（{0} 种）：已把所有备选放在一起核对，结果可能偏严。": "Terlalu banyak gabungan alternatif ({0}): semuanya disemak bersama, jadi keputusan mungkin lebih ketat daripada yang perlu.",
+  "此病例无法显示（记录不完整或已损坏）；可以删除它。": "Kes ini tidak dapat dipaparkan (rekodnya tidak lengkap atau rosak); anda boleh memadamnya.",
 };

@@ -40,8 +40,9 @@ a deployment uses the sources its own institution approves.  Use it with synthet
 2. **初始计划 — the initial plan.**  The clinician ticks their plan from the pathway (core, optional, tests and checks,
    and the items the pathway does not recommend, if the plan has them) and freezes it.  Freezing keeps a snapshot of
    exactly what was known at that moment; later changes go to the audit log and never into the snapshot.  Until then no
-   suggestion is shown — the urgent rules excepted, which alert at once.  **Silent mode** computes and records the
-   suggestions without showing them: the control arm of an evaluation.
+   suggestion is shown — the urgent rules excepted, which alert at once; the medicines' review too waits for the
+   freeze.  **Silent mode** computes and records the suggestions without showing them (at the freeze and again at the
+   signing): the control arm of an evaluation.
 3. **决策支持 — decision support**, the four questions of the design:
    * **What needs attention now?**  Urgent findings first (septic arthritis, fracture after injury, deep vein
      thrombosis, a tumour), each with what to do; while one is met the routine plan, the reminder and the cases wait.
@@ -62,24 +63,31 @@ a deployment uses the sources its own institution approves.  Use it with synthet
      stomach, heart, allergy and pregnancy, warfarin with 丹参, 当归, 枸杞子 and ginkgo, 甘草 with diuretics, steroids and
      high blood pressure, the Eighteen Incompatibilities (十八反), toxic medicines and aconite, banned substances, food
      that is also in the formula; what was not checked is said.  Problems that block or hold name who must resolve them.
+   Every combination of the alternatives is checked apart; beyond 256 of them, all of them together (stricter, never
+   laxer), and the panel says so.  An entry that lists an ingredient twice counts both amounts.
    Every action of the pathway is listed in its tier — **required, optional, on hold, contraindicated** (or paused while
    something urgent is met) — with its reasons, its evidence, the facts against it and the facts it lacks.
 4. **决策 — the decision.**  The plan's items kept or removed; each item shown accepted or rejected, with a reason
    (patient does not want it, not applicable, already done, later, disagree with the evidence, other); the signer's role
    (never a name), the review date and the handoff (required while something urgent is met).  A contraindicated item
-   cannot be accepted here; an item on hold needs a handoff.  Amending a decision replaces it, both in the log.
+   cannot be accepted here: a decision whose final plan holds one is not signed, nor one with an item on hold or an urgent
+   finding and no handoff (`engine.js`, `sign`, checks the final plan as a plan).  Amending a decision replaces it, both
+   in the log.
 5. **随访 — follow-up.**  Outcome against what was agreed — walking distance, pain, what was actually used and tolerated;
-   what is marked done is not suggested again, and the next visit carries the facts and current medicines over with the
-   times they were known.
+   what is marked done is not suggested again, and the next visit carries the facts and the medicines over with the
+   times they were known — one proposed stays proposed, with its alternatives, until someone confirms it was started.
 
 ## How an item is placed and ranked (`engine.js`, `rank.js`)
 
 1. **Urgent rules** run first and alone (`assess.js`).
 2. **Tiers.**  An action is *paused* while something urgent is met; *on hold* while a fact it needs is unknown, a rule
    has lapsed, a caution needs the physician's weighing, it may only go with another action the plan lacks, an NSAID is
-   already in use, or the medication review has a blocking problem; *contraindicated* when a contraindication holds;
-   otherwise *required* or *optional*.  A check (hip examination, urate, reconciliation, reconsidering the diagnosis)
-   is listed only once it is indicated.
+   already in use, or the medication review has a blocking problem; *contraindicated* when a contraindication holds —
+   which outranks the pause: an injection planned into a joint that may be infected shows contraindicated, with why;
+   otherwise *required* or *optional*.  An item the plan lacks is listed only when it is not done, may be eligible and
+   is triggered (a check — hip examination, urate, reconciliation, reconsidering the diagnosis — once it is indicated);
+   an item of the plan is always checked, done before or not: one whose conditions this patient does not meet is
+   *optional*, the physician's to decide.  Where several findings each make a contraindication hold, each is named.
 3. **B** ranks within a tier, with no probability: `B = clip(0.35E + 0.30F + 0.20P + 0.15A − 0.25U)` — evidence, fit to
    this patient, fit to their goals, acceptability, and the burden of what is still unknown.
 4. **The reminder**: optional, not planned, not done, low risk, triggered by this patient's findings;
@@ -111,10 +119,13 @@ last 12 months with a recorded decision — the first eligible opportunity per p
 * **Only in this browser**: IndexedDB `taoclin-u-<user>` (`taoclin` where nobody signs in), apart from the
   conversations, the memory and the reviews.  No model reads a case; nothing is uploaded, synced, sent to the relay,
   counted by analytics or put in the memory.  Signing out with this browser's copy deleted deletes it.
-* **Identifiers refused** (`privacy.js`): a resident identity number, a mobile or landline number, an e-mail address, a
-  labelled record number or name in any free-text field is not recorded, and an encounter carrying one is neither saved,
-  exported nor imported.  The patient is a pseudonym of letters, digits, - and _.  A name written freely cannot be
-  recognised — the form says so.
+* **Identifiers refused** (`privacy.js`): a resident identity number (the mainland's and Taiwan's), a mobile or landline
+  number (with spaces, hyphens or brackets, in full-width digits too), an e-mail address, a labelled record number or
+  name (after a colon, 为 or 是, or a space) in any free-text field or the pseudonym is not recorded, and an encounter
+  carrying one anywhere — its audit and snapshot included — is neither saved, exported nor imported.  The patient is a
+  pseudonym of letters, digits, - and _; the audit says it changed, not to what.  A name written freely cannot be
+  recognised — the form says so.  An import is refused whole unless every field the page reads is of its type
+  (`record.js`, `validate`); a record the page cannot read is never the page's failure — it can be deleted.
 * **Exports**: the encounter as JSON (with the knowledge version it was decided under), read back by the workspace in
   another browser under a new id, the import in its audit log; and a Markdown summary in the page's language for the
   clinician's notes.

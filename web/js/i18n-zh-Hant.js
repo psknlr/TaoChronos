@@ -1868,6 +1868,7 @@ export default {
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "小道 · 科研綜述：從研究問題到有證據支撐的綜述稿",
   "科研综述": "科研綜述",
   // TaoClin · 临床决策支持 (web/js/view/clinic.js, web/js/clinic: its tables, messages and demo notes)
+  "BMI（kg/m²）": "BMI（kg/m²）",
   "有": "有",
   "无": "無",
   "记录矛盾": "記錄矛盾",
@@ -2171,7 +2172,7 @@ export default {
   "计划中": "計劃中",
   "计划中没有": "計劃中沒有",
   "为何考虑": "為何考慮",
-  "依据此患者的": "依據此患者的",
+  "此患者的依据": "此患者的依據",
   "不利的发现": "不利的發現",
   "缺少的事实": "缺少的事實",
   "风险": "風險",
@@ -2565,6 +2566,9 @@ export default {
   "患者想加用；含量未核对": "患者想加用；含量未核對",
   "药膳": "藥膳",
   "外用 NSAID，4周后复诊": "外用 NSAID，4週後複診",
+  "此患者不符合该项目的适用条件，由医师决定": "此患者不符合該項目的適用條件，由醫師決定",
+  "备选组合过多（{0} 种）：已把所有备选放在一起核对，结果可能偏严。": "備選組合過多（{0} 種）：已把所有備選放在一起核對，結果可能偏嚴。",
+  "此病例无法显示（记录不完整或已损坏）；可以删除它。": "此病例無法顯示（記錄不完整或已損壞）；可以刪除它。",
   // TaoClin's proper nouns, looked up on a Traditional Chinese page only (web/js/clinic/labels.js): physicians, books,
   // formulas, herbs and the foods that are also medicines, where their Traditional form differs
   "薛己（立斋）": "薛己（立齋）",

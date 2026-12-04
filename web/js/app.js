@@ -2635,7 +2635,7 @@ async function main() {
   const rv = REVIEW_ROUTE.exec(location.hash);
   if (rv) await openReviews(rv[1] || null);
   const cl = CLINIC_ROUTE.exec(location.hash);
-  if (cl) await openClinic(cl[1] || null);
+  if (cl) await openClinic(cl[1] || null).catch((err) => console.error("TaoClin", err)); // the rest of the start does not wait on it
   renderAll();
   scrollToBottom(false);
   if (account.state === "in") {

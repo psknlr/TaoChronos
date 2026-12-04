@@ -186,8 +186,9 @@ export function addFollowUp(rec, fu, now) {
 }
 
 /**
- * The next visit of the same patient: the facts and current medicines carried over (with the times they were known),
- * the plan new, and what has been done not suggested again.
+ * The next visit of the same patient: the facts and the medicines carried over (with the times they were known; one
+ * proposed stays proposed until someone confirms it was started), the plan new, and what has been done not suggested
+ * again.
  * @param {Encounter} prev @param {string} id @param {number} now @returns {Encounter}
  */
 export function nextVisit(prev, id, now) {
@@ -197,8 +198,9 @@ export function nextVisit(prev, id, now) {
   rec.age = prev.age; rec.sex = prev.sex; rec.bmi = prev.bmi;
   rec.goals = [...prev.goals]; rec.goalNote = prev.goalNote;
   rec.findings = structuredClone(prev.findings);
-  rec.meds = structuredClone(prev.meds.filter((m) => m.status === "current" || (m.status === "proposed" && prev.decision)))
-    .map((m) => ({ ...m, status: /** @type {"current"} */ ("current"), alt: "" }));
+  // the medicines current then, still current; those proposed, still proposed with their alternatives — nobody has yet
+  // said which were started —; those stopped, not carried
+  rec.meds = structuredClone(prev.meds.filter((m) => m.status === "current" || m.status === "proposed"));
   rec.plan.done = [...new Set([...prev.plan.done, ...prev.completed])];
   rec.settings = structuredClone(prev.settings);
   log(rec, now, "next visit", `${prev.id} → visit ${rec.visit}`);
@@ -212,20 +214,74 @@ export function stage(rec) {
   return frozen(rec) ? "support" : "facts";
 }
 
-/** What is wrong with an encounter read back or imported (empty when it is sound).  @param {any} rec @returns {string[]} */
+const ROUTES = new Set(["oral", "topical"]);
+const MED_STATUS = new Set(["current", "stopped", "proposed"]);
+const MED_SOURCE = new Set(["prescription", "self", "herbal", "food", "supplement"]);
+const OUTCOMES = new Set(["better", "same", "worse", "adverse"]);
+const DENOMINATORS = new Set(["synthetic", "sparse", "incomplete", "local"]);
+
+/**
+ * What is wrong with an encounter read back or imported (empty when it is sound): every field the engine and the page
+ * read, of its type and within its bounds — a snapshot once the plan is frozen, a decision only after —, so a damaged or
+ * hostile file is refused whole rather than failing the page later.
+ * @param {any} rec @returns {string[]}
+ */
 export function validate(rec) {
+  /** @type {string[]} */
   const p = [];
-  if (!rec || typeof rec !== "object") return ["not an object"];
+  const obj = (/** @type {any} */ v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  if (!obj(rec)) return ["not an object"];
+  const str = (/** @type {any} */ v, max = 2000) => typeof v === "string" && v.length <= max;
+  const num = (/** @type {any} */ v) => typeof v === "number" && Number.isFinite(v);
+  const numOrNull = (/** @type {any} */ v) => v === null || num(v);
+  const sex = (/** @type {any} */ v) => v === null || v === "female" || v === "male";
+  const strs = (/** @type {any} */ v, max = 200) => Array.isArray(v) && v.length <= max && v.every((x) => str(x, 200));
   if (rec.schema !== SCHEMA) p.push("schema");
-  if (typeof rec.id !== "string" || !/^cl_[a-z0-9]{6,40}$/.test(rec.id)) p.push("id");
-  for (const k of ["created", "updated"]) if (!Number.isFinite(rec[k])) p.push(k);
-  if (typeof rec.findings !== "object" || !rec.findings) p.push("findings");
-  else for (const [id, f] of Object.entries(rec.findings)) {
-    if (!KNOWN_IDS.has(id)) p.push(`finding ${id}`);
-    else if (!f || !STATES.has(/** @type {any} */ (f).state) || !Number.isFinite(/** @type {any} */ (f).known)) p.push(`finding ${id} shape`);
+  if (!str(rec.id, 43) || !/^cl_[a-z0-9]{6,40}$/.test(rec.id)) p.push("id");
+  for (const k of ["created", "updated"]) if (!num(rec[k])) p.push(k);
+  if (typeof rec.synthetic !== "boolean") p.push("synthetic");
+  if (!str(rec.patient, 24) || !rec.patient || cleanPseudonym(rec.patient) !== rec.patient) p.push("patient");
+  if (!str(rec.episode, 24) || !/^[A-Za-z0-9_-]{1,24}$/.test(rec.episode)) p.push("episode");
+  if (!Number.isInteger(rec.visit) || rec.visit < 1 || rec.visit > 999) p.push("visit");
+  if (!numOrNull(rec.age) || !numOrNull(rec.bmi) || !sex(rec.sex)) p.push("measures");
+  if (!strs(rec.goals, 50) || !str(rec.goalNote, 200)) p.push("goals");
+  const findings = (/** @type {any} */ f, /** @type {string} */ at) => {
+    if (!obj(f)) return void p.push(at);
+    for (const [id, x] of Object.entries(f)) {
+      if (!KNOWN_IDS.has(id)) p.push(`${at} ${id}`);
+      else if (!obj(x) || !STATES.has(x.state) || !num(x.known) || !str(x.at, 40) || !str(x.note, 200)) p.push(`${at} ${id} shape`);
+    }
+  };
+  const meds = (/** @type {any} */ ms, /** @type {string} */ at) => {
+    const item = (/** @type {any} */ d) => obj(d) && str(d.ingredient, 60) && (d.mg === null || (num(d.mg) && d.mg >= 0));
+    const med = (/** @type {any} */ m) => obj(m) && str(m.id, 40) && str(m.product, 60) && str(m.name, 60) && ROUTES.has(m.route) && MED_STATUS.has(m.status)
+      && MED_SOURCE.has(m.source) && str(m.alt, 8) && str(m.note, 200) && num(m.known) && Array.isArray(m.items) && m.items.length <= 50 && m.items.every(item);
+    if (!Array.isArray(ms) || ms.length > 100 || !ms.every(med)) p.push(at);
+  };
+  findings(rec.findings, "finding");
+  meds(rec.meds, "meds");
+  const plan = rec.plan;
+  if (!obj(plan) || !strs(plan.actions, 100) || !strs(plan.done, 100) || !str(plan.note, 600) || !num(plan.frozen) || typeof plan.silent !== "boolean") p.push("plan");
+  else if (plan.frozen) {
+    const sn = plan.snapshot;
+    if (!obj(sn) || !num(sn.cutoff) || !strs(sn.goals, 50) || !numOrNull(sn.age) || !numOrNull(sn.bmi) || !sex(sn.sex)) p.push("snapshot");
+    else { findings(sn.findings, "snapshot finding"); meds(sn.meds, "snapshot meds"); }
+  } else if (plan.snapshot !== null) p.push("snapshot before freeze");
+  if (!Array.isArray(rec.shown) || rec.shown.length > 5000 || !rec.shown.every((/** @type {any} */ x) => obj(x) && num(x.at) && strs(x.items) && str(x.version, 60))) p.push("shown");
+  const d = rec.decision;
+  if (d !== null) {
+    const verdict = (/** @type {any} */ v) => obj(v) && (v.verdict === "accept" || v.verdict === "reject") && str(v.reason, 40);
+    if (!obj(d) || !num(d.at) || !strs(d.final, 100) || !obj(d.verdicts) || !Object.values(d.verdicts).every(verdict) || !str(d.role, 40) || !str(d.reviewOn, 20)
+      || !str(d.handoff, 200) || !str(d.note, 600) || !strs(d.added, 100) || !strs(d.removed, 100)) p.push("decision");
+    else if (!obj(plan) || !plan.frozen) p.push("decision before freeze");
   }
-  if (!Array.isArray(rec.meds)) p.push("meds");
-  if (!rec.plan || !Array.isArray(rec.plan.actions)) p.push("plan");
-  if (!Array.isArray(rec.audit)) p.push("audit");
+  const followup = (/** @type {any} */ f) => obj(f) && num(f.at) && str(f.on, 20) && OUTCOMES.has(f.outcome) && numOrNull(f.walk) && numOrNull(f.pain)
+    && strs(f.used, 100) && strs(f.done, 100) && str(f.note, 200);
+  if (!Array.isArray(rec.followups) || rec.followups.length > 200 || !rec.followups.every(followup)) p.push("followups");
+  if (!strs(rec.completed, 100)) p.push("completed");
+  const st = rec.settings;
+  if (!obj(st) || typeof st.rarity !== "boolean" || !DENOMINATORS.has(st.denominator) || !strs(st.prefer, 50) || typeof st.preferOn !== "boolean") p.push("settings");
+  if (!Array.isArray(rec.audit) || rec.audit.length > 20000 || !rec.audit.every((/** @type {any} */ a) => obj(a) && num(a.at) && str(a.what, 60) && str(a.detail, 300))) p.push("audit");
+  if (!str(rec.knowledge, 60)) p.push("knowledge");
   return p;
 }

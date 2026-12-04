@@ -115,6 +115,49 @@ test("the clinic in Chromium: the walkthrough end to end, kept in this browser, 
   }
 });
 
+test("silent mode records what it does not show; the medicines' review waits for the freeze; a pseudonym that is a number is refused", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors } = await page(browser, base);
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.click('[data-k="demo"]');
+    await p.waitForSelector(".clinic-enc");
+    // before the plan is frozen, the medicines carry no mark of their review (the cold remedy would be held)
+    assert.equal(await p.$(".clinic-meds .tag.held, .clinic-meds tr.sev-hold, .clinic-meds tr.sev-block, .clinic-meds tr.held"), null);
+    // a mobile number as the pseudonym: refused, and written nowhere
+    await p.fill('[data-k="patient"]', "13800138000");
+    await p.locator('[data-k="patient"]').blur();
+    await p.waitForTimeout(300);
+    assert.equal(await p.inputValue('[data-k="patient"]'), "DEMO-62");
+    // silent mode: frozen, the support computed and recorded, nothing of it shown
+    await p.click('[data-k="tab:plan"]');
+    await p.click('[data-k="silent"]');
+    await p.click('[data-k="freeze"]');
+    await p.waitForSelector(".clinic-decision");
+    assert.equal(await p.$(".p-missed"), null);
+    await p.click('[data-k="tab:facts"]');
+    assert.equal(await p.$(".clinic-meds .tag.held, .clinic-meds tr.held"), null);
+    await p.waitForTimeout(300);
+    const [rec] = await p.evaluate(() => new Promise((resolve) => {
+      const req = indexedDB.open("taoclin", 1);
+      req.onsuccess = () => {
+        const all = req.result.transaction("encounters").objectStore("encounters").getAll();
+        all.onsuccess = () => resolve(all.result);
+      };
+    }));
+    assert.equal(rec.patient, "DEMO-62");
+    assert.ok(rec.shown.length >= 1 && rec.shown.every((x) => x.items.length && x.items.every((i) => i.startsWith("silent:"))), JSON.stringify(rec.shown));
+    assert.ok(rec.shown[0].items.some((i) => i.startsWith("silent:pending:")));
+    assert.ok(!JSON.stringify(rec).includes("13800138000"));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("the clinic in English: the workspace's own words translated, the proper nouns romanised", { skip: !chromium && "Playwright is not installed" }, async () => {
   const { server, base } = await serve();
   const browser = await chromium.launch({ executablePath });

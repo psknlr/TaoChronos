@@ -117,6 +117,15 @@ records existed anywhere.
   telephone number refused and not stored, every request a GET for the page's own files; the workspace in English.
 * `tests/test_clinic.py`: the above, and that the clinic's modules reach no network and nothing outside the page names
   them.
+* An adversarial review of the engine before merging found fifteen defects, each reproduced, fixed and now a test: a
+  planned item's contraindication unchecked once it was done, ineligible or paused by an urgent finding; a decision
+  signable with a contraindicated item, or a held one without a handoff; alternatives past eight combinations not
+  checked; identifiers through the pseudonym, the audit and an import's other fields, and formats the patterns missed
+  or misread (full-width, spaced, bracketed, unlabelled by a colon; "medical record reviewed", "brand name:"); a
+  malformed import that failed the page; proposed medicines carried to the next visit as current; silent mode that
+  recorded nothing; an urgent rule of either-or parts that asked nothing; a topical NSAID not held on an unknown allergy;
+  an ingredient listed twice in one entry; a contraindication with two causes that named neither; an amendment that
+  followed the clinician to another encounter.
 
 ## Not done here
 

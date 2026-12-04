@@ -1796,6 +1796,7 @@ export default {
   "小道 · 科研综述：从研究问题到有证据支撑的综述稿": "Taot · Übersichtsarbeit: von der Forschungsfrage zur evidenzgestützten Übersichtsarbeit",
   "科研综述": "Übersichtsarbeit",
   // TaoClin · 临床决策支持 (web/js/view/clinic.js, web/js/clinic: its tables, messages and demo notes)
+  "BMI（kg/m²）": "BMI (kg/m²)",
   "有": "Vorhanden",
   "无": "Nicht vorhanden",
   "记录矛盾": "Widersprüchlich",
@@ -2099,7 +2100,7 @@ export default {
   "计划中": "Im Plan",
   "计划中没有": "Nicht im Plan",
   "为何考虑": "Warum erwägen",
-  "依据此患者的": "Bei diesem Patienten gestützt auf",
+  "此患者的依据": "Grundlage bei diesem Patienten",
   "不利的发现": "Befunde dagegen",
   "缺少的事实": "Fehlende Angaben",
   "风险": "Risiko",
@@ -2493,4 +2494,7 @@ export default {
   "患者想加用；含量未核对": "Patientin möchte es zusätzlich nehmen; Gehalt nicht geprüft",
   "药膳": "Heilgericht",
   "外用 NSAID，4周后复诊": "Topisches NSAR, Wiedervorstellung in 4 Wochen",
+  "此患者不符合该项目的适用条件，由医师决定": "Dieser Patient erfüllt die Voraussetzungen für diesen Punkt nicht, ärztlich zu entscheiden",
+  "备选组合过多（{0} 种）：已把所有备选放在一起核对，结果可能偏严。": "Zu viele Kombinationen der Alternativen ({0}): alle zusammen geprüft, das Ergebnis kann daher strenger als nötig sein.",
+  "此病例无法显示（记录不完整或已损坏）；可以删除它。": "Dieser Fall kann nicht angezeigt werden (Datensatz unvollständig oder beschädigt); Sie können ihn löschen.",
 };
