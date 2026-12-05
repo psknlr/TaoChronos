@@ -127,7 +127,7 @@ DEFAULT_MODEL_UNTIL = "2026-11-10T00:00:00+08:00"
 SPONSOR = "on"
 SPONSOR_PER_DAY = "5"
 SPONSOR_KEEP = "1000"
-ALLOWED_ORIGINS = "https://chat.impf.ai,https://psknlr.github.io"
+ALLOWED_ORIGINS = "https://chat.impf.ai,https://psknlr.github.io,https://zixi.impf.ai"
 # sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): required — a chat, a record,
 # feedback and a sponsorship need a signed-in person's pass (X-Tao-Account, which the site gives its signed-in reader),
 # checked with the console's public key, and the limits above are per person; off — as before, per address.  Required

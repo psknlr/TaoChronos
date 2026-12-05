@@ -300,7 +300,7 @@ test("preflight: allowed origins only", async () => {
   // the page's address over plain http is nobody's now: the site redirects it, so a page there is one put in its place
   const plain = await r.call("/v1/chat/completions", { method: "OPTIONS", headers: { Origin: "http://chat.impf.ai", "Access-Control-Request-Method": "POST" } });
   assert.deepEqual([plain.status, plain.headers.get("Access-Control-Allow-Origin")], [403, null]);
-  assert.deepEqual(config({}).origins, ["https://chat.impf.ai", "https://psknlr.github.io"]);
+  assert.deepEqual(config({}).origins, ["https://chat.impf.ai", "https://psknlr.github.io", "https://zixi.impf.ai"]);
   const bad = await r.call("/v1/chat/completions", { method: "OPTIONS", headers: { Origin: "https://evil.example" } });
   assert.equal(bad.status, 403);
   assert.equal(bad.headers.get("Access-Control-Allow-Origin"), null);
