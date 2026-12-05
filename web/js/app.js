@@ -2928,6 +2928,16 @@ const clinicCtx = {
   settings: () => S.settings,
   user: () => S.clinic.owner,
   openSettings: () => openSettings(S, settingsCtx, "model"),
+  // the classical corpus for the consultation's assistant (view/clinic-consult.js): searched by the runtime in this browser,
+  // or one on this machine — never one elsewhere, which would receive what the search was for
+  async corpus(name, args) {
+    if (name !== "classics.search") throw new Error(T("任务不允许使用这个工具"));
+    const runtime = await turnRuntime();
+    if (!runtime.local) throw new Error(T("运行环境不可用"));
+    const out = await runtime.call(name, args, {});
+    if (!out?.ok) throw new Error(out?.error || name);
+    return out.result || {};
+  },
 };
 
 // A review runs in this page (review/pipeline.js), with the person's model service as a chat does, the site's literature

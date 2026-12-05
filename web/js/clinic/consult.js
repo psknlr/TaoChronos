@@ -1,0 +1,185 @@
+// @ts-check
+// The assistant in a consultation, in any specialty (docs/clinic.md, the consultation agent): an agent whose every step
+// the physician sees and decides on.  Each turn it is given the case as the page holds it — de-identified: no pseudonym,
+// no date, none of the clinician's own impression, which stays theirs — and it answers with one action: ask (the next
+// questions, the facts it read in the clinician's words), search (the classical corpus, which the page searches in this
+// browser and gives back), assess (the diagnoses to compare, what speaks for and against each, and, apart, the
+// traditional pattern) or plan (a draft for the physician to adopt, change and sign).  What is kept of an answer: the
+// red flags by their ids only; citations only to the passages it was given; no dose, amount or conversion of a
+// classical amount anywhere (doses, agent.js); its medicines named to the tables where they can be, so the medicines'
+// review checks them once adopted.  It decides nothing: a fact is the clinician's once confirmed, a plan item once
+// adopted, the decision once signed.  This module sends nothing: ../clinic-model.js does.
+
+import { DERIVED, FINDING, FINDINGS, PRODUCT, PRODUCTS } from "./knowledge.js";
+import { FLAG_IDS, RED_FLAGS, UNIVERSAL } from "./universal.js";
+import { NEWS2_RULES } from "./triage.js";
+import { SPECIALTIES } from "./specialties.js";
+import { doses, jsonIn, namesOf } from "./agent.js";
+import { LANGUAGE } from "../i18n.js";
+
+/** @typedef {import("./record.js").Encounter} Encounter */
+/** @typedef {import("./record.js").Turn} Turn */
+/** @typedef {import("./record.js").Passage} Passage */
+/** @typedef {import("./record.js").PlanItem} PlanItem */
+/** @typedef {ReturnType<typeof import("./triage.js").triage>} Triage */
+/** @typedef {"next" | "assess" | "plan"} Mode */
+
+export const ACTIONS = ["ask", "search", "assess", "plan"];
+export const ITEM_KINDS = ["investigation", "nondrug", "medicine", "formula", "referral", "followup", "safety"];
+/** How many searches a step may make before it must answer. */
+export const SEARCH_ROUNDS = 2;
+
+const FLAG_NAME = Object.fromEntries(RED_FLAGS.map((f) => [f.id, f.zh || FINDING[f.id]?.zh || f.id]));
+const RULE_NAME = Object.fromEntries([...UNIVERSAL.map((u) => [u.id, { zh: u.zh, act: u.act }]),
+  ...Object.entries(NEWS2_RULES).map(([id, x]) => [id, { zh: x.zh, act: x.act }])]);
+const BACKGROUND = FINDINGS.filter((f) => f.section === "background" && !DERIVED.includes(f.id)).map((f) => f.id);
+
+/**
+ * What the model is given: the case as the page holds it, de-identified, and what the physician asked for.
+ * @param {Encounter} rec @param {Record<string, string>} st the findings' states (record.js statesOf) @param {Triage} tri
+ * @param {{ mode: Mode, search: boolean, fresh?: Passage[] }} o
+ */
+export function consultContext(rec, st, tri, o) {
+  const c = rec.consult;
+  if (!c) throw new Error("not a consultation");
+  const flag = (/** @type {string} */ id) => ({ id, name: FLAG_NAME[id] });
+  const recent = c.turns.slice(-16).map((t) => (t.role === "agent"
+    ? { by: "assistant", kind: t.kind, said: t.text, asked: t.asks.map((a) => a.text) }
+    : { by: "physician", said: t.text }));
+  const evidence = [...c.evidence, ...(o.fresh || []).filter((x) => !c.evidence.some((e) => e.id === x.id))].slice(-24);
+  return {
+    specialty: SPECIALTIES.find((s) => s.id === c.specialty)?.zh || c.specialty,
+    complaint: c.complaint,
+    patient: { age: rec.age, sex: rec.sex },
+    redFlags: {
+      present: FLAG_IDS.filter((id) => st[id] === "present").map(flag),
+      absent: FLAG_IDS.filter((id) => st[id] === "absent").map(flag),
+      unscreened: tri.unscreened.map(flag),
+      urgent: tri.met.map((m) => ({ id: m.id, level: m.level, name: RULE_NAME[m.id]?.zh || m.id, act: RULE_NAME[m.id]?.act || "" })),
+      notYetRuledOut: tri.pending.map((p) => ({ id: p.id, name: RULE_NAME[p.id]?.zh || p.id, ask: p.waits.map(flag) })),
+    },
+    vitals: c.vitals ? { rr: c.vitals.rr, spo2: c.vitals.spo2, oxygen: c.vitals.o2, sbp: c.vitals.sbp, hr: c.vitals.hr, consciousness: c.vitals.acvpu, temp: c.vitals.temp } : null,
+    news2: tri.news2.applicable ? { score: tri.news2.score, level: tri.news2.level, complete: tri.news2.complete } : { notApplicable: tri.news2.why },
+    background: BACKGROUND.filter((id) => st[id] === "present" || st[id] === "absent").map((id) => ({ name: FINDING[id]?.zh || id, state: st[id] })),
+    facts: c.notes.map((n) => ({ text: n.text, state: n.state })),
+    medicines: rec.meds.filter((m) => m.status !== "stopped").map((m) => ({ name: PRODUCT[m.product]?.zh || m.name || m.product, status: m.status })),
+    conversation: recent,
+    evidence: evidence.map((e) => ({ id: e.id, book: e.book, title: e.title, text: e.text })),
+    mode: o.mode,
+    search: o.search,
+  };
+}
+
+/** The instructions and the case, as the model reads them.  @param {ReturnType<typeof consultContext>} ctx */
+export function consultMessages(ctx) {
+  const system = [
+    "You assist a physician during a consultation, in any specialty, on a de-identified case given as JSON. You do not decide, diagnose for the physician or prescribe: you suggest what to ask next, read facts in the physician's words, compare the diagnoses worth considering with what speaks for and against each, and draft a plan the physician will review, change and sign.",
+    "Urgent first: if redFlags.urgent is not empty, do not plan routine care — say in one or two sentences what it requires. While red flags that matter for this complaint are in redFlags.unscreened or redFlags.notYetRuledOut, ask about them first, giving their id in \"flag\".",
+    "Ask at most three questions at a time, the most useful first, never one already answered in facts, redFlags, background or conversation. A fact is only what the physician's last message states, present or absent: never infer one.",
+    "Never give a dose, an amount, a frequency or a duration of a medicine, and never convert an amount of a classical text into a modern unit. Name a medicine by its generic name, a Chinese medicine by its formula's name.",
+    "Historical cases and classical formulas are history, not modern evidence: say so. Cite only ids from evidence. When passages of the classical corpus would help (similar historical cases, a formula's source) and search is true, ask for a search (terms in classical Chinese) instead of answering.",
+    `Say what is uncertain. Write in ${LANGUAGE?.english || "English"}; keep each text short.`,
+    "mode is what the physician asked for: \"next\" (your choice of ask, search or assess), \"assess\" (assess now), \"plan\" (draft the plan now).",
+    "Answer with one JSON object and nothing else, one of:",
+    "{\"action\":\"ask\",\"say\":\"…\",\"questions\":[{\"text\":\"…\",\"finding\":\"<the finding in a few words>\",\"flag\":\"<a red-flag id, or empty>\"}],\"facts\":[{\"text\":\"…\",\"state\":\"present\"|\"absent\",\"flag\":\"<a red-flag id, or empty>\"}]}",
+    "{\"action\":\"search\",\"queries\":[\"<terms>\"]}",
+    "{\"action\":\"assess\",\"say\":\"…\",\"differential\":[{\"name\":\"…\",\"likelihood\":\"high\"|\"moderate\"|\"low\",\"for\":[\"…\"],\"against\":[\"…\"],\"next\":\"<what would tell it apart>\"}],\"tcm\":{\"pattern\":\"<the pattern, or empty>\",\"basis\":[\"…\"],\"cites\":[\"<evidence id>\"]},\"questions\":[],\"facts\":[]}",
+    "{\"action\":\"plan\",\"say\":\"…\",\"items\":[{\"kind\":\"investigation\"|\"nondrug\"|\"medicine\"|\"formula\"|\"referral\"|\"followup\"|\"safety\",\"text\":\"…\",\"why\":\"…\",\"cites\":[\"<evidence id>\"]}]}",
+  ].join("\n");
+  return { system, text: `The case and what the physician asks for:\n${JSON.stringify(ctx)}` };
+}
+
+/**
+ * The product of the tables a plan item names, if one: by its name on the page or in the tables (the longest first),
+ * or by an ingredient that only one single-ingredient product has.
+ * @param {string} text
+ */
+export function productOf(text) {
+  const t = String(text || "").toLowerCase();
+  const pairs = namesOf().flatMap(([id, names]) => names.map((n) => /** @type {[string, string]} */ ([id, n.toLowerCase()]))).sort((a, b) => b[1].length - a[1].length);
+  for (const [id, n] of pairs) {
+    if (!t.includes(n)) continue;
+    if (id.startsWith("p:")) return id.slice(2);
+    if (id.startsWith("i:")) {
+      const only = PRODUCTS.filter((p) => p.items.length === 1 && p.items[0] === id.slice(2));
+      if (only.length === 1) return only[0].id;
+    }
+  }
+  return "";
+}
+
+/**
+ * What is kept of an answer: its action and what the action carries, within bounds, or null when it is not one.
+ * @param {string} answer @param {ReturnType<typeof consultContext>} ctx
+ */
+export function parseConsult(answer, ctx) {
+  const j = jsonIn(answer);
+  if (!j || typeof j !== "object" || !ACTIONS.includes(j.action)) return null;
+  const s = (/** @type {any} */ v, /** @type {number} */ n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+  /** @template T @param {any} v @param {number} n @param {(x: any) => T | null} f @returns {T[]} */
+  const list = (v, n, f) => /** @type {T[]} */ ((Array.isArray(v) ? v : []).map(f).filter((x) => x !== null && x !== "")).slice(0, n);
+  const flag = (/** @type {any} */ v) => (typeof v === "string" && FLAG_IDS.includes(v) ? v : "");
+  const known = new Set(ctx.evidence.map((e) => e.id));
+  let dropped = 0;
+  const cites = (/** @type {any} */ v) => list(v, 6, (x) => { if (typeof x === "string" && known.has(x)) return x; if (x) dropped++; return null; });
+  // a dose anywhere drops the text that carries it (the source's own amounts, quoted from the evidence, are not doses)
+  const clean = (/** @type {string} */ t) => (t && doses(t, ctx).length ? null : t);
+  let dosed = 0;
+  const keep = (/** @type {string} */ t) => { const x = clean(t); if (x === null) dosed++; return x; };
+  const asks = list(j.questions, 3, (q) => {
+    const text = keep(s(q?.text, 200));
+    return text ? { text, finding: s(q?.finding, 80) || text.slice(0, 80), flag: flag(q?.flag) } : null;
+  });
+  const facts = list(j.facts, 12, (f) => {
+    const text = keep(s(f?.text, 200));
+    return text && (f.state === "present" || f.state === "absent") ? { text, state: /** @type {"present" | "absent"} */ (f.state), flag: flag(f?.flag) } : null;
+  });
+  const queries = list(j.queries, 3, (q) => s(q, 40) || null);
+  const diff = list(j.differential, 6, (x) => {
+    const name = keep(s(x?.name, 80));
+    if (!name) return null;
+    const likelihood = /** @type {"high" | "moderate" | "low"} */ (["high", "moderate", "low"].includes(x.likelihood) ? x.likelihood : "low");
+    return { name, likelihood, for: list(x.for, 6, (y) => keep(s(y, 120))), against: list(x.against, 6, (y) => keep(s(y, 120))), next: keep(s(x.next, 160)) || "" };
+  });
+  const tcm = j.tcm && typeof j.tcm === "object" && keep(s(j.tcm.pattern, 40))
+    ? { pattern: s(j.tcm.pattern, 40), basis: list(j.tcm.basis, 6, (y) => keep(s(y, 120))), cites: cites(j.tcm.cites) } : null;
+  let n = 0;
+  /** @type {PlanItem[]} */
+  const items = list(j.items, 15, (x) => {
+    const kind = ITEM_KINDS.includes(x?.kind) ? x.kind : null;
+    const text = s(x?.text, 200);
+    if (!kind || !text) return null;
+    const why = s(x?.why, 300);
+    // an item that gives a dose is kept only as the fact that one was given: its words are not
+    const hasDose = doses(`${text} ${why}`, ctx).length > 0;
+    if (hasDose) dosed++;
+    return { id: `i${++n}`, kind, text: hasDose ? "" : text, why: hasDose ? "" : why, cites: cites(x.cites),
+      product: !hasDose && (kind === "medicine" || kind === "formula") ? productOf(text) : "", dosed: hasDose };
+  });
+  const say = keep(s(j.say, 600)) || "";
+  return { action: /** @type {"ask" | "search" | "assess" | "plan"} */ (j.action), say, asks, facts, queries, diff, tcm, items, dropped, dosed };
+}
+
+/**
+ * The turn an answer becomes, as the record keeps it.
+ * @param {NonNullable<ReturnType<typeof parseConsult>>} got @param {string} model @returns {Omit<Turn, "at">}
+ */
+export function agentTurn(got, model) {
+  const kind = got.action === "plan" ? "plan" : got.action === "assess" ? "assess" : "ask";
+  const cites = [...new Set([...(got.tcm?.cites || []), ...got.items.flatMap((i) => i.cites)])].slice(0, 12);
+  return { role: "agent", kind, text: got.say, asks: got.asks, facts: got.facts, diff: got.diff, tcm: got.tcm, items: got.items, cites, model: model.slice(0, 120) };
+}
+
+/** What the clinician said, as a turn.  @param {string} text @returns {Omit<Turn, "at">} */
+export const clinicianTurn = (text) => ({ role: "clinician", kind: "said", text: String(text || "").slice(0, 2000), asks: [], facts: [], diff: [], tcm: null, items: [], cites: [], model: "" });
+
+/**
+ * The passages a search of the classical corpus found (classics.search, in this browser), as the record keeps them.
+ * @param {any} result @returns {Passage[]}
+ */
+export function passagesOf(result) {
+  const hits = Array.isArray(result?.hits) ? result.hits : Array.isArray(result?.result?.hits) ? result.result.hits : [];
+  const str = (/** @type {any} */ v, /** @type {number} */ n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+  return hits.map((/** @type {any} */ h) => ({ id: str(h?.passage_id, 80), book: str(h?.book_id, 80), title: str(h?.title, 120), text: str(h?.text, 300) }))
+    .filter((/** @type {Passage} */ p) => p.id && p.text).slice(0, 6);
+}

@@ -146,7 +146,7 @@ export function explainMessages(question, ctx) {
 }
 
 /** Every item of the tables a model might name, by the names the page and the tables give it. */
-function namesOf() {
+export function namesOf() {
   /** @type {[string, string[]][]} */
   const out = [];
   const short = (/** @type {string} */ zh) => zh.split(/[（(]/)[0].trim();
@@ -203,7 +203,7 @@ const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...[...t.matc
 /**
  * The doses an answer gives that the support did not (a review's own message may quote a label's maximum): the page
  * shows no answer that gives a dose.
- * @param {string} text @param {ReturnType<typeof explainContext>} ctx
+ * @param {string} text @param {object} ctx what the model was given (its own amounts are not doses)
  */
 export function doses(text, ctx) {
   const given = new Set(amounts(JSON.stringify(ctx)));

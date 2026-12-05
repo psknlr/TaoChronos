@@ -18,10 +18,14 @@ import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
 import { SELECTED } from "../clinic/recommend.js";
 import { guideView, prescriptionsPanel } from "./clinic-guide.js";
+import { consultView } from "./clinic-consult.js";
+import { PACKS, SPECIALTIES, isGeneral, suggestPack } from "../clinic/specialties.js";
+import { generalSupport } from "../clinic/general.js";
+import { generalDemo } from "../clinic/demo.js";
 import { identifiers } from "../clinic/privacy.js";
 import { demoEncounter } from "../clinic/demo.js";
 import * as store from "../clinic/store.js";
-import { REASONS, ROLES, encounterJSON, encounterMarkdown, fileName, itemName, readEncounter, reasonName, roleName } from "../clinic/exports.js";
+import { REASONS, ROLES, consultMarkdown, encounterJSON, encounterMarkdown, fileName, itemName, readEncounter, reasonName, roleName } from "../clinic/exports.js";
 import { HAN, actionName, approachName, bookName, day, eraName, fill, findingName, goalName, historicalName, ingredientName, joined, medName,
   message, num, personName, refText, refUrl, refsText, when } from "../clinic/labels.js";
 
@@ -56,7 +60,9 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   "plan frozen": T("冻结初始计划"), shown: T("显示建议"), decision: T("决策"), "follow-up": T("随访"), "next visit": T("下一次就诊"), settings: T("设置"),
   goals: T("患者的目标"), "goal note": T("患者自己的话"), patient: T("代号"), demo: T("合成示例"), imported: T("导入"),
   selected: T("点选候选"), assistant: T("AI 助手请求"), "assistant intake": T("AI 助手提取（已确认）"), quick: T("快速模式：未先写初始计划"),
-  adopted: T("采用推荐方案") });
+  adopted: T("采用推荐方案"), vital: T("生命体征"), "vital after freeze": T("冻结后修改生命体征"), note: T("病史与查体要点"),
+  "note after freeze": T("冻结后修改病史与查体要点"), screen: T("危险信号：其余均无"), "corpus search": T("古籍检索（本浏览器）"),
+  "adopted items": T("采用助手的方案项目"), "no impression": T("未先写初步判断") });
 const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
@@ -94,7 +100,7 @@ export function renderClinic(root, S, ctx) {
   const focus = document.activeElement?.getAttribute?.("data-k");
   let main;
   try {
-    main = c.rec ? encounter(c, support(c.rec, { records: c.list, now: nowMs() }), ctx) : start(c, ctx);
+    main = !c.rec ? start(c, ctx) : isGeneral(c.rec) ? consultation(c, ctx) : encounter(c, support(c.rec, { records: c.list, now: nowMs() }), ctx);
   } catch (err) { // never the whole page for one encounter: it can still be deleted
     console.error("TaoClin", err);
     main = h("div.clinic-broken", h("p.warn", T("此病例无法显示（记录不完整或已损坏）；可以删除它。")),
@@ -110,7 +116,7 @@ export function renderClinic(root, S, ctx) {
 function header() {
   return h("header.clinic-head",
     h("div.clinic-brand", icon("stethoscope"), h("div", h("h1", T("TaoClin · 临床决策支持")),
-      h("p.muted", T("成人膝痛试点：先记下你自己的计划，再提示可能遗漏的一项，并核对计划能否一起用")))),
+      h("p.muted", T("所有专科的问诊：危险信号优先，AI 助手协助问诊与起草（须经批准的模型），由你判断与签署；成人膝痛另有规则路径")))),
     h("div.clinic-version", { title: fill(T("知识表最后核对于 {0}，须于 {1} 前重新核对；过期后所有建议暂缓。"), REVIEWED, REVIEW_BY) },
       icon("shield", "sm"), h("span", fill(T("知识 {0} · 复核期至 {1}"), VERSION.replace(/^taoclin-/, ""), REVIEW_BY))));
 }
@@ -127,6 +133,7 @@ function list(c, ctx) {
     ...c.list.map((r) => h("button.clinic-item", { type: "button", class: c.rec?.id === r.id ? "on" : "", "aria-current": c.rec?.id === r.id ? "page" : null,
       on: { click: () => ctx.open(r.id) } },
       h("span.t", r.patient, " · ", fill(T("第{0}次就诊"), r.visit), r.synthetic ? h("span.tag", T("合成")) : null),
+      r.consult?.complaint ? h("span.m", r.consult.complaint) : null,
       h("span.m", STAGE_OF()[stage(r)], " · ", when(r.updated)))),
     c.lasting === false ? h("p.muted.small", T("此浏览器无法长期保存（隐私模式？）：关闭页面后病例将丢失。")) : null);
 }
@@ -176,23 +183,39 @@ function openNew(c, ctx, rec) {
 // ------------------------------------------------------------------ the start
 
 function start(c, ctx) {
-  const d = c.draft ||= { patient: "", confirmed: false, synthetic: false };
+  const d = c.draft ||= { patient: "", confirmed: false, synthetic: false, specialty: "general", complaint: "", pack: "", packSet: false };
+  // the pack a complaint suggests, until the clinician picks one
+  const pack = d.packSet ? d.pack : suggestPack(d.specialty, d.complaint);
+  const packs = PACKS.filter((p) => p.specialties.includes(d.specialty));
   return h("div.clinic-start",
     h("div.clinic-cards",
       h("article.clinic-card",
         h("h2", icon("play", "sm"), T("合成示例")),
         h("p", T("62岁女性，膝骨关节炎六个月，想自己走到附近的市场；在服降压药和对乙酰氨基酚，还想加一种感冒药。内容全部虚构，用来走一遍完整流程。")),
-        h("button.btn", { type: "button", "data-k": "demo", on: { click: () => openNew(c, ctx, demoEncounter(uid("cl_"), nowMs(), T)) } }, T("打开示例"))),
+        h("button.btn", { type: "button", "data-k": "demo", on: { click: () => openNew(c, ctx, demoEncounter(uid("cl_"), nowMs(), T)) } }, T("打开示例")),
+        h("p", T("通用问诊示例：35岁女性，反复头痛三天（神经内科）。内容全部虚构，用来试一遍危险信号、生命体征与 AI 助手。")),
+        h("button.btn.secondary", { type: "button", "data-k": "demo-general", on: { click: () => openNew(c, ctx, generalDemo(uid("cl_"), nowMs())) } }, T("打开通用问诊示例"))),
       h("article.clinic-card",
         h("h2", icon("plus", "sm"), T("新建去标识病例")),
         field(T("代号（字母、数字、- 或 _）"), h("input", { type: "text", value: d.patient, maxlength: 24, placeholder: "P-0001", autocomplete: "off", "data-k": "new-patient",
           on: { input: (e) => { d.patient = cleanPseudonym(e.target.value); } } })),
+        field(T("科室"), sel(SPECIALTIES.map((x) => [x.id, T(x.zh)]), d.specialty, (v) => { d.specialty = v; d.packSet = false; ctx.redraw(); }, "new-specialty", T("科室"))),
+        field(T("主诉"), h("input", { type: "text", value: d.complaint, maxlength: 200, placeholder: T("例如：反复头痛三天"), "data-k": "new-complaint",
+          // redrawn only when the pack it suggests changes (a redraw while typing would move the caret, or lose a click)
+          on: { input: (e) => { const was = suggestPack(d.specialty, d.complaint); d.complaint = e.target.value; if (!d.packSet && suggestPack(d.specialty, d.complaint) !== was) ctx.redraw(); } } })),
+        packs.length ? field(T("规则路径"), sel([["", T("通用问诊（无规则路径）")], ...packs.map((p) => [p.id, T(p.zh)])], pack,
+          (v) => { d.pack = v; d.packSet = true; ctx.redraw(); }, "new-pack", T("规则路径"))) : null,
         h("label.check", h("input", { type: "checkbox", checked: d.confirmed, "data-k": "new-confirmed", on: { change: (e) => { d.confirmed = e.target.checked; ctx.redraw(); } } }),
           h("span", T("我确认此病例已去标识：不含姓名、身份证号、电话、住址、病历号或照片。"))),
         h("label.check", h("input", { type: "checkbox", checked: d.synthetic, "data-k": "new-synthetic", on: { change: (e) => { d.synthetic = e.target.checked; ctx.redraw(); } } }),
           h("span", T("这是虚构的练习病例（合成）"))),
         h("button.btn", { type: "button", disabled: !d.confirmed, "data-k": "new-go",
-          on: { click: () => { if (admit(ctx, d.patient)) openNew(c, ctx, newEncounter({ id: uid("cl_"), now: nowMs(), synthetic: d.synthetic, patient: d.patient })); } } }, T("新建病例"))),
+          on: { click: () => {
+            const complaint = d.complaint.trim();
+            if (!admit(ctx, d.patient) || (complaint && !admit(ctx, complaint))) return;
+            const chosen = packs.some((p) => p.id === pack) ? pack : "";
+            openNew(c, ctx, newEncounter({ id: uid("cl_"), now: nowMs(), synthetic: d.synthetic, patient: d.patient, consult: { specialty: d.specialty, complaint, pack: chosen } }));
+          } } }, T("新建病例"))),
       h("article.clinic-card",
         h("h2", icon("upload", "sm"), T("导入")),
         h("p", T("读入从本工作区导出的病例（JSON），同样检查身份信息。")),
@@ -206,7 +229,7 @@ function start(c, ctx) {
         T("下一步只问一两个最能改变处理的问题。"),
         T("古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。"),
         T("一起核对处方药、自行用药、中成药、保健品与药膳能否合用；它不生成处方，也不给剂量。"),
-        T("病例只保存在本浏览器：不经过模型，不上传，不同步，不进入记忆。它拒收身份证号、手机号、电话、邮箱与病历号，但认不出自由文本中的姓名——请勿填写。"),
+        T("病例只保存在本浏览器：不上传，不同步，不进入记忆；只有你启用了机构批准的模型，你让 AI 助手处理的内容才发送到该模型。它拒收身份证号、手机号、电话、邮箱与病历号，但认不出自由文本中的姓名——请勿填写。"),
       ].map((x) => h("li", x)))));
 }
 
@@ -215,6 +238,23 @@ async function importFile(c, ctx, file) {
   const { rec, problems } = readEncounter(await file.text(), uid("cl_"), nowMs());
   if (!rec) return ctx.toast(problems.includes("identifiers") ? T("文件含有身份信息：未导入") : T("不是本工作区导出的病例文件"), "err", 5000);
   openNew(c, ctx, rec);
+}
+
+// ------------------------------------------------------------------ a consultation (any specialty, no rule pack)
+
+function consultation(c, ctx) {
+  const rec = c.rec;
+  const title = h("div.clinic-title",
+    h("div", h("h2", rec.patient, " · ", fill(T("第{0}次就诊"), rec.visit), rec.synthetic ? h("span.tag.synthetic", T("合成示例")) : null),
+      h("p.muted", fill(T("建立于 {0} · 最后修改 {1}"), when(rec.created), when(rec.updated)))),
+    h("div.clinic-actions",
+      h("button.btn.secondary", { type: "button", on: { click: () => exportJSON(c, ctx) } }, icon("download", "sm"), T("导出 JSON")),
+      h("button.btn.secondary", { type: "button", on: { click: () => {
+        try { download(fileName(rec, "md"), consultMarkdown(rec, generalSupport(rec, nowMs()), nowMs()), "text/markdown"); }
+        catch { ctx.toast(T("含有身份信息：不能导出"), "err", 5000); }
+      } } }, icon("file", "sm"), T("导出摘要")),
+      h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除"))));
+  return h("div.clinic-enc.guided", { class: rec.synthetic ? "synthetic" : "" }, title, consultView(c, ctx, kit), audit(rec));
 }
 
 // ------------------------------------------------------------------ an encounter

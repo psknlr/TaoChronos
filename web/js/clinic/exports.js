@@ -9,7 +9,9 @@ import { T } from "../i18n.js";
 import { ACTION, DONOT, FINDINGS, NOT_CHECKED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
 import { assertDeidentified } from "./privacy.js";
 import { derived, statesOf, validate } from "./record.js";
-import { actionName, fill, findingName, goalName, medName, message, refsText, when } from "./labels.js";
+import { actionName, fill, findingName, goalName, medName, message, refsText, specialtyName, when } from "./labels.js";
+import { FLAG_IDS, UNIVERSAL, UNIVERSAL_REVIEW_BY, UNIVERSAL_VERSION, VITALS } from "./universal.js";
+import { NEWS2_RULES } from "./triage.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -126,6 +128,76 @@ export function encounterMarkdown(rec, s, now) {
     }
   }
   out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${Object.keys(st).length} ${T("项事实")}`);
+  return out.join("\n") + "\n";
+}
+
+/**
+ * The summary of a consultation in any specialty (no rule pack), in the page's language: the complaint, the red flags and
+ * NEWS2, the facts in the clinician's words, the medicines and their review, the clinician's impression as frozen, what
+ * the assistant assessed and drafted, the decision and the follow-up.
+ * @param {Encounter} rec @param {ReturnType<typeof import("./general.js").generalSupport>} g @param {number} now
+ */
+export function consultMarkdown(rec, g, now) {
+  assertDeidentified(rec);
+  const cs = rec.consult;
+  if (!cs) throw new Error("not a consultation");
+  const STATE = { present: T("有"), absent: T("无") };
+  const rule = (/** @type {string} */ id) => /** @type {any} */ (UNIVERSAL.find((u) => u.id === id) || /** @type {any} */ (NEWS2_RULES)[id]);
+  const out = [`# TaoClin · ${T("临床决策支持")} — ${rec.patient} · ${fill(T("第{0}次就诊"), rec.visit)}`, ""];
+  out.push(`> ${T("临床决策支持，不是处方：由医师本人判断、开具并负责。")} ${rec.synthetic ? T("本病例为合成示例。") : T("本病例已去标识。")}`);
+  out.push(`> ${fill(T("知识版本 {0}，复核期至 {1}；导出于 {2}。"), UNIVERSAL_VERSION, UNIVERSAL_REVIEW_BY, when(now))}`, "");
+  out.push(`## ${specialtyName(cs.specialty)} · ${cs.complaint || "—"}`, "");
+  out.push(`- ${T("年龄")}: ${rec.age ?? "?"} · ${T("性别")}: ${rec.sex === "female" ? T("女") : rec.sex === "male" ? T("男") : "?"}`);
+  for (const m of g.tri.met) { const u = rule(m.id); out.push(`- **${T("急症")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  const present = FLAG_IDS.filter((id) => g.st[id] === "present");
+  out.push("", `### ${T("危险信号筛查（所有专科）")}`, "");
+  out.push(`- ${T("有")}: ${present.map(findingName).join("; ") || "—"}`);
+  out.push(g.tri.screened ? `- ${T("危险信号已筛查完。")}` : `- ${fill(T("危险信号尚未筛查完：{0}"), g.tri.unscreened.map(findingName).join("; "))}`);
+  const v = cs.vitals;
+  if (v) {
+    out.push("", `### ${T("生命体征（NEWS2）")}`, "");
+    out.push(`- ${Object.entries(VITALS).map(([k, x]) => `${T(x.zh)}: ${/** @type {any} */ (v)[k] ?? "?"}`).join(" · ")} · ${T("吸氧")}: ${v.o2 === null ? "?" : v.o2 ? T("是") : T("否")} · ACVPU: ${v.acvpu ?? "?"}`);
+    if (g.tri.news2.applicable) out.push(`- ${fill(T("NEWS2：{0} 分"), g.tri.news2.complete ? g.tri.news2.score : `≥ ${g.tri.news2.score}`)}`);
+  }
+  if (cs.notes.length) {
+    out.push("", `### ${T("病史与查体要点")}`, "");
+    for (const n of cs.notes) out.push(`- ${n.text}: **${STATE[n.state]}**${n.by === "assistant" ? ` (${T("助手读出，已确认")})` : ""}`);
+  }
+  if (rec.meds.length) {
+    out.push("", `### ${T("用药（含自行用药、中成药、保健品与药膳）")}`, "");
+    const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
+    for (const m of rec.meds) out.push(`- ${medName(m)} — ${STATUS[m.status]}`);
+    if (g.meds.problems.length) out.push(`- **${T("用药核查")}**: ${g.meds.problems.map((x) => message(x.zh, x.args)).join("; ")}`);
+    if (g.unchecked.length) out.push(`- ${fill(T("不在药物表中，用药核查未覆盖：{0}"), g.unchecked.map(medName).join("; "))}`);
+  }
+  out.push("", `## ${T("我的初步判断：")}`, "");
+  out.push(rec.plan.frozen ? `${rec.plan.note || T("（未先写）")} — ${fill(T("冻结于 {0}"), when(rec.plan.frozen))}` : T("尚未冻结。"));
+  const agent = cs.turns.filter((t) => t.role === "agent");
+  const assess = [...agent].reverse().find((t) => t.diff.length || t.tcm);
+  if (assess) {
+    out.push("", `## ${T("鉴别诊断（AI，供参考）")}`, "", `${fill(T("AI 助手（{0}）：供参考，由医师判断"), assess.model)}`, "");
+    for (const d of assess.diff) out.push(`- ${d.name} (${d.likelihood})${d.for.length ? ` — ${d.for.join("; ")}` : ""}${d.against.length ? ` / ${d.against.join("; ")}` : ""}`);
+    if (assess.tcm) out.push(`- ${T("中医辨证（AI，单独判断）：")} ${assess.tcm.pattern}${assess.tcm.cites.length ? ` (${assess.tcm.cites.join(", ")})` : ""}`);
+  }
+  const plan = [...agent].reverse().find((t) => t.kind === "plan" && t.items.length);
+  if (plan) {
+    out.push("", `## ${T("助手的方案（草案，由你审阅、修改与签署）")}`, "");
+    for (const i of plan.items) out.push(`- ${i.dosed ? T("含剂量，未显示") : i.text}${i.why ? ` — ${i.why}` : ""}${i.cites.length ? ` (${i.cites.join(", ")})` : ""}`);
+  }
+  if (rec.decision) {
+    const dcs = rec.decision;
+    out.push("", `## ${T("决策")}`, "", fill(T("{0} 于 {1} 签署；复核日期 {2}。"), roleName(dcs.role) || "?", when(dcs.at), dcs.reviewOn || "—"), "");
+    out.push(`${T("诊断：")} ${dcs.diagnosis || "—"}`, "");
+    for (const i of dcs.items || []) out.push(`- ${i.text}${i.by === "assistant" ? ` (${T("来自助手")})` : ""}`);
+    if (dcs.handoff) out.push("", `${T("交接")}: ${dcs.handoff}`);
+    if (dcs.note) out.push("", dcs.note);
+  }
+  if (rec.followups.length) {
+    out.push("", `## ${T("随访")}`, "");
+    const OUT = { better: T("好转"), same: T("无变化"), worse: T("加重"), adverse: T("不良反应") };
+    for (const f of rec.followups) out.push(`- ${f.on || when(f.at)}: ${OUT[f.outcome]}${f.note ? ` · ${f.note}` : ""}`);
+  }
+  out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${fill(T("与 AI 助手的对话：{0} 轮"), cs.turns.length)}`);
   return out.join("\n") + "\n";
 }
 

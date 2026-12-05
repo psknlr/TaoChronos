@@ -36,6 +36,13 @@ function serve() {
         const j = JSON.parse(body);
         asked.push(j);
         const system = j.messages.find((m) => m.role === "system")?.content || "";
+        if (system.includes("during a consultation")) {
+          const user = j.messages.find((m) => m.role === "user")?.content || "";
+          const c = JSON.parse(user.slice(user.indexOf("{")));
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(consultReply(c)) }, finish_reason: "stop" }] }));
+          return;
+        }
         const content = system.includes("free-text account")
           ? JSON.stringify({ findings: { activity_pain: "present", walk_difficulty: "present", stairs_difficulty: "present", nosuch: "present" }, age: 62, sex: "female",
             bmi: null, goals: ["walk", "nosuch"], meds: [{ product: "valsartan", status: "current" }], unmatched: ["想去市场"] })
@@ -51,6 +58,28 @@ function serve() {
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, asked, base: `http://127.0.0.1:${server.address().port}` })));
+}
+
+/** The stand-in model's turns in a consultation: by what the physician asked for (the case's `mode`).  */
+function consultReply(c) {
+  if (c.mode === "plan") {
+    return { action: "plan", say: "方案草案如下，由医师判断。", items: [
+      { kind: "nondrug", text: "规律作息，放松训练", why: "紧张型头痛的非药物处理", cites: [] },
+      { kind: "medicine", text: "布洛芬，按需", why: "急性期止痛", cites: [] },
+      { kind: "medicine", text: "对乙酰氨基酚 500mg 每日三次", why: "", cites: [] },
+      { kind: "formula", text: "川芎茶调散", why: "风邪头痛", cites: ["made_up"] },
+      { kind: "safety", text: "突发剧烈头痛、发热颈强或肢体无力，立即就诊", why: "", cites: [] }] };
+  }
+  if (c.mode === "assess") {
+    return { action: "assess", say: "以下供参考。", differential: [
+      { name: "紧张型头痛", likelihood: "high", for: ["胀痛", "睡眠差、紧张"], against: [], next: "头痛日记" },
+      { name: "偏头痛", likelihood: "moderate", for: [], against: ["无恶心呕吐"], next: "有无畏光畏声" }],
+      tcm: { pattern: "肝阳上亢", basis: ["紧张"], cites: ["made_up"] }, questions: [], facts: [] };
+  }
+  return { action: "ask", say: "先排除危险信号。", questions: [
+    { text: "是否突然剧烈头痛、5分钟内达到最重？", finding: "雷击样头痛", flag: "thunderclap" },
+    { text: "头痛是否晨起最重？", finding: "晨起头痛最重", flag: "" }],
+    facts: [{ text: "头痛三天", state: "present", flag: "" }, { text: "发热", state: "absent", flag: "fever" }, { text: "胡编", state: "present", flag: "nosuch" }] };
 }
 
 async function page(browser, base, lang = "zh-CN", { mode = "form", settings = null } = {}) {
@@ -338,6 +367,9 @@ test("the quick mode: a new case, symptoms clicked, the urgent questions answere
     await p.addInitScript(() => localStorage.setItem("tc.clinic.gmode", JSON.stringify("quick")));
     await p.goto(`${base}/#/clinic`);
     await p.waitForSelector(".clinic-ws");
+    // a knee complaint: the knee pack is suggested, and taken
+    await p.fill('[data-k="new-complaint"]', "右膝痛半年");
+    assert.equal(await p.$eval('[data-k="new-pack"]', (s) => s.value), "knee_pain");
     await p.click('[data-k="new-confirmed"]');
     await p.click('[data-k="new-go"]');
     await p.waitForSelector(".clinic-guide");
@@ -477,6 +509,7 @@ test("nothing routine before the urgent questions; the folded grounds stay open;
     // a new case in the quick mode: the grounds are folded; opened, they stay open whatever is clicked inside
     await p.click('[data-k="gm:quick"]');
     await p.click("button.new");
+    await p.fill('[data-k="new-complaint"]', "右膝痛半年");
     await p.click('[data-k="new-confirmed"]');
     await p.click('[data-k="new-go"]');
     await p.waitForSelector('[data-k="q-generate"]');
@@ -499,6 +532,105 @@ test("nothing routine before the urgent questions; the folded grounds stay open;
     assert.equal(await p.$eval("details.cg-details", (d) => d.open), true);
     for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
     assert.ok(!requests.some((r) => r.url.includes("api.openai.example")));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("a consultation in any specialty: the red flags and NEWS2 first, the assistant leading the history, the impression frozen, an assessment and a plan adopted and signed", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base, asked } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    // a new case filed under a specialty, with its complaint: no rule pack, a general consultation
+    await p.selectOption('[data-k="new-specialty"]', "neurology");
+    await p.fill('[data-k="new-complaint"]', "反复头痛三天");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("神经内科"));
+    await p.fill('[data-k="g-age"]', "35");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:female"]');
+    // the vitals, then NEWS2; a heart rate of 135 alone scores 3: urgent, and the routine plan stops
+    for (const [k, v] of [["rr", "16"], ["spo2", "98"], ["sbp", "118"], ["hr", "135"], ["temp", "36.6"]]) {
+      await p.fill(`[data-k="v-${k}"]`, v);
+      await p.locator(`[data-k="v-${k}"]`).blur();
+    }
+    await p.click('[data-k="v-o2:false"]');
+    await p.click('[data-k="v-acvpu:A"]');
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("NEWS2 5–6，或单项 3 分"));
+    await p.fill('[data-k="v-hr"]', "76");
+    await p.locator('[data-k="v-hr"]').blur();
+    await p.waitForFunction(() => !document.querySelector(".cg-msg.urgent"));
+    // the assistant, approved, leads the history: its questions answered here, the facts it read confirmed here
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    await p.fill('[data-k="c-say"]', "头痛三天，无发热");
+    await p.click('[data-k="c-send"]');
+    await p.waitForSelector(".cg-msg.ai");
+    await p.click('.cg-msg.ai [data-k="ans:thunderclap:absent"]');
+    await p.click('.cg-msg.ai [data-k^="qa:"][data-k$=":absent"]');
+    const chips = await p.$$eval('[data-k^="cf:"]', (els) => els.map((e) => e.innerText));
+    // a red flag by its id only: one the tables do not have is offered as the words it is, to confirm or leave
+    assert.deepEqual(chips, ["头痛三天：有", "发热（≥38 ℃）：无", "胡编：有"]);
+    await p.click('[data-k="cf:0"]');
+    await p.click('[data-k="cf:1"]');
+    await p.click('[data-k="cf-keep"]');
+    // the rest of the screen in one click; then the impression, frozen, before the assistant assesses or plans
+    await p.click('[data-k="rf-none"]');
+    assert.equal(await p.$('[data-k="c-plan"]'), null);
+    await p.fill('[data-k="c-impression"]', "紧张型头痛可能");
+    await p.click('[data-k="c-freeze"]');
+    await p.click('[data-k="c-assess"]');
+    await p.waitForFunction(() => document.querySelector(".clinic-guide.consult")?.innerText.includes("偏头痛"));
+    await p.click('[data-k="c-plan"]');
+    await p.waitForSelector('[data-k="cp-adopt"]');
+    const card = await p.innerText(".cg-msg.plan");
+    assert.ok(card.includes("含剂量，未显示") && !card.includes("500mg"), card);
+    assert.equal(await p.$eval('[data-k="cp:i3"]', (b) => b.disabled), true);
+    await p.click('[data-k="cp-adopt"]');
+    if (process.env.TAOCLIN_SHOTS) { // for a person to look at, not asserted
+      const ai = await p.$$(".cg-msg.ai");
+      for (const [i, el] of ai.entries()) await el.screenshot({ path: `${process.env.TAOCLIN_SHOTS}/consult-ai-${i}.png` });
+      await (await p.$(".cg-msg.plan")).screenshot({ path: `${process.env.TAOCLIN_SHOTS}/consult-plan.png` });
+    }
+    await p.fill('[data-k="cd-diagnosis"]', "紧张型头痛");
+    await p.locator('[data-k="cd-diagnosis"]').blur();
+    // ibuprofen is held until what an NSAID needs is known: a handoff first
+    assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
+    await p.fill('[data-k="cd-handoff"]', "医师——补问 NSAID 相关病史");
+    await p.locator('[data-k="cd-handoff"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cfu-add"]');
+    const [rec] = await kept(p);
+    assert.equal(rec.consult.specialty, "neurology");
+    assert.equal(rec.consult.pack, "");
+    assert.equal(rec.findings.thunderclap.state, "absent");
+    assert.equal(rec.findings.fever.state, "absent");
+    assert.ok(rec.consult.notes.some((n) => n.text === "头痛三天" && n.state === "present" && n.by === "assistant"));
+    assert.ok(rec.consult.notes.some((n) => n.text === "晨起头痛最重" && n.state === "absent" && n.by === "clinician"));
+    assert.ok(!rec.consult.notes.some((n) => n.text === "胡编")); // left unconfirmed: not recorded
+    assert.equal(rec.decision.diagnosis, "紧张型头痛");
+    assert.deepEqual(rec.decision.items.map((i) => i.by), ["assistant", "assistant", "assistant", "assistant"]);
+    assert.ok(rec.meds.some((m) => m.product === "ibuprofen" && m.status === "proposed" && m.id.startsWith("sel_")));
+    assert.ok(rec.meds.some((m) => m.product === "custom" && m.name === "川芎茶调散" && m.status === "proposed"));
+    assert.ok(!JSON.stringify(rec).includes("500mg")); // no dose the assistant gave is kept
+    const turn = rec.consult.turns.find((x) => x.kind === "assess");
+    assert.deepEqual(turn.tcm.cites, []); // a citation to nothing it was given is dropped
+    const audited = rec.audit.filter((a) => a.what === "assistant").map((a) => a.detail);
+    assert.ok(["consult next", "consult assess", "consult plan"].every((x) => audited.some((d) => d.startsWith(x))), audited.join(" | "));
+    // what the model was sent: no pseudonym, not the clinician's own impression
+    const sent = asked.map((j) => JSON.stringify(j.messages)).join("\n");
+    assert.ok(!sent.includes(rec.patient) && !sent.includes("紧张型头痛可能"));
+    for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

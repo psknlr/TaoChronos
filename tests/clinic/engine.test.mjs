@@ -15,7 +15,8 @@ import * as K from "../../web/js/clinic/knowledge.js";
 import { benefit, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
 import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
-import { addFollowUp, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, setFinding, setMeasure, snapshot, stage, statesOf, validate } from "../../web/js/clinic/record.js";
+import { addFollowUp, addNote, addTurn, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setVital, snapshot, stage, statesOf,
+  validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
 import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
@@ -23,6 +24,12 @@ import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/cl
 import { message } from "../../web/js/clinic/labels.js";
 import { SELECTED, recommend } from "../../web/js/clinic/recommend.js";
 import { draftPlan } from "../../web/js/clinic/plan.js";
+import * as U from "../../web/js/clinic/universal.js";
+import { NEWS2_RULES, news2, triage } from "../../web/js/clinic/triage.js";
+import { PACKS, SPECIALTIES, isGeneral, packOf, suggestPack } from "../../web/js/clinic/specialties.js";
+import { agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productOf } from "../../web/js/clinic/consult.js";
+import { generalProblems, generalSupport, signGeneral } from "../../web/js/clinic/general.js";
+import { generalDemo } from "../../web/js/clinic/demo.js";
 import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
@@ -835,11 +842,192 @@ test("every string the page shows of the tables is in the English dictionary, so
   for (const x of K.PRODUCTS) if (!x.formula) shown.push(x.zh);
   for (const x of K.INTERACTIONS) shown.push(x.zh);
   shown.push(...Object.values(K.CAUTIONS), ...K.FORMULAS.map((f) => f.place));
+  // the universal screen and the specialties
+  for (const f of U.RED_FLAGS) if (f.zh) shown.push(f.zh);
+  for (const [, zh] of U.FLAG_GROUPS) shown.push(zh);
+  for (const u of U.UNIVERSAL) shown.push(u.zh, u.act);
+  for (const x of Object.values(NEWS2_RULES)) shown.push(x.zh, x.act);
+  for (const x of Object.values(U.VITALS)) shown.push(x.zh);
+  for (const x of [...SPECIALTIES, ...PACKS]) shown.push(x.zh);
   // the messages the medication review and the controller build, and the demo's notes (written in the page's language)
-  for (const file of ["web/js/clinic/medication.js", "web/js/clinic/engine.js"]) {
+  for (const file of ["web/js/clinic/medication.js", "web/js/clinic/engine.js", "web/js/clinic/general.js"]) {
     for (const m of fs.readFileSync(new URL(file, ROOT), "utf8").matchAll(/zh: "([^"]+)"/g)) shown.push(m[1]);
   }
   for (const m of fs.readFileSync(new URL("web/js/clinic/demo.js", ROOT), "utf8").matchAll(/tr\("([^"]+)"\)/g)) shown.push(m[1]);
   const missing = [...new Set(shown.filter((s) => s && /[㐀-鿿]/.test(s)))].filter((s) => en[s] === undefined);
   assert.deepEqual(missing, []);
 });
+
+// ------------------------------------------------------------------ a consultation in any specialty
+
+const consultOf = (complaint = "反复头痛三天", specialty = "neurology") => {
+  const rec = newEncounter({ id: "cl_cons0001", now: T0, synthetic: true, consult: { specialty, complaint, pack: "" } });
+  setMeasure(rec, "age", 35, T0);
+  setMeasure(rec, "sex", "female", T0);
+  return rec;
+};
+const VITALS_OK = { rr: 16, spo2: 98, o2: false, sbp: 120, hr: 72, acvpu: "A", temp: 36.8 };
+
+test("NEWS2 by the RCP chart: each parameter's bands, the sum and the response; partial sums only rise; not for children or in pregnancy", () => {
+  const score = (v) => news2({ ...VITALS_OK, known: 0, ...v }, { age: 40, pregnant: false });
+  assert.deepEqual([score({}).score, score({}).level, score({}).complete], [0, "low", true]);
+  const parts = (k, vals) => vals.map((x) => score({ [k]: x }).parts[k]);
+  assert.deepEqual(parts("rr", [8, 9, 11, 12, 20, 21, 24, 25]), [3, 1, 1, 0, 0, 2, 2, 3]);
+  assert.deepEqual(parts("spo2", [91, 92, 93, 94, 95, 96]), [3, 2, 2, 1, 1, 0]);
+  assert.deepEqual(parts("sbp", [90, 91, 100, 101, 110, 111, 219, 220]), [3, 2, 2, 1, 1, 0, 0, 3]);
+  assert.deepEqual(parts("hr", [40, 41, 50, 51, 90, 91, 110, 111, 130, 131]), [3, 1, 1, 0, 0, 1, 1, 2, 2, 3]);
+  assert.deepEqual(parts("temp", [35.0, 35.1, 36.0, 36.1, 38.0, 38.1, 39.0, 39.1]), [3, 1, 1, 0, 0, 1, 1, 2]);
+  assert.equal(score({ o2: true }).parts.o2, 2);
+  assert.deepEqual(["A", "C", "V", "P", "U"].map((x) => score({ acvpu: x }).parts.acvpu), [0, 3, 3, 3, 3]);
+  assert.equal(score({ hr: 135 }).level, "low-medium"); // a single 3
+  assert.equal(score({ hr: 115, rr: 22, temp: 38.5 }).level, "medium"); // 2 + 2 + 1
+  assert.equal(score({ hr: 135, rr: 26, sbp: 95 }).level, "high"); // 3 + 3 + 2
+  // a parameter missing: what the sum already reaches, and no "low"
+  const part = news2({ rr: 26, spo2: null, o2: null, sbp: 95, hr: null, acvpu: null, temp: null, known: 0 }, { age: 40, pregnant: false });
+  assert.deepEqual([part.score, part.complete, part.level, part.missing.length], [5, false, "medium", 5]);
+  assert.equal(news2({ rr: 16, spo2: null, o2: null, sbp: null, hr: null, acvpu: null, temp: null, known: 0 }, { age: 40, pregnant: false }).level, "");
+  assert.deepEqual([news2(null, { age: 12, pregnant: false }).applicable, news2(null, { age: 30, pregnant: true }).why], [false, "pregnancy"]);
+});
+
+test("the universal screen: a rule met comes first, one partly present asks what it waits on, the rest wait for the screen", () => {
+  const rec = consultOf();
+  let g = generalSupport(rec, T0);
+  assert.ok(!g.tri.screened && g.tri.unscreened.length === U.FLAG_IDS.length && !g.tri.met.length && !g.tri.pending.length);
+  // pelvic pain, pregnancy unknown: not yet ruled out (NG126), asking what each rule waits on
+  setFinding(rec, "pelvic_pain", "present", T0 + MIN);
+  g = generalSupport(rec, T0 + MIN);
+  assert.deepEqual(g.tri.pending, [{ id: "u_ectopic", waits: ["pregnancy", "pelvic_tenderness"] }, { id: "u_early_bleed", waits: ["pregnancy", "vaginal_bleeding"] }]);
+  setFinding(rec, "pregnancy", "present", T0 + MIN);
+  setFinding(rec, "pelvic_tenderness", "present", T0 + MIN);
+  setFinding(rec, "vaginal_bleeding", "absent", T0 + MIN);
+  g = generalSupport(rec, T0 + MIN);
+  assert.deepEqual([g.tri.met, g.tri.pending], [[{ id: "u_ectopic", level: "urgent" }], []]);
+  // each rule on its own findings
+  const met = (ids) => {
+    const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, ids.includes(id) ? "present" : "absent"]));
+    return triage(st, null, { age: 40 }).met.map((m) => m.id);
+  };
+  assert.deepEqual(met([]), []);
+  assert.deepEqual(met(["speech_disturbance"]), ["u_stroke"]);
+  assert.deepEqual(met(["chest_pain_with"]), ["u_acs"]);
+  assert.deepEqual(met(["abc_threat", "skin_mucosal"]), ["u_anaphylaxis", "u_abc"]);
+  assert.deepEqual(met(["skin_mucosal"]), []);
+  assert.deepEqual(met(["fever", "neck_stiffness"]), ["u_meningitis"]);
+  // NG240 1.1.9: a non-blanching rash with a sign of meningitis, or one spreading (purpura over 2 mm) — not a rash alone
+  assert.deepEqual(met(["nonblanching_rash"]), []);
+  assert.deepEqual(met(["nonblanching_rash", "fever"]), ["u_meningococcal"]);
+  assert.deepEqual(met(["rash_spreading"]), ["u_meningococcal"]);
+  assert.deepEqual(met(["thunderclap"]), ["u_thunderclap"]);
+  assert.deepEqual(met(["melaena"]), ["u_gi_bleed"]);
+  assert.deepEqual(met(["bladder_bowel"]), ["u_cauda"]);
+  assert.deepEqual(met(["bilateral_leg_deficit"]), ["u_cauda"]);
+  assert.deepEqual(met(["self_harm"]), ["u_suicide"]);
+  // pregnancy, pain and bleeding (NG126 1.3.9) but no tenderness: not 1.3.7's
+  assert.deepEqual(met(["pregnancy", "pelvic_pain", "vaginal_bleeding"]), ["u_early_bleed"]);
+  // NEWS2 joins them: a single 3 is urgent, 7 or more an emergency
+  const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  assert.deepEqual(triage(st, { ...VITALS_OK, hr: 135, known: 0 }, { age: 40 }).met, [{ id: "u_news2_urgent", level: "urgent" }]);
+  assert.deepEqual(triage(st, { ...VITALS_OK, hr: 135, rr: 26, sbp: 95, known: 0 }, { age: 40 }).met, [{ id: "u_news2_high", level: "emergency" }]);
+  assert.ok(triage(st, null, { age: 10 }).child);
+  // every rule's sources are in the table
+  for (const u of [...U.UNIVERSAL, ...Object.values(NEWS2_RULES)]) for (const [id] of u.src) assert.ok(U.UNIVERSAL_SOURCES[id], id);
+});
+
+test("a consultation's record: its specialty, complaint and pack; vitals within range; facts in words; turns and passages bounded; validated whole", () => {
+  const rec = consultOf();
+  assert.ok(isGeneral(rec) && packOf(rec) === "" && packOf(walkthrough()) === "knee_pain");
+  assert.equal(suggestPack("orthopaedics", "右膝痛半年"), "knee_pain");
+  assert.equal(suggestPack("dermatology", "膝部皮疹"), "");
+  assert.equal(setVital(rec, "hr", 400, T0), false); // outside its range: refused
+  assert.ok(setVital(rec, "hr", 72, T0) && setVital(rec, "temp", 36.84, T0) && setVital(rec, "acvpu", "A", T0) && setVital(rec, "o2", false, T0));
+  assert.equal(rec.consult.vitals.temp, 36.8);
+  const n = addNote(rec, "  头痛以前额为主  ", "present", "clinician", T0);
+  assert.equal(n.text, "头痛以前额为主");
+  assert.equal(addNote(rec, "头痛以前额为主", "absent", "clinician", T0 + MIN).id, n.id); // the same words: its state changed
+  assert.equal(rec.consult.notes.length, 1);
+  addTurn(rec, clinicianTurn("头痛三天"), T0 + MIN, [{ id: "p1", book: "b", title: "t", text: "x" }]);
+  assert.deepEqual(validate(rec), []);
+  freeze(rec, T0 + 2 * MIN);
+  assert.equal(rec.plan.snapshot.notes.length, 1);
+  assert.equal(rec.plan.snapshot.vitals.hr, 72);
+  assert.deepEqual(validate(rec), []);
+  // damaged: refused whole
+  for (const bad of [(r) => { r.consult.specialty = "nosuch"; }, (r) => { r.consult.notes[0].state = "maybe"; }, (r) => { r.consult.turns[0].role = "system"; },
+    (r) => { r.consult.vitals.hr = "72"; }, (r) => { r.consult.evidence.push({ id: 1 }); }, (r) => { r.consult.turns[0].items = [{ id: "i1", kind: "dose" }]; }]) {
+    const x = structuredClone(rec);
+    bad(x);
+    assert.ok(validate(x).length, String(bad));
+  }
+  assert.ok(removeNote(rec, n.id, T0 + 3 * MIN) && !rec.consult.notes.length);
+  // the next visit: the specialty, complaint and facts go on; the vitals and the conversation do not
+  addNote(rec, "睡眠差", "present", "clinician", T0 + 3 * MIN);
+  const next = nextVisit(rec, "cl_cons0002", T0 + 4 * MIN);
+  assert.deepEqual([next.consult.specialty, next.consult.complaint, next.consult.notes.length, next.consult.vitals, next.consult.turns.length], ["neurology", "反复头痛三天", 1, null, 0]);
+  assert.deepEqual(validate(generalDemo("cl_cons0003", T0)), []);
+});
+
+test("the assistant in a consultation: the case de-identified and without the clinician's impression; its answer kept within bounds, no dose, red flags by id, citations to what it was given", () => {
+  const rec = consultOf();
+  rec.patient = "PSEUDO-7";
+  addNote(rec, "胀痛", "present", "clinician", T0);
+  rec.plan.note = "我的判断：紧张型头痛";
+  const g = generalSupport(rec, T0);
+  const ctx = consultContext(rec, g.st, g.tri, { mode: "next", search: true, fresh: [{ id: "jc_x.001", book: "jc_x", title: "某书", text: "頭痛，當歸一錢" }] });
+  const sent = JSON.stringify(consultMessages(ctx));
+  assert.ok(!sent.includes("PSEUDO-7") && !sent.includes("紧张型头痛") && sent.includes("反复头痛三天") && sent.includes("胀痛"));
+  assert.equal(ctx.redFlags.unscreened.length, U.FLAG_IDS.length);
+  const ask = parseConsult(JSON.stringify({ action: "ask", say: "先问危险信号", questions: [{ text: "是否突发剧烈头痛？", finding: "雷击样头痛", flag: "thunderclap" },
+    { text: "q2" }, { text: "q3" }, { text: "q4" }], facts: [{ text: "发热", state: "absent", flag: "fever" }, { text: "x", state: "maybe" }, { text: "y", state: "present", flag: "nosuch" }] }), ctx);
+  assert.equal(ask.asks.length, 3);
+  assert.deepEqual(ask.asks[0], { text: "是否突发剧烈头痛？", finding: "雷击样头痛", flag: "thunderclap" });
+  assert.deepEqual(ask.facts, [{ text: "发热", state: "absent", flag: "fever" }, { text: "y", state: "present", flag: "" }]);
+  const plan = parseConsult(`\`\`\`json\n${JSON.stringify({ action: "plan", say: "可用布洛芬 400mg", items: [
+    { kind: "medicine", text: "布洛芬，按需", why: "止痛", cites: ["jc_x.001", "made_up"] },
+    { kind: "medicine", text: "对乙酰氨基酚", why: "每次 0.5 g" },
+    { kind: "formula", text: "川芎茶调散", why: "原书：當歸一錢", cites: ["jc_x.001"] },
+    { kind: "dose", text: "x" }] })}\n\`\`\``, ctx);
+  assert.equal(plan.say, ""); // its text gave a dose
+  assert.deepEqual(plan.items.map((i) => [i.kind, i.text, i.product, i.dosed, i.cites]), [
+    ["medicine", "布洛芬，按需", "ibuprofen", false, ["jc_x.001"]],
+    ["medicine", "", "", true, []],
+    ["formula", "川芎茶调散", "", false, ["jc_x.001"]]]); // the source's own amount quoted is not a dose
+  assert.equal(plan.dropped, 1);
+  assert.equal(parseConsult("not json", ctx), null);
+  assert.equal(parseConsult(JSON.stringify({ action: "prescribe" }), ctx), null);
+  const turn = agentTurn(plan, "Hospital · m");
+  assert.equal(turn.kind, "plan");
+  assert.deepEqual(turn.cites, ["jc_x.001"]);
+  assert.equal(productOf("塞来昔布胶囊"), "celecoxib");
+  assert.equal(productOf("某种新药"), "");
+  assert.deepEqual(passagesOf({ hits: [{ passage_id: "a.1", book_id: "a", title: "甲", text: "  文  本 " }, { passage_id: "", text: "x" }] }), [{ id: "a.1", book: "a", title: "甲", text: "文 本" }]);
+});
+
+test("a consultation's decision: the screen complete, nothing not ruled out, a handoff when urgent or held, a diagnosis or an item — then signed", () => {
+  const rec = consultOf();
+  freeze(rec, T0 + MIN);
+  const now = T0 + 2 * MIN;
+  const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
+  assert.deepEqual(zh({}), ["危险信号尚未筛查完：{0}", "请写下诊断，或至少一项计划"]);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), []);
+  // an NSAID proposed: held until what it needs is known — a handoff
+  const m = medFrom("ibuprofen", "sel_t1", now);
+  rec.meds.push(m);
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), ["最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。"]);
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛", handoff: "医师补问" }), []);
+  // urgent: a handoff too
+  setFinding(rec, "thunderclap", "present", now);
+  assert.ok(zh({ diagnosis: "x", handoff: "" }).includes("急症：须填写交接"));
+  setFinding(rec, "thunderclap", "absent", now);
+  assert.throws(() => signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "" }, now), /not signed/);
+  signGeneral(rec, { role: "physician", reviewOn: "", handoff: "医师补问", diagnosis: "紧张型头痛", items: [{ id: "d1", kind: "nondrug", text: "放松训练", by: "assistant" }] }, now);
+  assert.equal(rec.decision.diagnosis, "紧张型头痛");
+  assert.deepEqual(rec.decision.items.map((i) => i.by), ["assistant"]);
+  assert.deepEqual(validate(rec), []);
+  // a knee encounter's frequencies never count a consultation
+  const knee = walkthrough();
+  const s1 = support(knee, { now: T0 + 3 * MIN, records: [] });
+  const s2 = support(knee, { now: T0 + 3 * MIN, records: [rec] });
+  assert.deepEqual(shownItems(s1), shownItems(s2));
+});
+
