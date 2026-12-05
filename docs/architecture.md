@@ -289,6 +289,9 @@ their sources and a review date, four-valued facts with two clocks, the clinicia
 urgent rules first, tiers, at most one reminder, questions chosen by their effect, historical cases from the corpus for
 comparison, and the medicines checked together; a guided conversation over it, candidates to click once the plan is
 frozen, and a quick mode whose recommended plan the rules draft from the clicked symptoms
-([ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)).  Nothing of a case leaves the browser, unless the clinician approves a model for its optional assistant — then
+([ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)); and, for a complaint of any other
+specialty, a general consultation — the universal red flags and NEWS2 first, an agent on the approved model leading the
+history, searching the corpus in the browser's runtime, and drafting what the clinician adopts and signs
+([ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md)).  Nothing of a case leaves the browser, unless the clinician approves a model for its optional assistant — then
 only what they ask it, to that model alone, through one gate (`web/js/clinic-model.js`, never the relay;
 [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).

@@ -1,4 +1,4 @@
-# TaoClin · 临床决策支持 — clinical decision support, a pilot for adult knee pain
+# TaoClin · 临床决策支持 — clinical decision support: a consultation in any specialty, and adult knee pain as its first rule pack
 
 A workspace of its own in the web client, below 科研综述 in the side bar: a clinician records the facts of an encounter
 and **their own initial plan first**, freezes it, and only then sees what the workspace has to say — what needs
@@ -9,10 +9,13 @@ errors it introduced.  It never writes a prescription or a dose; nothing of a ca
 has approved a model for the assistant, and then only what they ask it, to that model alone.  It opens as a guided
 conversation (the form one click away); after the freeze, the prescriptions and formulas the symptoms suggest and the
 cases worth reading can be clicked to select, each with the amounts its source records, as history.  Its quick mode turns
-clicked symptoms into a recommended plan the rules draft, for the clinician to adopt, change and sign.  The decisions and
-their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
-[ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md) and
-[ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md).  The code: `web/js/clinic/` (the engine and its
+clicked symptoms into a recommended plan the rules draft, for the clinician to adopt, change and sign.  A complaint of
+any other specialty is a general consultation: the universal red flags and NEWS2 first, and an AI agent (an approved
+model only) that leads the history, then — after the clinician's own impression is frozen — assesses and drafts a plan
+the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
+[ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md),
+[ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md) and
+[ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
 `tests/test_clinic.py`.
@@ -130,6 +133,47 @@ card says when the draft and the decision agree; when a new fact changes the pla
 adopted again.  Then the clinician changes what they will and signs with the same checks as everywhere (the review's
 blocks and holds, the handoff).  The full support (what needs attention, the candidates, the cases, the review) stays
 below, folded until opened.  The assistant, where approved, can be asked to explain the plan; it does not change it.
+
+## A consultation in any specialty, with the agent (`consult.js`, `triage.js`, `view/clinic-consult.js`)
+
+A new case is filed under a specialty (24 departments) with its chief complaint.  A complaint a rule pack covers (adult
+knee pain, so far) is suggested that pack, and the clinician keeps it or not; every other one is a **general
+consultation**, one column:
+
+* **The red flags, first and always** (`universal.js`): 25 findings by system — neurological, heart, lungs and
+  circulation, infection, digestive, obstetric, spine, mental health — each clicked present, absent or unknown, and,
+  once each has been asked, the rest recorded absent in one click.  Rules on them, each as its source says it (stroke by
+  FAST, NG128; acute coronary syndrome, CG95; anaphylaxis and the ABCDE approach, Resuscitation Council UK; meningococcal
+  disease and meningitis, NG240; thunderclap headache, CG150; upper GI bleeding, CG141; ectopic pregnancy and bleeding
+  in pregnancy, NG126; cauda equina, the NHS England pathway; self-harm, NG225).  A rule met comes first, with what to
+  do: the routine plan stops and the decision needs a handoff.  A rule partly present asks what it waits on (pelvic pain
+  with pregnancy unknown asks pregnancy and tenderness).  Children: the page says these are adults' red flags.
+* **NEWS2** (`triage.js`, RCP 2017) on the vital signs: each parameter's points, the sum, its response (a single 3 or
+  5–6 urgent, 7 or more high); a sum with parameters missing says only what it already reaches.  Not for under 16s or in
+  pregnancy.
+* **The background and medicines**: comorbidities, the medicines taken or proposed — those of the tables reviewed
+  together as in the knee pack, a medicine the tables do not hold named and said to be unchecked.
+* **The facts in the clinician's words**: each present or absent; changed or withdrawn; recorded with who first stated
+  it.
+* **The agent**, an approved model only (the gate, as for the assistant): it leads the history, one action a turn —
+  *ask* (at most three questions, a red flag by its id; the facts it read in the clinician's words, each recorded only
+  once confirmed), *search* (the classical corpus, searched by this browser's own runtime — or one on this machine, never
+  one elsewhere — at most two rounds, the passages given back), *assess* (the diagnoses to compare, for, against and what
+  tells them apart; the traditional pattern apart, citing only the passages it was given) or *plan* (items by kind, no
+  dose).  It is sent the case without the pseudonym, any date or the clinician's impression.  Before the impression is
+  frozen it only asks and searches.  Whatever it answers, only what passes is kept: a known action within bounds, red
+  flags by known ids, citations to passages it was given, no text that gives a dose (Arabic or Chinese numerals, modern
+  units, or old ones not quoted from the source); its medicines named to the tables where they can be.
+* **The impression, frozen**: the clinician's own judgement and plan before the agent's assessment and plan (or none,
+  which the audit says).
+* **The plan adopted and the decision signed**: the agent's items ticked and adopted (a medicine or formula as
+  *proposed*, reviewed with everything else); the clinician's own items and diagnosis; signed once the screen is
+  complete, nothing is not yet ruled out, a handoff says who resolves what is urgent or held, and there is a diagnosis or
+  an item.  Then the follow-up.
+
+Every request to the model, and every search, is written to the encounter's audit log.  Without a model the
+consultation is the same record by hand.  `通用问诊示例` opens a synthetic one (a 35-year-old woman with three days of
+headache).
 
 ## Historical amounts
 
@@ -276,7 +320,13 @@ classical quotations are not translated.
 | `web/js/clinic/demo.js` | the synthetic walkthrough (62, knee osteoarthritis, wants to walk to the market) |
 | `web/js/clinic/recommend.js` | the candidates to click: the pathway's medicines and their products, the formulas of the supported patterns (with the amounts their sources record), the cases — each checked as if proposed |
 | `web/js/clinic/plan.js` | the recommended plan of the quick mode, drafted from the engine's tiers, the reminder, the candidates and the cases |
+| `web/js/clinic/specialties.js` | the specialties, and the rule packs (adult knee pain) with the complaints they cover |
+| `web/js/clinic/universal.js` | the red flags of any specialty, the rules on them with their sources, NEWS2's chart |
+| `web/js/clinic/triage.js` | NEWS2, and the universal screen: met, not yet ruled out, not yet screened |
+| `web/js/clinic/consult.js` | the agent of a consultation: what it is sent, its actions, what is kept of its answers (sends nothing) |
+| `web/js/clinic/general.js` | a general consultation's support and what stops its signing |
 | `web/js/clinic/agent.js` | the assistant's prompts and what is kept of its answers (sends nothing) |
 | `web/js/clinic-model.js` | the gate: the one module that may send anything of a case — to an approved endpoint only, never the relay |
 | `web/js/view/clinic.js` | the workspace as a form, and the parts it shares |
 | `web/js/view/clinic-guide.js` | the workspace as a conversation (step by step, or quick with the recommended plan), and the candidates panel |
+| `web/js/view/clinic-consult.js` | a consultation in any specialty: the screen, NEWS2, the agent, the impression, the plan and the signature |

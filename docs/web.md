@@ -513,7 +513,11 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   rules from the clicked symptoms (`web/js/clinic/plan.js`, adopted and signed by the clinician;
   [ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)); an optional assistant reaches only a
   model the clinician approved with one click, never the relay (`web/js/clinic-model.js`,
-  [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).
+  [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).  A complaint of any other specialty is a general
+  consultation (`web/js/view/clinic-consult.js`, [ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md)):
+  the universal red flags and NEWS2 first, an agent on the approved model leading the history and, after the clinician's
+  impression is frozen, assessing and drafting a plan the clinician adopts and signs; its classical-corpus searches run
+  in the browser's own runtime only.
 
 ## 我的资料 — the user's own data
 

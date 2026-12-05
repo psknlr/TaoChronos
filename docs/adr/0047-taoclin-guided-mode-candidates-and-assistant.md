@@ -3,7 +3,8 @@
 **Status:** accepted · 2026-12-04 · amends [ADR 0046](0046-taoclin-clinical-decision-support.md) (which declined a model
 in the loop) for an optional assistant; a pilot, not validated for clinical use.  Amended by
 [ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md): the approval in one click, a quick mode with a
-recommended plan, the sources' amounts shown as history.
+recommended plan, the sources' amounts shown as history.  Amended by
+[ADR 0049](0049-taoclin-consultation-any-specialty-with-an-agent.md): a consultation in any specialty, with an agent in it.
 
 ## Context
 
