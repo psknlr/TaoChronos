@@ -83,6 +83,19 @@ when the page gave it, a dose never.
   proposed as unchecked; signed; what the model was sent; no request but the page's own and the approved endpoint's.
 * `tests/test_clinic.py`: the new modules reach no network; only the clinic's views import the gate; `corpus()` searches
   the classics on a local runtime only.
+* An independent adversarial review before merging found twelve defects and one latent, each fixed and now a test: a
+  step's later requests and its answer went to whichever case was open by then (and a deleted one crashed it) — a step
+  is now bound to its own case and busy from its first request to its last; an assessment's words could appear before
+  the impression was frozen (the model is now told the stage, and nothing of an assessment or a plan is kept before);
+  the dose filter missed a question's finding, a search's terms, units written out or in the page's other scripts
+  ("400 milligrams", "400 мг", "200ミリグラム", "two tablets"), and let a plan repeat a dose the clinician had mentioned
+  (an assessment, a plan and a finding now quote no amount but a passage's); "avoid ibuprofen" proposed ibuprofen, and an
+  adopted medicine could not be withdrawn (an avoidance proposes nothing; removing an item takes back what its adoption
+  proposed; a proposal can be deleted from the medicines); an answer with what looked like an identifier made the case
+  unsaveable (such words are now withheld); a plan was kept on an incomplete screen; the vital signs did not feed the red
+  flags (38 °C or more is fever, a consciousness other than alert reduced, whatever was answered); confirmed facts shifted
+  the selection of the next; note numbers could repeat; a follow-up could be recorded twice; a refused message was lost
+  from the box; and the next visit carried the red flags over unasked.
 
 ## Not done here
 

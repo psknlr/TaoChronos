@@ -254,11 +254,11 @@ function hostOf(url) {
 }
 
 /** A request to the approved model, written to the audit (what for, to which host and model) once it is sent.  */
-export async function callModel(c, ctx, kit, purpose, msg) {
-  const rec = c.rec;
+export async function callModel(c, ctx, kit, purpose, msg, rec = c.rec) {
   const settings = ctx.settings(), user = ctx.user?.() ?? null;
   const busy = (c.busy ||= {});
-  busy[rec.id] = purpose;
+  const had = busy[rec.id]; // a step's own busy state outlives its requests
+  busy[rec.id] = had || purpose;
   ctx.redraw();
   try {
     // once every check has passed, written to this record before anything is sent — and kept, whatever the reply and
@@ -272,7 +272,7 @@ export async function callModel(c, ctx, kit, purpose, msg) {
     else ctx.toast(fill(T("AI 助手没有回答：{0}"), String(err?.message || err).slice(0, 200)), "err", 6000);
     return null;
   } finally {
-    delete busy[rec.id];
+    if (!had) delete busy[rec.id];
     ctx.redraw();
   }
 }
@@ -463,7 +463,12 @@ function medicines(c, ctx, kit, g) {
 export function medsEditor(c, ctx, kit) {
   const live = c.rec.meds.filter((m) => m.status !== "stopped");
   return [live.length ? h("div.cg-meds", ...live.map((m) => h("div.cg-row", h("span", medName(m)),
-      kit.seg([["current", T("正在用")], ["proposed", T("拟用")]], m.status, (v) => kit.setMedStatus(c, ctx, m, v), `g-ms:${m.id}`, T("状态"))))) : h("p.muted", T("尚无记录。")),
+      kit.seg([["current", T("正在用")], ["proposed", T("拟用")]], m.status, (v) => kit.setMedStatus(c, ctx, m, v), `g-ms:${m.id}`, T("状态")),
+      // a proposal a click or an adoption made (sel_…) can be taken back; the patient's or the clinician's own entry is stopped in the form
+      m.status === "proposed" && m.id.startsWith("sel_") ? h("button.linkish.small", { type: "button", "data-k": `g-mx:${m.id}`, on: { click: () => kit.change(c, ctx, () => {
+        c.rec.meds = c.rec.meds.filter((x) => x !== m);
+        log(c.rec, nowMs(), frozen(c.rec) ? "medicine after freeze" : "medicine", `-${m.id}`);
+      }) } }, T("删除")) : null))) : h("p.muted", T("尚无记录。")),
     h("select", { "aria-label": T("添加用药"), "data-k": "g-add-med", on: { change: (e) => { if (e.target.value) kit.addMed(c, ctx, e.target.value, "current"); } } },
       h("option", { value: "" }, T("添加用药…")),
       h("optgroup", { label: T("西药与外用药") }, ...PRODUCTS.filter((p) => !p.formula).map((p) => h("option", { value: p.id }, T(p.zh)))),

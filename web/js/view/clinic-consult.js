@@ -14,7 +14,8 @@ import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, UNIVERSAL_REVIEW_BY, VITALS } from "
 import { NEWS2_RULES } from "../clinic/triage.js";
 import { addFollowUp, addNote, addTurn, freeze, frozen, log, removeNote, setFinding, setVital } from "../clinic/record.js";
 import { generalProblems, generalSupport, signGeneral } from "../clinic/general.js";
-import { SEARCH_ROUNDS, agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf } from "../clinic/consult.js";
+import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf } from "../clinic/consult.js";
+import { identifiers } from "../clinic/privacy.js";
 import { medFrom } from "../clinic/medication.js";
 import { SELECTED } from "../clinic/recommend.js";
 import { approvedProvider } from "../clinic-model.js";
@@ -125,8 +126,8 @@ function medicines(c, ctx, kit, g) {
       h("button.btn.secondary", { type: "button", "data-k": "c-med-add", on: { click: () => {
         const name = st.name.trim();
         if (!name || !kit.admit(ctx, name)) return;
-        addNamed(c, ctx, kit, name, "current");
         st.name = "";
+        addNamed(c, ctx, kit, name, "current");
       } } }, T("添加"))),
     problemList(g.meds.problems.filter((p) => p.sev !== "info")),
     g.unchecked.length ? h("p.small.warn", icon("warn", "sm"), " ", fill(T("不在药物表中，用药核查未覆盖：{0}"), joined(g.unchecked.map(medName)))) : null);
@@ -150,8 +151,8 @@ function notes(c, ctx, kit) {
   const add = (state) => {
     const t = st.text.trim();
     if (!t || !kit.admit(ctx, t)) return;
-    kit.change(c, ctx, () => addNote(rec, t, state, "clinician", nowMs()));
     st.text = "";
+    kit.change(c, ctx, () => addNote(rec, t, state, "clinician", nowMs()));
   };
   return bot(h("p.cg-q", T("病史与查体要点（用你的话）")),
     rec.consult.notes.length ? h("ul.cg-notes", ...rec.consult.notes.map((n) => h("li",
@@ -186,7 +187,12 @@ function conversation(c, ctx, kit, tri) {
     h("p.small", icon("sparkle", "sm"), " ", T("告诉助手患者所述、查体或检查结果；它提出下一步该问什么，并把你的话读成事实，由你确认。请勿写姓名、电话、证件号。")),
     h("textarea", { rows: 3, maxlength: 2000, value: st.text, "data-k": "c-say", on: { input: (e) => { st.text = e.target.value; } } }, st.text),
     h("div.row",
-      h("button.btn", { type: "button", "data-k": "c-send", disabled: Boolean(busy), on: { click: () => { const t = st.text.trim(); st.text = ""; step(c, ctx, kit, "next", t); } } },
+      h("button.btn", { type: "button", "data-k": "c-send", disabled: Boolean(busy), on: { click: () => {
+        const t = st.text.trim();
+        if (t && !kit.admit(ctx, t)) return;
+        st.text = "";
+        step(c, ctx, kit, "next", t);
+      } } },
         icon("sparkle", "sm"), busy ? T("助手正在处理…") : T("发送并问下一步")),
       isFrozen && !rec.decision ? [
         h("button.btn.secondary", { type: "button", "data-k": "c-assess", disabled: Boolean(busy) || tri.met.length > 0, on: { click: () => step(c, ctx, kit, "assess") } }, T("请助手评估")),
@@ -216,17 +222,19 @@ function agentBubble(c, ctx, kit, t, latest) {
   const open = t.facts.filter((f) => (f.flag ? (rec.findings[f.flag]?.state || "unknown") === "unknown" : !rec.consult.notes.some((n) => n.text === f.text)));
   if (latest && open.length) {
     const pick = (c.cpick ||= {})[`${rec.id}:${t.at}`] ||= {};
+    const key = (f) => `${f.flag}|${f.text}|${f.state}`;
     parts.push(h("p.small", h("b", T("助手读出的事实（未记录）：")), " ", T("请核对，选中对的项目。")),
-      h("div.chips", ...open.map((f, i) => h("button.chip", { type: "button", class: pick[i] ? "on" : "", "aria-pressed": String(Boolean(pick[i])), "data-k": `cf:${i}`,
-        on: { click: () => { pick[i] = !pick[i]; ctx.redraw(); } } }, `${f.flag ? findingName(f.flag) : f.text}：${f.state === "present" ? T("有") : T("无")}`))),
-      h("button.btn.secondary", { type: "button", "data-k": "cf-keep", disabled: !open.some((_, i) => pick[i]), on: { click: () => kit.change(c, ctx, () => {
+      h("div.chips", ...open.map((f, i) => h("button.chip", { type: "button", class: pick[key(f)] ? "on" : "", "aria-pressed": String(Boolean(pick[key(f)])), "data-k": `cf:${i}`,
+        on: { click: () => { pick[key(f)] = !pick[key(f)]; ctx.redraw(); } } }, `${f.flag ? findingName(f.flag) : f.text}：${f.state === "present" ? T("有") : T("无")}`))),
+      h("button.btn.secondary", { type: "button", "data-k": "cf-keep", disabled: !open.some((f) => pick[key(f)]), on: { click: () => kit.change(c, ctx, () => {
         const now = nowMs();
-        open.forEach((f, i) => {
-          if (!pick[i]) return;
+        const chosen = open.filter((f) => pick[key(f)]);
+        for (const f of chosen) {
           if (f.flag) setFinding(rec, f.flag, f.state, now);
           else addNote(rec, f.text, f.state, "assistant", now);
-        });
-        log(rec, now, "assistant intake", String(open.filter((_, i) => pick[i]).length));
+          delete pick[key(f)];
+        }
+        log(rec, now, "assistant intake", String(chosen.length));
       }) } }, T("记录所选")));
   }
   if (t.diff.length) {
@@ -245,44 +253,75 @@ function agentBubble(c, ctx, kit, t, latest) {
 /**
  * One step of the assistant: what the clinician said (kept as a turn), then the model asked — and, when it asks for the
  * classical corpus, the corpus searched in this browser and the model asked again, at most SEARCH_ROUNDS times — and
- * its answer kept as a turn.  Before the clinician's impression is frozen it may only ask and search.
+ * its answer kept as a turn.  Bound to the encounter it began on, whichever is open by the time it ends (and dropped if
+ * that one was deleted); busy from its first request to its last.  Before the clinician's impression is frozen it may
+ * only ask and search; a plan is kept only once the screen is complete and nothing urgent is met.
  */
 async function step(c, ctx, kit, mode, said = "") {
   const rec = c.rec;
-  if (said) {
-    if (!kit.admit(ctx, said)) return;
-    kit.change(c, ctx, () => addTurn(rec, clinicianTurn(said), nowMs()));
-  }
-  /** @type {any[]} */
-  let fresh = [];
-  let searchable = typeof ctx.corpus === "function";
-  for (let round = 0; round <= SEARCH_ROUNDS; round++) {
-    const g = generalSupport(rec, nowMs());
-    const search = searchable && round < SEARCH_ROUNDS;
-    const context = consultContext(rec, g.st, g.tri, { mode: frozen(rec) ? mode : "next", search, fresh });
-    const msg = consultMessages(context);
-    const r = await callModel(c, ctx, kit, `consult ${mode}`, msg);
-    if (!r) return;
-    const got = parseConsult(r.text, context);
-    if (!got) { ctx.toast(T("AI 助手的回答无法读取，未记录任何内容。"), "err", 5000); return; }
-    if (got.action === "search") {
-      if (!search || !got.queries.length) { searchable = false; continue; }
-      const found = await searchCorpus(ctx, got.queries);
-      if (found === null) searchable = false;
-      else fresh = [...fresh, ...found.filter((x) => !fresh.some((y) => y.id === x.id))];
-      log(rec, nowMs(), "corpus search", `${got.queries.join(" | ")} → ${found === null ? "unavailable" : found.length}`);
-      continue;
+  if (!rec || c.busy?.[rec.id]) return;
+  const alive = () => c.list.some((r) => r.id === rec.id);
+  const save = () => { if (alive()) { kit.keep(c, ctx, rec); ctx.redraw(); } };
+  const busy = (c.busy ||= {});
+  busy[rec.id] = "consult";
+  ctx.redraw();
+  try {
+    if (said) { addTurn(rec, clinicianTurn(said), nowMs()); save(); }
+    /** @type {any[]} */
+    let fresh = [];
+    let searchable = typeof ctx.corpus === "function";
+    for (let round = 0; round <= SEARCH_ROUNDS; round++) {
+      if (!alive()) return;
+      const g = generalSupport(rec, nowMs());
+      const search = searchable && round < SEARCH_ROUNDS;
+      const context = consultContext(rec, g.st, g.tri, { mode, search, fresh });
+      const r = await callModel(c, ctx, kit, `consult ${context.mode}`, consultMessages(context), rec);
+      if (!r || !alive()) return;
+      const got = parseConsult(r.text, context);
+      if (!got) { ctx.toast(T("AI 助手的回答无法读取，未记录任何内容。"), "err", 5000); return; }
+      if (got.action === "search") {
+        if (!search || !got.queries.length) { searchable = false; continue; }
+        const found = await searchCorpus(ctx, got.queries);
+        if (found === null) searchable = false;
+        else fresh = [...fresh, ...found.filter((x) => !fresh.some((y) => y.id === x.id))];
+        log(rec, nowMs(), "corpus search", `${got.queries.join(" | ")} → ${found === null ? "unavailable" : found.length}`);
+        save();
+        continue;
+      }
+      // a plan only on a complete screen with nothing urgent or not yet ruled out: else not even its words
+      const ready = g.tri.screened && !g.tri.pending.length && !g.tri.met.length;
+      const kept = got.action === "plan" && !ready ? { ...got, say: "", items: [] } : got;
+      const { turn, withheld } = withoutIdentifiers(agentTurn(kept, `${r.label} · ${r.model}`));
+      addTurn(rec, turn, nowMs(), fresh);
+      save();
+      if (got.dosed) ctx.toast(T("助手的回答含有剂量，相关内容未显示：剂量由医师按说明书与药典确定。"), "err", 6000);
+      if (withheld) ctx.toast(T("助手的回答中疑似含身份信息的部分未记录。"), "err", 6000);
+      return;
     }
-    // before the impression is frozen, only the history: an assessment or a plan is not kept
-    const kept = frozen(rec) ? got : { ...got, action: /** @type {const} */ ("ask"), diff: [], tcm: null, items: [] };
-    if (tri(rec).met.length && kept.action === "plan") kept.items = [];
-    kit.change(c, ctx, () => addTurn(rec, agentTurn(kept, `${r.label} · ${r.model}`), nowMs(), fresh));
-    if (got.dosed) ctx.toast(T("助手的回答含有剂量，相关内容未显示：剂量由医师按说明书与药典确定。"), "err", 6000);
-    return;
+    ctx.toast(T("AI 助手没有给出下一步。"), "err", 4000);
+  } finally {
+    delete busy[rec.id];
+    ctx.redraw();
   }
-  ctx.toast(T("AI 助手没有给出下一步。"), "err", 4000);
 }
-const tri = (rec) => generalSupport(rec, nowMs()).tri;
+
+/**
+ * A turn with every text in which privacy.js finds what looks like an identifier left out — a name label the model
+ * wrote ("名字是…") would otherwise make the whole encounter unsaveable, and every later request refused.
+ * @param {any} t
+ */
+function withoutIdentifiers(t) {
+  let withheld = 0;
+  const ok = (/** @type {string} */ x) => { if (x && identifiers(x).length) { withheld++; return ""; } return x; };
+  const turn = { ...t, text: ok(t.text),
+    asks: t.asks.map((a) => ({ ...a, text: ok(a.text), finding: ok(a.finding) })).filter((a) => a.text && a.finding),
+    facts: t.facts.map((f) => ({ ...f, text: ok(f.text) })).filter((f) => f.text),
+    diff: t.diff.map((d) => ({ ...d, name: ok(d.name), for: d.for.map(ok).filter(Boolean), against: d.against.map(ok).filter(Boolean), next: ok(d.next) })).filter((d) => d.name),
+    tcm: t.tcm ? { ...t.tcm, pattern: ok(t.tcm.pattern), basis: t.tcm.basis.map(ok).filter(Boolean) } : null,
+    items: t.items.map((i) => ({ ...i, text: ok(i.text), why: ok(i.why) })).filter((i) => i.text || i.dosed) };
+  if (turn.tcm && !turn.tcm.pattern) turn.tcm = null;
+  return { turn, withheld };
+}
 
 /** The classical corpus searched in this browser (never a server elsewhere); null when it cannot be.  */
 async function searchCorpus(ctx, queries) {
@@ -331,6 +370,7 @@ function plan(c, ctx, kit, tri) {
   const t = [...rec.consult.turns].reverse().find((x) => x.role === "agent" && x.kind === "plan" && x.items.length);
   if (!t) return null;
   if (tri.met.length) return bot(h("b", T("助手的方案")), h("p.warn", T("急症：先按急症路径处理，不生成常规方案。")));
+  if (!tri.screened || tri.pending.length) return bot(h("b", T("助手的方案")), h("p.warn", T("先完成危险信号筛查；急症时不起草常规方案")));
   const d = draft(c);
   const ui = (c.cplan ||= {})[`${rec.id}:${t.at}`] ||= {};
   const locked = Boolean(rec.decision);
@@ -360,15 +400,21 @@ function adopt(c, ctx, kit, t, ui) {
     const taken = [];
     for (const it of t.items) {
       if (it.dosed || !(ui[it.id] ?? true) || d.items.some((x) => x.text === it.text)) continue;
-      d.items.push({ id: uid("di"), kind: it.kind, text: it.text, by: "assistant" });
+      const item = { id: uid("di"), kind: it.kind, text: it.text, by: "assistant", med: "" };
+      d.items.push(item);
       taken.push(it.kind);
-      if (it.kind !== "medicine" && it.kind !== "formula") continue;
+      if ((it.kind !== "medicine" && it.kind !== "formula") || avoids(it.text)) continue;
       if (it.product) {
-        if (!rec.meds.some((m) => m.product === it.product && m.status !== "stopped")) rec.meds.push(medFrom(it.product, uid(SELECTED), now));
+        if (!rec.meds.some((m) => m.product === it.product && m.status !== "stopped")) {
+          const m = medFrom(it.product, uid(SELECTED), now);
+          rec.meds.push(m);
+          item.med = m.id;
+        }
       } else if (!rec.meds.some((m) => m.product === "custom" && m.name === it.text.slice(0, 60) && m.status !== "stopped")) {
         const m = medFrom("custom", uid(SELECTED), now);
         Object.assign(m, { product: "custom", name: it.text.slice(0, 60), status: "proposed", source: it.kind === "formula" ? "herbal" : "prescription" });
         rec.meds.push(m);
+        item.med = m.id;
       }
     }
     log(rec, now, "adopted items", taken.join(","));
@@ -397,7 +443,13 @@ function decision(c, ctx, kit, g) {
     field("diagnosis", T("诊断（医师）")),
     d.items.length ? h("ul.cg-notes", ...d.items.map((i) => h("li", h("span.tag", ITEM_KIND()[i.kind] || i.kind), " ", i.text,
       i.by === "assistant" ? h("small.muted", ` · ${T("来自助手")}`) : null,
-      h("button.linkish.small", { type: "button", "data-k": `cd-x:${i.id}`, on: { click: () => { d.items = d.items.filter((y) => y !== i); ctx.redraw(); } } }, T("删除"))))) : null,
+      h("button.linkish.small", { type: "button", "data-k": `cd-x:${i.id}`, on: { click: () => kit.change(c, ctx, () => {
+        d.items = d.items.filter((y) => y !== i);
+        // the medicine its adoption proposed goes with it, while it is still that proposal
+        const n = rec.meds.length;
+        if (i.med) rec.meds = rec.meds.filter((m) => !(m.id === i.med && m.status === "proposed"));
+        if (rec.meds.length < n) log(rec, nowMs(), frozen(rec) ? "medicine after freeze" : "medicine", `-${i.med} (adopted item removed)`);
+      }) } }, T("删除"))))) : null,
     h("div.row", h("input", { type: "text", maxlength: 200, value: d.own, placeholder: T("加一项你自己的计划"), "aria-label": T("加一项你自己的计划"), "data-k": "cd-own",
       on: { input: (e) => { d.own = e.target.value; } } }),
       h("button.btn.secondary", { type: "button", "data-k": "cd-own-add", on: { click: () => {
@@ -429,7 +481,8 @@ function followUp(c, ctx, kit) {
     h("button.btn.secondary", { type: "button", "data-k": "cfu-add", disabled: !st.outcome, on: { click: () => {
       const note = st.note.trim();
       if (note && !kit.admit(ctx, note)) return;
-      kit.change(c, ctx, () => addFollowUp(rec, { on: today(), outcome: st.outcome, walk: null, pain: null, used: [], done: [], note }, nowMs()));
+      const outcome = st.outcome;
       c.cfu[rec.id] = { outcome: "", note: "" };
+      kit.change(c, ctx, () => addFollowUp(rec, { on: today(), outcome, walk: null, pain: null, used: [], done: [], note }, nowMs()));
     } } }, T("记录随访")));
 }

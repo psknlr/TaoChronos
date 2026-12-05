@@ -20,8 +20,8 @@ import { UNIVERSAL_REVIEW_BY } from "./universal.js";
  * @param {Encounter} rec @param {number} now
  */
 export function generalSupport(rec, now) {
-  const st = statesOf(rec);
-  const tri = triage(st, rec.consult?.vitals || null, { age: rec.age });
+  const tri = triage(statesOf(rec), rec.consult?.vitals || null, { age: rec.age });
+  const st = tri.states; // with what the vital signs say
   const meds = reviewMeds(rec.meds, st);
   const unchecked = rec.meds.filter((m) => m.status !== "stopped" && !PRODUCT[m.product] && !m.product.startsWith("food:"));
   const expired = new Date(now).toISOString().slice(0, 10) > UNIVERSAL_REVIEW_BY;

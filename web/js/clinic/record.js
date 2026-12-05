@@ -12,7 +12,7 @@
 // items in words.  An encounter made before has none, and follows the knee pack.
 
 import { DERIVED, FINDINGS, VERSION } from "./knowledge.js";
-import { NEW_FLAG_IDS } from "./universal.js";
+import { FLAG_IDS, NEW_FLAG_IDS } from "./universal.js";
 import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
 
 /** @typedef {import("./knowledge.js").State} State */
@@ -39,7 +39,8 @@ import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
  */
 /** @typedef {{ id: string, book: string, title: string, text: string }} Passage  a passage of the corpus the assistant was given */
 /**
- * @typedef {{ specialty: string, complaint: string, pack: string, vitals: Vitals | null, notes: Note[], turns: Turn[], evidence: Passage[] }} Consult
+ * @typedef {{ specialty: string, complaint: string, pack: string, vitals: Vitals | null, notes: Note[], turns: Turn[], evidence: Passage[],
+ *   lastNote?: number }} Consult  `lastNote`: the last note number given
  */
 /** @typedef {{ id: string, kind: string, text: string, by: "clinician" | "assistant" }} DecisionItem */
 /**
@@ -191,7 +192,10 @@ export function addNote(rec, text, state, by, now) {
     return same;
   }
   if (rec.consult.notes.length >= CONSULT_LIMITS.notes) return null;
-  const note = { id: `n${rec.consult.notes.length + 1}`, text: t, state, known: now, by };
+  // a number never used before in this encounter (one withdrawn does not free its own)
+  const used = Math.max(0, ...rec.consult.notes.map((n) => Number(n.id.slice(1)) || 0), rec.consult.lastNote || 0);
+  rec.consult.lastNote = used + 1;
+  const note = { id: `n${used + 1}`, text: t, state, known: now, by };
   rec.consult.notes.push(note);
   log(rec, now, frozen(rec) ? "note after freeze" : "note", `${note.id} ${state}${by === "assistant" ? " (assistant, confirmed)" : ""}`);
   return note;
@@ -329,8 +333,12 @@ export function nextVisit(prev, id, now) {
   rec.meds = structuredClone(prev.meds.filter((m) => m.status === "current" || m.status === "proposed"));
   rec.plan.done = [...new Set([...prev.plan.done, ...prev.completed])];
   rec.settings = structuredClone(prev.settings);
-  // a consultation's specialty, complaint, pack and facts in words go on; its vital signs and conversation do not
-  if (prev.consult) rec.consult = { ...structuredClone(prev.consult), vitals: null, turns: [], evidence: [] };
+  // a consultation's specialty, complaint, pack and facts in words go on; its vital signs, conversation and red flags do
+  // not (they are asked again at every visit)
+  if (prev.consult) {
+    rec.consult = { ...structuredClone(prev.consult), vitals: null, turns: [], evidence: [] };
+    for (const id of FLAG_IDS) delete rec.findings[id];
+  }
   log(rec, now, "next visit", `${prev.id} → visit ${rec.visit}`);
   return rec;
 }
@@ -456,7 +464,9 @@ function turnOk(t) {
 function consultProblems(c, p) {
   if (!ok.obj(c) || !SPECIALTY_IDS.has(c.specialty) || !ok.str(c.complaint, 200) || !(c.pack === "" || PACK_IDS.has(c.pack))) { p.push("consult"); return; }
   if (!vitalsOk(c.vitals)) p.push("consult vitals");
-  if (!Array.isArray(c.notes) || c.notes.length > CONSULT_LIMITS.notes || !c.notes.every(noteOk)) p.push("consult notes");
+  if (!Array.isArray(c.notes) || c.notes.length > CONSULT_LIMITS.notes || !c.notes.every(noteOk)
+    || new Set(c.notes.map((/** @type {any} */ n) => n.id)).size !== c.notes.length) p.push("consult notes");
+  if (c.lastNote !== undefined && !(Number.isInteger(c.lastNote) && c.lastNote >= 0 && c.lastNote <= 100000)) p.push("consult lastNote");
   if (!Array.isArray(c.turns) || c.turns.length > CONSULT_LIMITS.turns || !c.turns.every(turnOk)) p.push("consult turns");
   const passage = (/** @type {any} */ x) => ok.obj(x) && ok.str(x.id, 80) && ok.str(x.book, 80) && ok.str(x.title, 120) && ok.str(x.text, 400);
   if (!Array.isArray(c.evidence) || c.evidence.length > CONSULT_LIMITS.evidence || !c.evidence.every(passage)) p.push("consult evidence");

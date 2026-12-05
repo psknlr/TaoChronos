@@ -2812,4 +2812,5 @@ export default {
   "急诊科": "Emergency medicine",
   "中医科": "Traditional Chinese medicine",
   "成人膝痛（规则路径）": "Adult knee pain (rule pathway)",
+  "助手的回答中疑似含身份信息的部分未记录。": "Parts of the assistant's answer that looked like identifying information were not recorded.",
 };

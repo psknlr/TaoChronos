@@ -39,8 +39,11 @@ function serve() {
         if (system.includes("during a consultation")) {
           const user = j.messages.find((m) => m.role === "user")?.content || "";
           const c = JSON.parse(user.slice(user.indexOf("{")));
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(consultReply(c)) }, finish_reason: "stop" }] }));
+          const answer = () => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(consultReply(c)) }, finish_reason: "stop" }] }));
+          };
+          if (c.complaint.includes("慢") && c.mode === "next") setTimeout(answer, 1500); else answer();
           return;
         }
         const content = system.includes("free-text account")
@@ -62,6 +65,12 @@ function serve() {
 
 /** The stand-in model's turns in a consultation: by what the physician asked for (the case's `mode`).  */
 function consultReply(c) {
+  const odd = c.complaint.includes("慢");
+  if (c.mode === "plan" && odd) {
+    return { action: "plan", say: "", items: [{ kind: "medicine", text: "布洛芬，按需", why: "止痛", cites: [] },
+      { kind: "medicine", text: "避免阿司匹林", why: "胃出血风险", cites: [] }, { kind: "nondrug", text: "头痛日记", why: "", cites: [] }] };
+  }
+  if (c.mode === "assess" && odd) return { action: "assess", say: "患者名字是张三。以下供参考。", differential: [{ name: "紧张型头痛", likelihood: "high", for: [], against: [], next: "" }], questions: [], facts: [] };
   if (c.mode === "plan") {
     return { action: "plan", say: "方案草案如下，由医师判断。", items: [
       { kind: "nondrug", text: "规律作息，放松训练", why: "紧张型头痛的非药物处理", cites: [] },
@@ -610,7 +619,12 @@ test("a consultation in any specialty: the red flags and NEWS2 first, the assist
     await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
     await p.click('[data-k="cd-sign"]');
     await p.waitForSelector('[data-k="cfu-add"]');
+    // a follow-up recorded once, however quickly the button is pressed again
+    await p.click('[data-k="cfu-o:better"]');
+    await p.click('[data-k="cfu-add"]');
+    await p.$eval('[data-k="cfu-add"]', (x) => x.click());
     const [rec] = await kept(p);
+    assert.equal(rec.followups.length, 1);
     assert.equal(rec.consult.specialty, "neurology");
     assert.equal(rec.consult.pack, "");
     assert.equal(rec.findings.thunderclap.state, "absent");
@@ -630,6 +644,81 @@ test("a consultation in any specialty: the red flags and NEWS2 first, the assist
     // what the model was sent: no pseudonym, not the clinician's own impression
     const sent = asked.map((j) => JSON.stringify(j.messages)).join("\n");
     assert.ok(!sent.includes(rec.patient) && !sent.includes("紧张型头痛可能"));
+    for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("a consultation's step stays with its own case; facts picked by what they say; a refused message kept; an identifier in an answer withheld; avoiding a medicine proposes none; an adopted one withdrawn with its item", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.fill('[data-k="new-patient"]', "SLOW-1");
+    await p.fill('[data-k="new-complaint"]', "头痛（慢）");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    // a message with a telephone number is refused, and stays in the box to be corrected
+    await p.fill('[data-k="c-say"]', "电话 13812345678");
+    await p.click('[data-k="c-send"]');
+    assert.equal(await p.$eval('[data-k="c-say"]', (x) => x.value), "电话 13812345678");
+    // the step answers slowly: another case opened meanwhile, the answer still goes to the first, and only there
+    await p.fill('[data-k="c-say"]', "头痛三天");
+    await p.click('[data-k="c-send"]');
+    await p.waitForFunction(() => document.querySelector('[data-k="c-send"]')?.disabled);
+    await p.click("button.new");
+    await p.fill('[data-k="new-patient"]', "OTHER-2");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForTimeout(2200);
+    let all = await kept(p);
+    const slow = all.find((r) => r.patient === "SLOW-1"), other = all.find((r) => r.patient === "OTHER-2");
+    assert.equal(slow.consult.turns.filter((x) => x.role === "agent").length, 1);
+    assert.ok(slow.audit.some((a) => a.what === "assistant") && !other.audit.some((a) => a.what === "assistant"));
+    // back to it: the facts it read, picked by what they say — recording one does not select the next
+    await p.click(".clinic-item >> text=SLOW-1");
+    await p.waitForSelector('[data-k="cf:0"]');
+    await p.click('[data-k="cf:0"]');
+    await p.click('[data-k="cf-keep"]');
+    await p.waitForSelector('[data-k="cf:0"]');
+    assert.deepEqual(await p.$$eval('[data-k^="cf:"]', (els) => els.map((e) => e.getAttribute("aria-pressed"))), ["false", "false"]);
+    assert.equal(await p.$eval('[data-k="cf-keep"]', (x) => x.disabled), true);
+    // a temperature of 39 is fever: the screen does not mark it absent with the rest
+    await p.fill('[data-k="v-temp"]', "39");
+    await p.locator('[data-k="v-temp"]').blur();
+    await p.click('[data-k="rf-none"]');
+    all = await kept(p);
+    assert.notEqual(all.find((r) => r.patient === "SLOW-1").findings.fever?.state, "absent");
+    // the impression frozen; an assessment whose words carry a name label: those words withheld, the case still kept
+    await p.fill('[data-k="c-impression"]', "紧张型头痛");
+    await p.click('[data-k="c-freeze"]');
+    await p.click('[data-k="c-assess"]');
+    await p.waitForFunction(() => document.querySelector(".clinic-guide.consult")?.innerText.includes("紧张型头痛") && !document.querySelector('[data-k="c-assess"]')?.disabled);
+    all = await kept(p);
+    const assessed = all.find((r) => r.patient === "SLOW-1").consult.turns.find((x) => x.kind === "assess");
+    assert.equal(assessed.text, "");
+    assert.equal(assessed.diff[0].name, "紧张型头痛");
+    // a plan: "avoid aspirin" proposes no aspirin; ibuprofen proposed, then withdrawn with its item
+    await p.click('[data-k="c-plan"]');
+    await p.waitForSelector('[data-k="cp-adopt"]');
+    await p.click('[data-k="cp-adopt"]');
+    all = await kept(p);
+    let rec = all.find((r) => r.patient === "SLOW-1");
+    assert.deepEqual(rec.meds.filter((m) => m.status === "proposed").map((m) => m.product), ["ibuprofen"]);
+    await p.click('[data-k^="cd-x:"]'); // the first item: ibuprofen
+    all = await kept(p);
+    rec = all.find((r) => r.patient === "SLOW-1");
+    assert.deepEqual(rec.meds.filter((m) => m.status === "proposed"), []);
     for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
     assert.deepEqual(errors, []);
   } finally {

@@ -65,7 +65,9 @@ export function consultContext(rec, st, tri, o) {
     medicines: rec.meds.filter((m) => m.status !== "stopped").map((m) => ({ name: PRODUCT[m.product]?.zh || m.name || m.product, status: m.status })),
     conversation: recent,
     evidence: evidence.map((e) => ({ id: e.id, book: e.book, title: e.title, text: e.text })),
-    mode: o.mode,
+    // before the clinician's own impression is frozen, the history only: no diagnosis, no treatment
+    stage: rec.plan.frozen ? "assessment" : "history",
+    mode: rec.plan.frozen ? o.mode : "next",
     search: o.search,
   };
 }
@@ -79,7 +81,7 @@ export function consultMessages(ctx) {
     "Never give a dose, an amount, a frequency or a duration of a medicine, and never convert an amount of a classical text into a modern unit. Name a medicine by its generic name, a Chinese medicine by its formula's name.",
     "Historical cases and classical formulas are history, not modern evidence: say so. Cite only ids from evidence. When passages of the classical corpus would help (similar historical cases, a formula's source) and search is true, ask for a search (terms in classical Chinese) instead of answering.",
     `Say what is uncertain. Write in ${LANGUAGE?.english || "English"}; keep each text short.`,
-    "mode is what the physician asked for: \"next\" (your choice of ask, search or assess), \"assess\" (assess now), \"plan\" (draft the plan now).",
+    "stage \"history\": the physician has not yet written their own impression — only ask or search, and name no diagnosis and no treatment. stage \"assessment\": mode is what the physician asked for — \"next\" (your choice of ask, search or assess), \"assess\" (assess now), \"plan\" (draft the plan now).",
     "Answer with one JSON object and nothing else, one of:",
     "{\"action\":\"ask\",\"say\":\"…\",\"questions\":[{\"text\":\"…\",\"finding\":\"<the finding in a few words>\",\"flag\":\"<a red-flag id, or empty>\"}],\"facts\":[{\"text\":\"…\",\"state\":\"present\"|\"absent\",\"flag\":\"<a red-flag id, or empty>\"}]}",
     "{\"action\":\"search\",\"queries\":[\"<terms>\"]}",
@@ -89,12 +91,16 @@ export function consultMessages(ctx) {
   return { system, text: `The case and what the physician asks for:\n${JSON.stringify(ctx)}` };
 }
 
+/** An item that says to avoid, stop or hold a medicine (it proposes none).  @param {string} text */
+export const avoids = (text) => /避免|停用|停服|停药|暂停|暫停|不用|勿用|禁用|忌用|慎用|减停|減停|不宜|不要|\b(?:avoid|stop|discontinu|withh?old|hold|do not|don't|no longer|cease)/i.test(String(text || ""));
+
 /**
  * The product of the tables a plan item names, if one: by its name on the page or in the tables (the longest first),
- * or by an ingredient that only one single-ingredient product has.
+ * or by an ingredient that only one single-ingredient product has.  None for an item that says to avoid or stop it.
  * @param {string} text
  */
 export function productOf(text) {
+  if (avoids(text)) return "";
   const t = String(text || "").toLowerCase();
   const pairs = namesOf().flatMap(([id, names]) => names.map((n) => /** @type {[string, string]} */ ([id, n.toLowerCase()]))).sort((a, b) => b[1].length - a[1].length);
   for (const [id, n] of pairs) {
@@ -120,29 +126,35 @@ export function parseConsult(answer, ctx) {
   const list = (v, n, f) => /** @type {T[]} */ ((Array.isArray(v) ? v : []).map(f).filter((x) => x !== null && x !== "")).slice(0, n);
   const flag = (/** @type {any} */ v) => (typeof v === "string" && FLAG_IDS.includes(v) ? v : "");
   const known = new Set(ctx.evidence.map((e) => e.id));
+  // an assessment or a plan may quote no amount but a passage's; a question or a fact may echo the clinician's own words
+  const strict = { evidence: ctx.evidence };
   let dropped = 0;
   const cites = (/** @type {any} */ v) => list(v, 6, (x) => { if (typeof x === "string" && known.has(x)) return x; if (x) dropped++; return null; });
   // a dose anywhere drops the text that carries it (the source's own amounts, quoted from the evidence, are not doses)
-  const clean = (/** @type {string} */ t) => (t && doses(t, ctx).length ? null : t);
   let dosed = 0;
-  const keep = (/** @type {string} */ t) => { const x = clean(t); if (x === null) dosed++; return x; };
+  const keepIn = (/** @type {object} */ given) => (/** @type {string} */ t) => { if (t && doses(t, given).length) { dosed++; return null; } return t; };
+  const keep = keepIn(ctx), keepStrict = keepIn(strict);
   const asks = list(j.questions, 3, (q) => {
     const text = keep(s(q?.text, 200));
-    return text ? { text, finding: s(q?.finding, 80) || text.slice(0, 80), flag: flag(q?.flag) } : null;
+    // the finding is recorded as the clinician's own once answered: no amount in it at all, an echoed one included
+    const finding = keepStrict(s(q?.finding, 80));
+    return text && finding !== null ? { text, finding: finding || text.slice(0, 80), flag: flag(q?.flag) } : null;
   });
   const facts = list(j.facts, 12, (f) => {
     const text = keep(s(f?.text, 200));
     return text && (f.state === "present" || f.state === "absent") ? { text, state: /** @type {"present" | "absent"} */ (f.state), flag: flag(f?.flag) } : null;
   });
-  const queries = list(j.queries, 3, (q) => s(q, 40) || null);
+  // a search's terms go to the corpus and the audit: none that carries an amount
+  const queries = list(j.queries, 3, (q) => keepIn({})(s(q, 40)) || null);
   const diff = list(j.differential, 6, (x) => {
-    const name = keep(s(x?.name, 80));
+    const name = keepStrict(s(x?.name, 80));
     if (!name) return null;
     const likelihood = /** @type {"high" | "moderate" | "low"} */ (["high", "moderate", "low"].includes(x.likelihood) ? x.likelihood : "low");
-    return { name, likelihood, for: list(x.for, 6, (y) => keep(s(y, 120))), against: list(x.against, 6, (y) => keep(s(y, 120))), next: keep(s(x.next, 160)) || "" };
+    return { name, likelihood, for: list(x.for, 6, (y) => keepStrict(s(y, 120))), against: list(x.against, 6, (y) => keepStrict(s(y, 120))),
+      next: keepStrict(s(x.next, 160)) || "" };
   });
-  const tcm = j.tcm && typeof j.tcm === "object" && keep(s(j.tcm.pattern, 40))
-    ? { pattern: s(j.tcm.pattern, 40), basis: list(j.tcm.basis, 6, (y) => keep(s(y, 120))), cites: cites(j.tcm.cites) } : null;
+  const tcm = j.tcm && typeof j.tcm === "object" && keepStrict(s(j.tcm.pattern, 40))
+    ? { pattern: s(j.tcm.pattern, 40), basis: list(j.tcm.basis, 6, (y) => keepStrict(s(y, 120))), cites: cites(j.tcm.cites) } : null;
   let n = 0;
   /** @type {PlanItem[]} */
   const items = list(j.items, 15, (x) => {
@@ -150,14 +162,20 @@ export function parseConsult(answer, ctx) {
     const text = s(x?.text, 200);
     if (!kind || !text) return null;
     const why = s(x?.why, 300);
-    // an item that gives a dose is kept only as the fact that one was given: its words are not
-    const hasDose = doses(`${text} ${why}`, ctx).length > 0;
+    // an item that gives a dose is kept only as the fact that one was given: its words are not — a dose the clinician
+    // mentioned included (the plan is the assistant's words)
+    const hasDose = doses(`${text} ${why}`, strict).length > 0;
     if (hasDose) dosed++;
     return { id: `i${++n}`, kind, text: hasDose ? "" : text, why: hasDose ? "" : why, cites: cites(x.cites),
       product: !hasDose && (kind === "medicine" || kind === "formula") ? productOf(text) : "", dosed: hasDose };
   });
-  const say = keep(s(j.say, 600)) || "";
-  return { action: /** @type {"ask" | "search" | "assess" | "plan"} */ (j.action), say, asks, facts, queries, diff, tcm, items, dropped, dosed };
+  const action = /** @type {"ask" | "search" | "assess" | "plan"} */ (j.action);
+  const say = (action === "assess" || action === "plan" ? keepStrict : keep)(s(j.say, 600)) || "";
+  // before the impression is frozen, an assessment or a plan is not kept — not even its words
+  if (ctx.stage === "history" && (action === "assess" || action === "plan")) {
+    return { action: /** @type {const} */ ("ask"), say: "", asks, facts, queries: [], diff: [], tcm: null, items: [], dropped, dosed, early: true };
+  }
+  return { action, say, asks, facts, queries, diff, tcm, items, dropped, dosed, early: false };
 }
 
 /**

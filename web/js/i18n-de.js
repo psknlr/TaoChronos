@@ -2811,4 +2811,5 @@ export default {
   "急诊科": "Notaufnahme",
   "中医科": "Traditionelle Chinesische Medizin",
   "成人膝痛（规则路径）": "Knieschmerz bei Erwachsenen (regelbasierter Behandlungspfad)",
+  "助手的回答中疑似含身份信息的部分未记录。": "Teile der Antwort des Assistenten, die nach identifizierenden Informationen aussahen, wurden nicht gespeichert.",
 };

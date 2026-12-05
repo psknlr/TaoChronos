@@ -2814,4 +2814,5 @@ export default {
   "急诊科": "Urgencias",
   "中医科": "Medicina tradicional china",
   "成人膝痛（规则路径）": "Dolor de rodilla en adultos (vía protocolizada)",
+  "助手的回答中疑似含身份信息的部分未记录。": "Las partes de la respuesta del asistente que parecían información identificativa no se han registrado.",
 };

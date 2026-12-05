@@ -2814,4 +2814,5 @@ export default {
   "急诊科": "Urgences",
   "中医科": "Médecine traditionnelle chinoise",
   "成人膝痛（规则路径）": "Douleur du genou chez l'adulte (parcours protocolisé)",
+  "助手的回答中疑似含身份信息的部分未记录。": "Les parties de la réponse de l'assistant qui ressemblaient à des informations identifiantes n'ont pas été enregistrées.",
 };

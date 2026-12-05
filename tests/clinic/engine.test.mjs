@@ -673,10 +673,12 @@ test("the recommended plan drafts one NSAID and one formula at most: the one alr
   assert.equal(draft(q).formula, null);
 });
 
-test("an answer that gives a dose is caught in Chinese numerals too, the source's own amounts and everyday words not", () => {
+test("an answer that gives a dose is caught in Chinese numerals too, and in the page's other languages; the source's own amounts, lab values and everyday words not", () => {
   const ctx = { formulas: [{ recordedAmounts: "當歸（一錢半）　芍藥（一錢半）　生薑三片" }] };
-  for (const t of ["当归约合现代五克", "可用当归十克", "每次两片，每日两次", "黄芪三钱", "每次1片", "当归 6 g"]) assert.ok(doses(t, ctx).length, t);
-  for (const t of ["一两个月后复诊", "两三天", "逐一克服困难", "减重五千克", "原书用當歸一錢半", "生薑三片", "疼痛评分7分", "水一升"]) assert.deepEqual(doses(t, ctx), [], t);
+  for (const t of ["当归约合现代五克", "可用当归十克", "每次两片，每日两次", "黄芪三钱", "每次1片", "当归 6 g", "1 gram", "400 milligrams", "400 мг", "10 единиц",
+    "200ミリグラム", "２錠", "10 units", "1000 IU", "two tablets", "2 g/d", "10 mg/kg", "٤٠٠ ملغ", "400 מ\"ג", "400 มก.", "400 मिलीग्राम", "2 viên", "3정"]) assert.ok(doses(t, ctx).length, t);
+  for (const t of ["一两个月后复诊", "两三天", "逐一克服困难", "减重五千克", "原书用當歸一錢半", "生薑三片", "疼痛评分7分", "水一升", "eGFR 60 mL/min", "肌酐 1.2 mg/dL",
+    "血糖 7 mmol/L", "3정도", "4 groups", "NEWS2 7", "SpO2 95%", "3 ملاحظات", "2 еды"]) assert.deepEqual(doses(t, ctx), [], t);
 });
 
 test("the amounts the sources record — each formula's and each case's treatment — are the corpus's own text", () => {
@@ -924,6 +926,13 @@ test("the universal screen: a rule met comes first, one partly present asks what
   assert.deepEqual(met(["self_harm"]), ["u_suicide"]);
   // pregnancy, pain and bleeding (NG126 1.3.9) but no tenderness: not 1.3.7's
   assert.deepEqual(met(["pregnancy", "pelvic_pain", "vaginal_bleeding"]), ["u_early_bleed"]);
+  // a measurement outranks an answer: 39 °C is fever, a consciousness other than alert is reduced — the meningitis rule
+  const answered = { ...Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"])), neck_stiffness: "present" };
+  const hot = triage(answered, { ...VITALS_OK, temp: 39.0, known: 0 }, { age: 40 });
+  assert.equal(hot.states.fever, "present");
+  assert.ok(hot.met.some((m) => m.id === "u_meningitis"));
+  const drowsy = triage({ ...answered, neck_stiffness: "absent", fever: "present" }, { ...VITALS_OK, acvpu: "V", known: 0 }, { age: 40 });
+  assert.ok(drowsy.met.some((m) => m.id === "u_meningitis") && drowsy.met.some((m) => m.id === "u_news2_urgent"));
   // NEWS2 joins them: a single 3 is urgent, 7 or more an emergency
   const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
   assert.deepEqual(triage(st, { ...VITALS_OK, hr: 135, known: 0 }, { age: 40 }).met, [{ id: "u_news2_urgent", level: "urgent" }]);
@@ -959,10 +968,23 @@ test("a consultation's record: its specialty, complaint and pack; vitals within 
     assert.ok(validate(x).length, String(bad));
   }
   assert.ok(removeNote(rec, n.id, T0 + 3 * MIN) && !rec.consult.notes.length);
+  // a note's number is never given twice, a withdrawn one included
+  const a1 = addNote(rec, "甲", "present", "clinician", T0 + 3 * MIN), a2 = addNote(rec, "乙", "present", "clinician", T0 + 3 * MIN);
+  removeNote(rec, a1.id, T0 + 3 * MIN);
+  const a3 = addNote(rec, "丙", "present", "clinician", T0 + 3 * MIN);
+  assert.equal(new Set([n.id, a1.id, a2.id, a3.id]).size, 4);
+  removeNote(rec, a2.id, T0 + 3 * MIN);
+  removeNote(rec, a3.id, T0 + 3 * MIN);
+  const twice = structuredClone(rec);
+  twice.consult.notes = [{ id: "n9", text: "x", state: "present", known: T0, by: "clinician" }, { id: "n9", text: "y", state: "present", known: T0, by: "clinician" }];
+  assert.ok(validate(twice).includes("consult notes"));
   // the next visit: the specialty, complaint and facts go on; the vitals and the conversation do not
   addNote(rec, "睡眠差", "present", "clinician", T0 + 3 * MIN);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + 3 * MIN);
   const next = nextVisit(rec, "cl_cons0002", T0 + 4 * MIN);
   assert.deepEqual([next.consult.specialty, next.consult.complaint, next.consult.notes.length, next.consult.vitals, next.consult.turns.length], ["neurology", "反复头痛三天", 1, null, 0]);
+  assert.ok(!U.FLAG_IDS.some((id) => next.findings[id])); // the red flags are asked again at every visit
+  assert.ok(!generalSupport(next, T0 + 4 * MIN).tri.screened);
   assert.deepEqual(validate(generalDemo("cl_cons0003", T0)), []);
 });
 
@@ -981,11 +1003,20 @@ test("the assistant in a consultation: the case de-identified and without the cl
   assert.equal(ask.asks.length, 3);
   assert.deepEqual(ask.asks[0], { text: "是否突发剧烈头痛？", finding: "雷击样头痛", flag: "thunderclap" });
   assert.deepEqual(ask.facts, [{ text: "发热", state: "absent", flag: "fever" }, { text: "y", state: "present", flag: "" }]);
-  const plan = parseConsult(`\`\`\`json\n${JSON.stringify({ action: "plan", say: "可用布洛芬 400mg", items: [
+  const answer = `\`\`\`json\n${JSON.stringify({ action: "plan", say: "可用布洛芬 400mg", items: [
     { kind: "medicine", text: "布洛芬，按需", why: "止痛", cites: ["jc_x.001", "made_up"] },
     { kind: "medicine", text: "对乙酰氨基酚", why: "每次 0.5 g" },
     { kind: "formula", text: "川芎茶调散", why: "原书：當歸一錢", cites: ["jc_x.001"] },
-    { kind: "dose", text: "x" }] })}\n\`\`\``, ctx);
+    { kind: "dose", text: "x" }] })}\n\`\`\``;
+  // before the clinician's impression is frozen: the history only — an assessment or a plan is not kept, nor its words
+  assert.equal(ctx.stage, "history");
+  const early = parseConsult(answer, ctx);
+  assert.deepEqual([early.action, early.say, early.items, early.diff, early.early], ["ask", "", [], [], true]);
+  freeze(rec, T0 + MIN);
+  const g2 = generalSupport(rec, T0 + MIN);
+  const after = consultContext(rec, g2.st, g2.tri, { mode: "plan", search: true, fresh: [{ id: "jc_x.001", book: "jc_x", title: "某书", text: "頭痛，當歸一錢" }] });
+  assert.equal(after.stage, "assessment");
+  const plan = parseConsult(answer, after);
   assert.equal(plan.say, ""); // its text gave a dose
   assert.deepEqual(plan.items.map((i) => [i.kind, i.text, i.product, i.dosed, i.cites]), [
     ["medicine", "布洛芬，按需", "ibuprofen", false, ["jc_x.001"]],
@@ -994,6 +1025,22 @@ test("the assistant in a consultation: the case de-identified and without the cl
   assert.equal(plan.dropped, 1);
   assert.equal(parseConsult("not json", ctx), null);
   assert.equal(parseConsult(JSON.stringify({ action: "prescribe" }), ctx), null);
+  // a dose the clinician mentioned is still no dose for the plan to give; nor for a question's finding, nor a search
+  addNote(rec, "自服布洛芬 400mg", "present", "clinician", T0 + 2 * MIN);
+  const g3 = generalSupport(rec, T0 + 2 * MIN);
+  const ctx3 = consultContext(rec, g3.st, g3.tri, { mode: "plan", search: true });
+  const echo = parseConsult(JSON.stringify({ action: "plan", say: "", items: [{ kind: "medicine", text: "布洛芬 400mg 每日三次", why: "" }] }), ctx3);
+  assert.deepEqual(echo.items.map((i) => [i.text, i.dosed]), [["", true]]);
+  const asked = parseConsult(JSON.stringify({ action: "ask", say: "", questions: [{ text: "现在还在服吗？", finding: "布洛芬400mg每日三次" }, { text: "自服布洛芬 400mg 几天了？", finding: "服用天数" }],
+    facts: [] }), ctx3);
+  assert.deepEqual(asked.asks.map((a) => a.finding), ["服用天数"]); // the clinician's own amount may be echoed in a question, not given as a finding
+  const searched = parseConsult(JSON.stringify({ action: "search", queries: ["川芎 三錢", "頭痛 川芎"] }), ctx3);
+  assert.deepEqual(searched.queries, ["頭痛 川芎"]);
+  // an item that says to avoid or stop a medicine proposes none
+  assert.equal(productOf("避免布洛芬等 NSAID"), "");
+  assert.equal(productOf("停用华法林"), "");
+  assert.equal(productOf("Avoid ibuprofen"), "");
+  assert.equal(productOf("布洛芬，按需"), "ibuprofen");
   const turn = agentTurn(plan, "Hospital · m");
   assert.equal(turn.kind, "plan");
   assert.deepEqual(turn.cites, ["jc_x.001"]);

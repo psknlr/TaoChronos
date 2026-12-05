@@ -2815,4 +2815,5 @@ export default {
   "急诊科": "Perubatan kecemasan",
   "中医科": "Perubatan tradisional Cina",
   "成人膝痛（规则路径）": "Sakit lutut dewasa (laluan peraturan)",
+  "助手的回答中疑似含身份信息的部分未记录。": "Bahagian jawapan pembantu yang kelihatan seperti maklumat pengenalan tidak direkodkan.",
 };

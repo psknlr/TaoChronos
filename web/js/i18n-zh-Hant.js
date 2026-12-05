@@ -2883,6 +2883,7 @@ export default {
   "急诊科": "急診科",
   "中医科": "中醫科",
   "成人膝痛（规则路径）": "成人膝痛（規則路徑）",
+  "助手的回答中疑似含身份信息的部分未记录。": "助理的回答中疑似含身分資訊的部分未記錄。",
   // TaoClin's proper nouns, looked up on a Traditional Chinese page only (web/js/clinic/labels.js): physicians, books,
   // formulas, herbs and the foods that are also medicines, where their Traditional form differs
   "薛己（立斋）": "薛己（立齋）",

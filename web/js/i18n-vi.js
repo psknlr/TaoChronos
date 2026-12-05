@@ -2811,4 +2811,5 @@ export default {
   "急诊科": "Khoa Cấp cứu",
   "中医科": "Khoa Y học cổ truyền",
   "成人膝痛（规则路径）": "Đau gối ở người lớn (quy trình theo quy tắc)",
+  "助手的回答中疑似含身份信息的部分未记录。": "Những phần trong câu trả lời của trợ lý trông giống thông tin định danh đã không được ghi lại.",
 };

@@ -49,10 +49,15 @@ export function news2(v, who) {
 }
 
 /**
- * The universal screen over the facts as they are.
- * @param {States} st the findings' states (record.js statesOf) @param {Vitals | null} vitals @param {{ age: number | null }} who
+ * The universal screen over the facts as they are, the vital signs among them: a temperature of 38 °C or more is fever,
+ * a consciousness other than alert is a reduced level of consciousness, whatever was answered before (a measurement
+ * outranks an answer; it never makes a finding absent).
+ * @param {States} recorded the findings' states (record.js statesOf) @param {Vitals | null} vitals @param {{ age: number | null }} who
  */
-export function triage(st, vitals, who) {
+export function triage(recorded, vitals, who) {
+  const st = { ...recorded };
+  if (typeof vitals?.temp === "number" && vitals.temp >= 38) st.fever = "present";
+  if (vitals?.acvpu && vitals.acvpu !== "A") st.reduced_consciousness = "present";
   const none = new Set();
   /** @type {{ id: string, level: "emergency" | "urgent" }[]} */
   const met = [];
@@ -70,7 +75,7 @@ export function triage(st, vitals, who) {
   if (score.level === "high") met.push({ id: "u_news2_high", level: "emergency" });
   else if (score.level === "medium" || score.level === "low-medium") met.push({ id: "u_news2_urgent", level: "urgent" });
   const unscreened = FLAG_IDS.filter((id) => open(st, id));
-  return { met, pending, unscreened, screened: unscreened.length === 0, news2: score, child: who.age !== null && who.age < 16 };
+  return { met, pending, unscreened, screened: unscreened.length === 0, news2: score, child: who.age !== null && who.age < 16, states: st };
 }
 
 /** The labels and actions of the two NEWS2 rules, beside the universal ones. */

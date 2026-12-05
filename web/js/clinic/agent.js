@@ -190,15 +190,39 @@ export function parseExplain(answer, ctx, rec, rx) {
   return { text, cites, offList: [...new Set(named)], doses: doses(text, ctx) };
 }
 
-/** An amount of a medicine, in the units a dose is written in (not a rate such as mL/min). */
-const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|毫克|微克|克|毫升|钱|錢|两|兩|片|粒|丸|贴|貼)(?![a-z/])/gi; // not 分: a score is in 分 too
+/**
+ * An amount of a medicine as an answer may write it, in any of the page's languages: digits (Western, full-width,
+ * Arabic-Indic, Devanagari, Thai) and a unit of mass, volume or count — not a rate or a concentration such as mL/min or
+ * mg/dL (a laboratory value), nor 分 (a score is in 分 too).  A safety net under the instruction never to give one, not a
+ * proof: an amount written wholly in words of another language may pass, and the page says doses are the physician's.
+ */
+const DIGIT = "[0-9０-９٠-٩۰-۹०-९๐-๙]";
+const NUM = `${DIGIT}+(?:[.,．]${DIGIT}+)?`;
+const LATIN_UNITS = ["micrograms?", "milligrams?", "millilit(?:re|er)s?", "grams?", "mcg", "µg", "μg", "ug", "mg", "ml", "iu", "units?", "tablets?", "tabs?",
+  "capsules?", "caps?", "pills?", "drops?", "puffs?", "sachets?", "comprimés?", "gélules?", "comprimidos?", "tabletas?", "cápsulas?", "tabletten?", "kapseln?",
+  "viên", "biji", "kapsul", "gam", "g"];
+// a unit of a script that joins letters into words ends where its word does (3 ملاحظات is not 3 مل; 2 еды is not 2 ед)
+const word = (/** @type {string[]} */ units, /** @type {string} */ letters) => units.map((u) => `${u}(?![${letters}])`);
+const OTHER_UNITS = [...word(["мкг", "мг", "мл", "ед", "г"], "а-яё"), "единиц[а-яё]*", "таблет[а-яё]*", "капсул[а-яё]*",
+  "マイクログラム", "ミリグラム", "グラム", "ミリリットル", "錠", "カプセル",
+  "마이크로그램", "밀리그램", "그램", "밀리리터", "정(?!도)", "캡슐", "알",
+  ...word(["ميليغرام", "ملليغرام", "ملغم", "ملغ", "مغ", "غرام", "مل", "حبات", "حبة", "أقراص", "قرص", "كبسولة"], "\\u0600-\\u06FF"),
+  ...word(["מיליגרם", "מ[\"״]ג", "גרם", "מ[\"״]ל", "כדורים", "כדור", "טבליות", "טבליה"], "\\u0590-\\u05FF"),
+  "มิลลิกรัม", "มก\\.?", "กรัม", "มล\\.?", "เม็ด", "แคปซูล",
+  "मिलीग्राम", "ग्राम", "मिलीलीटर", "गोलियाँ", "गोली", "कैप्सूल",
+  "毫克", "微克", "克", "毫升", "钱", "錢", "两", "兩", "片", "粒", "丸", "贴", "貼"];
+// a Latin unit ends where its word does; a rate per minute or per 1.73 m², a concentration per dL or L, is not a dose
+const DOSE = new RegExp(`${NUM}\\s*(?:${LATIN_UNITS.join("|")})(?![a-zà-öø-ÿ]|\\/\\s*(?:min|1[.,]73|dl|l\\b))`, "giu");
+const DOSE_OTHER = new RegExp(`${NUM}\\s*(?:${OTHER_UNITS.join("|")})`, "gu");
+/** In English words: "two tablets", "half a tablet". */
+const DOSE_WORDS = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half(?: a)?|a half)\s+(?:tablets?|capsules?|pills?|drops?|puffs?|sachets?|grams?|milligrams?)\b/gi;
 /**
  * The same in Chinese numerals (五克, 一錢半, 每次两片): not 两 as "one or two" (一两个月, 两三天), 克 in 克服 or 克制, nor 千克
  * (a body weight); not 升, the classical measure of water.
  */
 const DOSE_ZH = /[零〇一二两兩三四五六七八九十百千半]+\s*(?:毫克|微克|克(?![服制])|毫升|[钱錢片粒丸贴貼]|[两兩](?![个個周週天日次年月种種项項位名样樣边邊回遍]))/g;
-const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...[...t.matchAll(DOSE_ZH)].filter((m) => !m[0].endsWith("千克"))]
-  .map((m) => m[0].replace(/\s+/g, "").toLowerCase());
+const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...t.matchAll(DOSE_OTHER), ...t.matchAll(DOSE_WORDS),
+  ...[...t.matchAll(DOSE_ZH)].filter((m) => !m[0].endsWith("千克"))].map((m) => m[0].replace(/\s+/g, "").toLowerCase());
 
 /**
  * The doses an answer gives that the support did not (a review's own message may quote a label's maximum): the page
