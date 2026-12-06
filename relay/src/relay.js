@@ -128,7 +128,7 @@ export const DEFAULTS = {
   SPONSOR: "on",
   SPONSOR_PER_DAY: "5",                       // per visitor
   SPONSOR_KEEP: "1000",                       // kept at most: beyond, new ones are refused (none dropped)
-  ALLOWED_ORIGINS: "https://chat.impf.ai,https://psknlr.github.io", // https only: the site serves no page over http
+  ALLOWED_ORIGINS: "https://chat.impf.ai,https://psknlr.github.io,https://zixi.impf.ai", // https only: the site serves no page over http
   // sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): required — what spends the
   // service (a chat, a record, feedback, a sponsorship) needs a signed-in person's pass (X-Tao-Account), and is counted
   // per person; off — anyone the origins allow, counted by address.  Required takes the console Worker bound (CONSOLE,

@@ -19,11 +19,12 @@ custom_domain = true
 REGISTRATION = "off"
 # the passkeys' relying party: every impf.ai host may use them; CONSOLE_ORIGIN decides which pages may make and use one,
 # and sign in at all — the console's own, and the website's (chat.impf.ai: its Worker passes /auth/… and /account/… on
-# here; docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md).  The first is the one the mail names.
+# here; docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md), and ZiXi's (zixi.impf.ai, a sister
+# site whose Worker passes the same paths on in the same way).  The first is the one the mail names.
 # Turnstile's widget must list each host (its Hostname management): a token is checked against the host it was solved on
 RP_ID = "impf.ai"
 RP_NAME = "道乃久 TaoChronos"
-CONSOLE_ORIGIN = "https://console.impf.ai,https://chat.impf.ai"
+CONSOLE_ORIGIN = "https://console.impf.ai,https://chat.impf.ai,https://zixi.impf.ai"
 MAIL_FROM = "noreply@impf.ai"
 MAIL_FROM_NAME = "道乃久 TaoChronos"
 # a code's life, a flow's, the wrong codes a flow takes, the wait before a resend and the mails a flow sends

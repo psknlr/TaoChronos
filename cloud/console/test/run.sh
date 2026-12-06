@@ -21,7 +21,7 @@ s = open(sys.argv[1], encoding="utf-8").read()
 s = s.replace('main = "../../rust/platform/console/build/worker/shim.mjs"', f'main = "{sys.argv[2]}/../../rust/platform/console/build/worker/shim.mjs"')
 s = re.sub(r'\[\[routes\]\]\npattern = "console\.impf\.ai"\ncustom_domain = true\n', "", s)
 for a, b in [('REGISTRATION = "off"', 'REGISTRATION = "open"'), ('RP_ID = "impf.ai"', 'RP_ID = "localhost"'),
-             ('CONSOLE_ORIGIN = "https://console.impf.ai,https://chat.impf.ai"', 'CONSOLE_ORIGIN = "http://localhost:8788"'), ('TRIAL_CREDITS = "0"', 'TRIAL_CREDITS = "40"')]:
+             ('CONSOLE_ORIGIN = "https://console.impf.ai,https://chat.impf.ai,https://zixi.impf.ai"', 'CONSOLE_ORIGIN = "http://localhost:8788"'), ('TRIAL_CREDITS = "0"', 'TRIAL_CREDITS = "40"')]:
     assert a in s, a
     s = s.replace(a, b)
 print(s)

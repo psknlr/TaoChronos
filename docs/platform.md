@@ -453,6 +453,8 @@ Registration is opened only with it.
    host, and the research assistant signs its readers in through the console (Part 12).  For a widget made before:
    **Turnstile → the widget → Settings → Hostname management → Add hostname** → `chat.impf.ai` → **Save**.  Do this
    *before* the site is deployed with sign-in: until then every sign-in on chat.impf.ai is refused (`turnstile`).
+   The same goes for every other site in `CONSOLE_ORIGIN` (9.4): `zixi.impf.ai`, the sister site ZiXi, is added here
+   in the same way before anyone can sign in from it.
 5. **Widget mode:** *Managed* — most people see a checkbox at most.
 6. **Pre-clearance support:** no.
 7. **Create**, then copy the **site key** and the **secret key**.
@@ -685,7 +687,7 @@ No route, no workers.dev address, no preview address; the compatibility flags `e
 | `REGISTRATION` | `off` | — | written by `deploy.sh`: `open` only with `CONSOLE_REGISTRATION` = `open` and Turnstile |
 | `RP_ID` | `impf.ai` | — | the passkeys' relying party.  **Changing it makes every passkey unusable** |
 | `RP_NAME` | 道乃久 TaoChronos | — | the name a passkey dialog shows |
-| `CONSOLE_ORIGIN` | `https://console.impf.ai,https://chat.impf.ai` | — | the pages' origins: changes are taken from them alone, passkeys made for them alone (comma-separated; chat.impf.ai signs in through the console, Part 12) |
+| `CONSOLE_ORIGIN` | `https://console.impf.ai,https://chat.impf.ai,https://zixi.impf.ai` | — | the pages' origins: changes are taken from them alone, passkeys made for them alone (comma-separated; chat.impf.ai signs in through the console, Part 12, and so does the sister site zixi.impf.ai, through a Worker of its own) |
 | `MAIL_FROM` | `noreply@impf.ai` | — | the sender: on an onboarded domain, and the same as `allowed_sender_addresses` below |
 | `MAIL_FROM_NAME` | 道乃久 TaoChronos | — | the sender's name |
 | `SUPPORT_ADDRESS` | not set | — | optional (5.5) |
@@ -847,7 +849,7 @@ each person's free questions by their account, from a pass the console signs.  N
 
 1. **Turnstile's hostnames** — the widget lists `chat.impf.ai` beside `console.impf.ai` (6.1, step 4).  Without it,
    every sign-in on the site is refused (`turnstile`), while the console's own pages still work.
-2. **The console first** — deployed from this version (its `CONSOLE_ORIGIN` names both origins; it answers
+2. **The console first** — deployed from this version (its `CONSOLE_ORIGIN` names the site's origin; it answers
    `GET /auth/pass-key` and `POST /auth/pass`): **Actions → Platform → Run workflow**.  Check:
 
    ```bash
