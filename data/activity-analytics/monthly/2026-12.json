@@ -1,43 +1,44 @@
 {
  "backfill": {
-  "days": 5,
+  "days": 6,
   "edge": {
    "by_status": {
-    "2xx": 16534,
-    "3xx": 5236,
-    "4xx": 3468,
+    "2xx": 22165,
+    "3xx": 8098,
+    "4xx": 4140,
     "5xx": 5
    },
-   "requests": 25243,
-   "visits": 228
+   "requests": 34408,
+   "visits": 291
   },
   "records": {
    "by_model": {
     "MiniMax-M3": 31,
-    "MiniMax-M4": 10
+    "MiniMax-M4": 12
    },
    "by_provider": {
-    "impf": 41
+    "deepseek": 1,
+    "impf": 43
    },
    "by_status": {
-    "done": 35,
-    "error": 1,
+    "done": 36,
+    "error": 3,
     "stopped": 5
    },
-   "model_calls": 420,
-   "questions": 41,
-   "tokens_in": 17220610,
-   "tokens_out": 640858,
-   "tool_calls": 882,
+   "model_calls": 438,
+   "questions": 44,
+   "tokens_in": 17863019,
+   "tokens_out": 657882,
+   "tool_calls": 904,
    "tools": {
     "analysis.temporal_profile": 3,
     "audit.claim": 2,
     "bridge.reverse": 9,
     "classics.canon": 1,
-    "classics.get_passage": 306,
-    "classics.list_books": 14,
-    "classics.search": 353,
-    "kg.claims": 5,
+    "classics.get_passage": 320,
+    "classics.list_books": 16,
+    "classics.search": 362,
+    "kg.claims": 3,
     "kg.neighbors": 1,
     "kg.term": 17,
     "literature.modern_evidence": 4,
@@ -45,7 +46,7 @@
     "modern.search": 9,
     "philology.normalize": 2,
     "study.chain": 1,
-    "study.commentaries": 12,
+    "study.commentaries": 13,
     "study.compare": 4,
     "study.concordance": 6,
     "study.disputes": 3,
@@ -58,7 +59,7 @@
     "study.protocol": 2,
     "study.reading": 3,
     "study.senses": 3,
-    "study.term": 29,
+    "study.term": 27,
     "study.translate": 3,
     "study.usage": 2,
     "study.variants": 2,
@@ -70,15 +71,15 @@
    }
   },
   "usage": {
-   "asker_days": 33,
-   "model_calls_default_service": 707,
-   "page_views": 276,
-   "questions_default_service": 68,
-   "visitor_days": 169
+   "asker_days": 68,
+   "model_calls_default_service": 920,
+   "page_views": 452,
+   "questions_default_service": 235,
+   "visitor_days": 271
   },
   "visitors": {
-   "at_least": 44,
-   "at_most": 169
+   "at_least": 102,
+   "at_most": 271
   }
  },
  "complete": false,
