@@ -124,7 +124,7 @@ const post = (body, headers = {}) => ({
   body: typeof body === "string" ? body : JSON.stringify(body),
 });
 
-const ask = { model: "MiniMax-M4", messages: [{ role: "user", content: "桂枝汤主治什么？" }], stream: true, max_completion_tokens: 100000, n: 3 };
+const ask = { model: "MiniMax-M3", messages: [{ role: "user", content: "桂枝汤主治什么？" }], stream: true, max_completion_tokens: 100000, n: 3 };
 
 // ------------------------------------------------------------------ the model calls
 test("the key is added by the relay, the page never has it; the stream passes through", async () => {
@@ -173,9 +173,24 @@ test("asked for no thinking, the relay lets no reasoning through, however the st
   assert.equal(read(["<think>一", "<think>一二", "<think>一二</think>答", "<think>一二</think>答案"]), "||答|答案");
 });
 
-test("no thinking is asked of MiniMax-M4 as the least it does: it refuses thinking turned off", async () => {
+test("MiniMax-M3 is asked for no thinking as the page asks", async () => {
   const r = relay();
-  for (const body of [{ ...ask, thinking: { type: "disabled" } }, ask, { ...ask, thinking: { type: "disabled" }, reasoning_effort: "medium" }]) {
+  for (const body of [{ ...ask, thinking: { type: "disabled" } }, ask]) {
+    assert.equal((await r.call("/v1/chat/completions", post(body))).status, 200);
+  }
+  const raw = JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "你是谁？" }], stream: true, max_completion_tokens: 8192,
+    thinking: { type: "disabled" } });
+  assert.equal((await r.call("/v1/chat/completions", post(raw))).status, 200);
+  const [off, on, short] = r.calls.map((c) => c.body);
+  assert.deepEqual([off.model, off.thinking, off.reasoning_effort], ["MiniMax-M3", { type: "disabled" }, undefined]);
+  assert.deepEqual([on.thinking, on.reasoning_effort], [undefined, undefined]);
+  assert.deepEqual([short.model, short.thinking, short.reasoning_effort, short.reasoning_split], ["MiniMax-M3", { type: "disabled" }, undefined, true]);
+});
+
+test("no thinking is asked of MiniMax-M4 as the least it does: it refuses thinking turned off", async () => {
+  const r = relay({ env: { MODELS: "MiniMax-M4" } });
+  const asked = { ...ask, model: "Tao-R1" }; // the page's name for whatever model is behind it
+  for (const body of [{ ...asked, thinking: { type: "disabled" } }, asked, { ...asked, thinking: { type: "disabled" }, reasoning_effort: "medium" }]) {
     assert.equal((await r.call("/v1/chat/completions", post(body))).status, 200);
   }
   // as the page asks it, and as a page whose question is short enough to go on as its own text
@@ -191,7 +206,7 @@ test("no thinking is asked of MiniMax-M4 as the least it does: it refuses thinki
 
 test("a request the relay need not change goes on byte for byte", async () => {
   const r = relay();
-  const raw = JSON.stringify({ model: "MiniMax-M4", messages: [{ role: "user", content: "桂枝汤" }], stream: true, max_completion_tokens: 8192,
+  const raw = JSON.stringify({ model: "MiniMax-M3", messages: [{ role: "user", content: "桂枝汤" }], stream: true, max_completion_tokens: 8192,
     reasoning_split: true });
   assert.equal((await r.call("/v1/chat/completions", post(raw))).status, 200);
   assert.equal(r.calls[0].init.body, raw);
@@ -207,7 +222,7 @@ test("only the page's origins, only the allowed models, bodies within the limit"
   assert.equal(other.status, 400);
   const refused = (await other.json()).error.message;
   assert.match(refused, /默认服务不提供这个模型/);
-  assert.doesNotMatch(refused, /MiniMax|M4/); // the models the upstream has are not named
+  assert.doesNotMatch(refused, /MiniMax|M3/); // the models the upstream has are not named
   const big = await relay({ env: { MAX_BODY_BYTES: "1000" } }).call("/v1/chat/completions", post({ ...ask, messages: [{ role: "user", content: "字".repeat(2000) }] }));
   assert.equal(big.status, 413);
   const declared = post(ask, { "Content-Length": "5000" }); // a declared length over the limit is refused before reading
@@ -220,7 +235,7 @@ test("only the page's origins, only the allowed models, bodies within the limit"
   assert.equal(r.calls.length, 0); // none of these reached MiniMax
   const noModel = relay();
   await noModel.call("/v1/chat/completions", post({ messages: ask.messages }));
-  assert.equal(noModel.calls[0].body.model, "MiniMax-M4");
+  assert.equal(noModel.calls[0].body.model, "MiniMax-M3");
   assert.equal(noModel.calls[0].body.max_completion_tokens, 32768);
 });
 
@@ -256,7 +271,7 @@ test("a visitor sees none of the upstream: its model, its reasoning formats, its
   for (const line of text.split("\n").filter((l) => l.startsWith("data: {"))) JSON.parse(line.slice(6)); // every event still JSON
   // the upstream is asked in its own terms
   const [c] = r.calls;
-  assert.equal(c.body.model, "MiniMax-M4");
+  assert.equal(c.body.model, "MiniMax-M3");
   assert.equal(c.body.reasoning_split, true);
   assert.equal(c.body.messages[1].reasoning_details[0].format, "MiniMax-response-v1");
   // an error the upstream reports inside the stream is told in the default service's words
@@ -275,7 +290,7 @@ test("a visitor sees none of the upstream: its model, its reasoning formats, its
   await (await edited.call("/v1/chat/completions", post({ model: "Tao-R1", messages: [{ role: "user", content: said }, ...history.slice(1)],
     stream: true, max_completion_tokens: 1000 }))).text();
   const sent = edited.calls[0];
-  assert.ok(sent.init.body.startsWith('{"model":"MiniMax-M4","reasoning_split":true,"messages":')); // not written anew
+  assert.ok(sent.init.body.startsWith('{"model":"MiniMax-M3","reasoning_split":true,"messages":')); // not written anew
   assert.equal(sent.body.messages[0].content, said);
   assert.equal(sent.body.messages[1].reasoning_details[0].format, "MiniMax-response-v1");
   // a stream in \r\n lines, with a comment, and the upstream's fields in its last event
@@ -739,7 +754,7 @@ test("a record is kept only as its known fields, from the page, within its limit
   assert.equal(items.length, 2);
   const kept = items[1].record;
   assert.equal(kept.question, turn.question);
-  assert.equal(kept.model, "MiniMax-M4"); // the page's public name, kept as the model that answered
+  assert.equal(kept.model, "MiniMax-M3"); // the page's public name, kept as the model that answered
   assert.equal(kept.apiKey, undefined);
   assert.equal(kept.settings, undefined);
   assert.equal(kept.tools[0].extra, undefined);
@@ -856,7 +871,7 @@ test("with the archive's bucket the records and events go there: the repository'
   await drain(r.book, ARCHIVE, { prefix: RECORDS, field: "record" }); // what the Durable Object's alarm does (relay/src/index.js)
   assert.equal(r.book.waiting(), 0);
   const day = await (await r.call("/v1/logs/archive?day=2026-09-28", { headers: auth })).json();
-  assert.deepEqual(day.items.map((i) => [i.n, i.turn, i.model]), [[1, 1, "MiniMax-M4"]]);
+  assert.deepEqual(day.items.map((i) => [i.n, i.turn, i.model]), [[1, 1, "MiniMax-M3"]]);
   assert.equal((await r.call("/v1/logs/archive?day=2026-09-28")).status, 401);
   // the sentinel's events: the same
   assert.equal((await r.call("/wp-config.php", { headers: { "CF-Connecting-IP": "45.138.12.10" } })).status, 404);
@@ -983,7 +998,7 @@ test("feedback: the visitor's own act, on a turn of any day, kept with the recor
   assert.equal((await r.call("/v1/feedback", post({ ...rated, rating: null, comment: "kept?" }))).status, 204); // taken back
   const [down, up, back] = r.book.records(0, 10).items.map((i) => i.record);
   assert.deepEqual(down, { v: 1, kind: "feedback", id: "t1", conversation: "c_x", turn: 1, rating: "down", given: "2026-09-28T12:00:00.000Z",
-    model: "MiniMax-M4", provider: "impf", runtime: "browser", corpus: "canon", app: "0.1.0", reasons: ["citation", "incomplete"],
+    model: "MiniMax-M3", provider: "impf", runtime: "browser", corpus: "canon", app: "0.1.0", reasons: ["citation", "incomplete"],
     comment: "引的不是这一条。", recorded: true });
   assert.deepEqual([up.rating, up.question, up.answer, up.recorded], ["up", "桂枝汤主治什么？", "太阳中风……", undefined]);
   assert.deepEqual([back.rating, back.reasons, back.comment], [null, undefined, undefined]);

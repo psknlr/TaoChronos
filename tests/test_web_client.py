@@ -2749,7 +2749,7 @@ def test_a_conversation_in_the_browser(tmp_path):
             assert first["max_completion_tokens"] == 32768 and first["reasoning_split"] is True and first["tools"]  # the relay's ceiling
             # the page asks in the default service's own terms (the relay adds the upstream's), and reads them back
             asked = relay.chat[0]["body"]
-            assert asked["model"] == "Tao-R1" and "reasoning_split" not in asked and first["model"] == "MiniMax-M4"
+            assert asked["model"] == "Tao-R1" and "reasoning_split" not in asked and first["model"] == "MiniMax-M3"
             assert "MiniMax" not in json.dumps(relay.chat, ensure_ascii=False)
             assert first["messages"][0]["role"] == "system" and "[[passage_id]]" in first["messages"][0]["content"]
             system = first["messages"][0]["content"]
@@ -2784,8 +2784,8 @@ def test_a_conversation_in_the_browser(tmp_path):
             told = mock.requests[asked_before + 3]["body"]["messages"][-1]["content"]
             assert len(mock.requests) - asked_before == 5 and told.startswith("［自查：") and "[[fake.999]]" in told
             assert "fake.999" in long.locator(".notice.check").inner_text()
-            # one that spent all of it on thinking is asked again without (of MiniMax-M4, which cannot be asked for none, the
-            # relay asks the least it does): what it showed of that goes
+            # one that spent all of it on thinking is asked again without (MiniMax-M3, behind the relay, is asked so as the
+            # page asks): what it showed of that goes
             asked_before = len(mock.requests)
             page.fill("#input", "这个问题请想得很久再答。")
             page.keyboard.press("Enter")
@@ -2794,7 +2794,7 @@ def test_a_conversation_in_the_browser(tmp_path):
             assert "想了又想" not in thought.inner_text() and thought.locator(".md").count() == 1
             assert thought.locator(".notice:not(.check)").count() == 0
             again, cut = mock.requests[asked_before + 2]["body"], mock.requests[asked_before + 1]["body"]
-            assert again.get("reasoning_effort") == "low" and "thinking" not in again and "thinking" not in cut
+            assert again["thinking"] == {"type": "disabled"} and "reasoning_effort" not in again and "thinking" not in cut
             assert "reasoning_effort" not in cut and again["messages"] == cut["messages"]
             # the page reloaded while the self-check's rewrite is asked for: opened again, it takes the rewrite out, and the
             # answer it was about stands, the note saying so, as when a rewrite fails — not a turn left without its answer

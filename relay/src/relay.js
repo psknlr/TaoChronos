@@ -54,10 +54,12 @@ import { day } from "./state.js";
 
 export const VERSION = "1";
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
+// models that always think: asked for none they refuse (chat, noReasoning).  MiniMax-M3 is not one of them
+const ALWAYS_THINKS = /^MiniMax-M4\b/i;
 
 export const DEFAULTS = {
   UPSTREAM_BASE: "https://api.minimax.cn/v1", // MiniMax's mainland platform; https://api.minimax.io/v1 for international keys
-  MODELS: "MiniMax-M4",                       // the first is the default
+  MODELS: "MiniMax-M3",                       // the first is the default
   // what a visitor sees of the upstream: nothing.  The page knows the default service's model by this name only; the
   // upstream's parameters are added here; its reasoning formats reach the page as "Tao-…" and go back as they came
   PUBLIC_MODEL: "Tao-R1",
@@ -556,11 +558,12 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   if (!capped) { body.max_completion_tokens = cfg.maxTokens; rewrite = true; }
   if ("n" in body) { delete body.n; rewrite = true; } // one answer per call
   // the page asks for no thinking (a question about who answers): none is to reach the browser, whatever the model sends.
-  // MiniMax-M4 always thinks — asked for none (thinking: {type: "disabled"}, or an effort of "none") it refuses with a
-  // 400 — so the page's switch is asked of it as the least thinking it does, reasoning_effort "low" (which MiniMax-M3
-  // ignores): as the page asks again a reply that spent its output on thinking (web/js/agent.js, lessThinking)
+  // MiniMax-M3 is asked as the page asks.  A model that always thinks (ALWAYS_THINKS: MiniMax-M4) refuses to be asked for
+  // none (thinking: {type: "disabled"}, or an effort of "none") with a 400, so of it the page's switch is asked as the
+  // least thinking it does, reasoning_effort "low": as the page asks again a reply that spent its output on thinking
+  // (web/js/agent.js, lessThinking)
   const noReasoning = body.thinking?.type === "disabled";
-  if (noReasoning) {
+  if (noReasoning && ALWAYS_THINKS.test(model)) {
     delete body.thinking;
     if (!("reasoning_effort" in body)) body.reasoning_effort = "low";
     rewrite = true;
