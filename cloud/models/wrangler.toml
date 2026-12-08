@@ -21,7 +21,7 @@ MODELS = "Tao-R1"
 # deploy.sh writes GATEWAY_MINIMAX_BASE here when the repository has it.  An https address only: no other is asked,
 # and no redirect is followed
 MINIMAX_BASE = "https://api.minimax.cn/v1"
-MINIMAX_MODEL = "MiniMax-M4"
+MINIMAX_MODEL = "MiniMax-M3"
 OPENAI_BASE = "https://api.openai.com/v1"
 OPENAI_MODEL = "gpt-6-luna"
 

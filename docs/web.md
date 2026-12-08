@@ -924,7 +924,7 @@ a request first carried the change.
 
 ## 道乃久默认服务 — asking without a key, and conversation records
 
-The published page lets a visitor ask at once: **道乃久默认服务** is MiniMax-M4 behind a relay of IMPF-AI's
+The published page lets a visitor ask at once: **道乃久默认服务** is MiniMax-M3 behind a relay of IMPF-AI's
 ([`relay/`](../relay/README.md), a Cloudflare Worker at `chat-api.impf.ai`).  The MiniMax key is a secret of that Worker,
 set from the repository's Actions secrets when it is deployed: it is never in the page, the site or the repository, and
 the page sends no key to the relay.  A key inside a static page cannot be kept, however it is encoded — the browser has to
@@ -993,8 +993,8 @@ site's build leaves them out (`taochronos web build --unlist minimax,minimax-glo
 local server's page offers every preset, and its proxy reaches them all).  Between the page and the relay only the
 service's own terms travel (`relay/src/relay.js`, `publicText`): the relay's health names the model Tao-R1; the page asks
 for Tao-R1 and sends nothing only the upstream would understand (the relay adds `reasoning_split`, renames the reasoning
-formats the page sends back, and asks no thinking of MiniMax-M4, which refuses it, as the least it does:
-`reasoning_effort: low`); in the replies the model reads Tao-R1 and the reasoning formats `Tao-…`, the
+formats the page sends back, and, should the model behind it be one that always thinks such as MiniMax-M4, which
+refuses to be asked for none, asks it the least it does instead: `reasoning_effort: low`); in the replies the model reads Tao-R1 and the reasoning formats `Tao-…`, the
 upstream's own fields (`base_resp`, the `*_sensitive` flags, `usage.total_characters`) are dropped, and an upstream error
 — an HTTP error, a failure reported in a 200 body or inside the stream — reaches the visitor as a sentence of the
 service's own, never the upstream's text (the relay logs its status and its short code only).  A quota that is spent is

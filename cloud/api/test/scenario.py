@@ -112,7 +112,7 @@ check("another key of the same person shares the allowance: 2 left", remaining(h
 chat_id = r["id"]
 seen = json.loads(urllib.request.urlopen(PROVIDER + "/seen", timeout=10).read())
 up = seen["last"]
-check("the provider is asked in its terms: its model, its fields, one output limit", up["model"] == "MiniMax-M4" and up.get("reasoning_split") is True and up["max_completion_tokens"] == 4096 and "max_tokens" not in up, up)
+check("the provider is asked in its terms: its model, its fields, one output limit", up["model"] == "MiniMax-M3" and up.get("reasoning_split") is True and up["max_completion_tokens"] == 4096 and "max_tokens" not in up, up)
 s, text, h = chat(K2, "fragment tool", stream=True, tools=[{"type": "function", "function": {"name": "evidence_search", "parameters": {"type": "object"}}}])
 data, comments = events(text)
 chunks = [json.loads(d) for d in data if d != "[DONE]"]
