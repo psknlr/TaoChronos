@@ -1,6 +1,6 @@
 {
  "days": 30,
- "updated": "2026-12-07T10:31:45+00:00",
+ "updated": "2026-12-08T12:21:59+00:00",
  "suspects": {
   "93.123.109.103": {
    "first": "2026-12-02",
@@ -616,6 +616,47 @@
    ],
    "score": 150
   },
+  "52.91.102.94": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 92,
+   "requests": 213,
+   "blocked": 92,
+   "challenged": 0,
+   "scanner_paths": 206,
+   "tool_agents": 0,
+   "errors": 213,
+   "artifacts": 0,
+   "asn": "14618",
+   "asOrg": "Amazon.com, Inc.",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/pi.php",
+    "/config/.env",
+    "/i.php",
+    "/.git/config",
+    "/debug.php",
+    "/.env.local",
+    "/mail/phpinfo.php",
+    "/panel/.env",
+    "/uploads/.env",
+    "/.env.live",
+    "/server-info.php",
+    "/backup/.env"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "firewallManaged",
+    "unknown"
+   ],
+   "score": 150
+  },
   "45.138.12.16": {
    "first": "2026-11-30",
    "last": "2026-12-02",
@@ -738,10 +779,10 @@
   },
   "45.148.10.62": {
    "first": "2026-11-28",
-   "last": "2026-11-30",
-   "events": 96,
+   "last": "2026-12-07",
+   "events": 166,
    "requests": 72,
-   "blocked": 96,
+   "blocked": 166,
    "challenged": 0,
    "scanner_paths": 49,
    "tool_agents": 0,
@@ -757,23 +798,23 @@
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
    ],
    "paths": [
-    "/config.php",
-    "/aws-config.js",
-    "/.env.prod",
-    "/.env.backup",
-    "/.env.php",
-    "/.stripe/",
+    "/.env.aws",
+    "/.env.tmp",
     "/%2eenv",
-    "/",
-    "/.git/config",
-    "/%2f%2eenv",
-    "/config.php.bak",
-    "/.env.php.bak"
+    "/aws-ses.json",
+    "/.env.old",
+    "/wp-config.php.old",
+    "/config.php",
+    "/.env.txt",
+    "/.env.local",
+    "/backend/.env",
+    "/.env.save",
+    "/.env.prod"
    ],
    "hosts": [
-    "chat-api.impf.ai",
-    "api.impf.ai",
-    "chat.impf.ai"
+    "chat.impf.ai",
+    "zixi.impf.ai",
+    "science.impf.ai"
    ],
    "sources": [
     "firewallCustom"
@@ -951,10 +992,10 @@
   },
   "45.138.12.88": {
    "first": "2026-11-27",
-   "last": "2026-11-30",
-   "events": 84,
+   "last": "2026-12-07",
+   "events": 107,
    "requests": 48,
-   "blocked": 84,
+   "blocked": 107,
    "challenged": 0,
    "scanner_paths": 32,
    "tool_agents": 0,
@@ -975,9 +1016,9 @@
     "/.svn/format"
    ],
    "hosts": [
-    "console.impf.ai",
-    "api.impf.ai",
-    "chat.impf.ai"
+    "chat.impf.ai",
+    "science.impf.ai",
+    "zixi.impf.ai"
    ],
    "sources": [
     "firewallCustom"
@@ -986,10 +1027,10 @@
   },
   "45.148.10.120": {
    "first": "2026-11-22",
-   "last": "2026-11-30",
-   "events": 63,
+   "last": "2026-12-07",
+   "events": 67,
    "requests": 38,
-   "blocked": 63,
+   "blocked": 67,
    "challenged": 0,
    "scanner_paths": 32,
    "tool_agents": 0,
@@ -999,17 +1040,14 @@
    "asOrg": "TECHOFF SRV LIMITED",
    "country": "NL",
    "agents": [
-    "Mozilla/5.0 (CentOS; Linux i686) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_9_5) AppleWebKit/600.2.5 (KHTML, like Gecko) Version/7.1.2 Safari/537.85.11",
-    "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.4.1 Safari/605.1.15",
-    "Mozilla/5.0 (X11; Linux x86_64; rv:1.9.6.20) Gecko/ Firefox/3.6.11"
+    "Mozilla/5.0 (X11; Linux x86_64; rv:1.9.6.20) Gecko/ Firefox/3.6.11",
+    "Mozilla/5.0 (Linux; Android 7.0; LGUS997 Build/NRD90U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/59.0.3071.125 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 9; VTR-L09) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.61 Mobile Safari/537.36",
+    "Mozilla/4.1 (compatible; MSIE 5.0; Symbian OS; Nokia 6600;452) Opera 6.20 [en-US]",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Zalo iOS/448 ZaloTheme/light ZaloLanguage/en"
    ],
    "paths": [
-    "/.git/config",
-    "/.env",
-    "/credentials.json",
     "/.env.dev.local",
     "/.env.staging",
     "/wp-config.php",
@@ -1018,12 +1056,15 @@
     "/app/.env",
     "/.env.production",
     "/env.development",
-    "/.aws/credentials"
+    "/.aws/credentials",
+    "/",
+    "/wp-json/batch/v1",
+    "/.git/config"
    ],
    "hosts": [
-    "chat.impf.ai",
     "console.impf.ai",
-    "api.impf.ai"
+    "api.impf.ai",
+    "science.impf.ai"
    ],
    "sources": [
     "firewallCustom"
@@ -1197,6 +1238,48 @@
    ],
    "score": 75
   },
+  "2a0c:b641:614:326::1": {
+   "first": "2026-11-27",
+   "last": "2026-12-07",
+   "events": 452,
+   "requests": 1103,
+   "blocked": 452,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 814,
+   "errors": 1103,
+   "artifacts": 0,
+   "asn": "202831",
+   "asOrg": "Packet Loss LTD",
+   "country": "DE",
+   "agents": [
+    "OpenAI/Python 1.54.3",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "claude-cli/2.0.30 (external, cli)"
+   ],
+   "paths": [
+    "/v1/credits",
+    "/v1/user/info",
+    "/v1/me",
+    "/v1/models",
+    "/api/user/quota",
+    "/v1/users/me/balance",
+    "/api/user/dashboard",
+    "/api/user/self",
+    "/dashboard/billing/usage",
+    "/api/user/info",
+    "/api/v1/credits",
+    "/v1/account"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "unknown"
+   ],
+   "score": 75
+  },
   "35.188.140.72": {
    "first": "2026-12-01",
    "last": "2026-12-01",
@@ -1268,48 +1351,6 @@
    ],
    "sources": [
     "firewallCustom"
-   ],
-   "score": 72
-  },
-  "2a0c:b641:614:326::1": {
-   "first": "2026-11-27",
-   "last": "2026-12-06",
-   "events": 406,
-   "requests": 994,
-   "blocked": 406,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 739,
-   "errors": 994,
-   "artifacts": 0,
-   "asn": "202831",
-   "asOrg": "Packet Loss LTD",
-   "country": "DE",
-   "agents": [
-    "OpenAI/Python 1.54.3",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "claude-cli/2.0.30 (external, cli)"
-   ],
-   "paths": [
-    "/v1/key",
-    "/v1/user/info",
-    "/v1/models",
-    "/v1/me",
-    "/v1/credits",
-    "/v1/users/me/balance",
-    "/user/balance",
-    "/api/v1/key",
-    "/api/user/balance",
-    "/api/v1/credits",
-    "/api/user/dashboard",
-    "/api/user/self"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom",
-    "unknown"
    ],
    "score": 72
   },
@@ -1385,51 +1426,6 @@
    ],
    "hosts": [
     "chat.impf.ai",
-    "api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 71
-  },
-  "104.28.222.16": {
-   "first": "2026-11-27",
-   "last": "2026-11-30",
-   "events": 55,
-   "requests": 31,
-   "blocked": 55,
-   "challenged": 0,
-   "scanner_paths": 15,
-   "tool_agents": 0,
-   "errors": 31,
-   "artifacts": 0,
-   "asn": "13335",
-   "asOrg": "Cloudflare, Inc.",
-   "country": "FI",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.6422.113 Mobile Safari/537.36",
-    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
-    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ChatGPT-User/1.0; +https://openai.com/bot)"
-   ],
-   "paths": [
-    "/wp-config.php",
-    "/.dev.vars",
-    "/.env",
-    "/.env.production",
-    "/.env.backup",
-    "/.git/config",
-    "/.env.test",
-    "/.env.old",
-    "/.env.save",
-    "/.env.gz",
-    "/wp-config.php.bak",
-    "/.env.local"
-   ],
-   "hosts": [
-    "chat-api.impf.ai",
     "api.impf.ai"
    ],
    "sources": [
@@ -1521,6 +1517,52 @@
    ],
    "score": 71
   },
+  "104.28.222.16": {
+   "first": "2026-11-27",
+   "last": "2026-12-07",
+   "events": 66,
+   "requests": 31,
+   "blocked": 66,
+   "challenged": 0,
+   "scanner_paths": 15,
+   "tool_agents": 0,
+   "errors": 31,
+   "artifacts": 0,
+   "asn": "13335",
+   "asOrg": "Cloudflare, Inc.",
+   "country": "FI",
+   "agents": [
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ChatGPT-User/1.0; +https://openai.com/bot)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0"
+   ],
+   "paths": [
+    "/.env.old",
+    "/.env.save",
+    "/.env.gz",
+    "/wp-config.php.bak",
+    "/.env.local",
+    "/.netrc",
+    "/.env.production.local",
+    "/backup.sql.gz",
+    "/secrets.json",
+    "/.dev.vars",
+    "/config.json",
+    "/.env.production"
+   ],
+   "hosts": [
+    "chat-api.impf.ai",
+    "api.impf.ai",
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 71
+  },
   "136.113.1.96": {
    "first": "2026-12-06",
    "last": "2026-12-06",
@@ -1599,6 +1641,45 @@
    ],
    "score": 69
   },
+  "35.193.204.184": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 17,
+   "requests": 17,
+   "blocked": 17,
+   "challenged": 0,
+   "scanner_paths": 17,
+   "tool_agents": 0,
+   "errors": 17,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+   ],
+   "paths": [
+    "//wp/wp-includes/wlwmanifest.xml",
+    "//website/wp-includes/wlwmanifest.xml",
+    "//web/wp-includes/wlwmanifest.xml",
+    "//wordpress/wp-includes/wlwmanifest.xml",
+    "//wp-includes/wlwmanifest.xml",
+    "//site/wp-includes/wlwmanifest.xml",
+    "//cms/wp-includes/wlwmanifest.xml",
+    "//wp2/wp-includes/wlwmanifest.xml",
+    "//news/wp-includes/wlwmanifest.xml",
+    "//sito/wp-includes/wlwmanifest.xml",
+    "//wp1/wp-includes/wlwmanifest.xml",
+    "//test/wp-includes/wlwmanifest.xml"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 68
+  },
   "104.207.39.215": {
    "first": "2026-11-13",
    "last": "2026-11-13",
@@ -1637,6 +1718,47 @@
     "firewallCustom"
    ],
    "score": 67
+  },
+  "45.138.12.172": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 135,
+   "requests": 162,
+   "blocked": 135,
+   "challenged": 0,
+   "scanner_paths": 8,
+   "tool_agents": 10,
+   "errors": 162,
+   "artifacts": 0,
+   "asn": "218785",
+   "asOrg": "TC DATACENTER LIMITED",
+   "country": "PL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/painel",
+    "/auth/register",
+    "/search",
+    "/faq",
+    "/forgot-password",
+    "/tickets",
+    "/about-us",
+    "/nova",
+    "/api-keys",
+    "/account",
+    "/blog",
+    "/notifications"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 65
   },
   "169.40.142.190": {
    "first": "2026-11-24",
@@ -1824,6 +1946,83 @@
    ],
    "score": 52
   },
+  "45.156.87.37": {
+   "first": "2026-11-25",
+   "last": "2026-12-07",
+   "events": 13,
+   "requests": 13,
+   "blocked": 13,
+   "challenged": 0,
+   "scanner_paths": 13,
+   "tool_agents": 0,
+   "errors": 13,
+   "artifacts": 0,
+   "asn": "197170",
+   "asOrg": "TechTies Inc.",
+   "country": "NL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "fasthttp"
+   ],
+   "paths": [
+    "/.git/HEAD",
+    "/wp-admin/admin-ajax.php"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 52
+  },
+  "104.28.254.16": {
+   "first": "2026-11-28",
+   "last": "2026-12-07",
+   "events": 19,
+   "requests": 8,
+   "blocked": 19,
+   "challenged": 0,
+   "scanner_paths": 7,
+   "tool_agents": 0,
+   "errors": 8,
+   "artifacts": 0,
+   "asn": "13335",
+   "asOrg": "Cloudflare, Inc.",
+   "country": "FI",
+   "agents": [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.6422.113 Mobile Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ChatGPT-User/1.0; +https://openai.com/bot)"
+   ],
+   "paths": [
+    "/.env.bak",
+    "/.env.save",
+    "/.env.old",
+    "/.env",
+    "/.env.backup",
+    "/.env.production",
+    "/.git/HEAD",
+    "/.docker/config.json",
+    "/.env.test",
+    "/.aws/credentials",
+    "/wp-config.php",
+    "/.git/config"
+   ],
+   "hosts": [
+    "chat-api.impf.ai",
+    "api.impf.ai",
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 52
+  },
   "45.138.12.48": {
    "first": "2026-12-01",
    "last": "2026-12-01",
@@ -1864,14 +2063,14 @@
    ],
    "score": 51
   },
-  "104.28.254.16": {
-   "first": "2026-11-28",
-   "last": "2026-11-30",
+  "104.28.222.18": {
+   "first": "2026-11-27",
+   "last": "2026-12-07",
    "events": 17,
    "requests": 8,
    "blocked": 17,
    "challenged": 0,
-   "scanner_paths": 7,
+   "scanner_paths": 6,
    "tool_agents": 0,
    "errors": 8,
    "artifacts": 0,
@@ -1879,66 +2078,35 @@
    "asOrg": "Cloudflare, Inc.",
    "country": "FI",
    "agents": [
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.6422.113 Mobile Safari/537.36",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ChatGPT-User/1.0; +https://openai.com/bot)"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.6422.113 Mobile Safari/537.36"
    ],
    "paths": [
+    "/.env",
+    "/.env.production",
+    "/",
+    "/.env.local",
+    "/app",
+    "/.docker/config.json",
     "/.pypirc",
     "/.env.bak",
     "/.env.save",
-    "/.env.old",
-    "/.env",
-    "/.env.backup",
-    "/.env.production",
-    "/.git/HEAD",
-    "/.docker/config.json",
-    "/.env.test",
-    "/.aws/credentials",
-    "/wp-config.php"
+    "/.env.gz",
+    "/wp-config.php",
+    "/.git/HEAD"
    ],
    "hosts": [
     "chat-api.impf.ai",
-    "api.impf.ai"
+    "science.impf.ai"
    ],
    "sources": [
     "firewallCustom"
    ],
-   "score": 48
-  },
-  "45.156.87.37": {
-   "first": "2026-11-25",
-   "last": "2026-12-06",
-   "events": 12,
-   "requests": 12,
-   "blocked": 12,
-   "challenged": 0,
-   "scanner_paths": 12,
-   "tool_agents": 0,
-   "errors": 12,
-   "artifacts": 0,
-   "asn": "197170",
-   "asOrg": "TechTies Inc.",
-   "country": "NL",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-    "fasthttp"
-   ],
-   "paths": [
-    "/.git/HEAD",
-    "/wp-admin/admin-ajax.php"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 48
+   "score": 46
   },
   "111.162.83.70": {
    "first": "2026-12-01",
@@ -3470,6 +3638,501 @@
    ],
    "score": 40
   },
+  "104.199.41.82": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 87,
+   "requests": 0,
+   "blocked": 87,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "BE",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+   ],
+   "paths": [
+    "/backup.7z",
+    "/srv/.env",
+    "/.aws/.env",
+    "/config.json.php",
+    "/.env.2",
+    "/.s3cfg",
+    "/core/.env",
+    "/config/mail.php",
+    "/.env.swp",
+    "/.git/index",
+    "/admin/.env",
+    "/config.properties.bak"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 40
+  },
+  "152.32.186.30": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 76,
+   "requests": 0,
+   "blocked": 76,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/123.0.2420.62 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0_1 like Mac OS X) AppleWebKit/602.4.8 (KHTML, like Gecko) Version/10.0 Mobile/15E148 Safari/602.4.8",
+    "Mozilla/5.0 (Linux; Android 13; SM-G977U1; Build/TD4A.191221.32) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.3065.95 Mobile Safari/537.36 EdgA/133.0.3065.95",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_6 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/122.0.2365.36 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_7 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/117.0.2045.6 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/605.1.15"
+   ],
+   "paths": [
+    "/api/distribution/1",
+    "/api/lottery/ranking",
+    "/queryVersion.php",
+    "/api/product/getAll",
+    "/admin/webadmin.php",
+    "/leftDao.php",
+    "/AppInfo.aspx",
+    "/Public/initJs.php",
+    "/CCB/ccb.php",
+    "/mobile/login.php",
+    "/user/reg.php",
+    "/zz.php"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "ratelimit"
+   ],
+   "score": 40
+  },
+  "118.193.39.254": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 83,
+   "requests": 0,
+   "blocked": 83,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_8 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/128.0.2739.71 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (Android 8; Mobile; rv:116.0.0) Gecko/116.0.0 Firefox/116.0.0",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/123.0 Mobile/15E148 Safari/605.1.15",
+    "Mozilla/5.0 (Linux; Android 12; SM-G600F; Build/SP2A.170605.100) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.5563.20 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_2 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/116.0.1938.27 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/109.0 Mobile/15E148 Safari/605.1.15"
+   ],
+   "paths": [
+    "/zz.php",
+    "/api/appSetting.do",
+    "/api/chat/messages",
+    "/api/public/apps/a",
+    "/CCB/ccb.php",
+    "/AppInfo.aspx",
+    "/Public/initJs.php",
+    "/leftDao.php",
+    "/admin/webadmin.php",
+    "/queryVersion.php",
+    "/mobile/login.php",
+    "/user/reg.php"
+   ],
+   "hosts": [
+    "console.impf.ai"
+   ],
+   "sources": [
+    "ratelimit",
+    "firewallCustom"
+   ],
+   "score": 40
+  },
+  "152.32.215.25": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 27,
+   "requests": 0,
+   "blocked": 27,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (Android 8; Mobile; rv:111.0.0) Gecko/111.0.0 Firefox/111.0.0",
+    "Mozilla/5.0 (Linux; Android 14; SM-G900R6; Build/UQ1A.230417.132) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.2957.6 Mobile Safari/537.36 EdgA/132.0.2957.6",
+    "Mozilla/5.0 (Linux; Android 11; CPH2207; Build/RQ1C.251009.130) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.5112.136 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) CriOS/120.0.6099.197 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 15; Redmi 1; Build/AP4A.230812.219) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.6422.145 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 14; SM-G928C; Build/UQ1A.230417.132) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/103.0.1264.48 Mobile Safari/537.36 EdgA/103.0.1264.48"
+   ],
+   "paths": [
+    "/leftDao.php",
+    "/admin/webadmin.php",
+    "/api/app/contract/getMarketList",
+    "/api/v1/wallet/version",
+    "/api/set/appSysSet/getKeyByParam",
+    "/Public/initJs.php",
+    "/mobile/login.php",
+    "/CCB/ccb.php",
+    "/user/reg.php",
+    "/AppInfo.aspx",
+    "/queryVersion.php",
+    "/zz.php"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "ratelimit",
+    "firewallCustom"
+   ],
+   "score": 40
+  },
+  "54.159.69.210": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 90,
+   "requests": 0,
+   "blocked": 90,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "14618",
+   "asOrg": "Amazon.com, Inc.",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/.env.live",
+    "/.env.uat",
+    "/.env.prod",
+    "/.env.backup",
+    "/.env.preprod",
+    "/.env.old",
+    "/.env.docker",
+    "/.env.stage",
+    "/.env.local",
+    "/.env.remote",
+    "/.git/config",
+    "/"
+   ],
+   "hosts": [
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "firewallManaged"
+   ],
+   "score": 40
+  },
+  "45.138.12.44": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 67,
+   "requests": 0,
+   "blocked": 67,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "218785",
+   "asOrg": "TC DATACENTER LIMITED",
+   "country": "PL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/welcome",
+    "/admin/login",
+    "/backpack/dashboard",
+    "/painel",
+    "/categories",
+    "/orders",
+    "/livewire/update",
+    "/onboarding",
+    "/integrations",
+    "/tasks",
+    "/api-keys",
+    "/horizon"
+   ],
+   "hosts": [
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 40
+  },
+  "18.212.237.105": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 134,
+   "requests": 0,
+   "blocked": 134,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "14618",
+   "asOrg": "Amazon.com, Inc.",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/.env.remote",
+    "/.env.backup",
+    "/.env.save",
+    "/.env.bak",
+    "/.env.staging",
+    "/.env.development",
+    "/.env.test",
+    "/.env.production",
+    "/.env",
+    "/.env.local",
+    "/",
+    "/.git/config"
+   ],
+   "hosts": [
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "firewallManaged"
+   ],
+   "score": 40
+  },
+  "34.77.58.56": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 206,
+   "requests": 0,
+   "blocked": 206,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "BE",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/.env.backup",
+    "/.env.bak",
+    "/.env.save",
+    "/.env.test",
+    "/.env.production",
+    "/.env.local",
+    "/.env.development",
+    "/.env.remote",
+    "/.env.staging",
+    "/",
+    "/.env",
+    "/.git/config"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "firewallManaged"
+   ],
+   "score": 40
+  },
+  "45.138.12.25": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 69,
+   "requests": 0,
+   "blocked": 69,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "218785",
+   "asOrg": "TC DATACENTER LIMITED",
+   "country": "PL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/register",
+    "/admin/dashboard",
+    "/projects",
+    "/dashboard",
+    "/auth/login",
+    "/password/reset",
+    "/backpack/dashboard",
+    "/admin/users",
+    "/login/livewire/update",
+    "/admin/login",
+    "/admin/orders",
+    "/"
+   ],
+   "hosts": [
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 40
+  },
+  "8.236.215.212": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 307,
+   "requests": 0,
+   "blocked": 307,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/.env.prod",
+    "/.env.dev",
+    "/.env.bak",
+    "/.env.old",
+    "/.env.local",
+    "/.env.test",
+    "/.env.production",
+    "/.env.remote",
+    "/.env.development",
+    "/.env",
+    "/",
+    "/.git/config"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "firewallManaged"
+   ],
+   "score": 40
+  },
+  "34.69.125.231": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 174,
+   "requests": 0,
+   "blocked": 174,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/.env.backup",
+    "/.env.remote",
+    "/.env.bak",
+    "/.env.old",
+    "/.env.staging",
+    "/.env.test",
+    "/.env.development",
+    "/.env.production",
+    "/.env.local",
+    "/.env",
+    "/.git/config",
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "firewallManaged"
+   ],
+   "score": 40
+  },
+  "54.90.244.39": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 76,
+   "requests": 0,
+   "blocked": 76,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "14618",
+   "asOrg": "Amazon.com, Inc.",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/app/.env",
+    "/www/.env",
+    "/src/.env",
+    "/",
+    "/.env.ci",
+    "/.env.bak",
+    "/.env.dist",
+    "/.env.backup",
+    "/.env.stage",
+    "/.env.staging",
+    "/.env.live",
+    "/.env.prod"
+   ],
+   "hosts": [
+    "console.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "firewallManaged"
+   ],
+   "score": 40
+  },
   "206.81.24.227": {
    "first": "2026-11-28",
    "last": "2026-11-28",
@@ -3547,6 +4210,86 @@
    "sources": [
     "firewallCustom",
     "unknown"
+   ],
+   "score": 36
+  },
+  "45.94.31.73": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 18,
+   "requests": 0,
+   "blocked": 18,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "210558",
+   "asOrg": "1337 Services GmbH",
+   "country": "NL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/78.0.3904.108 Safari/537.36"
+   ],
+   "paths": [
+    "//wp/wp-includes/wlwmanifest.xml",
+    "//wp2/wp-includes/wlwmanifest.xml",
+    "//test/wp-includes/wlwmanifest.xml",
+    "//shop/wp-includes/wlwmanifest.xml",
+    "//wordpress/wp-includes/wlwmanifest.xml",
+    "//media/wp-includes/wlwmanifest.xml",
+    "//news/wp-includes/wlwmanifest.xml",
+    "//site/wp-includes/wlwmanifest.xml",
+    "//wp-includes/wlwmanifest.xml",
+    "//xmlrpc.php",
+    "//blog/wp-includes/wlwmanifest.xml",
+    "//web/wp-includes/wlwmanifest.xml"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 36
+  },
+  "152.32.225.142": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 18,
+   "requests": 0,
+   "blocked": 18,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 8; Redmi Note 11 Pro; Build/OPR1.230221.31) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.25 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_7_1 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) CriOS/107.0.5304.18 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_2 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/136.0.3240.94 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 8; SM-G610Y; Build/OPM7.210419.147) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.1185.37 Mobile Safari/537.36 EdgA/100.0.1185.37",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/605.1.15",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) CriOS/132.0.6834.244 Mobile/15E148 Safari/537.36"
+   ],
+   "paths": [
+    "/leftDao.php",
+    "/admin/webadmin.php",
+    "/Public/initJs.php",
+    "/queryVersion.php",
+    "/AppInfo.aspx",
+    "/CCB/ccb.php",
+    "/user/reg.php",
+    "/mobile/login.php",
+    "/zz.php"
+   ],
+   "hosts": [
+    "console.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
    ],
    "score": 36
   },
@@ -3723,6 +4466,163 @@
    ],
    "hosts": [
     "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 34
+  },
+  "152.32.254.167": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 17,
+   "requests": 0,
+   "blocked": 17,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 10; Pixel 5a (5G); Build/QQ1D.190319.49) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.80 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 13; Pixel 6a; Build/TD1A.190403.49) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.6045.118 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_5 like Mac OS X) AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15E148 Safari/604.1.38",
+    "Mozilla/5.0 (Linux; Android 15; PEEM00; Build/AP3A.230209.142) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.7204.238 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/Public/initJs.php",
+    "/admin/webadmin.php",
+    "/mobile/login.php",
+    "/leftDao.php",
+    "/queryVersion.php",
+    "/CCB/ccb.php",
+    "/AppInfo.aspx",
+    "/user/reg.php",
+    "/zz.php"
+   ],
+   "hosts": [
+    "console.impf.ai:2053",
+    "console.impf.ai:8443"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 34
+  },
+  "35.226.28.143": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 17,
+   "requests": 0,
+   "blocked": 17,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+   ],
+   "paths": [
+    "//blog/wp-includes/wlwmanifest.xml",
+    "//wordpress/wp-includes/wlwmanifest.xml",
+    "//news/wp-includes/wlwmanifest.xml",
+    "//wp1/wp-includes/wlwmanifest.xml",
+    "//website/wp-includes/wlwmanifest.xml",
+    "//2020/wp-includes/wlwmanifest.xml",
+    "//test/wp-includes/wlwmanifest.xml",
+    "//shop/wp-includes/wlwmanifest.xml",
+    "//web/wp-includes/wlwmanifest.xml",
+    "//2019/wp-includes/wlwmanifest.xml",
+    "//xmlrpc.php",
+    "//wp-includes/wlwmanifest.xml"
+   ],
+   "hosts": [
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 34
+  },
+  "136.71.87.163": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 17,
+   "requests": 0,
+   "blocked": 17,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+   ],
+   "paths": [
+    "//wp/wp-includes/wlwmanifest.xml",
+    "//test/wp-includes/wlwmanifest.xml",
+    "//site/wp-includes/wlwmanifest.xml",
+    "//2020/wp-includes/wlwmanifest.xml",
+    "//2019/wp-includes/wlwmanifest.xml",
+    "//cms/wp-includes/wlwmanifest.xml",
+    "//wp2/wp-includes/wlwmanifest.xml",
+    "//shop/wp-includes/wlwmanifest.xml",
+    "//web/wp-includes/wlwmanifest.xml",
+    "//wp1/wp-includes/wlwmanifest.xml",
+    "//wp-includes/wlwmanifest.xml",
+    "//xmlrpc.php"
+   ],
+   "hosts": [
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 34
+  },
+  "104.198.186.185": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 17,
+   "requests": 0,
+   "blocked": 17,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/89.0.4389.114 Safari/537.36"
+   ],
+   "paths": [
+    "//website/wp-includes/wlwmanifest.xml",
+    "//shop/wp-includes/wlwmanifest.xml",
+    "//2019/wp-includes/wlwmanifest.xml",
+    "//wp1/wp-includes/wlwmanifest.xml",
+    "//2020/wp-includes/wlwmanifest.xml",
+    "//news/wp-includes/wlwmanifest.xml",
+    "//wp/wp-includes/wlwmanifest.xml",
+    "//xmlrpc.php",
+    "//wp-includes/wlwmanifest.xml",
+    "//blog/wp-includes/wlwmanifest.xml",
+    "//web/wp-includes/wlwmanifest.xml",
+    "//wordpress/wp-includes/wlwmanifest.xml"
+   ],
+   "hosts": [
+    "console.impf.ai"
    ],
    "sources": [
     "firewallCustom"
@@ -4001,6 +4901,40 @@
    ],
    "score": 28
   },
+  "116.231.169.57": {
+   "first": "2026-12-03",
+   "last": "2026-12-07",
+   "events": 13,
+   "requests": 15,
+   "blocked": 13,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 13,
+   "errors": 15,
+   "artifacts": 0,
+   "asn": "4812",
+   "asOrg": "China Telecom (Group)",
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 EdgA/158.0.0.0"
+   ],
+   "paths": [
+    "/",
+    "/favicon.ico",
+    "/api/me/settings",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom",
+    "unknown"
+   ],
+   "score": 27
+  },
   "35.254.199.166": {
    "first": "2026-11-18",
    "last": "2026-11-18",
@@ -4034,53 +4968,15 @@
    ],
    "score": 26
   },
-  "104.28.222.18": {
-   "first": "2026-11-27",
-   "last": "2026-11-27",
-   "events": 7,
-   "requests": 8,
-   "blocked": 7,
-   "challenged": 0,
-   "scanner_paths": 6,
-   "tool_agents": 0,
-   "errors": 8,
-   "artifacts": 0,
-   "asn": "13335",
-   "asOrg": "Cloudflare, Inc.",
-   "country": "FI",
-   "agents": [
-    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ChatGPT-User/1.0; +https://openai.com/bot)",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
-   ],
-   "paths": [
-    "/.env.production.local",
-    "/.env.test",
-    "/secrets.json",
-    "/.aws/credentials",
-    "/.env",
-    "/.env.production",
-    "/",
-    "/.env.local"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 26
-  },
   "160.79.106.141": {
-   "first": "2026-11-07",
+   "first": "2026-11-25",
    "last": "2026-12-04",
    "events": 0,
-   "requests": 10005,
+   "requests": 10003,
    "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
-   "tool_agents": 10004,
+   "tool_agents": 10002,
    "errors": 2,
    "artifacts": 0,
    "asn": null,
@@ -4091,8 +4987,6 @@
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36"
    ],
    "paths": [
-    "/site.json",
-    "/",
     "/api/call",
     "/activity",
     "/auth/me",
@@ -4306,38 +5200,6 @@
    ],
    "score": 20
   },
-  "54.90.216.118": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 9,
-   "requests": 11,
-   "blocked": 9,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 11,
-   "artifacts": 0,
-   "asn": "14618",
-   "asOrg": "Amazon.com, Inc.",
-   "country": "US",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallManaged",
-    "unknown"
-   ],
-   "score": 18
-  },
   "35.223.124.108": {
    "first": "2026-11-18",
    "last": "2026-11-18",
@@ -4499,6 +5361,191 @@
    ],
    "sources": [
     "unknown"
+   ],
+   "score": 18
+  },
+  "45.138.12.89": {
+   "first": "2026-11-27",
+   "last": "2026-12-07",
+   "events": 9,
+   "requests": 4,
+   "blocked": 9,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 4,
+   "artifacts": 0,
+   "asn": "218785",
+   "asOrg": "TC DATACENTER LIMITED",
+   "country": "PL",
+   "agents": [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "zixi.impf.ai",
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 18
+  },
+  "152.32.132.114": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 9,
+   "requests": 0,
+   "blocked": 9,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/116.0.1938.93 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 12; SM-G3508; Build/SP2A.211209.97) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.5563.154 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_7 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/104.0.1293.25 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/103.0.1264.12 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_6 like Mac OS X) AppleWebKit/604.1.38 (KHTML, like Gecko) Version/11.0 Mobile/15E148 Safari/604.1.38"
+   ],
+   "paths": [
+    "/leftDao.php",
+    "/admin/webadmin.php",
+    "/queryVersion.php",
+    "/mobile/login.php",
+    "/Public/initJs.php",
+    "/CCB/ccb.php",
+    "/user/reg.php",
+    "/AppInfo.aspx",
+    "/zz.php"
+   ],
+   "hosts": [
+    "console.impf.ai:8080"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 18
+  },
+  "118.193.33.14": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 9,
+   "requests": 0,
+   "blocked": 9,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/125.0.2535.98 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 10; Redmi K50 Pro; Build/QD4A.231214.235) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.1901.52 Mobile Safari/537.36 EdgA/115.0.1901.52"
+   ],
+   "paths": [
+    "/admin/webadmin.php",
+    "/leftDao.php",
+    "/user/reg.php",
+    "/AppInfo.aspx",
+    "/Public/initJs.php",
+    "/queryVersion.php",
+    "/CCB/ccb.php",
+    "/mobile/login.php",
+    "/zz.php"
+   ],
+   "hosts": [
+    "console.impf.ai:2096"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 18
+  },
+  "103.218.241.129": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 9,
+   "requests": 0,
+   "blocked": 9,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/138.0 Mobile/15E148 Safari/605.1.15"
+   ],
+   "paths": [
+    "/admin/webadmin.php",
+    "/leftDao.php",
+    "/CCB/ccb.php",
+    "/user/reg.php",
+    "/mobile/login.php",
+    "/queryVersion.php",
+    "/Public/initJs.php",
+    "/AppInfo.aspx",
+    "/zz.php"
+   ],
+   "hosts": [
+    "console.impf.ai:2083"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 18
+  },
+  "152.32.172.219": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 9,
+   "requests": 0,
+   "blocked": 9,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "135377",
+   "asOrg": "UCLOUD INFORMATION TECHNOLOGY (HK) LIMITED",
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 14_3 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/15.0 EdgiOS/134.0.3124.16 Mobile/15E148 Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 12; SM-G935A; Build/SQ3A.170611.114) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/105.0.5195.164 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/111.0 Mobile/15E148 Safari/605.1.15",
+    "Mozilla/5.0 (Linux; Android 12; CPH1917; Build/SQ1D.221028.165) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.6834.141 Mobile Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.3 Mobile/15E148 Safari/605.1.15"
+   ],
+   "paths": [
+    "/leftDao.php",
+    "/admin/webadmin.php",
+    "/AppInfo.aspx",
+    "/user/reg.php",
+    "/Public/initJs.php",
+    "/queryVersion.php",
+    "/mobile/login.php",
+    "/CCB/ccb.php",
+    "/zz.php"
+   ],
+   "hosts": [
+    "console.impf.ai:2087"
+   ],
+   "sources": [
+    "firewallCustom"
    ],
    "score": 18
   },
@@ -4835,72 +5882,6 @@
    ],
    "score": 14
   },
-  "45.138.12.89": {
-   "first": "2026-11-27",
-   "last": "2026-11-30",
-   "events": 7,
-   "requests": 4,
-   "blocked": 7,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 4,
-   "artifacts": 0,
-   "asn": "218785",
-   "asOrg": "TC DATACENTER LIMITED",
-   "country": "PL",
-   "agents": [
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "api.impf.ai",
-    "console.impf.ai",
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 14
-  },
-  "116.231.169.57": {
-   "first": "2026-12-03",
-   "last": "2026-12-04",
-   "events": 7,
-   "requests": 9,
-   "blocked": 7,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 7,
-   "errors": 9,
-   "artifacts": 0,
-   "asn": "4812",
-   "asOrg": "China Telecom (Group)",
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
-    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 EdgA/158.0.0.0"
-   ],
-   "paths": [
-    "/",
-    "/favicon.ico",
-    "/api/me/settings",
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom",
-    "unknown"
-   ],
-   "score": 14
-  },
   "45.138.12.215": {
    "first": "2026-11-17",
    "last": "2026-12-05",
@@ -5025,6 +6006,40 @@
     "/.env",
     "/.DS_Store",
     "/server-status"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 14
+  },
+  "83.218.211.42": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 7,
+   "requests": 0,
+   "blocked": 7,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "25454",
+   "asOrg": "ORANGE MOLDOVA S.A.",
+   "country": "MD",
+   "agents": [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+   ],
+   "paths": [
+    "/.env.bak",
+    "/.env.production",
+    "/.env.local",
+    "/.aws/credentials",
+    "/.env.dev",
+    "/.git/config",
+    "/.env"
    ],
    "hosts": [
     "zixi.impf.ai"
@@ -5471,41 +6486,6 @@
    ],
    "score": 12
   },
-  "120.196.182.134": {
-   "first": "2026-12-04",
-   "last": "2026-12-04",
-   "events": 0,
-   "requests": 932,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 597,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Safari",
-    "com.apple.WebKit.Networking/20621.2.5.11.8 Network/4277.121.5 macOS/15.5"
-   ],
-   "paths": [
-    "/api/security/csp",
-    "/api/me/settings",
-    "/auth/me",
-    "/favicon.ico",
-    "/apple-touch-icon.png",
-    "/apple-touch-icon-precomposed.png"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 12
-  },
   "113.31.186.197": {
    "first": "2026-11-09",
    "last": "2026-12-06",
@@ -5537,6 +6517,105 @@
    "sources": [
     "unknown",
     "firewallCustom"
+   ],
+   "score": 12
+  },
+  "45.138.12.10": {
+   "first": "2026-12-04",
+   "last": "2026-12-07",
+   "events": 6,
+   "requests": 3,
+   "blocked": 6,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": "218785",
+   "asOrg": "TC DATACENTER LIMITED",
+   "country": "PL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/rest/api/1.0/application-properties",
+    "/",
+    "/litellm_config.yaml",
+    "/litellm/config.yaml"
+   ],
+   "hosts": [
+    "console.impf.ai",
+    "chat.impf.ai",
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 12
+  },
+  "45.138.12.19": {
+   "first": "2026-12-04",
+   "last": "2026-12-07",
+   "events": 6,
+   "requests": 0,
+   "blocked": 6,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "218785",
+   "asOrg": "TC DATACENTER LIMITED",
+   "country": "PL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+   ],
+   "paths": [
+    "/",
+    "/config.js",
+    "/.env"
+   ],
+   "hosts": [
+    "api.impf.ai",
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 12
+  },
+  "120.196.182.134": {
+   "first": "2026-12-04",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 936,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 601,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Safari",
+    "com.apple.WebKit.Networking/20621.2.5.11.8 Network/4277.121.5 macOS/15.5"
+   ],
+   "paths": [
+    "/api/security/csp",
+    "/api/me/settings",
+    "/auth/me",
+    "/favicon.ico",
+    "/apple-touch-icon.png",
+    "/apple-touch-icon-precomposed.png"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
    ],
    "score": 12
   },
@@ -5786,14 +6865,14 @@
   },
   "121.237.36.31": {
    "first": "2026-11-14",
-   "last": "2026-12-06",
+   "last": "2026-12-07",
    "events": 5,
-   "requests": 9,
+   "requests": 10,
    "blocked": 5,
    "challenged": 0,
    "scanner_paths": 0,
    "tool_agents": 0,
-   "errors": 9,
+   "errors": 10,
    "artifacts": 0,
    "asn": "4134",
    "asOrg": "CHINANET BACKBONE",
@@ -5816,35 +6895,31 @@
    ],
    "score": 10
   },
-  "45.138.12.10": {
-   "first": "2026-12-04",
-   "last": "2026-12-06",
-   "events": 5,
-   "requests": 3,
-   "blocked": 5,
+  "2001:b011:800f:9378:9c7c:1789:4495:1626": {
+   "first": "2026-12-06",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 215,
+   "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
    "tool_agents": 0,
-   "errors": 3,
+   "errors": 215,
    "artifacts": 0,
-   "asn": "218785",
-   "asOrg": "TC DATACENTER LIMITED",
-   "country": "PL",
+   "asn": null,
+   "asOrg": null,
+   "country": "TW",
    "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
    ],
    "paths": [
-    "/rest/api/1.0/application-properties",
-    "/",
-    "/litellm_config.yaml"
+    "/api/me/settings"
    ],
    "hosts": [
-    "chat-api.impf.ai",
-    "console.impf.ai",
     "chat.impf.ai"
    ],
    "sources": [
-    "firewallCustom"
+    "unknown"
    ],
    "score": 10
   },
@@ -6689,6 +7764,35 @@
    ],
    "score": 8
   },
+  "193.47.62.120": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 4,
+   "requests": 0,
+   "blocked": 4,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "216014",
+   "asOrg": "BestDC Limited",
+   "country": "NL",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/.git/config"
+   ],
+   "hosts": [
+    "zixi.impf.ai",
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 8
+  },
   "2409:8a1e:5c11:a2f0:e401:b70b:7986:ffe8": {
    "first": "2026-11-22",
    "last": "2026-11-22",
@@ -7191,36 +8295,6 @@
    ],
    "score": 6
   },
-  "45.138.12.19": {
-   "first": "2026-12-04",
-   "last": "2026-12-04",
-   "events": 3,
-   "requests": 0,
-   "blocked": 3,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "218785",
-   "asOrg": "TC DATACENTER LIMITED",
-   "country": "PL",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-   ],
-   "paths": [
-    "/",
-    "/config.js",
-    "/.env"
-   ],
-   "hosts": [
-    "api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 6
-  },
   "216.25.90.35": {
    "first": "2026-11-12",
    "last": "2026-12-05",
@@ -7307,6 +8381,66 @@
    ],
    "hosts": [
     "chat.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 6
+  },
+  "4.223.141.202": {
+   "first": "2026-11-25",
+   "last": "2026-12-07",
+   "events": 3,
+   "requests": 3,
+   "blocked": 3,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "SE",
+   "agents": [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 6
+  },
+  "45.138.12.204": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 3,
+   "requests": 0,
+   "blocked": 3,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "218785",
+   "asOrg": "TC DATACENTER LIMITED",
+   "country": "PL",
+   "agents": [
+    "Mozilla/5.0 (X11; Linux x86_64; rv:1.9.6.20) Gecko/ Firefox/9.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.11; rv:140.0) Gecko/20100101 Firefox/140.0",
+    "Mozilla/5.0 (Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/_ignition/execute-solution",
+    "/.git/config"
+   ],
+   "hosts": [
+    "science.impf.ai",
+    "zixi.impf.ai"
    ],
    "sources": [
     "firewallCustom"
@@ -7494,45 +8628,6 @@
    ],
    "score": 5
   },
-  "160.79.106.16": {
-   "first": "2026-11-07",
-   "last": "2026-12-04",
-   "events": 0,
-   "requests": 11,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 11,
-   "errors": 1,
-   "artifacts": 2,
-   "asn": null,
-   "asOrg": null,
-   "country": "US",
-   "agents": [
-    "curl/8.5.0"
-   ],
-   "paths": [
-    "/js/view/thread.js",
-    "/attribution",
-    "/v1/egress",
-    "/runtime/manifest.json",
-    "/js/sync.js",
-    "/developers",
-    "/",
-    "/js/clinic/engine.js",
-    "/js/review/script-data.js",
-    "/js/review/figures.js",
-    "/js/review/outline.js"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 5
-  },
   "160.79.106.128": {
    "first": "2026-11-08",
    "last": "2026-12-04",
@@ -7572,6 +8667,44 @@
    ],
    "sources": [
     "firewallCustom",
+    "unknown"
+   ],
+   "score": 5
+  },
+  "160.79.106.16": {
+   "first": "2026-11-09",
+   "last": "2026-12-04",
+   "events": 0,
+   "requests": 10,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 10,
+   "errors": 1,
+   "artifacts": 2,
+   "asn": null,
+   "asOrg": null,
+   "country": "US",
+   "agents": [
+    "curl/8.5.0"
+   ],
+   "paths": [
+    "/attribution",
+    "/v1/egress",
+    "/runtime/manifest.json",
+    "/js/sync.js",
+    "/developers",
+    "/",
+    "/js/clinic/engine.js",
+    "/js/review/script-data.js",
+    "/js/review/figures.js",
+    "/js/review/outline.js"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
     "unknown"
    ],
    "score": 5
@@ -7633,6 +8766,46 @@
    ],
    "sources": [
     "unknown"
+   ],
+   "score": 5
+  },
+  "27.195.29.241": {
+   "first": "2026-11-10",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 73,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 73,
+   "artifacts": 0,
+   "asn": "4837",
+   "asOrg": "CHINA UNICOM China169 Backbone",
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "Python-urllib/3.12"
+   ],
+   "paths": [
+    "/api/call",
+    "/api/security/csp",
+    "/api/stats",
+    "/v1/stats",
+    "/auth/me",
+    "/api/me/settings",
+    "/runtime/boot.json"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai",
+    "science.impf.ai"
+   ],
+   "sources": [
+    "unknown",
+    "firewallCustom"
    ],
    "score": 5
   },
@@ -8757,35 +9930,6 @@
    ],
    "score": 4
   },
-  "198.235.24.6": {
-   "first": "2026-11-07",
-   "last": "2026-11-14",
-   "events": 2,
-   "requests": 1,
-   "blocked": 2,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 1,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "TW",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "science.impf.ai",
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 4
-  },
   "98.86.209.128": {
    "first": "2026-11-14",
    "last": "2026-11-14",
@@ -9728,34 +10872,6 @@
    ],
    "score": 4
   },
-  "147.185.133.87": {
-   "first": "2026-11-07",
-   "last": "2026-11-27",
-   "events": 2,
-   "requests": 0,
-   "blocked": 2,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "FI",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "science.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 4
-  },
   "205.210.31.17": {
    "first": "2026-11-13",
    "last": "2026-11-27",
@@ -10490,44 +11606,6 @@
    ],
    "score": 4
   },
-  "210.73.61.238": {
-   "first": "2026-11-29",
-   "last": "2026-12-01",
-   "events": 0,
-   "requests": 361,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 3,
-   "errors": 55,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Safari/605.1.15",
-    "curl/8.2.1"
-   ],
-   "paths": [
-    "/auth/me",
-    "/api/me/settings",
-    "/api/research/…",
-    "/",
-    "/auth/password/signin",
-    "/auth/register/start",
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 4
-  },
   "2400:8d60:8::96b0:ddfd": {
    "first": "2026-12-01",
    "last": "2026-12-01",
@@ -10988,34 +12066,6 @@
    ],
    "score": 4
   },
-  "205.210.31.36": {
-   "first": "2026-11-07",
-   "last": "2026-12-04",
-   "events": 2,
-   "requests": 0,
-   "blocked": 2,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "science.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 4
-  },
   "198.235.24.139": {
    "first": "2026-11-11",
    "last": "2026-12-04",
@@ -11454,6 +12504,133 @@
    ],
    "score": 4
   },
+  "60.216.105.162": {
+   "first": "2026-11-10",
+   "last": "2026-12-07",
+   "events": 2,
+   "requests": 4,
+   "blocked": 2,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 4,
+   "artifacts": 0,
+   "asn": "4837",
+   "asOrg": "CHINA UNICOM China169 Backbone",
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Mobile Safari/537.36 Edg/113.0.1774.50",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/106.0.0.0 Safari/537.36 Edg/106.0.1370.37",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/",
+    "/favicon.ico"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown",
+    "firewallCustom"
+   ],
+   "score": 4
+  },
+  "210.73.61.238": {
+   "first": "2026-11-29",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 362,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 3,
+   "errors": 56,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Safari/605.1.15",
+    "curl/8.2.1"
+   ],
+   "paths": [
+    "/auth/me",
+    "/api/me/settings",
+    "/api/research/…",
+    "/",
+    "/auth/password/signin",
+    "/auth/register/start",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 4
+  },
+  "172.171.15.2": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 2,
+   "requests": 1,
+   "blocked": 2,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 1,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "console.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallManaged",
+    "firewallCustom"
+   ],
+   "score": 4
+  },
+  "2409:8900:2da0:94e4:74f4:98f5:5bd3:9e84": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 2,
+   "requests": 2,
+   "blocked": 2,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 2,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": "56048",
+   "asOrg": "China Mobile Communicaitons Corporation",
+   "country": "CN",
+   "agents": [],
+   "paths": [
+    "/",
+    "/favicon.ico"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 4
+  },
   "220.246.101.58": {
    "first": "2026-11-15",
    "last": "2026-11-15",
@@ -11575,47 +12752,6 @@
    ],
    "score": 3
   },
-  "27.195.29.241": {
-   "first": "2026-11-07",
-   "last": "2026-12-05",
-   "events": 1,
-   "requests": 37,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 37,
-   "artifacts": 0,
-   "asn": "4837",
-   "asOrg": "CHINA UNICOM China169 Backbone",
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-    "Python-urllib/3.12"
-   ],
-   "paths": [
-    "/api/stats",
-    "/api/call",
-    "/api/security/csp",
-    "/v1/stats",
-    "/auth/me",
-    "/api/me/settings",
-    "/runtime/boot.json"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai",
-    "science.impf.ai"
-   ],
-   "sources": [
-    "unknown",
-    "firewallCustom"
-   ],
-   "score": 3
-  },
   "221.224.14.218": {
    "first": "2026-12-05",
    "last": "2026-12-05",
@@ -11687,201 +12823,40 @@
    ],
    "score": 3
   },
-  "205.210.31.101": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 1,
-   "requests": 1,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 1,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 2
-  },
-  "205.210.31.33": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 1,
-   "requests": 0,
-   "blocked": 1,
+  "2408:8215:152e:eb50:a639:b3ff:fe67:b0f7": {
+   "first": "2026-11-10",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 375,
+   "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
    "tool_agents": 0,
-   "errors": 0,
+   "errors": 25,
    "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
    "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
    ],
    "paths": [
-    "/"
+    "/api/call",
+    "/api/security/csp",
+    "/pyodide/pyodide.mjs.map",
+    "/api/stats",
+    "/v1/stats",
+    "/api/me/settings"
    ],
    "hosts": [
-    "science.impf.ai"
+    "chat.impf.ai",
+    "chat-api.impf.ai"
    ],
    "sources": [
-    "firewallCustom"
+    "unknown"
    ],
-   "score": 2
-  },
-  "147.185.132.9": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 1,
-   "requests": 1,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 1,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 2
-  },
-  "216.25.90.38": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 1,
-   "requests": 0,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "science.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 2
-  },
-  "198.235.24.196": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 1,
-   "requests": 1,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 1,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "BE",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 2
-  },
-  "147.185.132.93": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 1,
-   "requests": 1,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 1,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 2
-  },
-  "198.235.24.236": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 1,
-   "requests": 1,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 1,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "BE",
-   "agents": [
-    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 2
+   "score": 3
   },
   "216.25.90.110": {
    "first": "2026-11-08",
@@ -13284,6 +14259,34 @@
    ],
    "hosts": [
     "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "198.235.24.6": {
+   "first": "2026-11-14",
+   "last": "2026-11-14",
+   "events": 1,
+   "requests": 1,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 1,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "TW",
+   "agents": [
+    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat.impf.ai"
    ],
    "sources": [
     "firewallCustom"
@@ -16489,34 +17492,6 @@
    ],
    "score": 2
   },
-  "4.223.141.202": {
-   "first": "2026-11-25",
-   "last": "2026-11-25",
-   "events": 1,
-   "requests": 1,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "SE",
-   "agents": [
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 2
-  },
   "89.37.63.228": {
    "first": "2026-11-25",
    "last": "2026-11-25",
@@ -18052,6 +19027,34 @@
    "asn": "396982",
    "asOrg": "Google LLC",
    "country": "US",
+   "agents": [
+    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "147.185.133.87": {
+   "first": "2026-11-27",
+   "last": "2026-11-27",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "FI",
    "agents": [
     "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
    ],
@@ -22290,42 +23293,6 @@
    ],
    "score": 2
   },
-  "2408:8215:152e:eb50:a639:b3ff:fe67:b0f7": {
-   "first": "2026-11-07",
-   "last": "2026-12-04",
-   "events": 0,
-   "requests": 366,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 16,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
-   ],
-   "paths": [
-    "/v1/stats",
-    "/api/call",
-    "/api/security/csp",
-    "/pyodide/pyodide.mjs.map",
-    "/api/stats",
-    "/api/me/settings"
-   ],
-   "hosts": [
-    "chat-api.impf.ai",
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 2
-  },
   "147.185.133.9": {
    "first": "2026-12-04",
    "last": "2026-12-04",
@@ -22660,6 +23627,34 @@
    ],
    "hosts": [
     "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "205.210.31.36": {
+   "first": "2026-12-04",
+   "last": "2026-12-04",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
    ],
    "sources": [
     "firewallCustom"
@@ -23369,81 +24364,6 @@
    ],
    "score": 2
   },
-  "160.79.106.235": {
-   "first": "2026-11-07",
-   "last": "2026-12-06",
-   "events": 2,
-   "requests": 7,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 7,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1",
-    "curl/8.5.0"
-   ],
-   "paths": [
-    "/v1/health",
-    "/attribution",
-    "/api/info",
-    "/developers",
-    "/js/clinic/record.js",
-    "/js/app.js",
-    "/js/review/classics.js",
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai",
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom",
-    "unknown"
-   ],
-   "score": 2
-  },
-  "160.79.106.140": {
-   "first": "2026-11-07",
-   "last": "2026-12-06",
-   "events": 3,
-   "requests": 9,
-   "blocked": 1,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 7,
-   "errors": 2,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "curl/8.5.0",
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/v1/health",
-    "/sitemap.xml",
-    "/js/chart.js",
-    "/js/app.js",
-    "/auth/config",
-    "/js/review/exports.js",
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai",
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown",
-    "firewallCustom"
-   ],
-   "score": 2
-  },
   "160.79.106.18": {
    "first": "2026-11-09",
    "last": "2026-12-06",
@@ -23486,6 +24406,79 @@
    ],
    "score": 2
   },
+  "160.79.106.140": {
+   "first": "2026-11-09",
+   "last": "2026-12-06",
+   "events": 3,
+   "requests": 8,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 6,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "curl/8.5.0",
+    "taochronos-deploy/1"
+   ],
+   "paths": [
+    "/sitemap.xml",
+    "/js/chart.js",
+    "/v1/health",
+    "/js/app.js",
+    "/auth/config",
+    "/js/review/exports.js",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown",
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "160.79.106.235": {
+   "first": "2026-11-09",
+   "last": "2026-12-06",
+   "events": 1,
+   "requests": 7,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 7,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "curl/8.5.0"
+   ],
+   "paths": [
+    "/attribution",
+    "/api/info",
+    "/developers",
+    "/js/clinic/record.js",
+    "/js/app.js",
+    "/js/review/classics.js",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown",
+    "firewallCustom"
+   ],
+   "score": 2
+  },
   "219.145.103.75": {
    "first": "2026-11-13",
    "last": "2026-12-06",
@@ -23512,41 +24505,6 @@
     "/auth/password/signin",
     "/auth/me",
     "/auth/signin/start"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 2
-  },
-  "139.227.55.106": {
-   "first": "2026-11-26",
-   "last": "2026-12-06",
-   "events": 0,
-   "requests": 346,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 1,
-   "errors": 8,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "node",
-    "curl/8.7.1",
-    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/148.0.0.0 Mobile Safari/537.36",
-    "Mozilla/5.0 (Linux; Android 14; SM-F946U Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.50 Mobile Safari/537.36 ZiXiApp/0.8.0.20 android"
-   ],
-   "paths": [
-    "/api/call",
-    "/api/catalog",
-    "/v1/chat/completions",
-    "/auth/me"
    ],
    "hosts": [
     "chat.impf.ai",
@@ -24100,31 +25058,712 @@
    ],
    "score": 2
   },
-  "2001:b011:800f:9378:9c7c:1789:4495:1626": {
-   "first": "2026-12-06",
-   "last": "2026-12-06",
-   "events": 0,
-   "requests": 44,
-   "blocked": 0,
+  "123.233.114.34": {
+   "first": "2026-11-10",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 3,
+   "blocked": 1,
    "challenged": 0,
    "scanner_paths": 0,
    "tool_agents": 0,
-   "errors": 44,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": "4837",
+   "asOrg": "CHINA UNICOM China169 Backbone",
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Mobile Safari/537.36 Edg/113.0.1774.50",
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown",
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "139.227.55.106": {
+   "first": "2026-11-26",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 347,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 1,
+   "errors": 9,
    "artifacts": 0,
    "asn": null,
    "asOrg": null,
-   "country": "TW",
+   "country": "CN",
    "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+    "node",
+    "curl/8.7.1",
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/148.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 14; SM-F946U Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.50 Mobile Safari/537.36 ZiXiApp/0.8.0.20 android"
    ],
    "paths": [
-    "/api/me/settings"
+    "/api/call",
+    "/api/catalog",
+    "/v1/chat/completions",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 2
+  },
+  "205.210.31.218": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "BR",
+   "agents": [
+    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "198.235.24.147": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "BE",
+   "agents": [
+    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "185.247.137.71": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "211298",
+   "asOrg": "Driftnet Ltd",
+   "country": "GB",
+   "agents": [
+    "Mozilla/5.0 (compatible; InternetMeasurement/1.0; +https://internet-measurement.com/)"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "zixi.impf.ai:2052"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "43.162.109.249": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 1,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "132203",
+   "asOrg": "Tencent Building, Kejizhongyi Avenue",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "20.118.215.110": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 1,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 1,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/"
    ],
    "hosts": [
     "chat.impf.ai"
    ],
    "sources": [
-    "unknown"
+    "firewallManaged"
+   ],
+   "score": 2
+  },
+  "4.227.166.247": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "api.impf.ai"
+   ],
+   "sources": [
+    "firewallManaged"
+   ],
+   "score": 2
+  },
+  "34.124.236.241": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "SG",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/wordpress/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "3.151.194.164": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 1,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "16509",
+   "asOrg": "Amazon.com, Inc.",
+   "country": "US",
+   "agents": [
+    "visionheight.com/scan Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/126.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "87.236.176.233": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "211298",
+   "asOrg": "Driftnet Ltd",
+   "country": "GB",
+   "agents": [
+    "Mozilla/5.0 (compatible; InternetMeasurement/1.0; +https://internet-measurement.com/)"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "185.247.137.165": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "211298",
+   "asOrg": "Driftnet Ltd",
+   "country": "GB",
+   "agents": [
+    "Mozilla/5.0 (compatible; InternetMeasurement/1.0; +https://internet-measurement.com/)"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "zixi.impf.ai:2053"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "195.96.139.128": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "211298",
+   "asOrg": "Driftnet Ltd",
+   "country": "GB",
+   "agents": [
+    "Mozilla/5.0 (compatible; InternetMeasurement/1.0; +https://internet-measurement.com/)"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "zixi.impf.ai:2095"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "5.102.169.102": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 1,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "50300",
+   "asOrg": "CustodianDC Limited",
+   "country": "GB",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "43.159.128.237": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 1,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "132203",
+   "asOrg": "Tencent Building, Kejizhongyi Avenue",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "4.236.158.86": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallManaged"
+   ],
+   "score": 2
+  },
+  "20.83.38.17": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallManaged"
+   ],
+   "score": 2
+  },
+  "139.59.189.37": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "14061",
+   "asOrg": "DigitalOcean, LLC",
+   "country": "GB",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.6167.184 Safari/537.36 OPR/113.0.4400.20"
+   ],
+   "paths": [
+    "/wp-login.php"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "142.93.27.3": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "14061",
+   "asOrg": "DigitalOcean, LLC",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.251 Safari/537.36 OPR/105.0.4800.80"
+   ],
+   "paths": [
+    "/wp-login.php"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "45.130.203.163": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "137409",
+   "asOrg": "GSL Networks Pty LTD",
+   "country": "DE",
+   "agents": [
+    "Python-urllib/3.10"
+   ],
+   "paths": [
+    "/.git/HEAD"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "118.126.124.172": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "45090",
+   "asOrg": "Shenzhen Tencent Computer Systems Company Limited",
+   "country": "CN",
+   "agents": [
+    "python-requests/2.27.1"
+   ],
+   "paths": [
+    "/assets/index-DagXHRkt.js"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "43.130.74.193": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 1,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": "132203",
+   "asOrg": "Tencent Building, Kejizhongyi Avenue",
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "147.185.132.61": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "45.130.203.225": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "137409",
+   "asOrg": "GSL Networks Pty LTD",
+   "country": "DE",
+   "agents": [
+    "Python-urllib/3.10"
+   ],
+   "paths": [
+    "/.git/HEAD"
+   ],
+   "hosts": [
+    "zixi.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 2
+  },
+  "205.210.31.84": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 1,
+   "requests": 0,
+   "blocked": 1,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
+   "agents": [
+    "Hello from Palo Alto Networks, find out more about our scans in https://docs-cortex.paloaltonetworks.com/r/1/Cortex-Xpanse/Scanning-activity"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "science.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
    ],
    "score": 2
   },
@@ -24663,59 +26302,15 @@
    ],
    "score": 1
   },
-  "160.79.106.138": {
-   "first": "2026-11-07",
-   "last": "2026-12-06",
-   "events": 2,
-   "requests": 14,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 13,
-   "errors": 3,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "curl/8.5.0",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/stats",
-    "/api/info",
-    "/v1/activity",
-    "/js/i18n-zh-Hant.js",
-    "/css/developers.css",
-    "/auth/me",
-    "/attribution.html",
-    "/",
-    "/js/review/release.js",
-    "/js/review/gates.js",
-    "/auth/pass",
-    "/auth/config"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai",
-    "console.impf.ai"
-   ],
-   "sources": [
-    "unknown",
-    "firewallCustom"
-   ],
-   "score": 1
-  },
   "160.79.106.137": {
-   "first": "2026-11-07",
+   "first": "2026-11-09",
    "last": "2026-12-06",
    "events": 5,
-   "requests": 18,
+   "requests": 16,
    "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
-   "tool_agents": 16,
+   "tool_agents": 14,
    "errors": 4,
    "artifacts": 0,
    "asn": "396982",
@@ -24728,7 +26323,7 @@
     "taochronos-deploy/1"
    ],
    "paths": [
-    "/v1/egress",
+    "/v1/health",
     "/api/info",
     "/developers",
     "/js/taot/memory.js",
@@ -24793,988 +26388,79 @@
    ],
    "score": 1
   },
-  "20.118.215.107": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 3,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1"
-   ],
-   "paths": [
-    "/api/security/ack",
-    "/api/security/export",
-    "/v1/logs/export"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "172.178.119.21": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/api/info",
-    "/runtime/boot.json",
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "40.67.142.88": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1"
-   ],
-   "paths": [
-    "/api/security/ack",
-    "/v1/security/ack",
-    "/v1/logs/export",
-    "/api/security/export",
-    "/v1/security/export"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "20.84.150.205": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/runtime/boot.json",
-    "/api/call",
-    "/",
-    "/api/info"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "20.119.102.65": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
+  "160.79.106.138": {
+   "first": "2026-11-27",
+   "last": "2026-12-06",
    "events": 2,
-   "requests": 1,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1"
-   ],
-   "paths": [
-    "/v1/chat/completions",
-    "/v1/health"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "172.185.55.178": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/api/info",
-    "/",
-    "/runtime/boot.json"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "20.169.65.38": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 2,
-   "requests": 1,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1"
-   ],
-   "paths": [
-    "/v1/health",
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "48.200.98.85": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/",
-    "/runtime/boot.json",
-    "/api/info"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "172.202.119.165": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/",
-    "/api/info",
-    "/runtime/boot.json"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "20.186.239.72": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 4,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/runtime/boot.json",
-    "/api/info",
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "172.172.159.189": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/",
-    "/runtime/boot.json",
-    "/api/info"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "13.66.11.152": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/",
-    "/api/info",
-    "/runtime/boot.json"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "51.57.152.249": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 6,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1"
-   ],
-   "paths": [
-    "/api/security/ack",
-    "/v1/logs/ack",
-    "/v1/security/ack",
-    "/api/security/export",
-    "/v1/security/export",
-    "/v1/logs/export"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "52.176.38.67": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 4,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1"
-   ],
-   "paths": [
-    "/v1/security/ack",
-    "/api/security/export",
-    "/v1/logs/export",
-    "/v1/security/export"
-   ],
-   "hosts": [
-    "chat-api.impf.ai",
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "51.57.144.222": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/info",
-    "/api/call",
-    "/",
-    "/runtime/boot.json"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "20.98.142.198": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 5,
-   "requests": 0,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": "8075",
-   "asOrg": "Microsoft Corporation",
-   "country": "US",
-   "agents": [
-    "taochronos-deploy/1"
-   ],
-   "paths": [
-    "/api/call",
-    "/api/info",
-    "/runtime/boot.json",
-    "/"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom"
-   ],
-   "score": 0
-  },
-  "2409:893d:271:1566:d8ff:67ef:6117:d761": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 6,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 6,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "NetworkingExtension/8624.5.2.10.2 Network/5812.160.9 iOS/26.7.1"
-   ],
-   "paths": [
-    "/favicon.ico",
-    "/apple-touch-icon-precomposed.png",
-    "/apple-touch-icon.png"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "240e:390:e90:1ac1:3064:6711:abb7:77d3": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 11,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 11,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
-   ],
-   "paths": [
-    "/api/security/csp",
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "114.94.3.229": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 5,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 5,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (PC; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 NetType/WIFI MicroMessenger/7.0.20.1781(0x6700143B) WindowsWechat(0x63090a13) UnifiedPCOHOSWechat(0xf2b41014) XWEB/2533 Flue"
-   ],
-   "paths": [
-    "/api/stats",
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "174.89.100.135": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 3,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 3,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CA",
-   "agents": [
-    "NetworkingExtension/8625.1.29.10.33 Network/6681.2.2 iOS/27.0.1"
-   ],
-   "paths": [
-    "/apple-touch-icon.png",
-    "/favicon.ico",
-    "/apple-touch-icon-precomposed.png"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "2409:8975:1085:8449:347e:8cca:e3d1:7a1f": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 1,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Quark/10.20.0 (iPhone; iOS 27.0.1; Scale/3.00)"
-   ],
-   "paths": [
-    "/favicon.ico"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "240e:47e:4808:532:60a6:53ff:fe4a:86fe": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 2,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 2,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; U; Android 13; zh-cn; 2312CRAD3C Build/TKQ1.221114.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.7049.79 Mobile Safari/537.36 XiaoMi/MiuiBrowser/20.12.1030209"
-   ],
-   "paths": [
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "3.217.122.193": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 1,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "US",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4093.0 Safari/537.36 Edg/83.0.470.0"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "183.242.101.224": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
    "requests": 12,
    "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 12,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 17; 2509FPN0BC Build/CP2A.260605.016) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.36 Mobile Safari/537.36"
-   ],
-   "paths": [
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "223.70.84.200": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 4,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 4,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 17; 2509FPN0BC Build/CP2A.260605.016) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.36 Mobile Safari/537.36"
-   ],
-   "paths": [
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "2409:8a1e:5c11:cb0:4e21:6be0:e1c0:41b1": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 1,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36 EdgA/156.0.0.0"
-   ],
-   "paths": [
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "218.28.164.188": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 5,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 5,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 16; V2520A Build/BP2A.250605.031.A3_V000L1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/146.0.7680.178 Mobile Safari/537.36 XWEB/1460265 MMWEBSDK/20260902 MMWEBID/1351 REV/87cac1e88928612e2de909d5a091dfbef3401b26 MicroMessenger/8.0.80.3220(0x28005034) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
-   ],
-   "paths": [
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "111.33.126.30": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 3,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
+   "tool_agents": 11,
    "errors": 3,
    "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
+   "asn": "396982",
+   "asOrg": "Google LLC",
+   "country": "US",
    "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 SLBrowser/9.0.8.9131 SLBChan/115 SLBVPV/64-bit"
+    "curl/8.5.0",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36",
+    "taochronos-deploy/1"
    ],
    "paths": [
-    "/v1/chat/completions"
+    "/api/stats",
+    "/api/info",
+    "/v1/activity",
+    "/js/i18n-zh-Hant.js",
+    "/css/developers.css",
+    "/auth/me",
+    "/attribution.html",
+    "/",
+    "/js/review/release.js",
+    "/js/review/gates.js",
+    "/auth/pass",
+    "/auth/config"
    ],
    "hosts": [
-    "chat-api.impf.ai"
+    "chat.impf.ai",
+    "chat-api.impf.ai",
+    "console.impf.ai"
    ],
    "sources": [
-    "unknown"
+    "unknown",
+    "firewallCustom"
    ],
-   "score": 0
+   "score": 1
   },
-  "18.209.83.254": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
+  "23.165.184.217": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
    "events": 0,
-   "requests": 1,
+   "requests": 36,
    "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
    "tool_agents": 0,
-   "errors": 1,
+   "errors": 36,
    "artifacts": 0,
    "asn": null,
    "asOrg": null,
    "country": "US",
    "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
    ],
    "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "114.94.3.158": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 5,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 5,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (PC; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 NetType/WIFI MicroMessenger/7.0.20.1781(0x6700143B) WindowsWechat(0x63090a13) UnifiedPCOHOSWechat(0xf2b41014) XWEB/2533 Flue"
-   ],
-   "paths": [
-    "/v1/chat/completions",
-    "/v1/stats"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "2409:8a00:3221:1394:4ce7:7749:129c:b7cb": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 4,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 4,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0"
-   ],
-   "paths": [
+    "/favicon.ico",
     "/v1/chat/completions"
    ],
    "hosts": [
+    "chat.impf.ai",
     "chat-api.impf.ai"
    ],
    "sources": [
     "unknown"
    ],
-   "score": 0
-  },
-  "115.208.139.107": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 2,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 2,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/30.0 Chrome/143.0.0.0 Mobile Safari/537.36"
-   ],
-   "paths": [
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "2409:892a:2963:5f2:4048:99ff:fe06:d949": {
-   "first": "2026-11-07",
-   "last": "2026-11-07",
-   "events": 0,
-   "requests": 6,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 6,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 16; 24117RK2CC Build/BP2A.250605.031.A3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/150.0.7871.189 Mobile Safari/537.36 XWEB/1500213 MMWEBSDK/20260604 MMWEBID/659 REV/14d41864c67588e539c7b8982e3513d0708bf392 MicroMessenger/8.0.77.3160(0x28004D30) WeChat/arm64 Weixin NetType/5G Language/zh_CN ABI/arm64"
-   ],
-   "paths": [
-    "/v1/chat/completions"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
+   "score": 1
   },
   "20.171.37.163": {
    "first": "2026-11-08",
@@ -26462,40 +27148,6 @@
    ],
    "score": 0
   },
-  "160.79.106.129": {
-   "first": "2026-11-07",
-   "last": "2026-11-09",
-   "events": 1,
-   "requests": 5,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 4,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": "396982",
-   "asOrg": "Google LLC",
-   "country": "US",
-   "agents": [
-    "taochronos-collector/1",
-    "curl/8.5.0"
-   ],
-   "paths": [
-    "/v1/chat/completions",
-    "/js/store.js",
-    "/js/chart.js",
-    "/attribution"
-   ],
-   "hosts": [
-    "chat-api.impf.ai",
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "firewallCustom",
-    "unknown"
-   ],
-   "score": 0
-  },
   "134.33.68.243": {
    "first": "2026-11-09",
    "last": "2026-11-09",
@@ -26761,6 +27413,36 @@
    ],
    "paths": [
     "/js/store.js",
+    "/attribution"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "160.79.106.129": {
+   "first": "2026-11-09",
+   "last": "2026-11-09",
+   "events": 0,
+   "requests": 4,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 4,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "US",
+   "agents": [
+    "curl/8.5.0"
+   ],
+   "paths": [
+    "/js/store.js",
+    "/js/chart.js",
     "/attribution"
    ],
    "hosts": [
@@ -28153,83 +28835,49 @@
    ],
    "score": 0
   },
-  "160.79.106.133": {
-   "first": "2026-11-07",
-   "last": "2026-11-10",
-   "events": 0,
-   "requests": 7,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 7,
-   "errors": 0,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "US",
-   "agents": [
-    "curl/8.5.0"
-   ],
-   "paths": [
-    "/js/view/thread.js",
-    "/",
-    "/v1/health",
-    "/js/i18n-hi.js",
-    "/js/i18n-vi.js"
-   ],
-   "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
   "160.79.106.131": {
-   "first": "2026-11-07",
+   "first": "2026-11-08",
    "last": "2026-11-10",
    "events": 2,
-   "requests": 6,
+   "requests": 4,
    "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
-   "tool_agents": 5,
+   "tool_agents": 3,
    "errors": 1,
    "artifacts": 0,
    "asn": "396982",
    "asOrg": "Google LLC",
    "country": "US",
    "agents": [
-    "curl/8.5.0",
-    "taochronos-collector/1"
+    "taochronos-collector/1",
+    "curl/8.5.0"
    ],
    "paths": [
-    "/js/view/thread.js",
     "/v1/chat/completions",
     "/cdn-cgi/trace",
     "/js/i18n-ko.js",
     "/js/i18n-th.js"
    ],
    "hosts": [
-    "chat.impf.ai",
-    "chat-api.impf.ai"
+    "chat-api.impf.ai",
+    "chat.impf.ai"
    ],
    "sources": [
-    "unknown",
-    "firewallCustom"
+    "firewallCustom",
+    "unknown"
    ],
    "score": 0
   },
-  "160.79.106.28": {
-   "first": "2026-11-07",
+  "160.79.106.133": {
+   "first": "2026-11-08",
    "last": "2026-11-10",
    "events": 0,
-   "requests": 2,
+   "requests": 3,
    "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
-   "tool_agents": 2,
+   "tool_agents": 3,
    "errors": 0,
    "artifacts": 0,
    "asn": null,
@@ -28239,10 +28887,12 @@
     "curl/8.5.0"
    ],
    "paths": [
-    "/js/view/thread.js",
-    "/js/i18n-he.js"
+    "/v1/health",
+    "/js/i18n-hi.js",
+    "/js/i18n-vi.js"
    ],
    "hosts": [
+    "chat-api.impf.ai",
     "chat.impf.ai"
    ],
    "sources": [
@@ -28682,6 +29332,34 @@
    ],
    "score": 0
   },
+  "160.79.106.28": {
+   "first": "2026-11-10",
+   "last": "2026-11-10",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 1,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "US",
+   "agents": [
+    "curl/8.5.0"
+   ],
+   "paths": [
+    "/js/i18n-he.js"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
   "140.75.96.102": {
    "first": "2026-11-10",
    "last": "2026-11-10",
@@ -28876,62 +29554,6 @@
    ],
    "hosts": [
     "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "123.233.114.34": {
-   "first": "2026-11-10",
-   "last": "2026-11-10",
-   "events": 0,
-   "requests": 2,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 2,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Mobile Safari/537.36 Edg/113.0.1774.50"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "60.216.105.162": {
-   "first": "2026-11-10",
-   "last": "2026-11-10",
-   "events": 0,
-   "requests": 2,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 2,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Mobile Safari/537.36 Edg/113.0.1774.50"
-   ],
-   "paths": [
-    "/"
-   ],
-   "hosts": [
-    "chat-api.impf.ai"
    ],
    "sources": [
     "unknown"
@@ -30843,36 +31465,6 @@
    ],
    "score": 0
   },
-  "120.238.217.164": {
-   "first": "2026-11-15",
-   "last": "2026-11-15",
-   "events": 0,
-   "requests": 3,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 3,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "com.apple.WebKit.Networking/21624.5.1.11.3 Network/5812.160.9 macOS/26.6.2"
-   ],
-   "paths": [
-    "/apple-touch-icon-precomposed.png",
-    "/apple-touch-icon.png",
-    "/favicon.ico"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
   "2409:8975:1085:8449:1870:16ba:bdd8:ecd3": {
    "first": "2026-11-15",
    "last": "2026-11-15",
@@ -32258,37 +32850,6 @@
    ],
    "score": 0
   },
-  "180.171.81.159": {
-   "first": "2026-11-07",
-   "last": "2026-11-20",
-   "events": 0,
-   "requests": 6,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 6,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "NetworkingExtension/8625.2.8.10.7 Network/6681.42.3 iOS/27.2",
-    "NetworkingExtension/8625.2.8.10.7 Network/6681.42.3 iOS/27.2.1"
-   ],
-   "paths": [
-    "/apple-touch-icon.png",
-    "/favicon.ico",
-    "/apple-touch-icon-precomposed.png"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
   "172.182.211.23": {
    "first": "2026-11-20",
    "last": "2026-11-20",
@@ -32549,6 +33110,36 @@
     "Quark/10.20.6 (iPhone; iOS 27.0.1; Scale/3.00)"
    ],
    "paths": [
+    "/favicon.ico"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "180.171.81.159": {
+   "first": "2026-11-20",
+   "last": "2026-11-20",
+   "events": 0,
+   "requests": 3,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "NetworkingExtension/8625.2.8.10.7 Network/6681.42.3 iOS/27.2.1"
+   ],
+   "paths": [
+    "/apple-touch-icon-precomposed.png",
+    "/apple-touch-icon.png",
     "/favicon.ico"
    ],
    "hosts": [
@@ -32909,34 +33500,6 @@
    ],
    "paths": [
     "/.well-known/assetlinks.json"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "27.115.124.38": {
-   "first": "2026-11-11",
-   "last": "2026-11-22",
-   "events": 0,
-   "requests": 6,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 6,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-   ],
-   "paths": [
-    "/favicon.ico"
    ],
    "hosts": [
     "chat.impf.ai"
@@ -34094,36 +34657,6 @@
    ],
    "score": 0
   },
-  "111.45.23.13": {
-   "first": "2026-11-24",
-   "last": "2026-11-24",
-   "events": 0,
-   "requests": 6,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 6,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "com.apple.WebKit.Networking/21624.5.1.11.3 Network/5812.160.9 macOS/26.6.2"
-   ],
-   "paths": [
-    "/apple-touch-icon-precomposed.png",
-    "/apple-touch-icon.png",
-    "/favicon.ico"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
   "172.210.151.18": {
    "first": "2026-11-25",
    "last": "2026-11-25",
@@ -34945,34 +35478,6 @@
    "score": 0
   },
   "27.115.124.6": {
-   "first": "2026-11-26",
-   "last": "2026-11-26",
-   "events": 0,
-   "requests": 1,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-   ],
-   "paths": [
-    "/favicon.ico"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "27.115.124.70": {
    "first": "2026-11-26",
    "last": "2026-11-26",
    "events": 0,
@@ -39244,34 +39749,6 @@
    ],
    "score": 0
   },
-  "111.33.126.62": {
-   "first": "2026-12-01",
-   "last": "2026-12-01",
-   "events": 0,
-   "requests": 9,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 9,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36 Edg/151.0.0.0"
-   ],
-   "paths": [
-    "/api/me/settings"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
   "202.113.170.62": {
    "first": "2026-12-01",
    "last": "2026-12-01",
@@ -40231,14 +40708,14 @@
    "score": 0
   },
   "160.79.106.142": {
-   "first": "2026-11-07",
+   "first": "2026-11-08",
    "last": "2026-12-04",
    "events": 0,
-   "requests": 7,
+   "requests": 6,
    "blocked": 0,
    "challenged": 0,
    "scanner_paths": 0,
-   "tool_agents": 7,
+   "tool_agents": 6,
    "errors": 1,
    "artifacts": 0,
    "asn": null,
@@ -40248,7 +40725,6 @@
     "curl/8.5.0"
    ],
    "paths": [
-    "/js/view/thread.js",
     "/js/app.js",
     "/v1/egress",
     "/attribution",
@@ -41311,34 +41787,6 @@
    ],
    "paths": [
     "/js/review/exports.js"
-   ],
-   "hosts": [
-    "chat.impf.ai"
-   ],
-   "sources": [
-    "unknown"
-   ],
-   "score": 0
-  },
-  "240e:319:16a0:5700:55b6:4d69:b8ea:675c": {
-   "first": "2026-12-04",
-   "last": "2026-12-04",
-   "events": 0,
-   "requests": 1,
-   "blocked": 0,
-   "challenged": 0,
-   "scanner_paths": 0,
-   "tool_agents": 0,
-   "errors": 1,
-   "artifacts": 0,
-   "asn": null,
-   "asOrg": null,
-   "country": "CN",
-   "agents": [
-    "Mozilla/5.0 (Linux; Android 12; M2007J17C Build/SKQ1.211006.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.104 Mobile Safari/537.36"
-   ],
-   "paths": [
-    "/auth/me"
    ],
    "hosts": [
     "chat.impf.ai"
@@ -45494,6 +45942,1860 @@
    "country": "CN",
    "agents": [
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "27.115.124.38": {
+   "first": "2026-11-11",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 7,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 7,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/favicon.ico"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "120.238.217.164": {
+   "first": "2026-11-15",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 13,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 13,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "com.apple.WebKit.Networking/21624.5.1.11.3 Network/5812.160.9 macOS/26.6.2",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    "com.apple.WebKit.Networking/21625.2.8.18.4 Network/5812.160.9 macOS/26.7.3"
+   ],
+   "paths": [
+    "/apple-touch-icon-precomposed.png",
+    "/apple-touch-icon.png",
+    "/favicon.ico",
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "111.45.23.13": {
+   "first": "2026-11-24",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 9,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 9,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "com.apple.WebKit.Networking/21624.5.1.11.3 Network/5812.160.9 macOS/26.6.2",
+    "com.apple.WebKit.Networking/21625.2.8.18.4 Network/5812.160.9 macOS/26.7.3"
+   ],
+   "paths": [
+    "/apple-touch-icon-precomposed.png",
+    "/apple-touch-icon.png",
+    "/favicon.ico"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "27.115.124.70": {
+   "first": "2026-11-26",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/favicon.ico"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "111.33.126.62": {
+   "first": "2026-12-01",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 11,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 11,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36 Edg/151.0.0.0",
+    "Mozilla/5.0 (Linux; Android 17; V2618A Build/CP2A.260605.016_V000L1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.7680.178 Mobile Safari/537.36 VivoBrowser/31.3.0.3"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "240e:319:16a0:5700:55b6:4d69:b8ea:675c": {
+   "first": "2026-12-04",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 12; M2007J17C Build/SKQ1.211006.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.104 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "48.221.154.49": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 6,
+   "requests": 0,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "US",
+   "agents": [
+    "taochronos-collector/1"
+   ],
+   "paths": [
+    "/v1/logs/ack",
+    "/v1/security/ack",
+    "/api/security/ack",
+    "/v1/security/export",
+    "/api/security/export",
+    "/v1/logs/export"
+   ],
+   "hosts": [
+    "chat-api.impf.ai",
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 0
+  },
+  "9.234.23.55": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 4,
+   "requests": 0,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 0,
+   "artifacts": 0,
+   "asn": "8075",
+   "asOrg": "Microsoft Corporation",
+   "country": "US",
+   "agents": [
+    "taochronos-collector/1"
+   ],
+   "paths": [
+    "/api/security/ack",
+    "/api/security/export",
+    "/v1/security/export",
+    "/v1/logs/export"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "firewallCustom"
+   ],
+   "score": 0
+  },
+  "2409:8a3c:4b8:b3b0:72db:5e96:bed6:9bd5": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 6,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 6,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Phone; OpenHarmony 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36  ArkWeb/7.0.0.40 Mobile MicroMessenger/8.0.24.45(0xf380182d) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64 MMWEBID/3254 MMWEBSDK/202611100010 XWEB/1440059"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me",
+    "/auth/register/complete"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "106.37.240.35": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 5,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 5,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me",
+    "/auth/register/start"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2408:8440:400:2457:6578:2da0:3c5c:4499": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 3,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 16; SM-S9110 Build/BP4A.251205.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/156.0.8078.79 Mobile Safari/537.36 XWEB/1560039 MMWEBSDK/20260902 MMWEBID/9779 REV/fec8a06c5401948fd40f4a140a01df75838e04c2 MicroMessenger/8.0.80.3220(0x28005068) WeChat/arm64 Weixin NetType/5G Language/zh_CN ABI/arm64"
+   ],
+   "paths": [
+    "/auth/me",
+    "/api/me/settings",
+    "/assets/logo.svg"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "240e:46e:9100:889:c41:9bff:fe8d:aa79": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 13; 2211133C Build/TKQ1.220905.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/146.0.7680.178 Mobile Safari/537.36 XWEB/1460265 MMWEBSDK/20260202 MMWEBID/3582 REV/b5408d080dfe6c8bc9d1bf572de9fe4c12d99fe0 MicroMessenger/8.0.71.3080(0x28004750) WeChat/arm64 Weixin NetType/5G Language/zh_CN ABI/arm64"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "240e:46d:1500:2a4:1e1:a8c9:add1:41f7": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 4,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 4,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "183.131.239.184": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; U; Android 16; zh-CN; V2366GA Build/BP2A.250605.031.A3_MOD1) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/144.0.7559.86 Quark/10.22.5.1200 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/js/i18n-en.js"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "67.159.48.146": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "SG",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "101.126.56.44": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "124.89.239.56": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 5,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 5,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; U; Android 16; zh-CN; V2366GA Build/BP2A.250605.031.A3_MOD1) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/144.0.7559.86 Quark/10.22.5.1200 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/auth/me",
+    "/auth/flow/verify",
+    "/api/me/settings"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8900:38d:b82f:7d9d:d9c9:d18c:a292": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 12; LMR-AL00 Build/HUAWEILMR-AL00; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/142.0.7444.58 Mobile Safari/537.36 T7/15.86 BDOS/1.0 (HarmonyOS 3.0.0) SP-engine/3.67.0 bd_dvt/0 baiduboxapp/15.86.0.10 (Baidu; P1 12) NABar/1.0"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "115.227.41.72": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; U; Android 16; zh-CN; V2366GA Build/BP2A.250605.031.A3_MOD1) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/144.0.7559.86 Quark/10.22.5.1200 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/js/i18n-en.js"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2408:8418:5b90:237f:a962:a868:f282:3b4a": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8a00:1a96:39b0:c337:7a17:c201:6b65": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 4,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 4,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36 EdgA/157.0.0.0"
+   ],
+   "paths": [
+    "/auth/register/start",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "111.14.151.165": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 6,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 6,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "120.197.19.171": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.80(0x1800504b) NetType/WIFI Language/zh_CN"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "23.172.200.71": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "115.227.41.48": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; U; Android 16; zh-CN; V2366GA Build/BP2A.250605.031.A3_MOD1) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/144.0.7559.86 Quark/10.22.5.1200 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/js/i18n-en.js"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "142.91.109.189": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "JP",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/auth/me",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "116.179.33.15": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "124.79.181.52": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 7,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 7,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.80(0x1800504b) NetType/WIFI Language/zh_CN"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "116.179.33.201": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "27.223.120.60": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "116.179.33.82": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "115.227.40.180": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; U; Android 16; zh-CN; V2366GA Build/BP2A.250605.031.A3_MOD1) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/144.0.7559.86 Quark/10.22.5.1200 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/js/i18n-en.js"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "36.155.132.139": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 10; SM-G9730 Build/QP1A.190711.020; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/78.0.3904.62 Mobile Safari/537.36 MicroMessenger/8.0.28.2140(0x28001C4B) Process/appbrand0 WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "39.144.139.40": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8a3c:560:5251:4ff:ba66:bae1:a290": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 13,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 13,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 14; ALP-AN00 Build/HONORALP-AN00T; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/156.0.8078.79 Mobile Safari/537.36 XWEB/1560039 MMWEBSDK/20260902 MMWEBID/6781 REV/a6cc72e6f2f29fea2f5148a9bd415604c6cc99c5 MicroMessenger/8.0.80.3220(0x28005051) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "142.91.108.145": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 8,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 8,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "JP",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me",
+    "/auth/register/start",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "151.242.85.142": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 4,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 4,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "216.167.73.183": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 7,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 7,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Android 16; Mobile; rv:161.0) Gecko/161.0 Firefox/161.0"
+   ],
+   "paths": [
+    "/auth/password/signin",
+    "/auth/me",
+    "/api/me/settings"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "151.242.85.138": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8a1a:1d33:2e70:3f42:f69f:a171:9df6": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 3,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "151.242.85.136": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "114.94.3.176": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 3,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.80(0x1800504b) NetType/WIFI Language/zh_CN"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:893d:274b:1d57:7002:bdff:fea7:ed43": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 16; 23127PN0CC Build/BP2A.250605.031.A3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/156.0.8078.79 Mobile Safari/537.36 XWEB/1560039 MMWEBSDK/20260902 MMWEBID/9158 REV/a6cc72e6f2f29fea2f5148a9bd415604c6cc99c5 MicroMessenger/8.0.80.3220(0x28005051) WeChat/arm64 Weixin NetType/5G Language/zh_CN ABI/arm64"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2604:2dc0:303::2:0:1ff": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "US",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 17; LDY-AN00; GMSCore 26.29.32 (260400-956293556)) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.5845.114 HonorBrowser/3.10.10.301 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2a0c:59c0:1::4028": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "NL",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "112.5.155.171": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 6,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 6,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings",
+    "/auth/me",
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat.impf.ai",
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8a1e:14e1:6d11:18ce:36da:bbce:85c8": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 3,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.62(0x18003e3a) NetType/WIFI Language/zh_CN"
+   ],
+   "paths": [
+    "/auth/me",
+    "/api/me/settings",
+    "/auth/register/start"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8a1e:88c6:1070:bc5f:4d9f:3974:d7ef": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.75(0x18004b66) NetType/WIFI Language/zh_CN"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "39.144.168.151": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.79(0x18004f36) NetType/WIFI Language/zh_CN"
+   ],
+   "paths": [
+    "/"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "183.144.252.98": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/148.0.0.0 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "151.242.85.135": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "HK",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/api/me/settings"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:891f:d46:a72d:bd0e:3d6f:6636:8678": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.80(0x1800504b) NetType/4G Language/zh_CN"
+   ],
+   "paths": [
+    "/auth/me"
+   ],
+   "hosts": [
+    "chat.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "202.113.170.87": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 4,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 4,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 17; V2618A Build/CP2A.260605.016_V000L1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.7680.178 Mobile Safari/537.36 VivoBrowser/31.3.0.3"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2408:840d:8f00:df29:8c2f:9146:8435:636": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "202.113.170.61": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 17; V2618A Build/CP2A.260605.016_V000L1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.7680.178 Mobile Safari/537.36 VivoBrowser/31.3.0.3"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8a1e:5c10:c6f0:b613:f78e:640a:87f7": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 EdgA/158.0.0.0"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "142.91.109.22": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 4,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 4,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "JP",
+   "agents": [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:891f:ec3:3ed:50b3:35b8:62f:9d7c": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 3,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.62(0x18003e3a) NetType/WIFI Language/zh_CN"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2409:8962:10bd:1d0:51f2:3c16:d4b1:c95f": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 3,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 3,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "111.15.38.255": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 17; BKQ-AN10 Build/HONORBKQ-ANXX; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/156.0.8078.81 Mobile Safari/537.36 XWEB/1560053 MMWEBSDK/20260902 MMWEBID/253 REV/a6cc72e6f2f29fea2f5148a9bd415604c6cc99c5 MicroMessenger/8.0.80.3220(0x28005051) WeChat/arm64 Weixin NetType/5G Language/zh_CN ABI/arm64"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "39.144.58.225": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 2,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 2,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 15_8_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.80(0x1800504b) NetType/4G Language/zh_CN"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "2408:820c:5b2a:4020:cf2d:c43c:8e42:11f6": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 17; LDY-AN00; GMSCore 26.29.32 (260400-956293556)) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.5845.114 HonorBrowser/3.10.10.301 Mobile Safari/537.36"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "240e:345:382f:8720:10c2:a2c8:ff19:933b": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 17; BKQ-AN10 Build/HONORBKQ-ANXX; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/156.0.8078.81 Mobile Safari/537.36 XWEB/1560053 MMWEBSDK/20260902 MMWEBID/253 REV/a6cc72e6f2f29fea2f5148a9bd415604c6cc99c5 MicroMessenger/8.0.80.3220(0x28005051) WeChat/arm64 Weixin NetType/5G Language/zh_CN ABI/arm64"
+   ],
+   "paths": [
+    "/v1/chat/completions"
+   ],
+   "hosts": [
+    "chat-api.impf.ai"
+   ],
+   "sources": [
+    "unknown"
+   ],
+   "score": 0
+  },
+  "139.227.120.124": {
+   "first": "2026-12-07",
+   "last": "2026-12-07",
+   "events": 0,
+   "requests": 1,
+   "blocked": 0,
+   "challenged": 0,
+   "scanner_paths": 0,
+   "tool_agents": 0,
+   "errors": 1,
+   "artifacts": 0,
+   "asn": null,
+   "asOrg": null,
+   "country": "CN",
+   "agents": [
+    "Mozilla/5.0 (Linux; Android 17; LDY-AN00; GMSCore 26.29.32 (260400-956293556)) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.5845.114 HonorBrowser/3.10.10.301 Mobile Safari/537.36"
    ],
    "paths": [
     "/v1/chat/completions"
