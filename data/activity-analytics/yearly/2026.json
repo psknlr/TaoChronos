@@ -1,21 +1,21 @@
 {
  "backfill": {
-  "days": 69,
+  "days": 70,
   "edge": {
    "by_status": {
-    "2xx": 43964,
-    "3xx": 16653,
-    "4xx": 10909,
+    "2xx": 56632,
+    "3xx": 20843,
+    "4xx": 13808,
     "5xx": 20
    },
-   "requests": 71546,
-   "visits": 917
+   "requests": 91303,
+   "visits": 1086
   },
   "records": {
    "by_model": {
     "MiniMax-M3": 1317,
-    "MiniMax-M4": 12,
-    "gpt-6-luna": 52
+    "MiniMax-M4": 16,
+    "gpt-6-luna": 53
    },
    "by_provider": {
     "anthropic": 1,
@@ -24,22 +24,22 @@
     "deepseek": 55,
     "fixed": 8,
     "gemini": 2,
-    "impf": 1381,
+    "impf": 1386,
     "local": 1,
     "openai": 2,
     "zhipu": 1
    },
    "by_status": {
     "done": 1122,
-    "error": 267,
+    "error": 272,
     "stopped": 81
    },
    "feedback": {
     "down": 1,
     "up": 5
    },
-   "model_calls": 9548,
-   "questions": 1470,
+   "model_calls": 9553,
+   "questions": 1475,
    "tokens_in": 380844005,
    "tokens_out": 10355591,
    "tool_calls": 22910,
@@ -124,15 +124,15 @@
    }
   },
   "usage": {
-   "asker_days": 1068,
-   "model_calls_default_service": 13768,
-   "page_views": 5403,
-   "questions_default_service": 2871,
-   "visitor_days": 3306
+   "asker_days": 1126,
+   "model_calls_default_service": 13954,
+   "page_views": 5514,
+   "questions_default_service": 3031,
+   "visitor_days": 3391
   },
   "visitors": {
    "at_least": 203,
-   "at_most": 3306
+   "at_most": 3391
   }
  },
  "complete": false,

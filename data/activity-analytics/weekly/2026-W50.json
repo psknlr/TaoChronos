@@ -1,0 +1,42 @@
+{
+ "backfill": {
+  "days": 1,
+  "records": {
+   "by_model": {
+    "MiniMax-M4": 4,
+    "gpt-6-luna": 1
+   },
+   "by_provider": {
+    "impf": 5
+   },
+   "by_status": {
+    "error": 5
+   },
+   "model_calls": 5,
+   "questions": 5,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "tool_calls": 0
+  },
+  "usage": {
+   "asker_days": 58,
+   "model_calls_default_service": 186,
+   "page_views": 111,
+   "questions_default_service": 160,
+   "visitor_days": 85
+  },
+  "visitors": {
+   "at_least": 85,
+   "at_most": 85
+  }
+ },
+ "complete": false,
+ "kind": "weekly",
+ "ledger": null,
+ "period": {
+  "from": "2026-12-07",
+  "label": "2026-W50",
+  "to": "2026-12-13"
+ },
+ "v": 1
+}

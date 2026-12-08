@@ -1,32 +1,33 @@
 {
  "backfill": {
-  "days": 6,
+  "days": 7,
   "edge": {
    "by_status": {
-    "2xx": 22165,
-    "3xx": 8098,
-    "4xx": 4140,
+    "2xx": 34833,
+    "3xx": 12288,
+    "4xx": 7039,
     "5xx": 5
    },
-   "requests": 34408,
-   "visits": 291
+   "requests": 54165,
+   "visits": 460
   },
   "records": {
    "by_model": {
     "MiniMax-M3": 31,
-    "MiniMax-M4": 12
+    "MiniMax-M4": 16,
+    "gpt-6-luna": 1
    },
    "by_provider": {
     "deepseek": 1,
-    "impf": 43
+    "impf": 48
    },
    "by_status": {
     "done": 36,
-    "error": 3,
+    "error": 8,
     "stopped": 5
    },
-   "model_calls": 438,
-   "questions": 44,
+   "model_calls": 443,
+   "questions": 49,
    "tokens_in": 17863019,
    "tokens_out": 657882,
    "tool_calls": 904,
@@ -71,15 +72,15 @@
    }
   },
   "usage": {
-   "asker_days": 68,
-   "model_calls_default_service": 920,
-   "page_views": 452,
-   "questions_default_service": 235,
-   "visitor_days": 271
+   "asker_days": 126,
+   "model_calls_default_service": 1106,
+   "page_views": 563,
+   "questions_default_service": 395,
+   "visitor_days": 356
   },
   "visitors": {
    "at_least": 102,
-   "at_most": 271
+   "at_most": 356
   }
  },
  "complete": false,
