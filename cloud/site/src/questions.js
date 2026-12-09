@@ -1,5 +1,5 @@
 // 道乃久 · 每天的提问与邀请 — a signed-in person's questions a day of the default service, and the invitations that add
-// to them (docs/adr/0049-questions-a-day-and-invitations.md).
+// to them (docs/adr/0049-questions-a-day-and-invitations.md, docs/adr/0050-lasting-invitation-questions-and-qr.md).
 //
 // The count is the relay's (relay/src/questions.js: one object, QuestionBook, named "questions"): the relay asks it of
 // each call the page makes to the default service.  This Worker binds the same class (deploy.sh: QUESTIONS, script_name
