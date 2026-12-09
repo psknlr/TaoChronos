@@ -1,14 +1,14 @@
 // @ts-check
 // 提问次数与邀请 — the default service's questions of the day, and the invitations that add to them
-// (docs/adr/0049-questions-a-day-and-invitations.md).
+// (docs/adr/0049-questions-a-day-and-invitations.md, docs/adr/0050-lasting-invitation-questions-and-qr.md).
 //
 // On chat.impf.ai a signed-in person asks the default service (the relay: Tao-R1, and the second model it may offer) a
 // few questions a UTC day free (3).  A question is a turn of the page: its tool rounds, and a round asked again, are the
-// same question.  Each person has an invitation link of their own (…/?invite=<code>): when someone new to the site (an
-// account made at most 7 days before) signs in through it, the one who invited them may ask 5 more questions on any day
-// of the UTC month the invitation was accepted in — after the day's free ones, adding up with each invitation, gone
-// when the month ends.  A super VIP asks without a limit, and invites all the same.  Whoever asks with a key of their
-// own (设置 → 模型) is not counted, and the page tells them nothing of it.
+// same question.  Each person has an invitation link of their own (…/?invite=<code>, and its QR code: view/invite.js):
+// when someone new to the site (an account made at most 7 days before) signs in through it, the one who invited them
+// gets 10 extra questions and the newcomer 10 — asked after the day's free ones, on any day, adding up with each
+// invitation, and never expiring.  A super VIP asks without a limit, and invites all the same.  Whoever asks with a key
+// of their own (设置 → 模型) is not counted, and the page tells them nothing of it.
 //
 // The site's server keeps the count (GET /api/questions, POST /api/questions/claim: this origin, the session's cookie),
 // and the relay refuses a question over it (429, question_limit).  This module holds what the page knows: the person's
@@ -23,12 +23,13 @@ import { storage } from "./util.js";
 
 /**
  * The person's questions as the server says them (GET /api/questions; the relay's refusal carries the same but `code`
- * and `link`).  `left`: what they may still ask today, `free_left` + `bonus_left`; `resets`: the next UTC midnight (ms);
- * `month_ends`: when this month's extra questions end (ms).  Unlimited (a super VIP): `per_day`, `used`, `free_left`,
- * `bonus`, `bonus_left` and `left` are null.
- * @typedef {{ unlimited: boolean, per_day: number | null, per_invite: number, new_days: number, day: string,
- *   used: number | null, free_left: number | null, invited: number, invited_total: number, bonus: number | null,
- *   bonus_left: number | null, left: number | null, resets: number, month_ends: number, code?: string, link?: string }} Questions
+ * and `link`).  `left`: what they may still ask today, `free_left` + `bonus_left`; `bonus`: the extra questions they
+ * were given (`per_invite` for each of the `invited`, `welcome` when they came by an invitation: `welcomed`), which never
+ * expire; `resets`: the next UTC midnight (ms).  Unlimited (a super VIP): `per_day`, `used`, `free_left`, `bonus`,
+ * `bonus_left` and `left` are null.
+ * @typedef {{ unlimited: boolean, per_day: number | null, per_invite: number, welcome: number, new_days: number,
+ *   day: string, used: number | null, free_left: number | null, invited: number, welcomed: boolean, bonus: number | null,
+ *   bonus_left: number | null, left: number | null, resets: number, code?: string, link?: string }} Questions
  * @typedef {"ok" | "self" | "already" | "not_new" | "unknown_code"} Outcome  how a claim ended
  */
 
@@ -42,7 +43,7 @@ export const KEEP_MS = 30 * 86_400_000;
 export const STALE_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 // what the page says when the server has not said it: the rules as deployed (relay/wrangler.toml)
-const RULES = { per_day: 3, per_invite: 5, new_days: 7 };
+const RULES = { per_day: 3, per_invite: 10, welcome: 10, new_days: 7 };
 
 /** What the page knows.  status — unknown: not read yet (or the session ended); on: the server counts, `state` is what
  * it last said (`at`: when); off: it does not, and nothing is shown or claimed.  `failed`: the last look did not get an
@@ -75,17 +76,17 @@ const countOrNull = (/** @type {unknown} */ v) => v === null || v === undefined 
 /** The state in an answer, its own fields only, or null when the answer is not one (a host's own page for the path).
  * @param {any} r @returns {Questions | null} */
 export function stateOf(r) {
-  if (!r || typeof r !== "object" || typeof r.unlimited !== "boolean" || !count(r.resets) || !count(r.month_ends)) return null;
+  if (!r || typeof r !== "object" || typeof r.unlimited !== "boolean" || !count(r.resets)) return null;
   const limited = ["per_day", "free_left", "bonus_left", "left"];
   if (!r.unlimited && !limited.every((k) => count(r[k]))) return null;
   if (!["used", "bonus", ...limited].every((k) => countOrNull(r[k]))) return null;
   const n = (/** @type {unknown} */ v, /** @type {number} */ d) => (count(v) ? Number(v) : d);
   const m = (/** @type {unknown} */ v) => (r.unlimited || !count(v) ? null : Number(v));
   return {
-    unlimited: r.unlimited, per_day: m(r.per_day), per_invite: n(r.per_invite, RULES.per_invite), new_days: n(r.new_days, RULES.new_days),
-    day: typeof r.day === "string" ? r.day : new Date(r.resets - 1).toISOString().slice(0, 10),
-    used: m(r.used), free_left: m(r.free_left), invited: n(r.invited, 0), invited_total: n(r.invited_total, 0), bonus: m(r.bonus),
-    bonus_left: m(r.bonus_left), left: m(r.left), resets: r.resets, month_ends: r.month_ends,
+    unlimited: r.unlimited, per_day: m(r.per_day), per_invite: n(r.per_invite, RULES.per_invite), welcome: n(r.welcome, RULES.welcome),
+    new_days: n(r.new_days, RULES.new_days), day: typeof r.day === "string" ? r.day : new Date(r.resets - 1).toISOString().slice(0, 10),
+    used: m(r.used), free_left: m(r.free_left), invited: n(r.invited, 0), welcomed: r.welcomed === true, bonus: m(r.bonus),
+    bonus_left: m(r.bonus_left), left: m(r.left), resets: r.resets,
     ...(typeof r.code === "string" && CODE.test(r.code) ? { code: r.code } : {}),
     ...(typeof r.link === "string" && /^https?:\/\/\S+$/.test(r.link) ? { link: r.link } : {}),
   };
@@ -225,7 +226,7 @@ export function reminder(active, now = Date.now()) {
 
 /** The questions left today, and what they are made of.  @param {Questions} s */
 export const lineText = (s) => ((s.bonus_left || 0) > 0
-  ? T`今天还可提问 ${s.left} 次（今日免费 ${s.free_left} 次 + 本月邀请奖励 ${s.bonus_left} 次）`
+  ? T`今天还可提问 ${s.left} 次（今日免费 ${s.free_left} 次 + 额外提问 ${s.bonus_left} 次）`
   : T`今天还可提问 ${s.left} 次（每天免费 ${s.per_day ?? RULES.per_day} 次）`);
 
 /** The day's questions spent: when they are back, and what an invitation adds.  @param {Questions} s @param {number} [now] */
@@ -233,8 +234,8 @@ export function spentText(s, now = Date.now()) {
   const back = untilText(s.resets, now);
   const perDay = s.per_day ?? RULES.per_day;
   return (s.bonus || 0) > 0
-    ? T`今天的 ${perDay} 次免费提问和本月的 ${s.bonus} 次邀请奖励都已用完，${back} 恢复免费提问。每邀请一位新朋友注册登录，你本月可多问 ${s.per_invite} 次，可累加。`
-    : T`今天的 ${perDay} 次免费提问已用完，${back} 恢复。每邀请一位新朋友注册登录，你本月可多问 ${s.per_invite} 次，可累加。`;
+    ? T`今天的 ${perDay} 次免费提问和 ${s.bonus} 次额外提问都已用完，${back} 恢复免费提问。每邀请一位新朋友注册登录，你多得 ${s.per_invite} 次额外提问，朋友也得 ${s.welcome} 次，永不过期。`
+    : T`今天的 ${perDay} 次免费提问已用完，${back} 恢复。每邀请一位新朋友注册登录，你多得 ${s.per_invite} 次额外提问，朋友也得 ${s.welcome} 次，永不过期。`;
 }
 
 /** A refusal's words (429 question_limit), the page's own in its language: from what the refusal said of the person's
@@ -244,8 +245,8 @@ export function limitText(said, retryAfter = null, now = Date.now()) {
   const s = stateOf({ ...(questions.state || {}), ...(said && typeof said === "object" ? said : {}) });
   if (s && !s.unlimited) return spentText(s, now);
   const resets = Number(retryAfter) > 0 ? now + Number(retryAfter) * 1000 : nextDay(now);
-  return spentText({ ...RULES, unlimited: false, day: "", used: null, free_left: 0, invited: 0, invited_total: 0, bonus: null, bonus_left: 0,
-    left: 0, resets, month_ends: resets }, now);
+  return spentText({ ...RULES, unlimited: false, day: "", used: null, free_left: 0, invited: 0, welcomed: false, bonus: null, bonus_left: 0,
+    left: 0, resets }, now);
 }
 
 /** The next UTC midnight (ms), when the day's free questions are there again.  @param {number} now */
@@ -255,7 +256,11 @@ const nextDay = (now) => {
 };
 
 /** The rule an invitation follows.  @param {Questions | null} [s] */
-export const ruleText = (s = questions.state) => T`每位新朋友（注册不满 ${s?.new_days ?? RULES.new_days} 天）通过你的链接登录后，你本月可多问 ${s?.per_invite ?? RULES.per_invite} 次；可累加，月底清零。`;
+export const ruleText = (s = questions.state) => T`每位新朋友（注册不满 ${s?.new_days ?? RULES.new_days} 天）通过你的链接或二维码登录后，你多得 ${s?.per_invite ?? RULES.per_invite} 次额外提问，朋友也得 ${s?.welcome ?? RULES.welcome} 次；永不过期，可累加。`;
+
+/** What the sign-in screen tells someone who came by an invitation (a code held: held()), before anything of theirs is
+ * known: the rules as deployed. */
+export const welcomeText = () => T`朋友邀请你来道乃久：注册并登录后，你会得到 ${RULES.welcome} 次额外提问，朋友也多得 ${RULES.per_invite} 次，永不过期。`;
 
 /** The reminder of the rules a limited person is given once a UTC day (null: told already today, or nothing to tell).
  * @param {string} user */
@@ -265,14 +270,14 @@ export function dailyReminder(user) {
   const key = `tc.questions.told.${user}`;
   if (storage.get(key, null) === s.day) return null;
   storage.set(key, s.day);
-  return T`每天可免费提问 ${s.per_day ?? RULES.per_day} 次；每邀请一位新朋友注册登录，你本月可多问 ${s.per_invite} 次，可累加。`;
+  return T`每天可免费提问 ${s.per_day ?? RULES.per_day} 次；每邀请一位新朋友注册登录，你多得 ${s.per_invite} 次额外提问，朋友也得 ${s.welcome} 次，永不过期。`;
 }
 
 /** How a claim ended, as the person who came by the link is told it.  @param {Outcome} outcome */
 export function outcomeText(outcome) {
   const s = questions.state;
   switch (outcome) {
-    case "ok": return T`邀请已接受：邀请你的朋友本月可多问 ${s?.per_invite ?? RULES.per_invite} 次。`;
+    case "ok": return T`邀请已接受：你得到 ${s?.welcome ?? RULES.welcome} 次额外提问，邀请你的朋友也多得 ${s?.per_invite ?? RULES.per_invite} 次，都永不过期。`;
     case "self": return T("这是你自己的邀请链接：发给朋友，他们注册登录后你就能多问。");
     case "already": return T("你已经接受过一次邀请：每个账户只能接受一次。");
     case "not_new": return T`这个邀请没有计入：只有注册不满 ${s?.new_days ?? RULES.new_days} 天的新账户通过邀请链接登录才算。`;

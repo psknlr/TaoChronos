@@ -2721,7 +2721,11 @@ async function main() {
 async function signInFirst() {
   const state = await acct.probe();
   if (state === "none") return;
-  if (state === "out") await showSignIn({ note: account.trouble ? said({ ok: false, status: 503, error: "unavailable" }) : "" });
+  // someone who came by a friend's invitation (its link or QR code: questions.js) is shown 注册 first, with what
+  // registering brings them
+  const invited = Boolean(questions.held());
+  const note = account.trouble ? said({ ok: false, status: 503, error: "unavailable" }) : invited ? questions.welcomeText() : "";
+  if (state === "out") await showSignIn({ note, register: invited });
   const user = account.me.user;
   store.useDatabase(store.personsDatabase(user));
   useSettingsOf(user);
@@ -2764,6 +2768,7 @@ async function beginQuestions() {
   questions.watch();
   const outcome = await questions.claim();
   if (outcome) toast(questions.outcomeText(outcome), outcome === "unknown_code" ? "err" : "", 8000);
+  if (outcome === "ok") questions.refresh(); // the welcome's extra questions, in the line by the composer
   await S.relayReady;
   const p = activeProvider(S.settings);
   const told = p.relay && !p.unavailable && account.me ? questions.dailyReminder(account.me.user) : null;
