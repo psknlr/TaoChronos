@@ -68,7 +68,7 @@ export function openInvite() {
       qr.hidden = false;
       const s = questions.state;
       const blob = await qrCard(modules, {
-        headline: T("一起用道乃久读中医古籍"), subline: T("每一条引文都可逐字核对"),
+        headline: T("中医古籍溯源与释义"), subline: T("每一条引文都可逐字核对"),
         offer: T`扫码注册，即得 ${s?.welcome ?? 10} 次额外提问，永不过期`, host: new URL(link).host,
         logo: new URL("assets/logo.svg", document.baseURI).href,
       });

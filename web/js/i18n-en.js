@@ -2655,7 +2655,7 @@ export default {
   "朋友用手机扫一扫这个二维码，即可打开你的邀请链接注册。": "A friend can scan this QR code with their phone to open your invitation link and register.",
   "邀请链接的二维码": "QR code of the invitation link",
   "保存失败": "Save failed",
-  "一起用道乃久读中医古籍": "Read the classics of Chinese medicine with TaoChronos",
+  "中医古籍溯源与释义": "Tracing the Origins and Interpreting the Meanings of Ancient Traditional Chinese Medicine Texts",
   "每一条引文都可逐字核对": "Every quotation can be checked word for word",
   "扫码注册，即得 {0} 次额外提问，永不过期": "Scan to register and get {0} extra questions that never expire",
   "分享图片": "Share image",

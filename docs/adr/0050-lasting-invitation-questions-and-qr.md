@@ -35,8 +35,9 @@ questions of a UTC day stay as they are.
    and the code (which names the person's invitation) goes nowhere.  Error correction M, the smallest version that
    holds the link (3 for chat.impf.ai's), dark on white with a four-module quiet zone whatever the theme.  What is
    saved (**保存二维码**) or shared (**分享图片**, where the browser can share a picture: phones, mostly) is a card for
-   promotion, asked for by the owner ("the images to be shared should include a slogan"): the logo and name, the slogan
-   — *一起用道乃久读中医古籍 / 每一条引文都可逐字核对*, the site's own line, already its share text —, the QR code, what
+   promotion, asked for by the owner ("the images to be shared should include a slogan"): the logo and name, the
+   owner's slogan — *Tracing the Origins and Interpreting the Meanings of Ancient Traditional Chinese Medicine Texts*,
+   中医古籍溯源与释义 — over the site's own line *每一条引文都可逐字核对*, the QR code, what
    scanning it brings (*扫码注册，即得 10 次额外提问，永不过期*) and the address; drawn on a canvas in the page's language
    and direction, on the light theme's paper, 1080 pixels wide.  A friend's phone camera opens the link; the page keeps the code, opens the
    sign-in screen on **注册** (the human check, Turnstile, as ever) with a word on what registering brings (10 extra

@@ -2654,7 +2654,7 @@ export default {
   "朋友用手机扫一扫这个二维码，即可打开你的邀请链接注册。": "Bạn bè dùng điện thoại quét mã QR này là mở được liên kết mời của bạn để đăng ký.",
   "邀请链接的二维码": "Mã QR của liên kết mời",
   "保存失败": "Không lưu được",
-  "一起用道乃久读中医古籍": "Cùng đọc kinh điển y học Trung Hoa với TaoChronos",
+  "中医古籍溯源与释义": "Truy tìm nguồn gốc và diễn giải ý nghĩa cổ thư Đông y",
   "每一条引文都可逐字核对": "Mỗi trích dẫn đều có thể đối chiếu từng chữ",
   "扫码注册，即得 {0} 次额外提问，永不过期": "Quét mã để đăng ký và nhận {0} câu hỏi bổ sung không bao giờ hết hạn",
   "分享图片": "Chia sẻ ảnh",

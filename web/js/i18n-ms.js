@@ -2658,7 +2658,7 @@ export default {
   "朋友用手机扫一扫这个二维码，即可打开你的邀请链接注册。": "Rakan anda boleh mengimbas kod QR ini dengan telefon untuk membuka pautan jemputan anda dan mendaftar.",
   "邀请链接的二维码": "Kod QR pautan jemputan",
   "保存失败": "Gagal menyimpan",
-  "一起用道乃久读中医古籍": "Baca kitab klasik perubatan Cina bersama TaoChronos",
+  "中医古籍溯源与释义": "Menjejak Asal Usul dan Mentafsir Makna Teks Purba Perubatan Tradisional Cina",
   "每一条引文都可逐字核对": "Setiap petikan boleh disemak perkataan demi perkataan",
   "扫码注册，即得 {0} 次额外提问，永不过期": "Imbas untuk mendaftar dan dapatkan {0} soalan tambahan yang tidak pernah luput",
   "分享图片": "Kongsi imej",
