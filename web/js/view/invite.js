@@ -5,7 +5,7 @@
 
 import { AGENT } from "../brand.js";
 import { questions, onChange, refresh, ruleText } from "../questions.js";
-import { qrModules, qrPng, qrSvg } from "../qr.js";
+import { qrCard, qrModules, qrSvg } from "../qr.js";
 import { copyText, downloadBlob, h, icon, replace, toast } from "../util.js";
 import { T } from "../i18n.js";
 
@@ -36,32 +36,49 @@ export function openInvite() {
   const rule = h("p");
   const stats = h("div.invite-stats", { role: "status" });
 
-  // the QR code of the link: a friend scans it with their phone's camera and lands on the link, to register there
-  /** @type {{ link: string, modules: boolean[][] } | null} */
+  // the QR code of the link: a friend scans it with their phone's camera and lands on the link, to register there.  What
+  // is saved or shared is a card (qr.js: qrCard) — the site's name and slogan, the code, what scanning it brings —, made
+  // as soon as the code is, so that sharing it is the click's own act (a phone's share sheet opens only on one)
+  /** @type {{ link: string, modules: boolean[][], card: File | null } | null} */
   let code = null;
   const picture = h("div.invite-qr-code");
-  const save = h("button.btn.secondary", { type: "button", disabled: true, on: { click: async () => {
-    if (!code) return;
-    try {
-      downloadBlob(`taochronos-invite-${questions.state?.code || "qr"}.png`, await qrPng(code.modules));
-    } catch {
-      toast(T("保存失败"), "err");
-    }
+  const SHARE_TEXT = T("一起用道乃久读中医古籍：每一条引文都可逐字核对。");
+  const save = h("button.btn.secondary", { type: "button", disabled: true, on: { click: () => {
+    if (code?.card) downloadBlob(code.card.name, code.card);
+    else toast(T("保存失败"), "err");
   } } }, icon("download", "sm"), T("保存二维码"));
+  // where the browser can share a picture (phones, mostly): the card itself, to a chat or a feed
+  const sample = typeof File === "function" ? new File([new Uint8Array(1)], "qr.png", { type: "image/png" }) : null;
+  const canShareFiles = Boolean(sample && typeof navigator.canShare === "function" && navigator.canShare({ files: [sample] }));
+  const shareCard = canShareFiles
+    ? h("button.btn.secondary", { type: "button", disabled: true, on: { click: () => {
+      if (!code?.card) return;
+      navigator.share({ files: [code.card], title: AGENT, text: `${SHARE_TEXT} ${code.link}` }).catch(() => { /* closed */ });
+    } } }, icon("external", "sm"), T("分享图片"))
+    : null;
   const qr = h("figure.invite-qr", { hidden: true }, picture,
-    h("figcaption", h("span", T("朋友用手机扫一扫这个二维码，即可打开你的邀请链接注册。")), save));
+    h("figcaption", h("span", T("朋友用手机扫一扫这个二维码，即可打开你的邀请链接注册。")), h("div.invite-qr-actions", save, shareCard)));
   const drawCode = async (/** @type {string} */ link) => {
     if (code?.link === link) return;
     try {
       const modules = await qrModules(link);
       if (questions.state?.link !== link || !dlg.isConnected) return; // another link meanwhile, or closed
-      code = { link, modules };
+      code = { link, modules, card: null };
       replace(picture, qrSvg(modules, T("邀请链接的二维码")));
       qr.hidden = false;
+      const s = questions.state;
+      const blob = await qrCard(modules, {
+        headline: T("一起用道乃久读中医古籍"), subline: T("每一条引文都可逐字核对"),
+        offer: T`扫码注册，即得 ${s?.welcome ?? 10} 次额外提问，永不过期`, host: new URL(link).host,
+        logo: new URL("assets/logo.svg", document.baseURI).href,
+      });
+      if (code?.link !== link) return;
+      code.card = new File([blob], `taochronos-invite-${s?.code || "qr"}.png`, { type: "image/png" });
       save.disabled = false;
+      if (shareCard) shareCard.disabled = false;
     } catch (err) {
       console.error("qr", err);
-      qr.hidden = true;
+      if (!code?.modules) qr.hidden = true; // no code: the link alone; a code but no card: nothing to save
     }
   };
 

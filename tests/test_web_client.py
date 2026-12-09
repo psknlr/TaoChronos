@@ -2044,6 +2044,18 @@ const d = qrPath(grid);
 assert.ok(d.startsWith(`M${QUIET} ${QUIET}h7v1h-7z`), d.slice(0, 40));
 assert.equal(QUIET, 4);
 for (const bad of ["", "https://例子.cn/?invite=abcd2345", "a\nb"]) await assert.rejects(qrModules(bad), TypeError, JSON.stringify(bad));
+// the share card's words, cut into lines: at word boundaries (also in Chinese), no line wider than its room unless a
+// word is, a word wider than a line cut where it must be, punctuation never at a line's start
+const { wrapLines } = await import("./js/qr.js");
+const g = { measureText: (s) => ({ width: [...s].length * 10 }) };
+const zh = wrapLines(g, "扫码注册，即得 10 次额外提问，永不过期", 80);
+assert.equal(zh.join("").replace(/\s/g, ""), "扫码注册，即得10次额外提问，永不过期");
+assert.ok(zh.length > 1 && zh.every((l) => !/^[，。]/.test(l) && [...l].length <= 9), JSON.stringify(zh));
+const en = wrapLines(g, "Scan to register and get 10 extra questions that never expire", 200);
+assert.equal(en.join(" "), "Scan to register and get 10 extra questions that never expire");
+assert.ok(en.every((l) => l.length <= 20 && l === l.trim()), JSON.stringify(en));
+assert.deepEqual(wrapLines(g, "a".repeat(25), 100), ["a".repeat(10), "a".repeat(10), "a".repeat(5)]);
+assert.deepEqual(wrapLines(g, "短句", 100), ["短句"]);
 console.log("ok");
 """
 
@@ -2055,7 +2067,8 @@ def test_questions_a_day_and_invitations_under_node(tmp_path):
     the composer and the notice once none is left; the claim sent once, its code forgotten on every final answer and kept
     on none; the relay's refusal over the limit (429 question_limit) not asked again, and said in the page's own words
     from what it said of the person; the rules told once a UTC day, and to someone who came by an invitation; the
-    invitation link's QR code made in the page (qr.js), its finder and timing patterns where the standard puts them."""
+    invitation link's QR code made in the page (qr.js), its finder and timing patterns where the standard puts them, and
+    the share card's words cut into lines."""
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")

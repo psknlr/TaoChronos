@@ -33,13 +33,17 @@ questions of a UTC day stay as they are.
 5. **The QR code.**  The invitation dialog shows the link's QR code beside the link, made in the page
    (`web/js/qr.js`, over the vendored qrcode-generator 2.0.4, MIT: `web/js/vendor/README.md`) — no service is asked,
    and the code (which names the person's invitation) goes nowhere.  Error correction M, the smallest version that
-   holds the link (3 for chat.impf.ai's), dark on white with a four-module quiet zone whatever the theme; **保存二维码**
-   saves it as a PNG to send or print.  A friend's phone camera opens the link; the page keeps the code, opens the
+   holds the link (3 for chat.impf.ai's), dark on white with a four-module quiet zone whatever the theme.  What is
+   saved (**保存二维码**) or shared (**分享图片**, where the browser can share a picture: phones, mostly) is a card for
+   promotion, asked for by the owner ("the images to be shared should include a slogan"): the logo and name, the slogan
+   — *一起用道乃久读中医古籍 / 每一条引文都可逐字核对*, the site's own line, already its share text —, the QR code, what
+   scanning it brings (*扫码注册，即得 10 次额外提问，永不过期*) and the address; drawn on a canvas in the page's language
+   and direction, on the light theme's paper, 1080 pixels wide.  A friend's phone camera opens the link; the page keeps the code, opens the
    sign-in screen on **注册** (the human check, Turnstile, as ever) with a word on what registering brings (10 extra
    questions for them, 10 for the friend), and accepts the invitation once they have signed in.  Where the encoder cannot load, the dialog is the link alone.
 6. **What people are told** (all sixteen languages): the line under the input ("今日免费 n 次 + 额外提问 m 次"), the
    notice when none are left, the daily rule, the dialog (the rule, the QR code, the count, what is left "永不过期"),
-   the newcomer's word on the sign-in screen, and the toast once their invitation is accepted ("你得到 10 次额外提问，
+   the share card, the newcomer's word on the sign-in screen, and the toast once their invitation is accepted ("你得到 10 次额外提问，
    邀请你的朋友也多得 10 次").
 
 ## Consequences
@@ -58,4 +62,6 @@ next month and after the clean-up, given back on a refund; the free questions of
 site's API with `welcome` and `welcomed`); `relay/test/relay.test.js` (the 429's words and `limits.daily_questions`);
 `cloud/test/questions.test.js` (a claim's answer, both sides' counts, nothing gone a month on);
 `tests/test_web_client.py::test_questions_a_day_and_invitations_under_node` (the page's words, an old state read, the
-newcomer's word, the QR code's size, finder and timing patterns, and its refusal of what is not a web address).
+newcomer's word, the QR code's size, finder and timing patterns, its refusal of what is not a web address, and the
+card's line breaking).  The card itself was checked in a browser in six languages (Chinese, English, Arabic, Thai,
+German, Japanese): each saved PNG decodes, with an independent decoder, to the invitation link.
