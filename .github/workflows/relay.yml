@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: "22"
       - name: Test the relay and the sentinel
-        run: node --test relay/test/relay.test.js security/test/sentinel.test.js security/test/archive.test.js security/test/visitor.test.js security/test/ledger.test.js
+        run: node --test relay/test/relay.test.js relay/test/questions.test.js security/test/sentinel.test.js security/test/archive.test.js security/test/visitor.test.js security/test/ledger.test.js
       - name: Are its secrets set?
         id: secrets
         env:

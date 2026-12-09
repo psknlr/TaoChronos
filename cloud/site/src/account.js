@@ -116,15 +116,20 @@ async function forgetSession(request, deps) {
 /**
  * The signed-in person a request's session is: their id, or null (no session, or one the console does not know).
  * Throws when the console cannot be asked: that is the site's failure, not a person signed out.  `deps.sessions`: this
- * instance's memory of the sessions it asked about (digest → {user, until}).
+ * instance's memory of the sessions it asked about (digest → {user, tier, until}).
  */
 export async function signedIn(request, env, deps = {}) {
+  return (await personOf(request, env, deps))?.user ?? null;
+}
+
+/** The same, with the tier the console gives the person (standard, super_vip): {user, tier}, or null. */
+export async function personOf(request, env, deps = {}) {
   const token = cookie(request.headers.get("Cookie"), SESSION);
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const now = deps.now ? deps.now() : Date.now();
   const key = await digest(token);
   const known = deps.sessions?.get(key);
-  if (known && known.until > now) return known.user;
+  if (known && known.until > now) return { user: known.user, tier: known.tier || "standard" };
   const res = await env.CONSOLE.fetch(new Request("https://console.internal/auth/me", { headers: { Cookie: `${SESSION}=${token}`, Accept: "application/json" } }));
   if (res.status === 401) {
     deps.sessions?.delete(key);
@@ -133,11 +138,12 @@ export async function signedIn(request, env, deps = {}) {
   if (res.status !== 200) throw new Error(`accounts ${res.status}`);
   const me = await res.json();
   if (!/^usr_[0-9a-z]{26}$/.test(String(me?.user || ""))) return null;
+  const tier = me.tier === "super_vip" ? "super_vip" : "standard";
   if (deps.sessions) {
     if (deps.sessions.size > 5000) deps.sessions.clear(); // a bound, not a cache policy: an instance lives minutes
-    deps.sessions.set(key, { user: me.user, until: now + MINUTE });
+    deps.sessions.set(key, { user: me.user, tier, until: now + MINUTE });
   }
-  return me.user;
+  return { user: me.user, tier };
 }
 
 const json = (data, status = 200, headers = {}) =>

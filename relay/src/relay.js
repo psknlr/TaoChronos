@@ -49,6 +49,7 @@ import { EVENTS, RECORDS, serveArchive } from "../../security/archive.js";
 import { assess, bodyShape, clipped, fingerprint, ipKey, isHoneypot, ledFrom, logLine, sentinelConfig, serveSecurity } from "../../security/sentinel.js";
 import { place, serveStats, usageConfig, usageDay } from "../../security/usage.js";
 import { ledgerConfig, readPass, turnKey } from "../../security/visitor.js";
+import { questionsConfig } from "./questions.js";
 import { normalizeSponsor, sealSponsor, sponsorReady, unseal } from "./sponsors.js";
 import { day } from "./state.js";
 
@@ -190,6 +191,8 @@ export function config(env = {}) {
     sponsorLimits: { perMinute: 3, perDay: num("SPONSOR_PER_DAY"), total: 0 },
     sponsorKeep: num("SPONSOR_KEEP"),
     accounts: String(get("ACCOUNTS")).trim().toLowerCase() === "required" && Boolean(env.CONSOLE),
+    // a signed-in person's questions a day, and what an invitation adds (./questions.js)
+    questions: questionsConfig(env),
   };
 }
 
@@ -218,7 +221,7 @@ export async function handle(request, env, deps) {
   const allowed = cfg.origins.includes(origin);
   // the page reads how long a refusal asks it to wait (Retry-After), and asks again no sooner
   // (and how many times the model service was asked for a reply, and from where it came: for the turn's record)
-  const cors = allowed ? { "Access-Control-Allow-Origin": origin, "Access-Control-Expose-Headers": "Retry-After, X-Tao-Asks, X-Tao-Via", Vary: "Origin" } : { Vary: "Origin" };
+  const cors = allowed ? { "Access-Control-Allow-Origin": origin, "Access-Control-Expose-Headers": "Retry-After, X-Tao-Asks, X-Tao-Via, X-Tao-Questions-Left, X-Tao-Questions-Reset", Vary: "Origin" } : { Vary: "Origin" };
   // the sentinel: the request as seen at the edge, and a note of it when it is worth one (security/sentinel.js)
   const scfg = sentinelConfig(env);
   const fp = fingerprint(request, deps.now());
@@ -282,7 +285,7 @@ export async function handle(request, env, deps) {
       A.account = account;
     }
     switch (`${request.method} ${url.pathname}`) {
-      case "GET /v1/health": return health(env, cfg, cors, deps.now(), A);
+      case "GET /v1/health": return health(env, cfg, cors, deps.now(), A, deps);
       case "GET /v1/stats": return await stats(request, env, url, deps);
       case "GET /v1/egress": return await egress(request, env, cfg, cors, deps);
       case "POST /v1/chat/completions": return await chat(request, env, cfg, cors, allowed, deps, s, A);
@@ -447,6 +450,49 @@ async function activityOf(request, A, { who, messages, model }) {
 /** How a call ended, for the ledger: told once the reply has gone (or could not), after the answer. */
 const settling = (gate, deps) => (gate.invocation_id ? (outcome) => deps.defer(deps.ledger.settle({ invocation_id: gate.invocation_id, turn_id: gate.turn_id, ...outcome })) : null);
 
+/** Are a signed-in person's questions counted here: sign-in required, the book bound (deps.questions), a limit set — and
+ * not a call ZiXi's Worker makes through its own entry (index.js: Zixi), which counts its people's questions itself. */
+const countsQuestions = (cfg, deps) => cfg.accounts && Boolean(deps.questions) && cfg.questions.perDay > 0 && deps.entry !== "zixi";
+
+/**
+ * The person's question, asked of their book before the model service is (./questions.js): a turn's first call today
+ * counts it, a later one of the same turn does not.  → {refused(settle): a 429 or a 503, the call's end told to the
+ * ledger's `settle` when it has one} or {headers: what is left, said to the page; settle(next): the call's end, told to
+ * `next` as before and, when no answer came of a question this call counted, the question given back}.
+ */
+async function askQuestion(request, cfg, cors, deps, A, messages) {
+  const free = { headers: {}, settle: (next) => next };
+  // a refusal here comes after the gate opened the call in the ledger: its end is told, as the model service's are
+  const ended = (status, type, answer) => (settle) => {
+    if (settle) settle({ execution_status: type, http_status: status, asks: 0, retry_count: 0, duration_ms: 0 });
+    return answer();
+  };
+  if (!countsQuestions(cfg, deps) || !A?.account) return free;
+  const { id } = await questionOf(request, messages);
+  let got;
+  try {
+    got = await deps.questions.admit(A.account, id);
+  } catch (err) {
+    // the book cannot be asked: no question goes uncounted — the person is told to come back
+    console.error("questions", err?.name || "Error");
+    return { refused: ended(503, "unavailable", () => error(503, "默认服务暂时无法核对今天的提问次数，请稍后再试", "unavailable", { ...cors, "Retry-After": "30" })) };
+  }
+  const v = got.view || {};
+  if (!got.ok) {
+    const bonus = v.bonus > 0 ? `，本月邀请所得的 ${v.bonus} 次也已用完` : "";
+    const message = `今天的 ${v.per_day} 次免费提问已用完${bonus}。明天（UTC 零点）再来；每邀请一位新朋友注册并登录道乃久，你本月可多问 ${v.per_invite} 次，可以累加。也可以在“设置 → 模型”里填入自己的 API Key`;
+    return { refused: ended(429, "question_limit", () => json({ error: { message, type: "question_limit", questions: v } }, 429, { ...cors, "Retry-After": String(got.retry || 60) })) };
+  }
+  const headers = v.unlimited ? {} : { "X-Tao-Questions-Left": String(v.left), "X-Tao-Questions-Reset": String(Math.floor(v.resets / 1000)) };
+  if (!got.counted) return { headers, settle: (next) => next };
+  // an answer begun is a question asked; a refusal or a failure before any answer gives it back
+  const settle = (next) => (outcome) => {
+    if (next) next(outcome);
+    if (outcome.execution_status !== "ok" && outcome.http_status >= 400) deps.defer(deps.questions.refund(A.account, got.day, id));
+  };
+  return { headers, settle };
+}
+
 const BLOCKED = "该地址因异常访问已被暂时限制，请稍后再试";
 
 function limited(gate, limits, cors, what = "请求", second = null) {
@@ -481,7 +527,7 @@ function limited(gate, limits, cors, what = "请求", second = null) {
 }
 
 // ------------------------------------------------------------------ endpoints
-function health(env, cfg, cors, now, A) {
+function health(env, cfg, cors, now, A, deps) {
   const second = secondReady(env, cfg) ? cfg.openai : null;
   const models = [cfg.publicModel, ...(second ? [second.publicModel] : [])];
   return json({
@@ -496,7 +542,9 @@ function health(env, cfg, cors, now, A) {
     accounts: cfg.accounts,
     limits: { per_minute: cfg.chat.perMinute, per_day: cfg.chat.perDay, tokens_per_day: cfg.chat.tokensPerDay,
       // a model counted in questions, not calls: questions per visitor per day
-      ...(second ? { questions: { [second.publicModel]: second.questions.perDay } } : {}) },
+      ...(second ? { questions: { [second.publicModel]: second.questions.perDay } } : {}),
+      // a signed-in person's questions a UTC day, whichever model, and what each invitation they give adds for its month
+      ...(countsQuestions(cfg, deps) ? { daily_questions: { per_day: cfg.questions.perDay, per_invite: cfg.questions.perInvite } } : {}) },
   }, 200, cors);
 }
 
@@ -594,6 +642,9 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
   }
   if (s) logLine("relay", s.fp, a, gate.watch, gate.ok ? null : gate.reason === "blocked" ? 403 : 429, s.cfg);
   if (!gate.ok) return limited(gate, cfg.chat, cors);
+  // the person's question: counted once a turn, within their day's and their invitations' (./questions.js)
+  const q = await askQuestion(request, cfg, cors, deps, A, body.messages);
+  if (q.refused) return q.refused(settling(gate, deps));
   // what the answer costs, as the upstream reports it when the answer ends, counted against the visitor's day (less
   // what was reserved; an answer that never reports stays charged its reserve)
   const spend = (usage) => {
@@ -601,8 +652,8 @@ async function chat(request, env, cfg, cors, allowed, deps, s, A) {
     if (tokens > 0) deps.defer(deps.spend(who, "chat", tokens - (gate.reserved || 0)));
   };
 
-  return relayed({ url: `${cfg.upstream}/chat/completions`, key: env.MINIMAX_API_KEY, payload, request, cors, view: cfg, spend, noReasoning, deps,
-    ways: waysOf(cfg.via, deps), settle: settling(gate, deps) });
+  return relayed({ url: `${cfg.upstream}/chat/completions`, key: env.MINIMAX_API_KEY, payload, request, cors: { ...cors, ...q.headers }, view: cfg,
+    spend, noReasoning, deps, ways: waysOf(cfg.via, deps), settle: q.settle(settling(gate, deps)) });
 }
 
 /** The ways a model service is asked, in order: from where the Worker runs, and through an object placed elsewhere
@@ -1027,6 +1078,8 @@ async function secondChat(request, env, cfg, cors, deps, s, { body, raw, shape, 
   }
   if (s) logLine("relay", s.fp, a, gate.watch, gate.ok ? null : gate.reason === "blocked" ? 403 : 429, s.cfg);
   if (!gate.ok) return limited(gate, o.chat, cors, "请求", o);
+  const asked = await askQuestion(request, cfg, cors, deps, A, body.messages);
+  if (asked.refused) return asked.refused(settling(gate, deps));
   const spend = (usage) => {
     const tokens = (Number(usage?.prompt_tokens) || 0) + (Number(usage?.completion_tokens) || 0);
     if (tokens > 0) deps.defer(deps.spend(who, "openai", tokens - (gate.reserved || 0)));
@@ -1036,8 +1089,8 @@ async function secondChat(request, env, cfg, cors, deps, s, { body, raw, shape, 
   // refuses the region of one
   const far = Boolean(o.locations.length && deps.egress);
   const ways = [far ? { name: o.locations.join("+"), placed: true, fetch: placed(o.locations, deps) } : { name: DIRECT, fetch: deps.fetch }];
-  return relayed({ url: `${o.upstream}/chat/completions`, key: env.OPENAI_API_KEY, payload, request, cors, view, spend, noReasoning, deps,
-    label: "upstream openai", ways, settle: settling(gate, deps) });
+  return relayed({ url: `${o.upstream}/chat/completions`, key: env.OPENAI_API_KEY, payload, request, cors: { ...cors, ...asked.headers }, view, spend,
+    noReasoning, deps, label: "upstream openai", ways, settle: asked.settle(settling(gate, deps)) });
 }
 
 // ------------------------------------------------------------------ what a visitor sees of the upstream: nothing

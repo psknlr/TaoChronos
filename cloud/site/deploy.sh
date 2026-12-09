@@ -77,6 +77,26 @@ if [ "$accounts" = "1" ] && curl -A "$UA" -fsS -o /dev/null -H "$auth" "$api/wor
 else
   echo "::warning::the API Worker is not deployed, or nobody signs in: no scientific review is admitted (docs/taot.md)"
 fi
+# a signed-in person's questions a day of the default service and their invitations
+# (docs/adr/0049-questions-a-day-and-invitations.md): the relay's object, when the relay is there and has the class — the
+# relay counts the questions, the site says who the person is, their tier, and when their account was made
+# (the relay's own workflow deploys the class: when both run for one push, this waits for it, ten minutes at most)
+has_book='import json,sys; r=json.load(sys.stdin).get("result") or []; print(any(n.get("script")=="taochronos-relay" and n.get("class")=="QuestionBook" for n in r))'
+book=False
+if [ "$accounts" = "1" ] && curl -A "$UA" -fsS -o /dev/null -H "$auth" "$api/workers/scripts/taochronos-relay/settings" 2>/dev/null; then
+  for _ in $(seq 1 20); do
+    book=$(curl -A "$UA" -fsS -H "$auth" "$api/workers/durable_objects/namespaces?per_page=1000" 2>/dev/null | python3 -c "$has_book" 2>/dev/null || echo False)
+    [ "$book" = "True" ] && break
+    echo "waiting for the relay's QuestionBook class (the relay's workflow deploys it)…"
+    sleep 30
+  done
+fi
+if [ "$book" = "True" ]; then
+  printf '\n[[durable_objects.bindings]]\nname = "QUESTIONS"\nclass_name = "QuestionBook"\nscript_name = "taochronos-relay"\n' >> wrangler.deploy.toml
+  echo "the questions a day and invitations: taochronos-relay's QuestionBook"
+else
+  echo "::warning::the relay (with its QuestionBook) is not deployed, or nobody signs in: the page shows no questions a day or invitations (relay/README.md)"
+fi
 # the D1 backup of the full corpus (docs/adr/0017-d1-backup.md): its databases (taochronos-d1-<k>, bound as D1_<k>) and,
 # once the d1 workflow has imported them all (it records the version in the KV namespace), D1_BACKUP: that version.
 # The Worker answers from them only when there is no container, and only while they hold that version.
