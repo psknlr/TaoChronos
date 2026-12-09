@@ -21,6 +21,8 @@ import { DIET_MODE, healthConv, healthText, isDietMode } from "./diet/privacy.js
 import { BrowserRuntime, probeServer, researchText, sameOriginServer, ServerRuntime, turnInstructions } from "./runtime.js";
 import { LIMITS, pageClock } from "./limits.js";
 import { pause, pausedNow, pauseText } from "./pause.js";
+import * as questions from "./questions.js";
+import { openInvite } from "./view/invite.js";
 import * as store from "./store.js";
 import * as acct from "./account.js";
 import { account } from "./account.js";
@@ -612,8 +614,9 @@ async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
     // questions (relay/src/relay.js, questionOf) and for the site's counts (relay/src/gate.js).  Only where the relay
     // says it takes the name, or limits the model in questions — a relay older than either would refuse the header.
     // With the name, this browser's pass for the site's activity ledger, unless the conversation touches the visitor's
-    // own health or data (telemetry.js)
-    const named = Boolean(S.relay?.activity?.turn) || Number(relayQuestions()[provider.model]) > 0;
+    // own health or data (telemetry.js).  And where a signed-in person's questions of the day are counted (questions.js),
+    // whatever the model: the relay takes the name since before it counted them
+    const named = Boolean(S.relay?.activity?.turn) || Number(relayQuestions()[provider.model]) > 0 || countsQuestions();
     provider.headers = { ...(provider.headers || {}), ...telemetry.turnHeaders(msg.id, { named, unnamed: unnamed(conv) }) };
     // where the site has accounts, the service is a signed-in person's: their pass, as it is at each round of the turn
     // (a long turn outlives one: account.js asks for the next in time)
@@ -684,7 +687,14 @@ async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
     }
   } catch (err) {
     if (err?.name === "AbortError" || controller.signal.aborted) msg.status = "stopped";
-    else {
+    else if (provider.relay && err?.kind === "question_limit") {
+      // the person's questions of the day spent (questions.js): said in the page's own words, with the way to invite a
+      // friend by it; no pause — an invitation accepted meanwhile gives questions before the day ends
+      msg.status = "error";
+      msg.error = questions.limitText(err.questions, err.retryAfter);
+      msg.limit = true;
+      questions.refused(err.questions);
+    } else {
       msg.status = "error";
       msg.error = err?.message || String(err);
       pause(provider.id, err, msg.error); // it said when to come back: nothing more is sent to it before (pause.js)
@@ -712,6 +722,7 @@ async function runAssistant(conv, msg, { resume = null, task = null } = {}) {
     renderComposer();
     recordTurn(conv, msg, { started, trace, was, ...page });
     reportTurn(conv, msg, provider, trace);
+    if (provider.relay && countsQuestions()) questions.refresh(); // what is left of the day's questions now
     // 小道, the turn done: the memories it used counted, a project it bears on linked to it (with the passages its
     // answer cited that the page found as quoted), the memory put in order when it is due — never from a task's turn
     if (recall && !task) memory.afterTurn(conv, recall, { verified: verifiedIn(conv, msg), unnamed: unnamed(conv) }).catch(() => {});
@@ -1591,6 +1602,9 @@ const threadCtx = {
   onRegenerate: regenerate,
   onResume: resumeAnswer,
   canResume,
+  // a question the default service refused over the person's limit: the way to invite a friend, by its notice
+  canInvite: (m) => Boolean(m.limit && canInvite()),
+  onInvite: () => openInvite(),
   onAnswerNow: answerNow,
   // the wait for the model's reply in the turn this page runs for `m`, if it waits now (makeHooks)
   waiting: (m) => (S.running?.msgId === m.id ? S.running.wait || null : null),
@@ -1785,6 +1799,7 @@ function renderComposer() {
   const p = activeProvider(S.settings);
   el.attach.hidden = !p.vision;
   renderPause(p);
+  renderQuestions(p);
   renderComposerHint();
 }
 
@@ -1804,6 +1819,42 @@ function heldBack() {
   const p = pausedNow(activeProvider(S.settings).id);
   if (p) toast(pauseText(p), "", 6000);
   return Boolean(p);
+}
+
+/** Does the site count this person's questions of the day (questions.js: signed in, and its server not saying it counts
+ * none)?  Then a turn of the default service is named to it, and what is left is read again after each. */
+const countsQuestions = () => account.state === "in" && questions.questions.status !== "off";
+/** Is there an invitation link to offer (the site counts questions, and has said this person's link)? */
+const canInvite = () => account.state === "in" && questions.questions.status === "on" && Boolean(questions.questions.state?.link);
+
+/** The default service's questions of the day, by the composer, while it is the service chosen (questions.js): a line
+ * with what is left today and the way to invite a friend — set apart when one is left —, or, once none is, a notice
+ * above the input of when they come back and what an invitation adds.  Nothing for a key of one's own, an unlimited
+ * person, or a site that counts nothing.  The way to invite in the side panel, wherever the site counts. */
+let questionsEnd = null;
+function renderQuestions(p = activeProvider(S.settings)) {
+  if (!el.quota) return;
+  const r = questions.reminder(account.state === "in" && Boolean(p.relay) && !p.unavailable);
+  const invite = () => (canInvite()
+    ? h("button.linkish", { type: "button", title: questions.ruleText(), on: { click: () => openInvite() } }, T("邀请好友"))
+    : null);
+  el.quota.hidden = r.kind !== "line";
+  el.quota.classList.toggle("low", r.kind === "line" && r.low);
+  if (r.kind === "line") replace(el.quota, h("span", r.text), canInvite() ? [h("span.sep", "·"), invite()] : null);
+  else el.quota.replaceChildren();
+  el.spent.hidden = r.kind !== "spent";
+  if (r.kind === "spent") {
+    replace(el.spent, icon("info"), h("div.grow", r.text),
+      canInvite() ? h("button.btn", { type: "button", on: { click: () => openInvite() } }, icon("gift", "sm"), T("邀请好友")) : null);
+  } else el.spent.replaceChildren();
+  // a day that ends while the page is open: the line goes until the state is read again (questions.watch)
+  clearTimeout(questionsEnd);
+  const resets = questions.questions.state?.resets;
+  if (r.kind !== "none" && resets) questionsEnd = setTimeout(() => renderQuestions(), Math.min(Math.max(resets - Date.now() + 250, 250), 2 ** 31 - 1));
+  if (el.newInvite) {
+    el.newInvite.hidden = !canInvite();
+    el.newInvite.title = questions.ruleText();
+  }
 }
 
 function renderComposerHint() {
@@ -2378,9 +2429,12 @@ const settingsCtx = {
   // 小道's steps only the page can take (view/taot.js): a task run now
   taot: { runTask: (task) => { el.settings.close(); runTask(task); } },
   // the signed-in person, where the site has accounts (设置 → 账户): who, their password, their data in the account,
-  // signing out
+  // their invitation link, signing out
   account: {
     me: () => (account.state === "in" ? account.me : null),
+    /** The rule an invitation follows, while there is a link to offer (questions.js), else null. */
+    invitation: () => (canInvite() ? questions.ruleText() : null),
+    invite: () => openInvite(),
     sync: () => ({ ...sync.sync }),
     async syncNow() {
       await sync.now();
@@ -2512,6 +2566,12 @@ function wireChrome() {
   el.modelPick.hidden = true;
   el.modelPick.addEventListener("change", () => pickRelayModel(el.modelPick.value));
   el.hint.before(el.modelPick);
+  // the default service's questions of the day (renderQuestions): what is left, under the composer; the notice that
+  // they are spent, in it above the input
+  el.quota = h("div#quota.quota-line", { role: "status", hidden: true });
+  el.composer.after(el.quota);
+  el.spent = h("div#quota-spent.notice.warn.quota-spent", { role: "status", hidden: true });
+  el.pause.after(el.spent);
   el.newChat.addEventListener("click", () => newChat());
   el.newChatTop.addEventListener("click", () => newChat());
   // 小道 · 科研综述, its own place below 新对话
@@ -2533,6 +2593,13 @@ function wireChrome() {
     el.newSponsor.hidden = true;
     el.newDiet.after(el.newSponsor);
   }
+  // 邀请好友, last: shown where the site counts a signed-in person's questions and has said their link (renderQuestions)
+  el.newInvite = h("button#new-invite.new-sponsor.new-invite", { type: "button", title: questions.ruleText(), on: { click: () => {
+    el.app.classList.remove("sidebar-open");
+    openInvite();
+  } } }, icon("gift"), h("span.nm", T("邀请好友")));
+  el.newInvite.hidden = true;
+  (el.newSponsor || el.newDiet || el.newChat).after(el.newInvite);
   el.collapse.addEventListener("click", toggleSidebar);
   el.toggleSidebar.addEventListener("click", toggleSidebar);
   el.toggleDrawer.addEventListener("click", () => toggleDrawer());
@@ -2598,6 +2665,7 @@ function takeToken() {
 }
 
 async function main() {
+  questions.capture(); // ?invite=…: kept for the person who signs in here (questions.js), and taken out of the address
   if (document.documentElement.classList.contains("pre-collapsed")) el.app.classList.add("sidebar-collapsed");
   translatePage();
   PLACEHOLDER = el.input.placeholder; // the page's own, in its language: a diet conversation shows its own
@@ -2641,6 +2709,7 @@ async function main() {
   if (account.state === "in") {
     beginSync();
     offerBrowsersOwn().catch(() => {});
+    beginQuestions().catch(() => {});
   } else if (!(await store.persistent())) toast(T("此浏览器无法保存对话（隐私模式？）：关闭页面后对话将丢失"), "", 5000);
   el.input.focus();
 }
@@ -2672,6 +2741,7 @@ function signInAgain() {
     if ((await acct.probe()) === "in" && account.me?.user === was) {
       acct.relayPass();
       sync.schedule(0);
+      questions.refresh();
       return;
     }
     // signed out, or the session is now someone else's: nothing more goes between this browser's copy and any account
@@ -2682,6 +2752,22 @@ function signInAgain() {
     beginSync();
     acct.relayPass();
   })().finally(() => { signingIn = null; });
+}
+
+/** The signed-in person's questions of the day (questions.js): read, and kept current; the invitation a link brought
+ * this browser claimed for them, and the outcome told; and, once a UTC day, while they ask the default service with a
+ * limit, the rules.  Nothing where the site counts none. */
+async function beginQuestions() {
+  questions.onChange(() => renderQuestions());
+  await questions.refresh();
+  if (questions.questions.status === "off") return;
+  questions.watch();
+  const outcome = await questions.claim();
+  if (outcome) toast(questions.outcomeText(outcome), outcome === "unknown_code" ? "err" : "", 8000);
+  await S.relayReady;
+  const p = activeProvider(S.settings);
+  const told = p.relay && !p.unavailable && account.me ? questions.dailyReminder(account.me.user) : null;
+  if (told) setTimeout(() => toast(told, "", 9000), outcome ? 1200 : 0);
 }
 
 /** This person's conversations and settings, kept in their account as well as here, from now on (sync.js). */
@@ -2995,7 +3081,7 @@ async function refreshReviews() {
 async function reviewModel(ask, reviewId, signal) {
   const provider = activeProvider(S.settings);
   if (provider.relay) {
-    const named = Boolean(S.relay?.activity?.turn) || Number(relayQuestions()[provider.model]) > 0;
+    const named = Boolean(S.relay?.activity?.turn) || Number(relayQuestions()[provider.model]) > 0 || countsQuestions();
     provider.headers = { ...(provider.headers || {}), ...telemetry.turnHeaders(reviewId, { named, unnamed: true }) };
     if (account.state === "in") {
       await acct.relayPass();

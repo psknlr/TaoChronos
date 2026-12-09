@@ -42,22 +42,35 @@ export function splitThink(text) {
 
 export class ProviderError extends Error {
   /** kind: the error's type as the service names it (the default service's daily_limit, rate_limited …); retryAfter: the
-   * seconds its refusal asks to wait (Retry-After), or null. */
-  constructor(message, { status = 0, body = "", retryable = false, kind = "", retryAfter = null } = {}) {
+   * seconds its refusal asks to wait (Retry-After), or null; questions: where the person stands, when the default
+   * service refused a question over their limit (question_limit: questions.js), or null. */
+  constructor(message, { status = 0, body = "", retryable = false, kind = "", retryAfter = null, questions = null } = {}) {
     super(message);
     this.status = status;
     this.body = body;
     this.retryable = retryable;
     this.kind = kind;
     this.retryAfter = retryAfter;
+    this.questions = questions;
   }
 }
 
-// refusals that asking again soon does not change: the visitor's or the service's allowance for the day spent, an address
-// blocked, the default service not set up, its own key refused or its quota spent, the model refusing the region the
-// call came from, a provider's quota spent
-const FINAL = new Set(["daily_limit", "total_limit", "blocked", "not_configured", "upstream_auth", "upstream_quota", "upstream_region",
-  "insufficient_quota"]);
+// refusals that asking again soon does not change: the visitor's or the service's allowance for the day spent, a
+// signed-in person's questions of the day spent (question_limit), an address blocked, the default service not set up,
+// its own key refused or its quota spent, the model refusing the region the call came from, a provider's quota spent
+const FINAL = new Set(["daily_limit", "total_limit", "question_limit", "blocked", "not_configured", "upstream_auth", "upstream_quota",
+  "upstream_region", "insufficient_quota"]);
+
+/** What the default service's refusal of a question over the limit says of the person's questions ({error: {questions}}),
+ * or null. */
+function questionsOf(body) {
+  try {
+    const q = JSON.parse(body).error?.questions;
+    return q && typeof q === "object" && !Array.isArray(q) ? q : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The error's type in a provider's error body ({error: {type}}; the default service's are FINAL's and rate_limited …). */
 function errorKind(body) {
@@ -195,6 +208,7 @@ async function send({ provider, route, url, target, headers, body, onEvent, mark
     const message = errorMessage(resp.status, text);
     throw new ProviderError(provider.relay ? publicError(message) : message, {
       status: resp.status, body: provider.relay ? "" : text, kind, retryAfter: retryAfter(resp.headers),
+      questions: provider.relay && kind === "question_limit" ? questionsOf(text) : null,
       retryable: (resp.status === 429 || resp.status >= 500) && !FINAL.has(kind) });
   }
 
