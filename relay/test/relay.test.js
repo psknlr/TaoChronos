@@ -15,6 +15,7 @@ import { gateCall, logged as ledgerLogged, turnFinished, turnRecorded } from "..
 import { config, defaultModel, handle, normalizeFeedback, normalizeRecord, normalizeTurn, openaiBody, placedFetch, publicText, waitAsked, withoutReasoning } from "../src/relay.js";
 import { normalizeSponsor, seal, SponsorBookCore, unseal } from "../src/sponsors.js";
 import { LimiterCore, LogBookCore } from "../src/state.js";
+import { QuestionBookCore, personKey, questionsConfig } from "../src/questions.js";
 import { PAGE_CHARS, pageEnd } from "../../security/sentinel.js";
 import { UsageCore } from "../../security/usage.js";
 
@@ -41,13 +42,14 @@ const TOKEN = "export-token-0123456789abcdef";
 const PAGE = "https://chat.impf.ai";
 
 /** The relay with its stores in memory.  `cf`: what the edge would say of every request (request.cf). */
-function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0), cf, burst, gateFails = false, egress, routes, passKey } = {}) {
+function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0), cf, burst, gateFails = false, egress, routes, passKey, questions = false, entry } = {}) {
   const limiter = new LimiterCore(sqlStore());
   const watch = new WatchCore(sqlStore());
   const book = new LogBookCore(sqlStore());
   const usage = new UsageCore(sqlStore());
   const sponsors = new SponsorBookCore(sqlStore());
   const ledger = new LedgerCore(sqlStore(), "relay"); // the turns the object remembers, and the activity ledger's outbox
+  const book_ = questions ? new QuestionBookCore(sqlStore()) : null; // a signed-in person's questions (index.js: QuestionBook)
   const fullEnv = { MINIMAX_API_KEY: KEY, LOG_EXPORT_TOKEN: TOKEN, ...env };
   const lcfg = ledgerConfig(fullEnv);
   const calls = [];
@@ -90,6 +92,12 @@ function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0)
     ...(routes ? { routes } : {}), // what the instance remembers of the places between calls
     pause: async (ms) => { pauses.push(ms); }, // between two asks of the upstream: noted, not waited for
     ...(passKey !== undefined ? { passKey } : {}), // the console's public key, which checks a person's pass
+    // as the QuestionBook object does it (relay/src/index.js)
+    ...(book_ ? { questions: {
+      admit: async (user, q) => book_.admit(await personKey(user), q, now(), questionsConfig(fullEnv)),
+      refund: async (user, day, q) => book_.refund(await personKey(user), day, q),
+    } } : {}),
+    ...(entry ? { entry } : {}),
     now,
   };
   const call = (path, init = {}) => {
@@ -108,7 +116,7 @@ function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0)
     await rollup(db);
     return db;
   };
-  return { call, calls, book, limiter, watch, usage, sponsors, settle, bursts, pauses, ledger, events, registry, env: fullEnv };
+  return { call, calls, book, limiter, watch, usage, sponsors, settle, bursts, pauses, ledger, events, registry, env: fullEnv, questions: book_ };
 }
 
 function sse(events) {
@@ -696,7 +704,7 @@ test("a quota spent is told apart from a busy moment, and what the upstream asks
     assert.deepEqual([busy.status, busy.headers.get("Retry-After")], [429, null]);
     assert.equal((await busy.json()).error.type, "upstream_rate");
     const asked = await refuse({ base_resp: { status_code: 1002 } }, { "Retry-After": "20" }).call("/v1/chat/completions", post(ask));
-    assert.deepEqual([asked.status, asked.headers.get("Retry-After"), asked.headers.get("Access-Control-Expose-Headers")], [429, "20", "Retry-After, X-Tao-Asks, X-Tao-Via"]);
+    assert.deepEqual([asked.status, asked.headers.get("Retry-After"), asked.headers.get("Access-Control-Expose-Headers")], [429, "20", "Retry-After, X-Tao-Asks, X-Tao-Via, X-Tao-Questions-Left, X-Tao-Questions-Reset"]);
     const long = await refuse({}, { "Retry-After": "86400" }).call("/v1/chat/completions", post(ask));
     assert.deepEqual([long.status, long.headers.get("Retry-After")], [429, "60"]);
   });
@@ -1912,4 +1920,96 @@ test("the pass the console's Rust signs is the one this relay reads (one vector,
   await ok.text();
   const after = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => key, now: () => 1_795_900_000_000 });
   assert.equal((await after.call("/v1/chat/completions", ASK({ "X-Tao-Account": PASS }))).status, 401, "its time passed");
+});
+
+// ------------------------------------------------------------------ questions a day (docs/adr/0049-questions-a-day-and-invitations.md)
+const TURN = (n) => `turn-${String(n).padStart(4, "0")}-abcdef`;
+
+/** A signed-in person's chat of turn `turn`, its status, its body read whole. */
+async function asked(r, c, user, turn, now, extra = {}) {
+  const until = Math.floor(now() / 1000) + 600;
+  const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": await c.pass(user, until), "X-Tao-Turn": turn, ...extra }));
+  return { res, status: res.status, text: await res.text() };
+}
+
+test("a free person asks three questions a UTC day; a turn's rounds are one question; the fourth is refused with when", async () => {
+  const c = await console_();
+  let t = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const now = () => t;
+  const r = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true });
+  const health = await (await r.call("/v1/health")).json();
+  assert.deepEqual(health.limits.daily_questions, { per_day: 3, per_invite: 5 });
+  const first = await asked(r, c, PERSON, TURN(1), now);
+  assert.equal(first.status, 200);
+  assert.equal(first.res.headers.get("X-Tao-Questions-Left"), "2");
+  assert.equal(first.res.headers.get("X-Tao-Questions-Reset"), String(Date.UTC(2026, 11, 10) / 1000));
+  assert.match(first.res.headers.get("Access-Control-Expose-Headers"), /X-Tao-Questions-Left/);
+  // the same turn's tool rounds: no new question
+  for (let i = 0; i < 4; i++) assert.equal((await asked(r, c, PERSON, TURN(1), now)).res.headers.get("X-Tao-Questions-Left"), "2");
+  assert.equal((await asked(r, c, PERSON, TURN(2), now)).status, 200);
+  assert.equal((await asked(r, c, PERSON, TURN(3), now)).res.headers.get("X-Tao-Questions-Left"), "0");
+  const calls = r.calls.length;
+  const fourth = await asked(r, c, PERSON, TURN(4), now);
+  assert.equal(fourth.status, 429);
+  const body = JSON.parse(fourth.text);
+  assert.equal(body.error.type, "question_limit");
+  assert.match(body.error.message, /3 次免费提问已用完/);
+  assert.equal(body.error.questions.left, 0);
+  assert.equal(body.error.questions.per_invite, 5);
+  assert.equal(fourth.res.headers.get("Retry-After"), String(14 * 3600));
+  assert.equal(r.calls.length, calls, "the model is not asked");
+  // another person, the same day: three of their own
+  assert.equal((await asked(r, c, OTHER, TURN(4), now)).status, 200);
+  // the next UTC day: three again
+  t = Date.UTC(2026, 11, 10, 0, 0, 1);
+  assert.equal((await asked(r, c, PERSON, TURN(5), now)).res.headers.get("X-Tao-Questions-Left"), "2");
+});
+
+test("a question the model service never answered is given back; one it began answering is not", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 11, 9, 10, 0, 0);
+  let fail = true;
+  const upstream = () => (fail ? new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 500, headers: { "Content-Type": "application/json" } })
+    : sse(["{\"choices\":[{\"delta\":{\"content\":\"可以\"}}]}", "[DONE]"]));
+  const r = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true, upstream });
+  for (let i = 1; i <= 5; i++) assert.notEqual((await asked(r, c, PERSON, TURN(i), now)).status, 200);
+  await r.settle();
+  const key = await personKey(PERSON);
+  assert.equal(r.questions.view(key, now(), questionsConfig({})).left, 3, "five failures, nothing spent");
+  fail = false;
+  assert.equal((await asked(r, c, PERSON, TURN(9), now)).status, 200);
+  await r.settle();
+  assert.equal(r.questions.view(key, now(), questionsConfig({})).left, 2);
+});
+
+test("ZiXi's calls through its own entry are not counted (ZiXi counts its own); from the internet they are", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 11, 9, 10, 0, 0);
+  const ZIXI = { Origin: "https://zixi.impf.ai" };
+  const zixi = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true, entry: "zixi" });
+  for (let i = 1; i <= 6; i++) {
+    const got = await asked(zixi, c, PERSON, TURN(i), now, ZIXI);
+    assert.equal(got.status, 200);
+    assert.equal(got.res.headers.get("X-Tao-Questions-Left"), null);
+  }
+  assert.equal((await (await zixi.call("/v1/health")).json()).limits.daily_questions, undefined);
+  const open = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true });
+  for (let i = 1; i <= 3; i++) assert.equal((await asked(open, c, PERSON, TURN(i), now, ZIXI)).status, 200);
+  assert.equal((await asked(open, c, PERSON, TURN(4), now, ZIXI)).status, 429, "an Origin header is not a way past the count");
+});
+
+test("with no book bound, or sign-in off, or QUESTIONS_PER_DAY 0, nothing is counted; a book that cannot be asked lets nothing through", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 11, 9, 10, 0, 0);
+  const unbound = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now });
+  for (let i = 1; i <= 4; i++) assert.equal((await asked(unbound, c, PERSON, TURN(i), now)).status, 200);
+  const off = relay({ env: { ACCOUNTS: "required", CONSOLE: {}, QUESTIONS_PER_DAY: "0" }, passKey: async () => c.key, now, questions: true });
+  for (let i = 1; i <= 4; i++) assert.equal((await asked(off, c, PERSON, TURN(i), now)).status, 200);
+  assert.equal((await (await off.call("/v1/health")).json()).limits.daily_questions, undefined);
+  const broken = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true });
+  broken.questions.admit = () => { throw new Error("Durable Object reset"); };
+  const res = await asked(broken, c, PERSON, TURN(1), now);
+  assert.equal(res.status, 503);
+  assert.equal(JSON.parse(res.text).error.type, "unavailable");
+  assert.equal(broken.calls.length, 0);
 });

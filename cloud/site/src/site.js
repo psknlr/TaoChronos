@@ -32,6 +32,9 @@
 //   GET|POST /api/me/reviews, …/reviews/<id>[/literature|spend|finish|cancel]   their scientific reviews (小道 · 科研综述):
 //                                       admitted one a UTC day by their allowance object (the API Worker's UserQuota,
 //                                       USER_QUOTA), and the literature gateway a review searches through (./review.js)
+//   GET  /api/questions, POST /api/questions/claim   a signed-in person's questions a day of the default service, their
+//                                       invitation link, and an invitation accepted: in the relay's object (QUESTIONS,
+//                                       its class bound from taochronos-relay; ./questions.js)
 //
 // With the console bound (and ACCOUNTS not "off"), the corpus and the person's data are for a signed-in person only:
 // a request without a session is answered 401 {sign_in: true}, and the page signs its reader in (./account.js;
@@ -62,6 +65,7 @@ import { assess, bearerOk, fingerprint, ipKey, isHoneypot, keptPath, ledFrom, lo
 import { place, serveStats, usageConfig, usageDay } from "../../../security/usage.js";
 import { clearCookie, identify, ledgerConfig, OFF, passFor, setCookie } from "../../../security/visitor.js";
 import { ACCOUNT_PATH, accountsOn, me as personsData, proxy as accountProxy, signedIn } from "./account.js";
+import { questions as questionsRoute } from "./questions.js";
 import { answer as backupAnswer, ready as backupReady } from "./backup/api.js";
 import { isReviewPath, reviews as personsReviews } from "./review.js";
 import { isTaotPath, taot as personsMemory } from "./taot.js";
@@ -405,6 +409,13 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
       offset: ucfg.offset });
   }
   const isGet = request.method === "GET" || request.method === "HEAD";
+  // a signed-in person's questions a day of the default service and their invitations: kept in the relay's object,
+  // which this Worker binds by its class when the relay is there (./questions.js)
+  if (url.pathname === "/api/questions" || url.pathname === "/api/questions/claim") {
+    if (!accountsOn(env) || !deps.questions) return json({ error: "questions_off" }, 404, cors);
+    if (deps.limit && !(await deps.limit(isGet ? "read" : "call", who))) return json({ error: "请求太频繁，请稍候再试", rate_limited: true }, 429, { ...cors, "Retry-After": "60" });
+    return withCors(await questionsRoute(request, env, url, deps), cors);
+  }
   // the person's own data: a signed-in person's, in their own object
   if (url.pathname.startsWith("/api/me/")) {
     if (!accountsOn(env) || !deps.userData) return json({ error: "no accounts here", accounts: false }, 404, cors);

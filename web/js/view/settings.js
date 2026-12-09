@@ -476,6 +476,9 @@ function accountPane(d, S, ctx) {
         h("div.help", T("至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。修改后，其他浏览器上的登录都会退出。")),
         me.passkeys ? h("div.help", T("这个账户有通行密钥：修改密码前需在控制台用通行密钥确认。")) : null,
         said, h("div.chips", setIt)),
+      // the person's invitation link, where the site counts questions (questions.js, view/invite.js)
+      a.invitation?.() ? h("div.field", h("span.lb", T("邀请好友")), h("div.help", a.invitation()),
+        h("div.chips", h("button.btn.secondary", { type: "button", on: { click: () => a.invite() } }, icon("gift", "sm"), T("邀请好友")))) : null,
       h("div.field", h("span.lb", T("通行密钥、恢复码与登录设备")),
         h("div.help", T("在道乃久开发者控制台管理，同一个账户："), h("a", { href: "https://console.impf.ai/", target: "_blank", rel: "noopener" }, "console.impf.ai"))),
       h("div.field", h("span.lb", T("退出")),

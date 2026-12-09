@@ -46,6 +46,27 @@
 一句话（检查哪个选项、稍后再试或改用自己的 Key），上游原文只以状态码记进 Worker 日志。对话记录（研究院自己的）仍记下实际作答的
 模型：中转把公开名换回 `MODELS` 的模型名。
 
+## 每天的提问次数与邀请
+
+[ADR 0049](../docs/adr/0049-questions-a-day-and-invitations.md)。须登录时（见上），每个人向默认服务（Tao-R1，以及第二个模型）提问
+的次数另有一个计数，放在一个 Durable Object（`QuestionBook`，名为 `questions`；`src/questions.js`）里：
+
+- **免费用户每天 `QUESTIONS_PER_DAY` 个问题**（默认 3，按 UTC 日计，0 点重置）。一个问题是网页的一轮（`X-Tao-Turn`）：同一轮的
+  工具调用、失败后的重试都算同一个问题；模型服务没有作答（被拒、连不上、开始回答之前就超时）的问题退回不计。
+- **邀请**：每人有一个自己的邀请码（网页上的链接 `https://chat.impf.ai/?invite=<码>`）。每有一位**新用户**（账户建立不超过
+  `INVITE_NEW_DAYS` 天，默认 7）通过它登录并接受，邀请人**当月**多 `INVITE_QUESTIONS` 个问题（默认 5）：当天的免费次数用完后
+  才用，当月任何一天都能用，邀请越多累加越多，月底（UTC）清零。每个账户一生只能接受一次邀请，不能接受自己的。
+- **超级 VIP**（控制台的 `super_vip`）不限次数；层级由网站的 Worker 在网页读取时告诉这个对象。
+- 用完后答 429 `question_limit`，正文里带 `questions`（今天还剩多少、本月邀请所得、何时重置），`Retry-After` 到下一个 UTC 0 点；
+  每次放行的回答带 `X-Tao-Questions-Left`、`X-Tao-Questions-Reset`。`GET /v1/health` 的 `limits.daily_questions` 给出这两条规则。
+- 对象里只存账户 id 的摘要（`personKey`），不存 id 本身；问过的问题保留 70 天后删除。
+- **紫析（zixi.impf.ai）的调用不在这里计数**：紫析的 Worker 自己按自己的规则计数，经服务绑定的专用入口 `Zixi`
+  （`src/index.js`，互联网到不了）调用中转；从互联网带着 `Origin: https://zixi.impf.ai` 来的请求照常计数。两站的次数与邀请互不相通。
+
+网站的 Worker（chat.impf.ai，`cloud/site/src/questions.js`）以 `script_name = "taochronos-relay"` 绑定同一个类（`QUESTIONS`，
+`cloud/site/deploy.sh` 在中转已有这个类时才绑定），提供 `GET /api/questions`（今天的情况、邀请链接）和
+`POST /api/questions/claim`（接受邀请：账户建立时间以控制台的 `GET /account` 为准）。没有绑定时这两个接口答 404，网页不显示任何次数。
+
 ## 第二个模型：GPT-6 Luna（OpenAI）
 
 仓库有 Secret `OPENAI_API_KEY` 时，默认服务在 Tao-R1 之外再提供 **GPT-6 Luna**（OpenAI 的 `gpt-6-luna`）：health 的 `models`

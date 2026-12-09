@@ -4,7 +4,7 @@
   "type": "module",
   "description": "道乃久默认服务: the Cloudflare Worker between chat.impf.ai and MiniMax (see README.md)",
   "scripts": {
-    "test": "node --test test/relay.test.js",
+    "test": "node --test test/relay.test.js test/questions.test.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

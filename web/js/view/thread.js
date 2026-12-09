@@ -161,7 +161,9 @@ export function fillAssistant(body, m, ctx, last) {
       on: { click: () => ctx.onResume(m.id) } }, T("继续作答"))
     : null);
   if (m.error) {
-    body.append(h("div.notice.err", icon("warn"), h("div.grow", redact(m.error)), resume(),
+    // a question over the person's limit of the day (questions.js): the way to invite a friend beside it
+    const invite = ctx.canInvite?.(m) ? h("button.btn", { type: "button", on: { click: () => ctx.onInvite() } }, icon("gift", "sm"), T("邀请好友")) : null;
+    body.append(h("div.notice.err", { class: invite ? "limit" : null }, icon("warn"), h("div.grow", redact(m.error)), invite, resume(),
       ctx.running ? null : h("button.btn.secondary", { type: "button", on: { click: () => ctx.onRegenerate(m.id) } }, T("重试"))));
   }
   if (m.status === "stopped") body.append(h("div.notice.warn", icon("info"), h("div.grow", T("已停止生成。")), resume()));

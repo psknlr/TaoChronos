@@ -1497,6 +1497,50 @@ details.cg-assistant > * + * { margin-top: 6px; }
 .sponsor-entry-card .grow { display: grid; gap: 2px; min-width: 0; }
 .sponsor-entry-card b { color: var(--accent); font-weight: 600; }
 .sponsor-entry-card .grow span { font-size: 13px; color: var(--ink-3); }
+
+/* 提问次数与邀请 (questions.js, view/invite.js): the default service's questions left today, under the composer — set apart
+   when one is left —; the notice that they are spent, in the composer above the input; the invitation's dialog; and the
+   way to it in the side panel (as 赞助默认服务's, in jade) */
+.quota-line {
+  pointer-events: auto; max-width: var(--thread-w); margin: 7px auto 0; padding: 0 12px; text-align: center;
+  font-size: 12px; line-height: 1.5; color: var(--ink-3); overflow-wrap: anywhere;
+}
+.quota-line .sep { margin-inline: 6px; }
+.quota-line .linkish { color: var(--accent); font-weight: 600; }
+.quota-line .linkish:hover, .quota-line .linkish:focus-visible { color: var(--accent-2); }
+.quota-line.low { color: var(--ochre); font-weight: 600; }
+.quota-line + .disclaimer { margin-top: 2px; }
+.composer .quota-spent { margin: 10px 12px 0; align-items: center; line-height: 1.6; }
+.composer .quota-spent .btn { flex: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.notice .btn .icon { flex: none; }
+.new-invite .icon { color: var(--jade); }
+.new-invite:hover { border-color: var(--jade); color: var(--jade); background: color-mix(in srgb, var(--jade-soft) 50%, transparent); }
+.modal.invite { width: min(520px, calc(100vw - 32px)); }
+.modal.invite .modal-head > .icon { color: var(--accent); }
+.invite-body { padding: 16px 20px 18px; display: grid; gap: 14px; font-size: 14px; line-height: 1.7; overflow: auto; }
+.invite-body p { margin: 0; }
+.invite-link { display: flex; gap: 6px; flex-wrap: wrap; }
+.invite-link input {
+  flex: 1 1 220px; min-width: 0; direction: ltr; text-align: left; font: 13px/1.4 var(--font-mono); color: var(--ink);
+  border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 10px; padding: 8px 11px; outline: none;
+}
+.invite-link input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.invite-link .btn { display: inline-flex; align-items: center; gap: 6px; }
+.invite-stats { display: grid; gap: 2px; font-size: 13px; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+/* the composer taller by the line, or by the notice: the thread's last message still clears it (not where a workspace
+   takes the main area without a composer: the review's, the clinic's) */
+.app:not(.reviewing) .main:has(#quota:not([hidden])) .thread-inner { padding-bottom: 214px; }
+.app:not(.reviewing) .main:has(#quota-spent:not([hidden])) .thread-inner { padding-bottom: 290px; }
+@media (max-width: 640px) {
+  .quota-line { font-size: 11.5px; margin-top: 6px; }
+  /* the notices with the way to invite (the composer's, a refused turn's): the words the whole width, the buttons under them */
+  .composer .quota-spent, .msg .notice.limit { flex-wrap: wrap; font-size: 13px; }
+  .composer .quota-spent .grow, .msg .notice.limit .grow { flex-basis: calc(100% - 34px); }
+  .composer .quota-spent .btn, .msg .notice.limit .grow + .btn { margin-inline-start: 30px; }
+  .app:not(.reviewing) .main:has(#quota-spent:not([hidden])) .thread-inner { padding-bottom: 380px; }
+  .invite-link input { flex-basis: 100%; }
+  .invite-link .btn { flex: 1 1 auto; justify-content: center; }
+}
 .diet-hero .diet-seal { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--jade-soft); color: var(--jade); }
 .diet-hero .diet-seal .icon { width: 30px; height: 30px; }
 .diet-hero .model-badge b { color: var(--jade); }

@@ -154,6 +154,9 @@ export default {
       // their allowance object, the API Worker's (deploy.sh binds USER_QUOTA when that Worker is there): their reviews are
       // admitted there, one a UTC day; without the binding, none is (./review.js)
       userQuota: env.USER_QUOTA ? (user) => env.USER_QUOTA.get(env.USER_QUOTA.idFromName(`user-quota:${user}`)) : null,
+      // a signed-in person's questions a day and invitations: the relay's object, bound by its class (deploy.sh binds
+      // QUESTIONS when the relay is there); without the binding, /api/questions answers that there are none (./questions.js)
+      questions: env.QUESTIONS ? () => env.QUESTIONS.get(env.QUESTIONS.idFromName("questions")) : null,
       // the literature gateway's requests (./review.js: to its four hosts only)
       fetch: (url, init) => fetch(url, init),
       // per visitor and Cloudflare location, over a minute (wrangler.toml: [[ratelimits]]); without the binding, no limit
