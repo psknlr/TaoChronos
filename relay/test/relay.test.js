@@ -1938,7 +1938,7 @@ test("a free person asks three questions a UTC day; a turn's rounds are one ques
   const now = () => t;
   const r = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true });
   const health = await (await r.call("/v1/health")).json();
-  assert.deepEqual(health.limits.daily_questions, { per_day: 3, per_invite: 5 });
+  assert.deepEqual(health.limits.daily_questions, { per_day: 3, per_invite: 10, welcome: 10 });
   const first = await asked(r, c, PERSON, TURN(1), now);
   assert.equal(first.status, 200);
   assert.equal(first.res.headers.get("X-Tao-Questions-Left"), "2");
@@ -1954,8 +1954,10 @@ test("a free person asks three questions a UTC day; a turn's rounds are one ques
   const body = JSON.parse(fourth.text);
   assert.equal(body.error.type, "question_limit");
   assert.match(body.error.message, /3 次免费提问已用完/);
+  assert.match(body.error.message, /你多得 10 次额外提问，朋友也得 10 次，永不过期/);
   assert.equal(body.error.questions.left, 0);
-  assert.equal(body.error.questions.per_invite, 5);
+  assert.equal(body.error.questions.per_invite, 10);
+  assert.equal(body.error.questions.welcome, 10);
   assert.equal(fourth.res.headers.get("Retry-After"), String(14 * 3600));
   assert.equal(r.calls.length, calls, "the model is not asked");
   // another person, the same day: three of their own

@@ -1845,10 +1845,9 @@ const { questions } = Q;
 const invite = () => JSON.parse(kept.get("tc.invite") ?? "null");
 
 const now = Date.UTC(2026, 11, 9, 10, 0);
-const resets = Date.UTC(2026, 11, 10), monthEnds = Date.UTC(2027, 0, 1);
-const STATE = { unlimited: false, per_day: 3, per_invite: 5, new_days: 7, day: "2026-12-09", used: 1, free_left: 2, invited: 2,
-  invited_total: 5, bonus: 10, bonus_left: 7, left: 9, resets, month_ends: monthEnds, code: "abcd2345",
-  link: "https://chat.impf.ai/?invite=abcd2345" };
+const resets = Date.UTC(2026, 11, 10);
+const STATE = { unlimited: false, per_day: 3, per_invite: 10, welcome: 10, new_days: 7, day: "2026-12-09", used: 1, free_left: 2,
+  invited: 2, welcomed: false, bonus: 20, bonus_left: 7, left: 9, resets, code: "abcd2345", link: "https://chat.impf.ai/?invite=abcd2345" };
 
 // ---- a link's invitation: kept for whoever signs in here, taken out of the address (its other parts left), once
 assert.equal(Q.capture("https://chat.impf.ai/?lang=en&invite=WXYZ6789#/c/c_1", now), "wxyz6789");
@@ -1883,24 +1882,37 @@ assert.ok(questions.at > 0);
 // what the composer shows: the questions left and what they are made of; set apart when one is left; the notice once none
 // is (when they come back, in this page's time, and what an invitation adds); nothing for another service than the
 // default one, or once the day the state is of has ended
-assert.deepEqual(Q.reminder(true, now), { kind: "line", low: false, text: "今天还可提问 9 次（今日免费 2 次 + 本月邀请奖励 7 次）" });
+assert.deepEqual(Q.reminder(true, now), { kind: "line", low: false, text: "今天还可提问 9 次（今日免费 2 次 + 额外提问 7 次）" });
 assert.deepEqual(Q.reminder(false, now), { kind: "none" });
 assert.deepEqual(Q.reminder(true, resets), { kind: "none" });
 const back = new Date(resets).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const variants = [
   [{ left: 1, free_left: 1, bonus: 0, bonus_left: 0 }, { kind: "line", low: true, text: "今天还可提问 1 次（每天免费 3 次）" }],
-  [{ left: 1, free_left: 0, bonus_left: 1 }, { kind: "line", low: true, text: "今天还可提问 1 次（今日免费 0 次 + 本月邀请奖励 1 次）" }],
+  [{ left: 1, free_left: 0, bonus_left: 1 }, { kind: "line", low: true, text: "今天还可提问 1 次（今日免费 0 次 + 额外提问 1 次）" }],
   [{ left: 0, free_left: 0, bonus: 0, bonus_left: 0, used: 3 },
-    { kind: "spent", text: `今天的 3 次免费提问已用完，${back} 恢复。每邀请一位新朋友注册登录，你本月可多问 5 次，可累加。` }],
-  [{ left: 0, free_left: 0, bonus: 10, bonus_left: 0 },
-    { kind: "spent", text: `今天的 3 次免费提问和本月的 10 次邀请奖励都已用完，${back} 恢复免费提问。每邀请一位新朋友注册登录，你本月可多问 5 次，可累加。` }],
+    { kind: "spent", text: `今天的 3 次免费提问已用完，${back} 恢复。每邀请一位新朋友注册登录，你多得 10 次额外提问，朋友也得 10 次，永不过期。` }],
+  [{ left: 0, free_left: 0, bonus: 20, bonus_left: 0 },
+    { kind: "spent", text: `今天的 3 次免费提问和 20 次额外提问都已用完，${back} 恢复免费提问。每邀请一位新朋友注册登录，你多得 10 次额外提问，朋友也得 10 次，永不过期。` }],
+  // what the server says the rules are, it says: another number of extra questions for each side
+  [{ left: 0, free_left: 0, bonus: 0, bonus_left: 0, per_invite: 6, welcome: 4 },
+    { kind: "spent", text: `今天的 3 次免费提问已用完，${back} 恢复。每邀请一位新朋友注册登录，你多得 6 次额外提问，朋友也得 4 次，永不过期。` }],
 ];
 for (const [change, shown] of variants) {
   answers = [[200, { ...STATE, ...change }]];
   await Q.refresh();
   assert.deepEqual(Q.reminder(true, now), shown);
 }
-assert.equal(Q.ruleText(), "每位新朋友（注册不满 7 天）通过你的链接登录后，你本月可多问 5 次；可累加，月底清零。");
+assert.equal(Q.ruleText(), "每位新朋友（注册不满 7 天）通过你的链接或二维码登录后，你多得 6 次额外提问，朋友也得 4 次；永不过期，可累加。");
+answers = [[200, STATE]];
+await Q.refresh();
+assert.equal(Q.ruleText(), "每位新朋友（注册不满 7 天）通过你的链接或二维码登录后，你多得 10 次额外提问，朋友也得 10 次；永不过期，可累加。");
+// a state as the server said it before extra questions lasted (a month's, with when it ended): read for what it still
+// means; the newcomer's welcome, not said, is the rule as deployed
+answers = [[200, { ...STATE, welcome: undefined, welcomed: undefined, invited_total: 5, month_ends: Date.UTC(2027, 0, 1) }]];
+await Q.refresh();
+assert.deepEqual(questions.state, { ...STATE, welcome: 10, welcomed: false });
+// someone who came by an invitation, on the sign-in screen: the rules as deployed
+assert.equal(Q.welcomeText(), "朋友邀请你来道乃久：注册并登录后，你会得到 10 次额外提问，朋友也多得 10 次，永不过期。");
 // a super VIP: no limit, nothing shown — but a link to invite with all the same
 const VIP = { ...STATE, unlimited: true, per_day: null, used: null, free_left: null, bonus: null, bonus_left: null, left: null };
 answers = [[200, VIP]];
@@ -1949,7 +1961,7 @@ assert.deepEqual([c1, c2], ["ok", "ok"]);
 assert.deepEqual(asked.map((r) => [r.url, r.method, r.type, r.body, r.credentials]),
   [["/api/questions/claim", "POST", "application/json", { code: "wxyz6789" }, "same-origin"]]);
 assert.equal(kept.has("tc.invite"), false);
-assert.equal(Q.outcomeText("ok"), "邀请已接受：邀请你的朋友本月可多问 5 次。");
+assert.equal(Q.outcomeText("ok"), "邀请已接受：你得到 10 次额外提问，邀请你的朋友也多得 10 次，都永不过期。");
 for (const error of ["self", "already", "not_new", "unknown_code", "something_new"]) {
   hold();
   answers = [[200, { ok: false, error }]];
@@ -1993,13 +2005,13 @@ const err = await streamChat({ provider: relayP, messages: [], tools: [], settin
 assert.ok(err instanceof ProviderError);
 assert.deepEqual([err.status, err.kind, err.retryable, err.retryAfter, err.questions, err.body], [429, "question_limit", false, 50400, spent, ""]);
 assert.equal(retryWait(err, 1), null); // not asked again: the same refusal until the day ends or a friend is invited
-assert.equal(Q.limitText(err.questions, err.retryAfter, now), `今天的 3 次免费提问已用完，${back} 恢复。每邀请一位新朋友注册登录，你本月可多问 5 次，可累加。`);
+assert.equal(Q.limitText(err.questions, err.retryAfter, now), `今天的 3 次免费提问已用完，${back} 恢复。每邀请一位新朋友注册登录，你多得 10 次额外提问，朋友也得 10 次，永不过期。`);
 Q.refused(err.questions);
 assert.deepEqual([questions.status, questions.state.left, questions.state.link, Q.reminder(true, now).kind], ["on", 0, STATE.link, "spent"]);
 // a refusal that says nothing of the person: the rules, back at the time the refusal said
 questions.state = null;
 const later = new Date(now + 3600000).toLocaleString("zh-CN", { hour: "2-digit", minute: "2-digit" });
-assert.equal(Q.limitText(null, 3600, now), `今天的 3 次免费提问已用完，${later} 恢复。每邀请一位新朋友注册登录，你本月可多问 5 次，可累加。`);
+assert.equal(Q.limitText(null, 3600, now), `今天的 3 次免费提问已用完，${later} 恢复。每邀请一位新朋友注册登录，你多得 10 次额外提问，朋友也得 10 次，永不过期。`);
 // another service's 429 with the same word is that service's own: nothing of the person is read from it
 globalThis.fetch = async () => new Response(JSON.stringify({ error: { type: "question_limit", questions: spent } }), { status: 429 });
 const other = await streamChat({ provider: { ...relayP, id: "deepseek", relay: false }, messages: [], tools: [], settings: {} }).catch((e) => e);
@@ -2009,11 +2021,41 @@ assert.equal(other.questions, null);
 answers = [[200, STATE]];
 globalThis.fetch = async () => new Response(JSON.stringify(STATE), { status: 200 });
 await Q.refresh();
-assert.equal(Q.dailyReminder("usr_a"), "每天可免费提问 3 次；每邀请一位新朋友注册登录，你本月可多问 5 次，可累加。");
+assert.equal(Q.dailyReminder("usr_a"), "每天可免费提问 3 次；每邀请一位新朋友注册登录，你多得 10 次额外提问，朋友也得 10 次，永不过期。");
 assert.deepEqual([Q.dailyReminder("usr_a"), typeof Q.dailyReminder("usr_b")], [null, "string"]);
 globalThis.fetch = async () => new Response(JSON.stringify({ ...STATE, day: "2026-12-10", resets: resets + 86400000 }), { status: 200 });
 await Q.refresh();
 assert.equal(typeof Q.dailyReminder("usr_a"), "string");
+
+// ---- the invitation link's QR code (qr.js): made here, the smallest version that holds it; its three finder patterns
+// where the standard puts them; the quiet zone around in the path; nothing but a web address's characters taken
+const { qrModules, qrPath, QUIET } = await import("./js/qr.js");
+const grid = await qrModules(STATE.link);
+assert.deepEqual([grid.length, grid.every((row) => row.length === 29)], [29, true]); // version 3
+const finder = (r0, c0) => [0, 1, 2, 3, 4, 5, 6].every((r) => [0, 1, 2, 3, 4, 5, 6].every((c) =>
+  grid[r0 + r][c0 + c] === (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4))));
+assert.ok(finder(0, 0) && finder(0, 22) && finder(22, 0) && !finder(22, 22));
+// the timing patterns: dark and light by turns between the finders
+assert.ok([...Array(13).keys()].every((i) => grid[6][8 + i] === (i % 2 === 0) && grid[8 + i][6] === (i % 2 === 0)));
+assert.deepEqual(await qrModules(STATE.link), grid); // the same link, the same code
+assert.equal((await qrModules("https://chat.impf.ai/?invite=wxyz6789")).length, 29);
+assert.ok((await qrModules(`https://chat.impf.ai/${"p".repeat(120)}?invite=abcd2345`)).length > 29);
+const d = qrPath(grid);
+assert.ok(d.startsWith(`M${QUIET} ${QUIET}h7v1h-7z`), d.slice(0, 40));
+assert.equal(QUIET, 4);
+for (const bad of ["", "https://例子.cn/?invite=abcd2345", "a\nb"]) await assert.rejects(qrModules(bad), TypeError, JSON.stringify(bad));
+// the share card's words, cut into lines: at word boundaries (also in Chinese), no line wider than its room unless a
+// word is, a word wider than a line cut where it must be, punctuation never at a line's start
+const { wrapLines } = await import("./js/qr.js");
+const g = { measureText: (s) => ({ width: [...s].length * 10 }) };
+const zh = wrapLines(g, "扫码注册，即得 10 次额外提问，永不过期", 80);
+assert.equal(zh.join("").replace(/\s/g, ""), "扫码注册，即得10次额外提问，永不过期");
+assert.ok(zh.length > 1 && zh.every((l) => !/^[，。]/.test(l) && [...l].length <= 9), JSON.stringify(zh));
+const en = wrapLines(g, "Scan to register and get 10 extra questions that never expire", 200);
+assert.equal(en.join(" "), "Scan to register and get 10 extra questions that never expire");
+assert.ok(en.every((l) => l.length <= 20 && l === l.trim()), JSON.stringify(en));
+assert.deepEqual(wrapLines(g, "a".repeat(25), 100), ["a".repeat(10), "a".repeat(10), "a".repeat(5)]);
+assert.deepEqual(wrapLines(g, "短句", 100), ["短句"]);
 console.log("ok");
 """
 
@@ -2024,7 +2066,9 @@ def test_questions_a_day_and_invitations_under_node(tmp_path):
     kept while the server is unavailable, nothing shown where the site counts none or for an unlimited person; the line by
     the composer and the notice once none is left; the claim sent once, its code forgotten on every final answer and kept
     on none; the relay's refusal over the limit (429 question_limit) not asked again, and said in the page's own words
-    from what it said of the person; the rules told once a UTC day."""
+    from what it said of the person; the rules told once a UTC day, and to someone who came by an invitation; the
+    invitation link's QR code made in the page (qr.js), its finder and timing patterns where the standard puts them, and
+    the share card's words cut into lines."""
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")

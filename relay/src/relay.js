@@ -479,8 +479,8 @@ async function askQuestion(request, cfg, cors, deps, A, messages) {
   }
   const v = got.view || {};
   if (!got.ok) {
-    const bonus = v.bonus > 0 ? `，本月邀请所得的 ${v.bonus} 次也已用完` : "";
-    const message = `今天的 ${v.per_day} 次免费提问已用完${bonus}。明天（UTC 零点）再来；每邀请一位新朋友注册并登录道乃久，你本月可多问 ${v.per_invite} 次，可以累加。也可以在“设置 → 模型”里填入自己的 API Key`;
+    const bonus = v.bonus > 0 ? `，邀请所得的 ${v.bonus} 次额外提问也已用完` : "";
+    const message = `今天的 ${v.per_day} 次免费提问已用完${bonus}。明天（UTC 零点）再来；每邀请一位新朋友注册并登录道乃久，你多得 ${v.per_invite} 次额外提问，朋友也得 ${v.welcome} 次，永不过期，可以累加。也可以在“设置 → 模型”里填入自己的 API Key`;
     return { refused: ended(429, "question_limit", () => json({ error: { message, type: "question_limit", questions: v } }, 429, { ...cors, "Retry-After": String(got.retry || 60) })) };
   }
   const headers = v.unlimited ? {} : { "X-Tao-Questions-Left": String(v.left), "X-Tao-Questions-Reset": String(Math.floor(v.resets / 1000)) };
@@ -543,8 +543,9 @@ function health(env, cfg, cors, now, A, deps) {
     limits: { per_minute: cfg.chat.perMinute, per_day: cfg.chat.perDay, tokens_per_day: cfg.chat.tokensPerDay,
       // a model counted in questions, not calls: questions per visitor per day
       ...(second ? { questions: { [second.publicModel]: second.questions.perDay } } : {}),
-      // a signed-in person's questions a UTC day, whichever model, and what each invitation they give adds for its month
-      ...(countsQuestions(cfg, deps) ? { daily_questions: { per_day: cfg.questions.perDay, per_invite: cfg.questions.perInvite } } : {}) },
+      // a signed-in person's questions a UTC day, whichever model, and the extra questions (never expiring) each invitation
+      // gives the one who invited and the one invited
+      ...(countsQuestions(cfg, deps) ? { daily_questions: { per_day: cfg.questions.perDay, per_invite: cfg.questions.perInvite, welcome: cfg.questions.welcome } } : {}) },
   }, 200, cors);
 }
 

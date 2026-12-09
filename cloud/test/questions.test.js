@@ -64,7 +64,8 @@ test("a signed-in person reads where they stand today, with their invitation lin
   const s = site();
   const [code, mine] = await s.status(ALICE);
   assert.equal(code, 200);
-  assert.deepEqual([mine.unlimited, mine.per_day, mine.free_left, mine.left, mine.per_invite, mine.new_days, mine.invited], [false, 3, 3, 3, 5, 7, 0]);
+  assert.deepEqual([mine.unlimited, mine.per_day, mine.free_left, mine.left, mine.per_invite, mine.welcome, mine.new_days, mine.invited, mine.welcomed],
+    [false, 3, 3, 3, 10, 10, 7, 0, false]);
   assert.match(mine.code, /^[2-9a-hjkmnp-z]{8}$/);
   assert.equal(mine.link, `${PAGE}/?invite=${mine.code}`);
   assert.equal(mine.resets, Date.UTC(2026, 11, 10));
@@ -72,14 +73,19 @@ test("a signed-in person reads where they stand today, with their invitation lin
   assert.deepEqual(await s.status(null), [401, { error: "sign_in" }]);
 });
 
-test("a new account accepts an invitation once; the inviter has five more questions this month, two invitations ten", async () => {
+test("a new account accepts an invitation once; the inviter has ten extra questions for each, the new friend ten; none expire", async () => {
   const s = site({ created: { [BOB]: T0 - 2 * DAY, [CAROL]: T0 - 6 * DAY } });
   const { code } = (await s.status(ALICE))[1];
-  assert.deepEqual(await s.claim(BOB, code), [200, { ok: true, month: "2026-12" }]);
+  assert.deepEqual(await s.claim(BOB, code), [200, { ok: true, welcome: 10, per_invite: 10 }]);
   assert.deepEqual(await s.claim(BOB, code), [200, { ok: false, error: "already" }]);
-  assert.deepEqual(await s.claim(CAROL, code.toUpperCase()), [200, { ok: true, month: "2026-12" }]);
+  assert.deepEqual(await s.claim(CAROL, code.toUpperCase()), [200, { ok: true, welcome: 10, per_invite: 10 }]);
   const [, after] = await s.status(ALICE);
-  assert.deepEqual([after.invited, after.bonus, after.bonus_left, after.left], [2, 10, 10, 13]);
+  assert.deepEqual([after.invited, after.bonus, after.bonus_left, after.left], [2, 20, 20, 23]);
+  const [, bob] = await s.status(BOB);
+  assert.deepEqual([bob.welcomed, bob.bonus, bob.left], [true, 10, 13]);
+  // a month on, nothing has gone
+  s.advance(40 * DAY);
+  assert.deepEqual(((v) => [v.bonus_left, v.left])((await s.status(ALICE))[1]), [20, 23]);
   assert.ok(s.console.seen.includes("/account"), "when the account was made is the console's word");
 });
 

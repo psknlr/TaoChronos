@@ -2,7 +2,8 @@
 
 **Status:** accepted · 2026-12-09 · amends [ADR 0039](0039-model-relay-and-daily-allowance.md) (the website's relay
 keeps its own limits) and [ADR 0040](0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md) (a signed-in
-person is counted by their pass).
+person is counted by their pass).  **Amended by [ADR 0050](0050-lasting-invitation-questions-and-qr.md):** an invitation
+now gives the inviter 10 extra questions and the new account 10, never expiring, and the link has a QR code.
 
 ## Context
 

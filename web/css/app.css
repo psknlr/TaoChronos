@@ -1527,6 +1527,14 @@ details.cg-assistant > * + * { margin-top: 6px; }
 .invite-link input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .invite-link .btn { display: inline-flex; align-items: center; gap: 6px; }
 .invite-stats { display: grid; gap: 2px; font-size: 13px; color: var(--ink-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+/* the link's QR code: dark on white with its quiet zone (js/qr.js) in either theme, the words and the button beside it */
+.invite-qr { margin: 0; display: flex; align-items: center; gap: 16px; }
+.invite-qr[hidden] { display: none; }
+.invite-qr-code { flex: none; width: 164px; height: 164px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.invite-qr-code svg { display: block; width: 100%; height: 100%; }
+.invite-qr figcaption { display: grid; gap: 10px; justify-items: start; font-size: 13px; color: var(--ink-2); }
+.invite-qr .btn { display: inline-flex; align-items: center; gap: 6px; }
+.invite-qr-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* the composer taller by the line, or by the notice: the thread's last message still clears it (not where a workspace
    takes the main area without a composer: the review's, the clinic's) */
 .app:not(.reviewing) .main:has(#quota:not([hidden])) .thread-inner { padding-bottom: 214px; }
@@ -1540,6 +1548,10 @@ details.cg-assistant > * + * { margin-top: 6px; }
   .app:not(.reviewing) .main:has(#quota-spent:not([hidden])) .thread-inner { padding-bottom: 380px; }
   .invite-link input { flex-basis: 100%; }
   .invite-link .btn { flex: 1 1 auto; justify-content: center; }
+  .invite-qr { flex-direction: column; text-align: center; }
+  .invite-qr-code { width: 188px; height: 188px; }
+  .invite-qr figcaption { justify-items: center; }
+  .invite-qr-actions { justify-content: center; }
 }
 .diet-hero .diet-seal { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--jade-soft); color: var(--jade); }
 .diet-hero .diet-seal .icon { width: 30px; height: 30px; }

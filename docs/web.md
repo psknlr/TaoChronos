@@ -472,14 +472,19 @@ that no script reads, and the page asks its own origin (`web/js/account.js`).
   ends, and each round of a long turn carries the one current then).  The relay counts the free questions by account.
   A session that ends while the page is open — the site or the relay answers 401 — brings the sign-in screen back; the
   same person carries on where they were.
-* **Questions a day and invitations** ([ADR 0049](adr/0049-questions-a-day-and-invitations.md); `js/questions.js`,
-  `js/view/invite.js`): a free person asks the default service 3 questions a UTC day; each new person who signs in
-  through their invitation link (`/?invite=<code>`) gives them 5 more for that month, adding up.  The page reads where
+* **Questions a day and invitations** ([ADR 0049](adr/0049-questions-a-day-and-invitations.md),
+  [ADR 0050](adr/0050-lasting-invitation-questions-and-qr.md); `js/questions.js`, `js/view/invite.js`, `js/qr.js`): a
+  free person asks the default service 3 questions a UTC day; each new person who signs in through their invitation
+  link (`/?invite=<code>`, or its QR code) gives them 10 extra questions and gets 10 themselves — never expiring, asked
+  once the day's free ones are spent, adding up.  The page reads where
   the person stands (`GET /api/questions`) after sign-in, after each turn and when the day turns, and says it plainly:
   a line under the input (what is left, and how it is made up), a notice above it when none is left (when they come
-  back, what an invitation gives), the rule once a day, and **邀请好友** in the sidebar and in 设置 → 账户 (the link, copy,
-  share, this month's count).  A link opened before signing in is kept in this browser (30 days at most) and accepted
-  once the person has signed in (`POST /api/questions/claim`), with a word on how it went.  Someone asking with a key of
+  back, what an invitation gives), the rule once a day, and **邀请好友** in the sidebar and in 设置 → 账户 (the link's QR
+  code, made in the page; 保存二维码 / 分享图片 save or share it as a card with the site's slogan and what scanning it
+  brings; the link, copy, share, the count and what is left).  A link
+  opened before signing in is kept in this browser (30 days at most); the sign-in screen opens on 注册 and tells the
+  newcomer what registering brings, and the invitation is accepted once they have signed in (`POST /api/questions/claim`), with a
+  word on how it went.  Someone asking with a key of
   their own, a super VIP, or a site without the count (404) sees none of it.
 
 ## 小道 · Taot — the persistent personal memory
