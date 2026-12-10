@@ -517,7 +517,11 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   consultation (`web/js/view/clinic-consult.js`, [ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md)):
   the universal red flags and NEWS2 first, an agent on the approved model leading the history and, after the clinician's
   impression is frozen, assessing and drafting a plan the clinician adopts and signs; its classical-corpus searches run
-  in the browser's own runtime only.
+  in the browser's own runtime only.  Every specialty has its own pack (`web/js/clinic/specialty.js`,
+  [ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md)): its red-flag findings and the rules on them, each
+  with its source's words, its history prompts and its validated scores (`web/js/clinic/scores.js`); the start page has a
+  readiness check for a clinic and a backup of every case (`web/js/view/clinic-ready.js`,
+  [clinic-operations.md](clinic-operations.md)).
 
 ## 我的资料 — the user's own data
 

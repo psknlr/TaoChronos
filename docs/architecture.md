@@ -292,6 +292,8 @@ frozen, and a quick mode whose recommended plan the rules draft from the clicked
 ([ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)); and, for a complaint of any other
 specialty, a general consultation — the universal red flags and NEWS2 first, an agent on the approved model leading the
 history, searching the corpus in the browser's runtime, and drafting what the clinician adopts and signs
-([ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md)).  Nothing of a case leaves the browser, unless the clinician approves a model for its optional assistant — then
+([ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md)) — each specialty with its own red flags and
+rules from verified sources, its history prompts and its validated scores, a readiness check for a clinic and a backup
+of every case ([ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md)).  Nothing of a case leaves the browser, unless the clinician approves a model for its optional assistant — then
 only what they ask it, to that model alone, through one gate (`web/js/clinic-model.js`, never the relay;
 [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).
