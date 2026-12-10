@@ -1253,3 +1253,74 @@ test("every specialty's every rule: met at its level when all it reads is presen
     }
   }
 });
+
+test("clinical vignettes, one or more in every specialty: the alert its source calls for, and no other that does not belong", () => {
+  /**
+   * A consultation in `specialty`: the age and sex recorded, what is named present, the rest of the universal screen
+   * answered absent; what the screen then shows, by level.
+   */
+  const seen = (specialty, age, sex, present, absent = []) => {
+    const rec = newEncounter({ id: "cl_vign0001", now: T0, synthetic: true, consult: { specialty, complaint: "vignette", pack: "" } });
+    setMeasure(rec, "age", age, T0);
+    setMeasure(rec, "sex", sex, T0);
+    for (const id of U.FLAG_IDS) if (!present.includes(id)) setFinding(rec, id, "absent", T0);
+    for (const id of present) assert.ok(setFinding(rec, id, "present", T0), `${specialty}: ${id} is no finding the record takes`);
+    for (const id of absent) setFinding(rec, id, "absent", T0);
+    const { tri } = generalSupport(rec, T0);
+    const ids = (xs) => xs.map((x) => x.id);
+    return { met: ids(tri.met), soon: ids(tri.soon), blocks: ids(tri.blocks), cautions: ids(tri.cautions), pending: ids(tri.pending), any: [...ids(tri.met), ...ids(tri.soon), ...ids(tri.blocks), ...ids(tri.cautions)] };
+  };
+  const V = [
+    // [specialty, age, sex, present, where it shows, the rule, rules it must not show]
+    ["oncology", 62, "male", ["cancer_history", "mscc_limb_weakness"], "met", "onco_mscc", ["u_stroke"]], // both legs weak: not a stroke
+    ["neurology", 58, "female", ["cancer_history", "mscc_gait"], "met", "neur_mscc", ["u_stroke"]],
+    ["urology", 72, "male", ["urol_acute_retention"], "met", "urol_acute_retention", []],
+    ["obstetrics", 29, "female", ["pregnancy", "obgy_24w", "vaginal_bleeding"], "met", "obgy_aph", ["u_early_bleed"]], // painless: not the early rule
+    ["obstetrics", 31, "female", ["pregnancy", "obgy_24w", "obgy_rfm"], "met", "obgy_rfm", []],
+    ["obstetrics", 60, "female", ["obgy_pmb"], "soon", "obgy_pmb", []],
+    ["paediatrics", 0.2, "female", ["fever", "paed_under_3m"], "met", "paed_fever_red", []],
+    ["paediatrics", 1, "male", ["paed_bronchiolitis", "paed_apnoea"], "met", "paed_bronchiolitis_emergency", []],
+    ["psychiatry", 78, "female", ["psyc_change_cognition"], "met", "psyc_delirium", []],
+    ["psychiatry", 19, "male", ["psyc_psychotic_symptoms", "psyc_first_episode"], "met", "psyc_first_episode_psychosis", []],
+    ["dermatology", 45, "male", ["derm_cellulitis", "derm_necrotising"], "met", "derm_cellulitis_serious", []],
+    ["dermatology", 40, "female", ["derm_sjs_ten"], "met", "derm_sjs_ten", []],
+    ["ophthalmology", 33, "male", ["opht_chemical_injury"], "met", "opht_eye_trauma_severe", []],
+    ["ophthalmology", 70, "female", ["opht_visual_loss_or_diplopia", "opht_jaw_claudication"], "met", "opht_gca_visual", []],
+    ["ent", 50, "male", ["ent_hl_sudden_3d", "ent_hl_within_30d", "ent_hl_not_ear_cause"], "met", "ent_sudden_hearing_loss", []],
+    ["stomatology", 35, "female", ["stom_oral_swelling", "stom_breathing_difficulty"], "met", "stom_airway_compromise", []],
+    ["stomatology", 9, "male", ["stom_permanent_tooth_avulsed"], "met", "stom_avulsed_permanent_tooth", []],
+    ["surgery", 71, "male", ["surg_new_abdo_back_pain", "surg_smoker"], "met", "surg_ruptured_aaa", []],
+    ["surgery", 55, "female", ["surg_groin_hernia", "surg_hernia_strangulation"], "met", "surg_strangulated_hernia", []],
+    ["infectious", 30, "male", ["infe_malaria_area_travel", "fever"], "met", "infe_malaria", []],
+    ["infectious", 66, "female", ["infe_suspected_infection", "infe_rr_25_plus"], "met", "infe_sepsis_high_risk", []],
+    ["gastroenterology", 61, "male", ["gast_dysphagia"], "soon", "gast_upper_gi_cancer", []],
+    ["gastroenterology", 70, "female", ["gast_lgib", "gast_shock_index_over_1"], "met", "gast_lgib_unstable", []],
+    ["emergency", 24, "male", ["emer_seizure_5min"], "met", "emer_status_epilepticus", []],
+    ["rheumatology", 74, "female", ["rheu_new_headache", "rheu_jaw_claudication"], "met", "rheu_gca", []],
+    ["rheumatology", 46, "female", ["rheu_persistent_synovitis", "rheu_small_joints"], "soon", "rheu_persistent_synovitis", []],
+    ["orthopaedics", 52, "male", ["orth_red_swollen_joint"], "met", "orth_septic_joint", []],
+    ["orthopaedics", 23, "male", ["orth_open_fracture"], "met", "orth_open_fracture", []],
+    ["rehabilitation", 41, "male", ["rehb_sci_t6", "rehb_sbp_rise_20"], "met", "rehb_autonomic_dysreflexia", []],
+    ["general", 64, "female", ["gp_appetite_loss"], "soon", "gp_weight_appetite_loss", []],
+    ["general", 47, "male", ["gp_haemoptysis"], "soon", "gp_lung", []],
+    ["tcm", 55, "male", ["tcm_aconite_taken", "tcm_numbness"], "met", "tcm_aconite_poisoning", []],
+    ["tcm", 30, "female", ["pregnancy", "tcm_tropane_rx"], "blocks", "tcm_pregnancy_contraindicated_herb", []],
+    ["tcm", 68, "male", ["tcm_on_warfarin", "tcm_warfarin_herb"], "cautions", "tcm_warfarin_interaction", []],
+  ];
+  for (const [specialty, age, sex, present, where, rule, never] of V) {
+    const s = seen(specialty, age, sex, present);
+    assert.ok(s[where].includes(rule), `${specialty}, ${age} ${sex}, ${present.join(" + ")}: ${rule} not in ${where} (${s.any.join(", ") || "nothing"})`);
+    for (const id of never) assert.ok(!s.any.includes(id), `${specialty}: ${id} shown with ${present.join(" + ")}`);
+  }
+  // the thresholds the sources set, from the recorded age: below them, the same findings ask or show nothing of the rule
+  assert.ok(!seen("general", 35, "male", ["gp_haemoptysis"], ["gp_cxr_lung"]).any.includes("gp_lung")); // NG12: 40 and over
+  assert.ok(!seen("psychiatry", 40, "male", ["psyc_change_cognition"], ["psyc_cognitive_impairment", "psyc_hip_fracture", "psyc_severe_illness"]).any.includes("psyc_delirium"));
+  assert.ok(!seen("urology", 72, "female", ["urol_acute_retention"]).any.includes("urol_acute_retention")); // CG97: men
+  // a finding reported, its rule's other conditions unknown: asked, not shown
+  assert.ok(seen("psychiatry", 40, "male", ["psyc_change_cognition"]).pending.includes("psyc_delirium"));
+  // nothing reported: no specialty asks anything of a well person, whatever the age
+  for (const sp of SPECIALTIES) {
+    const s = seen(sp.id, 80, "female", []);
+    assert.deepEqual([s.any, s.pending], [[], []], `${sp.id}: ${[...s.any, ...s.pending].join(", ")}`);
+  }
+});
