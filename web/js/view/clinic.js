@@ -19,6 +19,7 @@ import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
 import { SELECTED } from "../clinic/recommend.js";
 import { guideView, prescriptionsPanel } from "./clinic-guide.js";
 import { consultView } from "./clinic-consult.js";
+import { backupCard, readyCard } from "./clinic-ready.js";
 import { PACKS, SPECIALTIES, isGeneral, suggestPack } from "../clinic/specialties.js";
 import { generalSupport } from "../clinic/general.js";
 import { generalDemo } from "../clinic/demo.js";
@@ -62,7 +63,8 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   selected: T("点选候选"), assistant: T("AI 助手请求"), "assistant intake": T("AI 助手提取（已确认）"), quick: T("快速模式：未先写初始计划"),
   adopted: T("采用推荐方案"), vital: T("生命体征"), "vital after freeze": T("冻结后修改生命体征"), note: T("病史与查体要点"),
   "note after freeze": T("冻结后修改病史与查体要点"), screen: T("危险信号：其余均无"), "corpus search": T("古籍检索（本浏览器）"),
-  "adopted items": T("采用助手的方案项目"), "no impression": T("未先写初步判断") });
+  "adopted items": T("采用助手的方案项目"), "no impression": T("未先写初步判断"), score: T("评分"), "score after freeze": T("冻结后修改评分"),
+  restored: T("从备份恢复") });
 const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
@@ -174,6 +176,9 @@ function textInput(c, ctx, value, apply, key, o = {}) {
 }
 
 function openNew(c, ctx, rec) {
+  // the browser asked to keep this site's data under storage pressure (a case is about to be kept; the readiness check says
+  // whether it was granted)
+  navigator.storage?.persist?.().catch(() => {});
   c.rec = rec;
   c.draft = null;
   persist(c, ctx, false);
@@ -220,7 +225,16 @@ function start(c, ctx) {
         h("h2", icon("upload", "sm"), T("导入")),
         h("p", T("读入从本工作区导出的病例（JSON），同样检查身份信息。")),
         h("label.btn.secondary.file", icon("upload", "sm"), h("span", T("选择文件")),
-          h("input", { type: "file", accept: ".json,application/json", on: { change: (e) => importFile(c, ctx, e.target.files?.[0]) } })))),
+          h("input", { type: "file", accept: ".json,application/json", on: { change: (e) => importFile(c, ctx, e.target.files?.[0]) } }))),
+      readyCard(c, ctx),
+      backupCard(c, ctx, async (restored) => {
+        for (const rec of restored) {
+          await store.saveEncounter(rec).catch(() => {});
+          if (!c.list.some((r) => r.id === rec.id)) c.list.push(rec);
+        }
+        c.list.sort((a, b) => b.updated - a.updated);
+        ctx.redraw();
+      })),
     h("section.clinic-about",
       h("h2", T("它做什么，不做什么")),
       h("ul", ...[

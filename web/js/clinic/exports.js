@@ -43,6 +43,47 @@ export function readEncounter(text, id, now) {
   return { rec, problems: [] };
 }
 
+export const BACKUP = "taoclin-backup";
+
+/**
+ * Every encounter of this browser in one file, to keep elsewhere and restore from: each checked for identifiers as a
+ * single export is, and none left out silently (one that fails is named instead).
+ * @param {Encounter[]} list @param {number} now @returns {{ text: string, left: string[] }}
+ */
+export function backupJSON(list, now) {
+  /** @type {Encounter[]} */
+  const encounters = [];
+  /** @type {string[]} */
+  const left = [];
+  for (const rec of list) {
+    try { assertDeidentified(rec); encounters.push(rec); } catch { left.push(rec.id); }
+  }
+  return { text: JSON.stringify({ format: BACKUP, schema: 1, exported: new Date(now).toISOString(), count: encounters.length, encounters }, null, 1), left };
+}
+
+/**
+ * A backup read back: each encounter validated whole and checked for identifiers; one whose id this browser already holds
+ * is left as it is here (counted, not overwritten); the others restored under their own ids, the audit saying so.
+ * @param {string} text @param {Set<string>} held the ids this browser holds @param {number} now
+ * @returns {{ restored: Encounter[], kept: number, refused: number, problem: string }}
+ */
+export function readBackup(text, held, now) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { restored: [], kept: 0, refused: 0, problem: "json" }; }
+  if (!data || data.format !== BACKUP || !Array.isArray(data.encounters)) return { restored: [], kept: 0, refused: 0, problem: "format" };
+  /** @type {Encounter[]} */
+  const restored = [];
+  let kept = 0, refused = 0;
+  for (const rec of data.encounters.slice(0, 5000)) {
+    if (validate(rec).length) { refused++; continue; }
+    try { assertDeidentified(rec); } catch { refused++; continue; }
+    if (held.has(rec.id) || restored.some((r) => r.id === rec.id)) { kept++; continue; }
+    rec.audit.push({ at: now, what: "restored", detail: `backup ${String(data.exported || "").slice(0, 30)}` });
+    restored.push(rec);
+  }
+  return { restored, kept, refused, problem: "" };
+}
+
 /** A file name: the pseudonym, the visit and the day.  @param {Encounter} rec @param {string} ext */
 export const fileName = (rec, ext) => `taoclin-${rec.patient}-v${rec.visit}-${new Date(rec.updated).toISOString().slice(0, 10)}.${ext}`;
 

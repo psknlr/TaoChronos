@@ -48,34 +48,43 @@ export function news2(v, who) {
   return out;
 }
 
+/** @typedef {{ id: string, level: "emergency" | "urgent" | "soon", when: (f: import("./universal.js").Reads) => boolean }} AnyRule */
+
 /**
- * The universal screen over the facts as they are, the vital signs among them: a temperature of 38 °C or more is fever,
- * a consciousness other than alert is a reduced level of consciousness, whatever was answered before (a measurement
- * outranks an answer; it never makes a finding absent).
+ * The screen over the facts as they are, the vital signs among them: a temperature of 38 °C or more is fever, a
+ * consciousness other than alert is a reduced level of consciousness, whatever was answered before (a measurement
+ * outranks an answer; it never makes a finding absent).  The universal rules always; a specialty's own (specialty.js)
+ * beside them, its findings screened with the universal ones.  A rule met at emergency or urgent level comes first and
+ * stops the routine plan; one at "soon" (a referral within weeks, such as a suspected-cancer pathway) is said, and the
+ * decision must say who refers, without stopping the plan.
  * @param {States} recorded the findings' states (record.js statesOf) @param {Vitals | null} vitals @param {{ age: number | null }} who
+ * @param {{ flags: string[], rules: AnyRule[] }} [pack] the specialty's own findings and rules
  */
-export function triage(recorded, vitals, who) {
+export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
   const st = { ...recorded };
   if (typeof vitals?.temp === "number" && vitals.temp >= 38) st.fever = "present";
   if (vitals?.acvpu && vitals.acvpu !== "A") st.reduced_consciousness = "present";
   const none = new Set();
+  const ids = [...new Set([...FLAG_IDS, ...pack.flags])];
   /** @type {{ id: string, level: "emergency" | "urgent" }[]} */
   const met = [];
+  /** @type {{ id: string }[]} */
+  const soon = [];
   /** @type {{ id: string, waits: string[] }[]} */
   const pending = [];
-  for (const u of UNIVERSAL) {
+  for (const u of [...UNIVERSAL, ...pack.rules]) {
     const t = tri(u.when, st, none);
-    if (t === "yes") met.push({ id: u.id, level: u.level });
+    if (t === "yes") { if (u.level === "soon") soon.push({ id: u.id }); else met.push({ id: u.id, level: u.level }); }
     else if (t === "maybe" && reads(u.when, st, none).some((id) => st[id] === "present")) {
-      const waits = waitsFor(u.when, st, none, FLAG_IDS);
+      const waits = waitsFor(u.when, st, none, ids);
       pending.push({ id: u.id, waits: waits.length ? waits : reads(u.when, st, none).filter((id) => open(st, id)) });
     }
   }
   const score = news2(vitals, { age: who.age, pregnant: st.pregnancy === "present" });
   if (score.level === "high") met.push({ id: "u_news2_high", level: "emergency" });
   else if (score.level === "medium" || score.level === "low-medium") met.push({ id: "u_news2_urgent", level: "urgent" });
-  const unscreened = FLAG_IDS.filter((id) => open(st, id));
-  return { met, pending, unscreened, screened: unscreened.length === 0, news2: score, child: who.age !== null && who.age < 16, states: st };
+  const unscreened = ids.filter((id) => open(st, id));
+  return { met, soon, pending, unscreened, screened: unscreened.length === 0, news2: score, child: who.age !== null && who.age < 16, states: st };
 }
 
 /** The labels and actions of the two NEWS2 rules, beside the universal ones. */

@@ -12,7 +12,9 @@ import { T } from "../i18n.js";
 import { DERIVED, FINDINGS } from "../clinic/knowledge.js";
 import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, UNIVERSAL_REVIEW_BY, VITALS } from "../clinic/universal.js";
 import { NEWS2_RULES } from "../clinic/triage.js";
-import { addFollowUp, addNote, addTurn, freeze, frozen, log, removeNote, setFinding, setVital } from "../clinic/record.js";
+import { addFollowUp, addNote, addTurn, freeze, frozen, log, removeNote, setFinding, setScore, setVital } from "../clinic/record.js";
+import { SPECIALTY_REVIEW_BY, specialtyRule } from "../clinic/specialty.js";
+import { SCORES, scoreOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, signGeneral } from "../clinic/general.js";
 import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf } from "../clinic/consult.js";
 import { identifiers } from "../clinic/privacy.js";
@@ -29,6 +31,10 @@ const NEWS_LEVEL = () => ({ low: T("低风险"), "low-medium": T("单项 3 分�
 const ITEM_KIND = () => ({ investigation: T("检查"), nondrug: T("非药物处理"), medicine: T("药物"), formula: T("方剂"), referral: T("转诊"), followup: T("随访"),
   safety: T("安全提示") });
 const RULE = Object.fromEntries([...UNIVERSAL.map((u) => [u.id, u]), ...Object.entries(NEWS2_RULES).map(([id, x]) => [id, { id, ...x }])]);
+/** A rule met or pending, universal, NEWS2's or the specialty's.  @param {string} id @returns {any} */
+const ruleOf = (id) => RULE[id] || specialtyRule(id) || { zh: id, act: "", src: [] };
+/** A rule's basis: its sources, and the source's own words where the table keeps them.  @param {any} u */
+const basis = (u) => [h("p.muted.small", refsText(u.src)), u.quote ? h("details.small.cg-quote", h("summary", T("出处原文")), h("q", { lang: "en" }, u.quote)) : null];
 // the background that matters in any specialty: not what age, sex and BMI give (derived), not pregnancy (a red flag
 // here), not the knee's own (a prosthesis)
 const BACKGROUND = FINDINGS.filter((f) => f.section === "background" && !DERIVED.includes(f.id) && !["pregnancy", "prosthesis"].includes(f.id)).map((f) => f.id);
@@ -45,16 +51,25 @@ export function consultView(c, ctx, kit) {
     h("div.cg-msg.bot", h("div.cg-bubble", h("b", specialtyName(cs.specialty), " · ", cs.complaint || T("（未填写主诉）")),
       h("p.small.muted", T("通用问诊：没有该病的规则路径；危险信号与 NEWS2、用药核查对所有专科适用，诊断与方案由医师判断。")))),
     tri.child ? h("p.warn", icon("warn", "sm"), " ", T("儿童：这里的危险信号与 NEWS2 针对成人；请按儿科标准评估。")) : null,
-    g.expired ? h("p.warn", icon("warn", "sm"), " ", fill(T("危险信号表已过复核期（{0}）：须重新核对来源后再用。"), UNIVERSAL_REVIEW_BY)) : null,
+    g.expired ? h("p.warn", icon("warn", "sm"), " ", fill(T("危险信号表已过复核期（{0}）：须重新核对来源后再用。"), [UNIVERSAL_REVIEW_BY, SPECIALTY_REVIEW_BY].sort()[0])) : null,
     ...tri.met.map((m) => {
-      const u = RULE[m.id];
+      const u = ruleOf(m.id);
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(u.zh)), h("p", T(u.act)),
-        h("p.muted.small", refsText(u.src)), h("p.muted", T("常规建议已暂停。请在「决策」中记录交接。"))));
+        ...basis(u), h("p.muted", T("常规建议已暂停。请在「决策」中记录交接。"))));
+    }),
+    // a referral a source requires within weeks: said, and the decision must say who refers; the plan goes on
+    ...tri.soon.map((m) => {
+      const u = ruleOf(m.id);
+      return h("div.cg-msg.bot.refer", h("div.cg-bubble", icon("info"), " ", h("b", T(u.zh)), h("p", T(u.act)), ...basis(u),
+        h("p.muted.small", T("须转诊的项目：在交接中写明由谁、何时转诊"))));
     }),
     assistant(c, ctx, kit),
     bot(h("p.cg-q", T("患者的年龄与性别？")), basicsRow(c, ctx, kit)),
-    screen(c, ctx, kit, tri),
+    screen(c, ctx, kit, tri, g.pack),
     vitals(c, ctx, kit, tri),
+    g.pack.history.length ? bot(h("p.cg-q", fill(T("问诊提纲：{0}"), specialtyName(cs.specialty))), h("p.small.muted", T("提纲供逐项询问，不是决策规则。")),
+      h("ol.cg-prompts", ...g.pack.history.map((q) => h("li", T(q))))) : null,
+    scores(c, ctx, kit, g.pack),
     bot(h("p.cg-q", T("合并症与背景")), h("div.chips", ...BACKGROUND.map((id) => flagChip(c, ctx, kit, id)))),
     medicines(c, ctx, kit, g),
     notes(c, ctx, kit),
@@ -77,13 +92,15 @@ function flagChip(c, ctx, kit, id) {
 }
 
 /** The red flags, by system: clicked present (again: absent, again: unknown); the rest marked absent in one click.  */
-function screen(c, ctx, kit, tri) {
+function screen(c, ctx, kit, tri, pack) {
   const rec = c.rec;
   const left = tri.unscreened;
   return bot(h("p.cg-q", T("危险信号筛查（所有专科）")),
     h("p.small.muted", T("点一次为“有”，再点为“无”，再点为未知。逐项询问后，其余可一次记为“无”。")),
     ...FLAG_GROUPS.map(([group, zh]) => h("div.cg-sec", h("span.lb", T(zh)), h("div.chips", ...RED_FLAGS.filter((f) => f.group === group).map((f) => flagChip(c, ctx, kit, f.id))))),
-    ...tri.pending.map((p) => h("p.warn.small", icon("warn", "sm"), " ", fill(T("尚未排除：{0}"), T(RULE[p.id].zh)), " — ", T("请先回答："),
+    pack.flags.length ? h("div.cg-sec.own", h("span.lb", fill(T("本专科：{0}"), specialtyName(c.rec.consult.specialty))),
+      h("div.chips", ...pack.flags.map((f) => flagChip(c, ctx, kit, f.id)))) : null,
+    ...tri.pending.map((p) => h("p.warn.small", icon("warn", "sm"), " ", fill(T("尚未排除：{0}"), T(ruleOf(p.id).zh)), " — ", T("请先回答："),
       ...p.waits.map((id) => kit.answer(c, ctx, id)))),
     left.length
       ? h("div.row", h("button.btn.secondary", { type: "button", "data-k": "rf-none", on: { click: () => kit.change(c, ctx, () => {
@@ -112,6 +129,40 @@ function vitals(c, ctx, kit, tri) {
         h("b", fill(T("NEWS2：{0} 分"), n.complete ? n.score : `≥ ${n.score}`)), n.level ? ` · ${NEWS_LEVEL()[n.level]}` : "",
         n.complete ? null : h("small.muted", ` · ${fill(T("还缺 {0} 项"), n.missing.length)}`)),
     h("p.small.muted", refsText([["news2", ""]])));
+}
+
+// ------------------------------------------------------------------ scores
+
+/**
+ * The validated scores of the specialty, and any other added here: each item answered (ticked, a level chosen, 0–3),
+ * the total and what the source says it means, with the source.  A score decides nothing.
+ */
+function scores(c, ctx, kit, pack) {
+  const rec = c.rec;
+  const recorded = Object.keys(rec.consult.scores || {}).filter((id) => SCORES[id]);
+  const ui = (c.cscore ||= {})[rec.id] ||= { extra: [] };
+  const shown = [...new Set([...pack.scores, ...recorded, ...ui.extra])].filter((id) => SCORES[id]);
+  const others = Object.keys(SCORES).filter((id) => !shown.includes(id));
+  const set = (id, item, v) => kit.change(c, ctx, () => setScore(rec, id, item, v, nowMs()));
+  return bot(h("p.cg-q", T("评分工具")),
+    ...shown.map((id) => {
+      const sc = SCORES[id];
+      const values = rec.consult.scores?.[id]?.values || {};
+      const r = scoreOf(sc, values);
+      const items = sc.kind === "points"
+        ? sc.items.map((it) => h("label.check", h("input", { type: "checkbox", checked: values[it.id] === true, "data-k": `sc:${id}:${it.id}`,
+          on: { change: (e) => set(id, it.id, e.target.checked) } }), h("span", T(it.zh), h("small.muted", ` (${/** @type {any} */ (it).points > 0 ? "+" : ""}${/** @type {any} */ (it).points})`))))
+        : sc.items.map((it) => h("div.clinic-answer", h("span", T(it.zh)), kit.seg((sc.kind === "likert" ? sc.scale : /** @type {any} */ (it).levels).map(([p, zh]) => [String(p), `${T(zh)} (${p})`]),
+          typeof values[it.id] === "number" ? String(values[it.id]) : "", (v) => set(id, it.id, Number(v)), `sc:${id}:${it.id}`, T(it.zh))));
+      return h("details.cg-score", { open: Boolean(ui[id]), on: { toggle: (e) => { ui[id] = e.target.open; } } },
+        h("summary", h("b", T(sc.zh)), r.complete && Object.keys(values).length ? h("span.tag", `${r.total} · ${T(r.band)}`) : r.answered ? h("span.tag", fill(T("已答 {0}/{1}"), r.answered, sc.items.length)) : null),
+        ...items,
+        r.complete ? h("p", h("b", fill(T("总分：{0}"), r.total)), " · ", T(r.band)) : null,
+        r.ask.length ? h("p.warn.small", icon("warn", "sm"), " ", T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")) : null,
+        h("p.muted.small", refsText(sc.src)));
+    }),
+    others.length ? h("select", { "aria-label": T("其他评分…"), "data-k": "sc-add", on: { change: (e) => { if (e.target.value) { ui.extra.push(e.target.value); ui[e.target.value] = true; ctx.redraw(); } } } },
+      h("option", { value: "" }, T("其他评分…")), ...others.map((id) => h("option", { value: id }, T(SCORES[id].zh)))) : null);
 }
 
 // ------------------------------------------------------------------ medicines and facts

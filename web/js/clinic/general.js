@@ -10,6 +10,7 @@ import { decide, statesOf } from "./record.js";
 import { triage } from "./triage.js";
 import { PRODUCT } from "./knowledge.js";
 import { UNIVERSAL_REVIEW_BY } from "./universal.js";
+import { SPECIALTY_REVIEW_BY, packFor } from "./specialty.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 /** @typedef {import("./record.js").DecisionItem} DecisionItem */
@@ -20,12 +21,14 @@ import { UNIVERSAL_REVIEW_BY } from "./universal.js";
  * @param {Encounter} rec @param {number} now
  */
 export function generalSupport(rec, now) {
-  const tri = triage(statesOf(rec), rec.consult?.vitals || null, { age: rec.age });
+  const pack = packFor(rec.consult?.specialty || "");
+  const tri = triage(statesOf(rec), rec.consult?.vitals || null, { age: rec.age }, { flags: pack.flags.map((f) => f.id), rules: pack.rules });
   const st = tri.states; // with what the vital signs say
   const meds = reviewMeds(rec.meds, st);
   const unchecked = rec.meds.filter((m) => m.status !== "stopped" && !PRODUCT[m.product] && !m.product.startsWith("food:"));
-  const expired = new Date(now).toISOString().slice(0, 10) > UNIVERSAL_REVIEW_BY;
-  return { st, tri, meds, unchecked, expired };
+  const today = new Date(now).toISOString().slice(0, 10);
+  const expired = today > UNIVERSAL_REVIEW_BY || today > SPECIALTY_REVIEW_BY;
+  return { st, tri, meds, unchecked, expired, pack };
 }
 
 /**
@@ -40,6 +43,7 @@ export function generalProblems(rec, d, now) {
   if (!tri.screened) out.push({ zh: "危险信号尚未筛查完：{0}", args: tri.unscreened.map((id) => `f:${id}`) });
   if (tri.pending.length) out.push({ zh: "尚未排除：{0}", args: tri.pending.flatMap((p) => p.waits).map((id) => `f:${id}`) });
   if (tri.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
+  if (tri.soon.length && !handoff) out.push({ zh: "须转诊的项目：在交接中写明由谁、何时转诊", args: [] });
   const proposed = new Map(rec.meds.filter((m) => m.status === "proposed").map((m) => [m.id, m]));
   const named = (/** @type {string[]} */ ids) => ids.map((id) => /** @type {any} */ (proposed.get(id))).map((m) => (PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`));
   const blocked = [...new Set(meds.problems.filter((p) => p.sev === "block").flatMap((p) => p.meds.filter((id) => proposed.has(id))))];

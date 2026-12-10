@@ -11,6 +11,7 @@ import { FOODS } from "../diet/medicinal-data.js";
 import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES } from "./knowledge.js";
 import { RED_FLAGS, UNIVERSAL_SOURCES } from "./universal.js";
 import { SPECIALTIES } from "./specialties.js";
+import { SPECIALTY_SOURCES, specialtyFlag } from "./specialty.js";
 
 const FLAG = Object.fromEntries(RED_FLAGS.filter((f) => f.zh).map((f) => [f.id, f.zh]));
 
@@ -39,7 +40,7 @@ export function joined(items, type = "conjunction") {
 export const num = (n, digits = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
 /** @param {string} id */
-export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : FLAG[id] ? T(FLAG[id]) : id);
+export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : FLAG[id] ? T(FLAG[id]) : specialtyFlag(id) ? T(specialtyFlag(id)) : id);
 /** A specialty by its id.  @param {string} id */
 export const specialtyName = (id) => { const x = SPECIALTIES.find((y) => y.id === id); return x ? T(x.zh) : id; };
 /** An action of the pathway, or one it does not offer.  @param {string} id */
@@ -75,7 +76,7 @@ export const approachName = (id) => (APPROACHES[id] ? T(APPROACHES[id]) : "");
 
 /** A source and the place in it, as a clinician would look it up.  @param {Ref} r */
 export function refText([id, where]) {
-  const s = /** @type {{ cite: string, en?: string } | undefined} */ (SOURCES[id] || UNIVERSAL_SOURCES[id]);
+  const s = /** @type {{ cite: string, en?: string } | undefined} */ (SOURCES[id] || UNIVERSAL_SOURCES[id] || SPECIALTY_SOURCES[id]);
   if (!s) return id;
   const name = HAN || !s.en ? s.cite : s.en;
   return where ? `${name} ${where}` : name;
@@ -83,7 +84,7 @@ export function refText([id, where]) {
 /** Several sources.  @param {Ref[]} refs */
 export const refsText = (refs) => refs.map(refText).join("; ");
 /** A source's link, if it has one.  @param {Ref} r */
-export const refUrl = ([id]) => SOURCES[id]?.url || UNIVERSAL_SOURCES[id]?.url || "";
+export const refUrl = ([id]) => SOURCES[id]?.url || UNIVERSAL_SOURCES[id]?.url || SPECIALTY_SOURCES[id]?.url || "";
 
 /** An argument of a message.  @param {string} arg */
 export function argText(arg) {

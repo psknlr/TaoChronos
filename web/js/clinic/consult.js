@@ -14,6 +14,8 @@ import { DERIVED, FINDING, FINDINGS, PRODUCT, PRODUCTS } from "./knowledge.js";
 import { FLAG_IDS, RED_FLAGS, UNIVERSAL } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
+import { packFor, specialtyRule } from "./specialty.js";
+import { SCORES, scoreOf } from "./scores.js";
 import { doses, jsonIn, namesOf } from "./agent.js";
 import { LANGUAGE } from "../i18n.js";
 
@@ -30,6 +32,10 @@ export const ITEM_KINDS = ["investigation", "nondrug", "medicine", "formula", "r
 export const SEARCH_ROUNDS = 2;
 
 const FLAG_NAME = Object.fromEntries(RED_FLAGS.map((f) => [f.id, f.zh || FINDING[f.id]?.zh || f.id]));
+/** A red flag's words, universal or a specialty's.  @param {string} id @param {{ id: string, zh: string }[]} own */
+const flagName = (id, own) => FLAG_NAME[id] || own.find((f) => f.id === id)?.zh || id;
+/** A rule's name and action, universal, NEWS2's or a specialty's.  @param {string} id */
+const ruleOf = (id) => RULE_NAME[id] || (specialtyRule(id) ? { zh: specialtyRule(id)?.zh || id, act: specialtyRule(id)?.act || "" } : { zh: id, act: "" });
 const RULE_NAME = Object.fromEntries([...UNIVERSAL.map((u) => [u.id, { zh: u.zh, act: u.act }]),
   ...Object.entries(NEWS2_RULES).map(([id, x]) => [id, { zh: x.zh, act: x.act }])]);
 const BACKGROUND = FINDINGS.filter((f) => f.section === "background" && !DERIVED.includes(f.id)).map((f) => f.id);
@@ -42,7 +48,9 @@ const BACKGROUND = FINDINGS.filter((f) => f.section === "background" && !DERIVED
 export function consultContext(rec, st, tri, o) {
   const c = rec.consult;
   if (!c) throw new Error("not a consultation");
-  const flag = (/** @type {string} */ id) => ({ id, name: FLAG_NAME[id] });
+  const pack = packFor(c.specialty);
+  const flag = (/** @type {string} */ id) => ({ id, name: flagName(id, pack.flags) });
+  const own = pack.flags.map((f) => f.id);
   const recent = c.turns.slice(-16).map((t) => (t.role === "agent"
     ? { by: "assistant", kind: t.kind, said: t.text, asked: t.asks.map((a) => a.text) }
     : { by: "physician", said: t.text }));
@@ -52,12 +60,19 @@ export function consultContext(rec, st, tri, o) {
     complaint: c.complaint,
     patient: { age: rec.age, sex: rec.sex },
     redFlags: {
-      present: FLAG_IDS.filter((id) => st[id] === "present").map(flag),
-      absent: FLAG_IDS.filter((id) => st[id] === "absent").map(flag),
+      present: [...FLAG_IDS, ...own].filter((id) => st[id] === "present").map(flag),
+      absent: [...FLAG_IDS, ...own].filter((id) => st[id] === "absent").map(flag),
       unscreened: tri.unscreened.map(flag),
-      urgent: tri.met.map((m) => ({ id: m.id, level: m.level, name: RULE_NAME[m.id]?.zh || m.id, act: RULE_NAME[m.id]?.act || "" })),
-      notYetRuledOut: tri.pending.map((p) => ({ id: p.id, name: RULE_NAME[p.id]?.zh || p.id, ask: p.waits.map(flag) })),
+      urgent: tri.met.map((m) => ({ id: m.id, level: m.level, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
+      referral: tri.soon.map((m) => ({ id: m.id, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
+      notYetRuledOut: tri.pending.map((p) => ({ id: p.id, name: ruleOf(p.id).zh, ask: p.waits.map(flag) })),
     },
+    // the specialty's own history to take, as prompts, and the scores answered
+    specialtyHistory: pack.history,
+    scores: Object.entries(c.scores || {}).filter(([id]) => SCORES[id]).map(([id, e]) => {
+      const r = scoreOf(SCORES[id], e.values);
+      return { name: SCORES[id].zh, total: r.total, complete: r.complete, reading: r.band };
+    }),
     vitals: c.vitals ? { rr: c.vitals.rr, spo2: c.vitals.spo2, oxygen: c.vitals.o2, sbp: c.vitals.sbp, hr: c.vitals.hr, consciousness: c.vitals.acvpu, temp: c.vitals.temp } : null,
     news2: tri.news2.applicable ? { score: tri.news2.score, level: tri.news2.level, complete: tri.news2.complete } : { notApplicable: tri.news2.why },
     background: BACKGROUND.filter((id) => st[id] === "present" || st[id] === "absent").map((id) => ({ name: FINDING[id]?.zh || id, state: st[id] })),
@@ -77,7 +92,8 @@ export function consultMessages(ctx) {
   const system = [
     "You assist a physician during a consultation, in any specialty, on a de-identified case given as JSON. You do not decide, diagnose for the physician or prescribe: you suggest what to ask next, read facts in the physician's words, compare the diagnoses worth considering with what speaks for and against each, and draft a plan the physician will review, change and sign.",
     "Urgent first: if redFlags.urgent is not empty, do not plan routine care — say in one or two sentences what it requires. While red flags that matter for this complaint are in redFlags.unscreened or redFlags.notYetRuledOut, ask about them first, giving their id in \"flag\".",
-    "Ask at most three questions at a time, the most useful first, never one already answered in facts, redFlags, background or conversation. A fact is only what the physician's last message states, present or absent: never infer one.",
+    "Ask at most three questions at a time, the most useful first, never one already answered in facts, redFlags, background or conversation; take the history specialtyHistory lists for this specialty. A fact is only what the physician's last message states, present or absent: never infer one.",
+    "redFlags.referral lists referrals a source requires (such as a suspected-cancer pathway): name them in a plan. scores are validated scores the physician answered: use their readings, do not recompute them.",
     "Never give a dose, an amount, a frequency or a duration of a medicine, and never convert an amount of a classical text into a modern unit. Name a medicine by its generic name, a Chinese medicine by its formula's name.",
     "Historical cases and classical formulas are history, not modern evidence: say so. Cite only ids from evidence. When passages of the classical corpus would help (similar historical cases, a formula's source) and search is true, ask for a search (terms in classical Chinese) instead of answering.",
     `Say what is uncertain. Write in ${LANGUAGE?.english || "English"}; keep each text short.`,

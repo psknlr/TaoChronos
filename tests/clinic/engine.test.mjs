@@ -15,8 +15,8 @@ import * as K from "../../web/js/clinic/knowledge.js";
 import { benefit, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
 import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
-import { addFollowUp, addNote, addTurn, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setVital, snapshot, stage, statesOf,
-  validate } from "../../web/js/clinic/record.js";
+import { addFollowUp, addNote, addTurn, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setScore, setVital, snapshot,
+  stage, statesOf, validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
 import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
@@ -30,6 +30,9 @@ import { PACKS, SPECIALTIES, isGeneral, packOf, suggestPack } from "../../web/js
 import { agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productOf } from "../../web/js/clinic/consult.js";
 import { generalProblems, generalSupport, signGeneral } from "../../web/js/clinic/general.js";
 import { generalDemo } from "../../web/js/clinic/demo.js";
+import { SCORES, scoreOf, valuesOk } from "../../web/js/clinic/scores.js";
+import * as SP from "../../web/js/clinic/specialty.js";
+import { backupJSON, readBackup } from "../../web/js/clinic/exports.js";
 import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
@@ -851,6 +854,16 @@ test("every string the page shows of the tables is in the English dictionary, so
   for (const x of Object.values(NEWS2_RULES)) shown.push(x.zh, x.act);
   for (const x of Object.values(U.VITALS)) shown.push(x.zh);
   for (const x of [...SPECIALTIES, ...PACKS]) shown.push(x.zh);
+  // each specialty's own findings, rules and prompts, and the scores' words
+  for (const pk of Object.values(SP.SPECIALTY_PACKS)) {
+    for (const f of pk.flags) shown.push(f.zh);
+    for (const r of pk.rules) shown.push(r.zh, r.act);
+    shown.push(...pk.history);
+  }
+  for (const sc of Object.values(SCORES)) {
+    shown.push(sc.zh, ...sc.items.map((i) => i.zh), ...sc.bands.map(([, b]) => b), ...(sc.scale || []).map(([, x]) => x));
+    for (const it of sc.items) if ("levels" in it) shown.push(...it.levels.map(([, x]) => x));
+  }
   // the messages the medication review and the controller build, and the demo's notes (written in the page's language)
   for (const file of ["web/js/clinic/medication.js", "web/js/clinic/engine.js", "web/js/clinic/general.js"]) {
     for (const m of fs.readFileSync(new URL(file, ROOT), "utf8").matchAll(/zh: "([^"]+)"/g)) shown.push(m[1]);
@@ -1076,5 +1089,102 @@ test("a consultation's decision: the screen complete, nothing not ruled out, a h
   const s1 = support(knee, { now: T0 + 3 * MIN, records: [] });
   const s2 = support(knee, { now: T0 + 3 * MIN, records: [rec] });
   assert.deepEqual(shownItems(s1), shownItems(s2));
+});
+
+// ------------------------------------------------------------------ each specialty's own content, the scores, the backup
+
+test("every specialty has its pack; every pack's scores exist; every rule names a source the tables hold, with its words", () => {
+  assert.deepEqual(SPECIALTIES.filter((x) => !SP.SPECIALTY_PACKS[x.id]).map((x) => x.id), []);
+  assert.deepEqual(SP.unknownScores(), []);
+  const ids = new Set();
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    for (const f of pk.flags) {
+      assert.ok(!U.FLAG_IDS.includes(f.id) && !K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} redefines a finding`);
+      assert.ok(!ids.has(f.id), `${name}: ${f.id} twice`);
+      ids.add(f.id);
+    }
+    for (const r of pk.rules) {
+      assert.ok(["emergency", "urgent", "soon"].includes(r.level), r.id);
+      assert.ok(r.src.length && r.src.every(([id]) => SP.SPECIALTY_SOURCES[id] || U.UNIVERSAL_SOURCES[id]), `${r.id}: a source the tables do not hold`);
+      assert.ok(r.quote.length > 20, `${r.id}: the source's own words`);
+      // the rule reads only findings the record may hold
+      const read = new Set();
+      r.when({ is: (id) => { read.add(id); return false; }, no: (id) => { read.add(id); return false; } });
+      r.when({ is: (id) => { read.add(id); return true; }, no: (id) => { read.add(id); return true; } });
+      for (const id of read) assert.ok(ids.has(id) || pk.flags.some((f) => f.id === id) || U.FLAG_IDS.includes(id) || K.FINDINGS.some((x) => x.id === id), `${r.id} reads ${id}`);
+    }
+  }
+  for (const sc of Object.values(SCORES)) for (const [id] of sc.src) assert.ok(SP.SPECIALTY_SOURCES[id], `${sc.id}: ${id}`);
+});
+
+test("the scores as their sources define them: points summed, levels and 0–3 items complete only when all answered, the band reached; nothing else accepted", () => {
+  const total = (id, values) => scoreOf(SCORES[id], values);
+  assert.deepEqual([total("crb65", {}).total, total("crb65", {}).band], [0, "低风险（30天死亡率 < 1%）"]);
+  assert.equal(total("crb65", { confusion: true, age65: true }).band, "中风险（1%–10%）");
+  assert.equal(total("crb65", { confusion: true, rr30: true, bp: true }).band, "高风险（> 10%）");
+  assert.deepEqual([total("wells_pe", { hr100: true, immobile: true, haemoptysis: true }).total, total("wells_pe", { hr100: true, immobile: true, haemoptysis: true }).band], [4, "肺栓塞可能性小（≤ 4 分）"]);
+  assert.equal(total("wells_pe", { dvt_signs: true, hr100: true }).band, "肺栓塞可能（> 4 分）");
+  assert.deepEqual([total("wells_dvt", { leg: true, alt: true }).total, total("wells_dvt", { leg: true, alt: true }).band], [-1, "深静脉血栓可能性小（≤ 1 分）"]);
+  assert.equal(total("wells_dvt", { leg: true, pitting: true }).band, "深静脉血栓可能（≥ 2 分）");
+  assert.equal(total("chads_vasc", { htn: true, age75: true, female: true }).total, 4);
+  assert.equal(total("orbit", { hb: true, age74: true }).band, "中出血风险（3 分）");
+  assert.equal(total("gcs", { eye: 4, verbal: 5 }).complete, false);
+  assert.deepEqual([total("gcs", { eye: 2, verbal: 2, motor: 4 }).total, total("gcs", { eye: 2, verbal: 2, motor: 4 }).complete], [8, true]);
+  const phq = Object.fromEntries(SCORES.phq9.items.map((i) => [i.id, 1]));
+  assert.deepEqual([total("phq9", phq).total, total("phq9", phq).band], [9, "5–9 分：轻度"]);
+  assert.deepEqual(total("phq9", phq).ask, ["suicidal_intent", "self_harm"]); // its ninth item not "not at all": the self-harm questions now
+  assert.deepEqual(total("phq9", { ...phq, q9: 0 }).ask, []);
+  assert.equal(total("gad7", Object.fromEntries(SCORES.gad7.items.map((i) => [i.id, 2]))).band, "10–14 分：中度");
+  for (const [id, bad] of [["crb65", { confusion: 1 }], ["crb65", { nosuch: true }], ["gcs", { eye: 5 }], ["phq9", { q1: 4 }], ["nosuch", {}]]) assert.equal(valuesOk(id, bad), false, `${id} ${JSON.stringify(bad)}`);
+  // recorded with the encounter, refused when out of bounds, validated whole
+  const rec = consultOf();
+  assert.ok(setScore(rec, "crb65", "confusion", true, T0));
+  assert.equal(setScore(rec, "gcs", "eye", 7, T0), false);
+  assert.equal(setScore(rec, "nosuch", "x", true, T0), false);
+  assert.deepEqual(validate(rec), []);
+  const bad = structuredClone(rec);
+  bad.consult.scores.crb65.values.confusion = "yes";
+  assert.ok(validate(bad).includes("consult scores"));
+});
+
+test("a specialty's own rules in the screen: its findings screened with the universal ones; one met at 'soon' asks who refers without stopping the plan", () => {
+  const pack = { flags: ["zz_lump"], rules: [{ id: "zz_refer", level: /** @type {const} */ ("soon"), when: (f) => f.is("zz_lump") }, { id: "zz_now", level: /** @type {const} */ ("emergency"), when: (f) => f.is("zz_lump") && f.is("fever") }] };
+  const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  let t = triage(st, null, { age: 50 }, pack);
+  assert.deepEqual([t.screened, t.unscreened], [false, ["zz_lump"]]);
+  t = triage({ ...st, zz_lump: "present" }, null, { age: 50 }, pack);
+  assert.deepEqual([t.soon, t.met, t.screened], [[{ id: "zz_refer" }], [], true]);
+  t = triage({ ...st, zz_lump: "present", fever: "present" }, null, { age: 50 }, pack);
+  assert.deepEqual(t.met.map((m) => m.id), ["zz_now"]);
+});
+
+test("the backup: every encounter in one file, restored under its own id; one this browser holds left as it is; a damaged or identifying one refused", () => {
+  const a = consultOf(), b = walkthrough();
+  b.id = "cl_bk000002";
+  const { text, left } = backupJSON([a, b], T0);
+  assert.deepEqual(left, []);
+  let r = readBackup(text, new Set([a.id]), T0 + MIN);
+  assert.deepEqual([r.restored.map((x) => x.id), r.kept, r.refused, r.problem], [[b.id], 1, 0, ""]);
+  assert.ok(r.restored[0].audit.at(-1).what === "restored");
+  const data = JSON.parse(text);
+  data.encounters[1].consult = { specialty: "nosuch" };
+  data.encounters.push({ ...structuredClone(a), id: "cl_bk000003", patient: "P1", goalNote: "电话 13812345678" });
+  r = readBackup(JSON.stringify(data), new Set(), T0 + MIN);
+  assert.deepEqual([r.restored.map((x) => x.id), r.refused], [[a.id], 2]);
+  assert.equal(readBackup("{}", new Set(), T0).problem, "format");
+  // an identifier in one: that one left out of the file, and said so
+  const leak = structuredClone(a);
+  leak.id = "cl_bk000004";
+  leak.goalNote = "电话 13812345678";
+  assert.deepEqual(backupJSON([a, leak], T0).left, ["cl_bk000004"]);
+});
+
+test("a consultation's decision records the versions of the tables it was made under", () => {
+  const rec = consultOf();
+  freeze(rec, T0 + MIN);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "紧张型头痛" }, T0 + 2 * MIN);
+  assert.equal(rec.decision.tables, `${U.UNIVERSAL_VERSION} · ${SP.SPECIALTY_VERSION}`);
+  assert.deepEqual(validate(rec), []);
 });
 

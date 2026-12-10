@@ -12,8 +12,10 @@
 // items in words.  An encounter made before has none, and follows the knee pack.
 
 import { DERIVED, FINDINGS, VERSION } from "./knowledge.js";
-import { FLAG_IDS, NEW_FLAG_IDS } from "./universal.js";
+import { FLAG_IDS, NEW_FLAG_IDS, UNIVERSAL_VERSION } from "./universal.js";
 import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
+import { SPECIALTY_FLAG_IDS, SPECIALTY_VERSION } from "./specialty.js";
+import { SCORES, valuesOk } from "./scores.js";
 
 /** @typedef {import("./knowledge.js").State} State */
 /** @typedef {{ state: State, at: string, known: number, note: string }} Fact  `at`: when it occurred (a date or a span, as known); `known`: when it reached the clinician */
@@ -38,9 +40,10 @@ import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
  *   diff: Diff[], tcm: Tcm | null, items: PlanItem[], cites: string[], model: string }} Turn
  */
 /** @typedef {{ id: string, book: string, title: string, text: string }} Passage  a passage of the corpus the assistant was given */
+/** @typedef {{ values: Record<string, number | boolean>, known: number }} ScoreEntry  a score's items as answered (scores.js) */
 /**
  * @typedef {{ specialty: string, complaint: string, pack: string, vitals: Vitals | null, notes: Note[], turns: Turn[], evidence: Passage[],
- *   lastNote?: number }} Consult  `lastNote`: the last note number given
+ *   lastNote?: number, scores?: Record<string, ScoreEntry> }} Consult  `lastNote`: the last note number given
  */
 /** @typedef {{ id: string, kind: string, text: string, by: "clinician" | "assistant" }} DecisionItem */
 /**
@@ -51,7 +54,8 @@ import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
 /** @typedef {{ verdict: "accept" | "reject", reason: string }} Verdict */
 /**
  * @typedef {{ at: number, final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff: string,
- *   note: string, added: string[], removed: string[], diagnosis?: string, items?: DecisionItem[] }} Decision
+ *   note: string, added: string[], removed: string[], diagnosis?: string, items?: DecisionItem[], tables?: string }} Decision
+ *   `tables`: the versions of the tables a consultation's decision was made under
  */
 /** @typedef {{ at: number, on: string, outcome: "better" | "same" | "worse" | "adverse", walk: number | null, pain: number | null, used: string[], done: string[], note: string }} FollowUp */
 /** @typedef {{ at: number, items: string[], version: string }} Shown */
@@ -67,7 +71,7 @@ import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
 
 export const SCHEMA = 1;
 const STATES = new Set(["present", "absent", "unknown", "conflicting"]);
-const KNOWN_IDS = new Set([...FINDINGS.map((f) => f.id), ...NEW_FLAG_IDS]);
+const KNOWN_IDS = new Set([...FINDINGS.map((f) => f.id), ...NEW_FLAG_IDS, ...SPECIALTY_FLAG_IDS]);
 /** How much a consultation keeps: what the clinician and the assistant said, and the passages it was given. */
 export const CONSULT_LIMITS = { notes: 300, turns: 300, evidence: 40, items: 40, text: 2000 };
 
@@ -173,6 +177,23 @@ export function setVital(rec, key, value, now) {
 }
 /** @type {Record<string, [number, number]>} */
 const VITAL_RANGES = { rr: [1, 80], spo2: [50, 100], sbp: [40, 300], hr: [20, 250], temp: [30, 45] };
+
+/**
+ * An item of a score answered, changed, or cleared (null): within what the score allows (scores.js), or refused.
+ * @param {Encounter} rec @param {string} id the score @param {string} item @param {number | boolean | null} value @param {number} now
+ */
+export function setScore(rec, id, item, value, now) {
+  if (!rec.consult || !SCORES[id]) return false;
+  const all = rec.consult.scores ||= {};
+  const entry = all[id] || { values: {}, known: now };
+  const values = { ...entry.values };
+  if (value === null) delete values[item]; else values[item] = value;
+  if (!valuesOk(id, values)) return false;
+  if (entry.values[item] === values[item]) return false;
+  all[id] = { values, known: now };
+  log(rec, now, frozen(rec) ? "score after freeze" : "score", `${id}.${item}: ${entry.values[item] ?? "?"} → ${value ?? "?"}`);
+  return true;
+}
 
 /**
  * A fact in words, present or absent: added (or, the same words already there, its state changed); who first stated it.
@@ -302,6 +323,7 @@ export function decide(rec, d, now) {
   if (rec.consult) {
     rec.decision.diagnosis = String(d.diagnosis || "").trim().slice(0, 300);
     rec.decision.items = structuredClone((d.items || []).slice(0, CONSULT_LIMITS.items));
+    rec.decision.tables = `${UNIVERSAL_VERSION} · ${SPECIALTY_VERSION}`;
   }
   log(rec, now, "decision", rec.consult && !rec.consult.pack
     ? `${rec.decision.items?.length || 0} items (${rec.decision.items?.filter((i) => i.by === "assistant").length || 0} from the assistant) · ${d.role}`
@@ -336,8 +358,8 @@ export function nextVisit(prev, id, now) {
   // a consultation's specialty, complaint, pack and facts in words go on; its vital signs, conversation and red flags do
   // not (they are asked again at every visit)
   if (prev.consult) {
-    rec.consult = { ...structuredClone(prev.consult), vitals: null, turns: [], evidence: [] };
-    for (const id of FLAG_IDS) delete rec.findings[id];
+    rec.consult = { ...structuredClone(prev.consult), vitals: null, turns: [], evidence: [], scores: {} };
+    for (const id of [...FLAG_IDS, ...SPECIALTY_FLAG_IDS]) delete rec.findings[id];
   }
   log(rec, now, "next visit", `${prev.id} → visit ${rec.visit}`);
   return rec;
@@ -422,7 +444,8 @@ export function validate(rec) {
   if (rec.consult !== undefined) consultProblems(rec.consult, p);
   if (d && obj(d) && (d.diagnosis !== undefined || d.items !== undefined)) {
     const item = (/** @type {any} */ x) => obj(x) && str(x.id, 24) && str(x.kind, 24) && str(x.text, 200) && (x.by === "clinician" || x.by === "assistant");
-    if (!str(d.diagnosis ?? "", 300) || !Array.isArray(d.items ?? []) || (d.items ?? []).length > CONSULT_LIMITS.items || !(d.items ?? []).every(item)) p.push("decision items");
+    if (!str(d.diagnosis ?? "", 300) || !Array.isArray(d.items ?? []) || (d.items ?? []).length > CONSULT_LIMITS.items || !(d.items ?? []).every(item)
+      || !str(d.tables ?? "", 200)) p.push("decision items");
   }
   if (plan?.snapshot && (plan.snapshot.notes !== undefined || plan.snapshot.vitals !== undefined)) {
     if (!Array.isArray(plan.snapshot.notes ?? []) || !(plan.snapshot.notes ?? []).every(noteOk) || !vitalsOk(plan.snapshot.vitals ?? null)) p.push("snapshot consult");
@@ -467,6 +490,8 @@ function consultProblems(c, p) {
   if (!Array.isArray(c.notes) || c.notes.length > CONSULT_LIMITS.notes || !c.notes.every(noteOk)
     || new Set(c.notes.map((/** @type {any} */ n) => n.id)).size !== c.notes.length) p.push("consult notes");
   if (c.lastNote !== undefined && !(Number.isInteger(c.lastNote) && c.lastNote >= 0 && c.lastNote <= 100000)) p.push("consult lastNote");
+  if (c.scores !== undefined && (!ok.obj(c.scores) || !Object.entries(c.scores).every(([id, e]) => ok.obj(e) && ok.num(/** @type {any} */ (e).known)
+    && valuesOk(id, /** @type {any} */ (e).values)))) p.push("consult scores");
   if (!Array.isArray(c.turns) || c.turns.length > CONSULT_LIMITS.turns || !c.turns.every(turnOk)) p.push("consult turns");
   const passage = (/** @type {any} */ x) => ok.obj(x) && ok.str(x.id, 80) && ok.str(x.book, 80) && ok.str(x.title, 120) && ok.str(x.text, 400);
   if (!Array.isArray(c.evidence) || c.evidence.length > CONSULT_LIMITS.evidence || !c.evidence.every(passage)) p.push("consult evidence");
