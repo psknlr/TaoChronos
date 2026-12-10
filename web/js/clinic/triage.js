@@ -48,7 +48,7 @@ export function news2(v, who) {
   return out;
 }
 
-/** @typedef {{ id: string, level: "emergency" | "urgent" | "soon", when: (f: import("./universal.js").Reads) => boolean }} AnyRule */
+/** @typedef {{ id: string, level: "emergency" | "urgent" | "soon" | "block" | "caution", when: (f: import("./universal.js").Reads) => boolean }} AnyRule */
 
 /**
  * The screen over the facts as they are, the vital signs among them: a temperature of 38 °C or more is fever, a
@@ -69,12 +69,17 @@ export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
   /** @type {{ id: string, level: "emergency" | "urgent" }[]} */
   const met = [];
   /** @type {{ id: string }[]} */
-  const soon = [];
+  const soon = [], blocks = [], cautions = [];
   /** @type {{ id: string, waits: string[] }[]} */
   const pending = [];
   for (const u of [...UNIVERSAL, ...pack.rules]) {
     const t = tri(u.when, st, none);
-    if (t === "yes") { if (u.level === "soon") soon.push({ id: u.id }); else met.push({ id: u.id, level: u.level }); }
+    if (t === "yes") {
+      if (u.level === "soon") soon.push({ id: u.id });
+      else if (u.level === "block") blocks.push({ id: u.id });
+      else if (u.level === "caution") cautions.push({ id: u.id });
+      else met.push({ id: u.id, level: u.level });
+    }
     else if (t === "maybe" && reads(u.when, st, none).some((id) => st[id] === "present")) {
       const waits = waitsFor(u.when, st, none, ids);
       pending.push({ id: u.id, waits: waits.length ? waits : reads(u.when, st, none).filter((id) => open(st, id)) });
@@ -83,8 +88,8 @@ export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
   const score = news2(vitals, { age: who.age, pregnant: st.pregnancy === "present" });
   if (score.level === "high") met.push({ id: "u_news2_high", level: "emergency" });
   else if (score.level === "medium" || score.level === "low-medium") met.push({ id: "u_news2_urgent", level: "urgent" });
-  const unscreened = ids.filter((id) => open(st, id));
-  return { met, soon, pending, unscreened, screened: unscreened.length === 0, news2: score, child: who.age !== null && who.age < 16, states: st };
+  const unscreened = FLAG_IDS.filter((id) => open(st, id));
+  return { met, soon, blocks, cautions, pending, unscreened, screened: unscreened.length === 0, news2: score, child: who.age !== null && who.age < 16, states: st };
 }
 
 /** The labels and actions of the two NEWS2 rules, beside the universal ones. */

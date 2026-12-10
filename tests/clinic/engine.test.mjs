@@ -1099,19 +1099,22 @@ test("every specialty has its pack; every pack's scores exist; every rule names 
   const ids = new Set();
   for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
     for (const f of pk.flags) {
-      assert.ok(!U.FLAG_IDS.includes(f.id) && !K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} redefines a finding`);
+      // its own (worded here), or one of the knee pack's tables, shown by its words there — never a universal one again
+      assert.ok(!U.FLAG_IDS.includes(f.id), `${name}: ${f.id} is universal`);
+      if (!f.zh) { assert.ok(K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} has no words`); continue; }
+      assert.ok(!K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} redefines a finding`);
       assert.ok(!ids.has(f.id), `${name}: ${f.id} twice`);
       ids.add(f.id);
     }
     for (const r of pk.rules) {
-      assert.ok(["emergency", "urgent", "soon"].includes(r.level), r.id);
+      assert.ok(["emergency", "urgent", "soon", "block", "caution"].includes(r.level), r.id);
       assert.ok(r.src.length && r.src.every(([id]) => SP.SPECIALTY_SOURCES[id] || U.UNIVERSAL_SOURCES[id]), `${r.id}: a source the tables do not hold`);
       assert.ok(r.quote.length > 20, `${r.id}: the source's own words`);
       // the rule reads only findings the record may hold
       const read = new Set();
       r.when({ is: (id) => { read.add(id); return false; }, no: (id) => { read.add(id); return false; } });
       r.when({ is: (id) => { read.add(id); return true; }, no: (id) => { read.add(id); return true; } });
-      for (const id of read) assert.ok(ids.has(id) || pk.flags.some((f) => f.id === id) || U.FLAG_IDS.includes(id) || K.FINDINGS.some((x) => x.id === id), `${r.id} reads ${id}`);
+      for (const id of read) assert.ok(ids.has(id) || pk.flags.some((f) => f.id === id) || U.FLAG_IDS.includes(id) || K.FINDINGS.some((x) => x.id === id) || /^age_\d+$/.test(id), `${r.id} reads ${id}`);
     }
   }
   for (const sc of Object.values(SCORES)) for (const [id] of sc.src) assert.ok(SP.SPECIALTY_SOURCES[id], `${sc.id}: ${id}`);
@@ -1147,11 +1150,11 @@ test("the scores as their sources define them: points summed, levels and 0–3 i
   assert.ok(validate(bad).includes("consult scores"));
 });
 
-test("a specialty's own rules in the screen: its findings screened with the universal ones; one met at 'soon' asks who refers without stopping the plan", () => {
+test("a specialty's own rules in the screen: its findings asked as its rules need them (only the universal ones must all be answered); one met at 'soon' asks who refers without stopping the plan", () => {
   const pack = { flags: ["zz_lump"], rules: [{ id: "zz_refer", level: /** @type {const} */ ("soon"), when: (f) => f.is("zz_lump") }, { id: "zz_now", level: /** @type {const} */ ("emergency"), when: (f) => f.is("zz_lump") && f.is("fever") }] };
   const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
   let t = triage(st, null, { age: 50 }, pack);
-  assert.deepEqual([t.screened, t.unscreened], [false, ["zz_lump"]]);
+  assert.deepEqual([t.screened, t.unscreened, t.soon, t.met], [true, [], [], []]);
   t = triage({ ...st, zz_lump: "present" }, null, { age: 50 }, pack);
   assert.deepEqual([t.soon, t.met, t.screened], [[{ id: "zz_refer" }], [], true]);
   t = triage({ ...st, zz_lump: "present", fever: "present" }, null, { age: 50 }, pack);
@@ -1188,3 +1191,27 @@ test("a consultation's decision records the versions of the tables it was made u
   assert.deepEqual(validate(rec), []);
 });
 
+
+test("every specialty's every rule: met at its level when all it reads is present, never when all is absent, asking what it waits on when part is", () => {
+  const universalAbsent = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const own = { flags: pk.flags.map((f) => f.id), rules: pk.rules };
+    for (const r of pk.rules) {
+      const read = new Set();
+      const note = (id) => { read.add(id); return true; };
+      r.when({ is: note, no: note });
+      r.when({ is: (id) => { read.add(id); return false; }, no: (id) => { read.add(id); return false; } });
+      const all = (state) => ({ ...universalAbsent, ...Object.fromEntries([...read].map((id) => [id, state])) });
+      const on = triage(all("present"), null, { age: 40 }, own);
+      const where = r.level === "soon" ? on.soon : r.level === "block" ? on.blocks : r.level === "caution" ? on.cautions : on.met;
+      assert.ok(where.some((x) => x.id === r.id), `${name}: ${r.id} not met with all it reads present`);
+      const off = triage(all("absent"), null, { age: 40 }, own);
+      assert.ok(![...off.met, ...off.soon, ...off.blocks, ...off.cautions, ...off.pending].some((x) => x.id === r.id), `${name}: ${r.id} met or pending with all absent`);
+      // one finding present, the others unknown: not met yet, and what it waits on is asked
+      const first = [...read][0];
+      const part = triage({ ...universalAbsent, [first]: "present" }, null, { age: 40 }, own);
+      const met = [...part.met, ...part.soon, ...part.blocks, ...part.cautions].some((x) => x.id === r.id);
+      if (!met) assert.ok(part.pending.some((x) => x.id === r.id && x.waits.length), `${name}: ${r.id} neither met nor asking with ${first} present`);
+    }
+  }
+});

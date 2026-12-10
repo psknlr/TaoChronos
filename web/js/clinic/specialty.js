@@ -6,6 +6,7 @@
 // ones (triage.js); the assistant is given its prompts and scores.
 
 import { SCORES } from "./scores.js";
+import { CONTENT, CONTENT_SOURCES } from "./specialty-content.js";
 
 /** The tables' version, and the date they are due to be checked again against their sources. */
 export const SPECIALTY_VERSION = "taoclin-specialty/2026-12-10";
@@ -14,24 +15,33 @@ export const SPECIALTY_REVIEW_BY = "2027-06-10";
 /** @typedef {{ cite: string, title: string, where: string, url: string }} Source */
 /** @typedef {{ is: (id: string) => boolean, no: (id: string) => boolean }} Reads */
 /**
- * @typedef {{ id: string, zh: string, act: string, level: "emergency" | "urgent" | "soon", when: (f: Reads) => boolean,
- *   src: [string, string][], quote: string }} Rule  `quote`: the source's own words, verbatim
+ * @typedef {{ id: string, zh: string, act: string, level: "emergency" | "urgent" | "soon" | "block" | "caution", when: (f: Reads) => boolean,
+ *   src: [string, string][], quote: string }} Rule  `quote`: the source's own words, verbatim.  Levels: emergency and urgent
+ *   come first and stop the routine plan; soon is a referral (a suspected-cancer pathway); block stops the signing while it
+ *   holds (a contraindication: the prescription is changed); caution is said
  */
-/** @typedef {{ flags: { id: string, zh: string }[], rules: Rule[], history: string[], scores: string[] }} Pack */
+/**
+ * @typedef {{ flags: { id: string, zh: string }[], rules: Rule[], history: string[], scores: string[],
+ *   refs: { title: string, source: string, items: string[] }[] }} Pack  `flags`: its own findings (zh empty: one of the tables' own, by its words there)
+ */
 
-/** @type {Record<string, Source>} */
+/** @type {Record<string, Source & { en?: string }>} */
 export const SPECIALTY_SOURCES = {
+  ...CONTENT_SOURCES,
   ng138: { cite: "NICE NG138", title: "Pneumonia (community-acquired): antimicrobial prescribing", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng138" },
   ng158: { cite: "NICE NG158", title: "Venous thromboembolic diseases: diagnosis, management and thrombophilia testing", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng158" },
   ng196: { cite: "NICE NG196", title: "Atrial fibrillation: diagnosis and management", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng196" },
   ng84: { cite: "NICE NG84", title: "Sore throat (acute): antimicrobial prescribing", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng84" },
-  teasdale: { cite: "Teasdale G, Jennett B. Lancet 1974;2:81–4", title: "Assessment of coma and impaired consciousness: a practical scale", where: "INT", url: "https://www.glasgowcomascale.org/" },
+  teasdale: { cite: "Teasdale G, Jennett B. Lancet 1974;2:81–4", title: "Assessment of coma and impaired consciousness: a practical scale (and the GCS assessment aid)", where: "INT", url: "https://www.glasgowcomascale.org/" },
+  ng232: { cite: "NICE NG232", title: "Head injury: assessment and early management (2023)", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng232" },
   phq: { cite: "Kroenke K et al. J Gen Intern Med 2001;16:606–13", title: "The PHQ-9: validity of a brief depression severity measure", where: "INT", url: "https://www.phqscreeners.com/" },
   gad: { cite: "Spitzer RL et al. Arch Intern Med 2006;166:1092–7", title: "A brief measure for assessing generalized anxiety disorder: the GAD-7", where: "INT", url: "https://www.phqscreeners.com/" },
 };
 
 /** @type {Pack} */
-const EMPTY = { flags: [], rules: [], history: [], scores: [] };
+const EMPTY = { flags: [], rules: [], history: [], scores: [], refs: [] };
+/** A specialty's pack: its verified content (specialty-content.js) and its scores.  @param {string} id @param {string[]} [scores] @returns {Pack} */
+const pack = (id, scores = []) => ({ flags: CONTENT[id]?.flags || [], rules: CONTENT[id]?.rules || [], history: CONTENT[id]?.history || [], refs: CONTENT[id]?.refs || [], scores });
 
 /**
  * The packs, by specialty (specialties.js).  Filled from the sources as verified; a specialty with no verified rule yet
@@ -39,37 +49,59 @@ const EMPTY = { flags: [], rules: [], history: [], scores: [] };
  * @type {Record<string, Pack>}
  */
 export const SPECIALTY_PACKS = {
-  general: { ...EMPTY, scores: ["crb65", "feverpain", "centor", "wells_dvt", "phq9", "gad7"] },
-  cardiology: { ...EMPTY, scores: ["chads_vasc", "orbit", "wells_pe"] },
-  respiratory: { ...EMPTY, scores: ["crb65", "wells_pe"] },
-  gastroenterology: { ...EMPTY },
-  neurology: { ...EMPTY, scores: ["gcs"] },
-  endocrinology: { ...EMPTY },
-  nephrology: { ...EMPTY },
-  rheumatology: { ...EMPTY },
-  infectious: { ...EMPTY, scores: ["crb65"] },
-  haematology: { ...EMPTY, scores: ["wells_dvt", "wells_pe"] },
-  oncology: { ...EMPTY, scores: ["wells_dvt", "wells_pe"] },
-  surgery: { ...EMPTY, scores: ["wells_dvt"] },
-  orthopaedics: { ...EMPTY, scores: ["wells_dvt"] },
-  urology: { ...EMPTY },
-  obstetrics: { ...EMPTY },
-  paediatrics: { ...EMPTY },
-  dermatology: { ...EMPTY },
-  ophthalmology: { ...EMPTY },
-  ent: { ...EMPTY, scores: ["feverpain", "centor"] },
-  stomatology: { ...EMPTY },
-  psychiatry: { ...EMPTY, scores: ["phq9", "gad7"] },
-  rehabilitation: { ...EMPTY, scores: ["wells_dvt", "gcs"] },
-  emergency: { ...EMPTY, scores: ["gcs", "crb65", "wells_pe", "wells_dvt"] },
-  tcm: { ...EMPTY },
+  general: pack("general", ["crb65", "feverpain", "centor", "wells_dvt", "phq9", "gad7"]),
+  cardiology: pack("cardiology", ["chads_vasc", "orbit", "wells_pe"]),
+  respiratory: pack("respiratory", ["crb65", "wells_pe"]),
+  gastroenterology: pack("gastroenterology"),
+  neurology: pack("neurology", ["gcs"]),
+  endocrinology: pack("endocrinology"),
+  nephrology: pack("nephrology"),
+  rheumatology: pack("rheumatology"),
+  infectious: pack("infectious", ["crb65"]),
+  haematology: pack("haematology", ["wells_dvt", "wells_pe"]),
+  oncology: pack("oncology", ["wells_dvt", "wells_pe"]),
+  surgery: pack("surgery", ["wells_dvt"]),
+  orthopaedics: pack("orthopaedics", ["wells_dvt"]),
+  urology: pack("urology"),
+  obstetrics: pack("obstetrics"),
+  paediatrics: pack("paediatrics"),
+  dermatology: pack("dermatology", ["seven_point"]),
+  ophthalmology: pack("ophthalmology"),
+  ent: pack("ent", ["feverpain", "centor"]),
+  stomatology: pack("stomatology"),
+  psychiatry: pack("psychiatry", ["phq9", "gad7"]),
+  rehabilitation: pack("rehabilitation", ["wells_dvt", "gcs"]),
+  emergency: pack("emergency", ["gcs", "crb65", "wells_pe", "wells_dvt"]),
+  tcm: pack("tcm"),
 };
 
 /** The pack of a specialty (none for one not listed).  @param {string} specialty @returns {Pack} */
 export const packFor = (specialty) => SPECIALTY_PACKS[specialty] || EMPTY;
 
-/** Every specialty's own red-flag findings: the ids a record may hold. */
-export const SPECIALTY_FLAG_IDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.flags.map((f) => f.id)))];
+/** Every specialty's own red-flag findings: the ids a record may hold (those the knee pack defines it holds already). */
+export const SPECIALTY_FLAG_IDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.flags.filter((f) => f.zh).map((f) => f.id)))];
+
+/**
+ * The age thresholds a specialty's rules read (age_<n>), as the recorded age gives them: present at or over, absent under,
+ * unknown while the age is.
+ * @param {number | null} age @returns {Record<string, "present" | "absent">}
+ */
+export function ageStates(age) {
+  /** @type {Record<string, "present" | "absent">} */
+  const out = {};
+  if (age === null || age === undefined) return out;
+  for (const n of AGE_THRESHOLDS) out[`age_${n}`] = age >= n ? "present" : "absent";
+  return out;
+}
+/** Every age threshold a rule reads. */
+export const AGE_THRESHOLDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.rules).flatMap((r) => {
+  /** @type {number[]} */
+  const seen = [];
+  const read = (/** @type {string} */ id) => { const m = /^age_(\d+)$/.exec(id); if (m) seen.push(Number(m[1])); return true; };
+  r.when({ is: read, no: read });
+  r.when({ is: (id) => { read(id); return false; }, no: (id) => { read(id); return false; } });
+  return seen;
+}))];
 
 /** A rule of any specialty by its id.  @param {string} id */
 export const specialtyRule = (id) => Object.values(SPECIALTY_PACKS).flatMap((p) => p.rules).find((r) => r.id === id) || null;

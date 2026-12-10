@@ -1,0 +1,113 @@
+// @ts-check
+// Each specialty's own content, generated from the verified sources (docs/adr/0050): its red-flag findings, the rules on
+// them (each with the source's own words, as read), the history it takes as prompts, and the references it shows.  The
+// logic of a rule is its source's, over finding ids (an age threshold, age_<n>, is derived from the recorded age).
+
+/** @typedef {import("./specialty.js").Rule} Rule */
+/** @typedef {{ cite: string, en?: string, title: string, where: string, url: string }} Source */
+
+/** @type {Record<string, Source>} */
+export const CONTENT_SOURCES = {
+  chua2015: {"cite": "Chua YT et al. Singapore Med J 2015", "title": "Interaction between warfarin and Chinese herbal medicines", "where": "SG", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4325561/"},
+  hk_aconite: {"cite": "香港衞生署中醫藥規管辦公室：安全使用含烏頭類生物鹼中藥材", "en": "Department of Health, Hong Kong — The safe use of Chinese medicines containing aconitum alkaloids", "title": "安全使用含烏頭類生物鹼中藥材", "where": "HK", "url": "https://www.cmro.gov.hk/html/b5/useful_information/public_health/pamphlet/The_safe_use_of_Chinese_medicines_containing_aconitum_alkaloids.html"},
+  hk_alert_2026: {"cite": "香港衞生署中醫藥規管辦公室（2026年8月21日）", "en": "Department of Health, Hong Kong — CMRO alert (21 August 2026)", "title": "Alert on herbal medicine poisoning", "where": "HK", "url": "https://www.cmro.gov.hk/files/en/whats_new/alert/2026/SN_084_2026_web_message_en.pdf"},
+  hk_cap549: {"cite": "《中醫藥條例》（香港法例第549章）附表1", "en": "Chinese Medicine Ordinance (Hong Kong, Cap. 549), Schedule 1", "title": "Chinese Medicine Ordinance, Schedule 1 (version of 2025-07-25)", "where": "HK", "url": "https://www.elegislation.gov.hk/hk/cap549"},
+  hk_toxic: {"cite": "香港衞生署中醫藥規管辦公室：毒性中藥常識", "en": "Department of Health, Hong Kong — General knowledge of toxic Chinese herbal medicines", "title": "General Knowledge of Toxic Chinese Herbal Medicines", "where": "HK", "url": "https://www.cmro.gov.hk/html/eng/useful_information/public_health/pamphlet/General_Knowledge_of_Toxic_Chinese_Herbal_Medicines.html"},
+  ng12: {"cite": "NICE NG12", "title": "Suspected cancer: recognition and referral (2015, updated April 2026)", "where": "GB-ENG", "url": "https://www.nice.org.uk/guidance/ng12"},
+};
+
+/** @type {Record<string, { flags: { id: string, zh: string }[], rules: Rule[], history: string[], refs: { title: string, source: string, items: string[] }[] }>} */
+export const CONTENT = {
+  tcm: {
+    flags: [
+      {"id": "tcm_aconite_taken", "zh": "发病前服用过乌头类中药（附子、川乌、草乌，生用或炮制；汤剂、汤水、药粉或药酒）"},
+      {"id": "tcm_numbness", "zh": "口舌、面部、四肢或全身发麻"},
+      {"id": "tcm_gi_upset", "zh": "恶心、呕吐、腹痛或腹泻"},
+      {"id": "tcm_cardiac", "zh": "心悸、胸痛或胸闷，或脉迟、弱或不齐"},
+      {"id": "tcm_dyspnoea", "zh": "呼吸困难或口唇青紫"},
+      {"id": "tcm_dizziness", "zh": "头晕"},
+      {"id": "tcm_limb_weakness", "zh": "四肢无力或全身乏力"},
+      {"id": "tcm_convulsions", "zh": "抽搐或四肢阵发性抽动"},
+      {"id": "tcm_schedule1_taken", "zh": "服用过《中医药条例》附表1所列毒剧中药（如生马钱子、洋金花、生天仙子、雄黄、朱砂、蟾酥、斑蝥，生川乌、草乌、附子）"},
+      {"id": "tcm_blood_in_stool", "zh": "便血"},
+      {"id": "tcm_headache", "zh": "头痛"},
+      {"id": "tcm_vision_hearing", "zh": "视物模糊或听力减退"},
+      {"id": "tcm_paralysis", "zh": "瘫痪"},
+      {"id": "tcm_urinary", "zh": "排尿困难或水肿"},
+      {"id": "tcm_aconite_rx", "zh": "处方含乌头类生物碱中药：川乌、草乌、附子（生用或炮制，如黑顺片、白附片）、关白附、雪上一枝蒿或草乌叶"},
+      {"id": "tcm_tropane_rx", "zh": "处方含莨菪烷类生物碱中药：洋金花、天仙子、山莨菪、华山参或颠茄草"},
+      {"id": "tcm_on_warfarin", "zh": "正在服用华法林"},
+      {"id": "tcm_warfarin_herb", "zh": "正在服用或拟用丹参、银杏、当归、西洋参、红花、桃仁、甘草、人参、枸杞子、生姜或干姜、三七"},
+    ],
+    rules: [
+      { id: "tcm_aconite_poisoning", level: "emergency", zh: "疑似乌头类（附子、川乌、草乌）中毒",
+        act: "尽快就医（急诊）：支持治疗，立即关注生命体征，密切监测血压与心律；记录交接",
+        when: (f) => f.is("tcm_aconite_taken") && (f.is("tcm_numbness") || f.is("tcm_gi_upset") || f.is("tcm_cardiac") || f.is("tcm_dyspnoea") || f.is("tcm_dizziness") || f.is("tcm_limb_weakness") || f.is("tcm_convulsions") || f.is("reduced_consciousness") || f.is("haemo_unstable")),
+        src: [["hk_alert_2026", "paragraphs 2-3"]],
+        quote: "Improper use of Chinese medicines containing aconitum alkaloids can cause adverse effects including numbness of the mouth and limbs, nausea and vomiting, and can even lead to life-threatening conditions like breathing distress and cardiac arrhythmia etc. It can be fatal in severe cases. … Medical advice should be sought as soon as possible if there is any discomfort after consumption." },
+      { id: "tcm_toxic_herb_poisoning", level: "emergency", zh: "服用附表1毒剧中药后出现中毒症状",
+        act: "立即就医；记录交接",
+        when: (f) => f.is("tcm_schedule1_taken") && (f.is("tcm_gi_upset") || f.is("haematemesis") || f.is("tcm_blood_in_stool") || f.is("tcm_cardiac") || f.is("tcm_dyspnoea") || f.is("tcm_dizziness") || f.is("tcm_headache") || f.is("tcm_numbness") || f.is("tcm_vision_hearing") || f.is("tcm_paralysis") || f.is("tcm_urinary") || f.is("reduced_consciousness")),
+        src: [["hk_toxic", "Points to note when taking toxic Chinese herbal medicines; Symptoms of poisoning by Chinese herbal medicines"]],
+        quote: "The 31 Chinese herbal medicines specified in Schedule 1 of the Chinese Medicine Ordinance have strong or very strong toxic effects / potency. … Seek medical advice immediately if any symptoms of herbal poisoning are noticed. … Symptoms of the digestive system, e.g. nausea, vomiting, abdominal pain, diarrhea, or even vomiting blood, bloody stool. … Symptoms of the circulatory system, e.g. chest discomfort, palpitation, irregular heartbeat. … Symptoms of the respiratory system, e.g. dyspnoea, bluish and purplish lip. … Symptoms of the nervous system, e.g. dizziness, headache, numbness of mouth and tongue, limbs or body, blurred vision, hearing impairment or even coma, paralysis. … Symptoms of urinary system, e.g. difficulty in passing urine, oedema." },
+      { id: "tcm_pregnancy_contraindicated_herb", level: "block", zh: "妊娠：处方含乌头类或莨菪烷类中药（孕妇禁用）",
+        act: "孕妇禁用：不得使用；签署前修改处方",
+        when: (f) => f.is("pregnancy") && (f.is("tcm_aconite_rx") || f.is("tcm_tropane_rx")),
+        src: [["hk_aconite", "使用注意"]],
+        quote: "川烏、草烏、附子等藥材必須經適當炮製後入藥用。 … 孕婦禁用，陰虛陽盛***者忌服。" },
+      { id: "tcm_warfarin_interaction", level: "caution", zh: "华法林合用可能相互作用的中药",
+        act: "合用须谨慎（抗凝过强或不足的风险）：据此调整用药选择；INR 控制不佳者尤须警惕",
+        when: (f) => f.is("tcm_on_warfarin") && f.is("tcm_warfarin_herb"),
+        src: [["chua2015", "Discussion; Conclusion and recommendations for practice"]],
+        quote: "Of these, 11 herbs (danshen, ginkgo, dong quai, American ginseng, safflower, peach kernel, licorice, Asian ginseng, lycium, ginger and notoginseng) were found to have the strongest evidence of potential interaction with warfarin. … we advise that practitioners be cognisant of the entity of herb-warfarin interactions and maintain a high index of suspicion in patients with poor INR control. In view of the documented reports and studies highlighting the risk of over- or under-anticoagulation of the 11 herbs (i.e. danshen, ginkgo, dong quai, American ginseng, safflower, peach kernel, licorice, Asian ginseng, lycium, ginger and notoginseng) with warfarin, we opine that it would only be prudent to exercise caution in cases of concomitant use of these herbs with warfarin. … Chinese physicians, likewise, are advised to screen for warfarin use in their patients and to adjust their choice of herbs accordingly." },
+    ],
+    history: ["寒热：恶寒或恶热，发热或寒战；喜热饮还是冷饮？", "汗：自汗、盗汗，还是无汗？", "饮食口味：食欲、口渴、口中味道？", "二便：大便干或溏及次数；小便颜色、量与次数？", "睡眠情志：失眠、多梦、易怒？有无阴虚阳盛之象（午后潮热、手足心热、盗汗、口燥咽干）？有则忌服乌头类药材。", "望诊：神色、形态步态；舌色（淡红或暗红）与舌苔；痰色（白或黄）？", "闻诊、切诊：声音、呼吸音（喘鸣）、口气或痰的气味；脉率、节律、浮沉与强弱（脉数可提示有热）？", "问药：是否妊娠或可能妊娠？是否服用华法林或其他西药？有无自配、亲友所给或无标签的草药、药粉、汤水或药酒，尤其乌头类（附子、川乌、草乌），如何煎煮（先煎、久煎）？"],
+    refs: [{"title": "《中医药条例》（香港，第549章）附表1：31种毒剧中药", "source": "hk_cap549", "items": ["砒霜", "砒石", "輕粉", "朱砂", "洋金花", "鬧羊花", "紅娘蟲", "紅粉", "青娘蟲", "白降丹", "水銀", "斑蝥", "雌黃", "雪上一枝蒿", "鬼臼 (桃耳七、八角蓮)", "山豆根", "雄黃", "生巴豆", "生川烏", "生草烏", "生附子", "生狼毒", "生甘遂", "生藤黃", "生天南星", "生半夏", "生白附子(禹白附、關白附)", "生千金子", "生天仙子", "生馬錢子", "蟾酥"]}],
+  },
+  general: {
+    flags: [
+      {"id": "gp_weight_loss_5pct", "zh": "不明原因体重下降：6个月内超过5%"},
+      {"id": "gp_appetite_loss", "zh": "不明原因食欲下降"},
+      {"id": "gp_dysphagia", "zh": "吞咽困难"},
+      {"id": "weight_loss", "zh": ""},
+      {"id": "gp_upper_abdominal_pain", "zh": "上腹痛"},
+      {"id": "gp_reflux", "zh": "反流"},
+      {"id": "gp_dyspepsia", "zh": "消化不良"},
+      {"id": "gp_cxr_lung", "zh": "胸片提示肺癌"},
+      {"id": "gp_haemoptysis", "zh": "不明原因咯血"},
+      {"id": "gp_breast_lump", "zh": "不明原因乳房肿块（伴或不伴疼痛）"},
+      {"id": "gp_nipple_change", "zh": "单侧乳头溢液、内陷或其他可疑改变"},
+      {"id": "gp_fit_positive", "zh": "粪便免疫化学检测（FIT）至少为每克粪便 10 微克血红蛋白"},
+      {"id": "gp_rectal_mass", "zh": "直肠肿块"},
+    ],
+    rules: [
+      { id: "gp_weight_appetite_loss", level: "soon", zh: "60岁以上不明原因体重下降，或不明原因食欲下降：须考虑癌症",
+        act: "评估有无其他症状、体征或检查结果以判断最可能的癌症；安排紧急检查（2周内）、疑似癌症路径转诊或非特异症状路径转诊",
+        when: (f) => (f.is("age_60") && f.is("gp_weight_loss_5pct")) || f.is("gp_appetite_loss"),
+        src: [["ng12", "1.13.2, 1.13.3"]],
+        quote: "For people aged 60 and over with unexplained weight loss (greater than 5% mean weight loss within a 6-month period), which is a symptom of several cancers including colorectal, gastro‑oesophageal, lung, prostate, pancreatic and urological cancer: carry out an assessment for additional symptoms, signs or findings that may help to clarify which cancer is most likely, and offer urgent investigation, or a suspected cancer pathway referral, or a non-specific symptoms pathway referral. [2026] … For people with unexplained appetite loss, which is a symptom of several cancers including lung, oesophageal, stomach, colorectal, pancreatic, bladder and renal cancer: carry out an assessment for additional symptoms, signs or findings that may help to clarify which cancer is most likely, and offer urgent investigation, or a suspected cancer pathway referral, or a non-specific symptoms pathway referral." },
+      { id: "gp_upper_gi", level: "soon", zh: "疑似食管癌或胃癌",
+        act: "按疑似癌症路径转诊（28天内确诊或排除）",
+        when: (f) => f.is("gp_dysphagia") || (f.is("age_55") && (f.is("weight_loss") || f.is("weight_loss") || f.is("gp_weight_loss_5pct")) && (f.is("gp_upper_abdominal_pain") || f.is("gp_reflux") || f.is("gp_dyspepsia"))),
+        src: [["ng12", "1.2.1, 1.2.7"]],
+        quote: "Refer people using a suspected cancer pathway referral for oesophageal cancer if they: have dysphagia, or are aged 55 and over, with weight loss, and they have any of the following: upper abdominal pain reflux dyspepsia. [2015, amended 2025] … Refer people using a suspected cancer pathway referral for stomach cancer if they: have dysphagia, or are aged 55 and over, with weight loss, and they have any of the following: upper abdominal pain reflux dyspepsia. [2015, amended 2025]" },
+      { id: "gp_lung", level: "soon", zh: "疑似肺癌",
+        act: "按疑似癌症路径转诊",
+        when: (f) => f.is("gp_cxr_lung") || (f.is("age_40") && f.is("gp_haemoptysis")),
+        src: [["ng12", "1.1.1"]],
+        quote: "Refer people using a suspected cancer pathway referral for lung cancer if they: have chest X‑ray findings that suggest lung cancer, or are aged 40 and over with unexplained haemoptysis. [2015]" },
+      { id: "gp_breast", level: "soon", zh: "疑似乳腺癌",
+        act: "按疑似癌症路径转诊（同上）",
+        when: (f) => (f.is("age_30") && f.is("gp_breast_lump")) || (f.is("age_50") && f.is("gp_nipple_change")),
+        src: [["ng12", "1.4.1"]],
+        quote: "Refer people using a suspected cancer pathway referral for breast cancer if they are: aged 30 and over and have an unexplained breast lump with or without pain, or aged 50 and over with any of the following symptoms in 1 nipple only: discharge retraction other changes of concern. [2015]" },
+      { id: "gp_colorectal", level: "soon", zh: "疑似结直肠癌：FIT 阳性或直肠肿块",
+        act: "FIT 至少为每克粪便 10 微克血红蛋白：按疑似癌症路径转诊；直肠肿块：考虑按疑似癌症路径转诊（无须先做 FIT）",
+        when: (f) => f.is("gp_fit_positive") || f.is("gp_rectal_mass"),
+        src: [["ng12", "1.3.2, 1.3.5, 1.3.1"]],
+        quote: "Refer adults using a suspected cancer pathway referral for colorectal cancer if they have a FIT result of at least 10 micrograms of haemoglobin per gram of faeces. [2023] … Consider a suspected cancer pathway referral for colorectal cancer in adults with a rectal mass. [2015, amended 2023] … People with a rectal mass, an unexplained anal mass or unexplained anal ulceration do not need to be offered FIT before referral is considered." },
+    ],
+    history: ["年龄？NG12 的转诊阈值按年龄（30、40、45、50、55、60岁）；注意与各部位路径有关的生殖器官。", "体重：近6个月实测下降（是否超过5%）？有无食欲下降？", "吞咽困难、上腹痛、反流、消化不良、恶心或呕吐？", "排便习惯改变、便血、腹痛、腹部或直肠肿块、缺铁性贫血？（NG12 1.3.1：做 FIT）", "咳嗽、咯血、气促、胸痛、乏力；是否吸烟；有无石棉接触？", "乳房或腋下肿块；单侧乳头溢液、内陷或改变；乳房皮肤改变？", "肉眼血尿（45岁及以上）、下尿路症状、绝经后出血（55岁及以上）、持续腹胀或早饱？", "淋巴结肿大、不明原因瘀青、出血或瘀点、苍白、持续乏力、不明原因发热或盗汗？"],
+    refs: [],
+  },
+};

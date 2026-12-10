@@ -10,7 +10,7 @@ import { decide, statesOf } from "./record.js";
 import { triage } from "./triage.js";
 import { PRODUCT } from "./knowledge.js";
 import { UNIVERSAL_REVIEW_BY } from "./universal.js";
-import { SPECIALTY_REVIEW_BY, packFor } from "./specialty.js";
+import { SPECIALTY_REVIEW_BY, ageStates, packFor } from "./specialty.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 /** @typedef {import("./record.js").DecisionItem} DecisionItem */
@@ -22,7 +22,7 @@ import { SPECIALTY_REVIEW_BY, packFor } from "./specialty.js";
  */
 export function generalSupport(rec, now) {
   const pack = packFor(rec.consult?.specialty || "");
-  const tri = triage(statesOf(rec), rec.consult?.vitals || null, { age: rec.age }, { flags: pack.flags.map((f) => f.id), rules: pack.rules });
+  const tri = triage({ ...statesOf(rec), ...ageStates(rec.age) }, rec.consult?.vitals || null, { age: rec.age }, { flags: pack.flags.map((f) => f.id), rules: pack.rules });
   const st = tri.states; // with what the vital signs say
   const meds = reviewMeds(rec.meds, st);
   const unchecked = rec.meds.filter((m) => m.status !== "stopped" && !PRODUCT[m.product] && !m.product.startsWith("food:"));
@@ -44,6 +44,7 @@ export function generalProblems(rec, d, now) {
   if (tri.pending.length) out.push({ zh: "尚未排除：{0}", args: tri.pending.flatMap((p) => p.waits).map((id) => `f:${id}`) });
   if (tri.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
   if (tri.soon.length && !handoff) out.push({ zh: "须转诊的项目：在交接中写明由谁、何时转诊", args: [] });
+  if (tri.blocks.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: tri.blocks.map((b) => `r:${b.id}`) });
   const proposed = new Map(rec.meds.filter((m) => m.status === "proposed").map((m) => [m.id, m]));
   const named = (/** @type {string[]} */ ids) => ids.map((id) => /** @type {any} */ (proposed.get(id))).map((m) => (PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`));
   const blocked = [...new Set(meds.problems.filter((p) => p.sev === "block").flatMap((p) => p.meds.filter((id) => proposed.has(id))))];

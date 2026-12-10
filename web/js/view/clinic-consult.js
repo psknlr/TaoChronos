@@ -57,6 +57,15 @@ export function consultView(c, ctx, kit) {
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(u.zh)), h("p", T(u.act)),
         ...basis(u), h("p.muted", T("常规建议已暂停。请在「决策」中记录交接。"))));
     }),
+    // a contraindication: the signing waits until the facts change (the prescription revised)
+    ...tri.blocks.map((m) => {
+      const u = ruleOf(m.id);
+      return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(u.zh)), h("p", T(u.act)), ...basis(u)));
+    }),
+    ...tri.cautions.map((m) => {
+      const u = ruleOf(m.id);
+      return h("div.cg-msg.bot.pending", h("div.cg-bubble", icon("warn", "sm"), " ", h("b", T(u.zh)), h("p", T(u.act)), ...basis(u)));
+    }),
     // a referral a source requires within weeks: said, and the decision must say who refers; the plan goes on
     ...tri.soon.map((m) => {
       const u = ruleOf(m.id);
@@ -68,7 +77,9 @@ export function consultView(c, ctx, kit) {
     screen(c, ctx, kit, tri, g.pack),
     vitals(c, ctx, kit, tri),
     g.pack.history.length ? bot(h("p.cg-q", fill(T("问诊提纲：{0}"), specialtyName(cs.specialty))), h("p.small.muted", T("提纲供逐项询问，不是决策规则。")),
-      h("ol.cg-prompts", ...g.pack.history.map((q) => h("li", T(q))))) : null,
+      h("ol.cg-prompts", ...g.pack.history.map((q) => h("li", T(q)))),
+      // a list the specialty's rules refer to, as its source gives it (proper nouns, not translated)
+      ...g.pack.refs.map((r) => h("details.small.cg-quote", h("summary", T(r.title)), h("p", { lang: "zh-Hant" }, r.items.join("、")), h("p.muted.small", refsText([[r.source, ""]]))))) : null,
     scores(c, ctx, kit, g.pack),
     bot(h("p.cg-q", T("合并症与背景")), h("div.chips", ...BACKGROUND.map((id) => flagChip(c, ctx, kit, id)))),
     medicines(c, ctx, kit, g),

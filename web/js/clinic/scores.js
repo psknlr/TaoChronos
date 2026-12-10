@@ -49,16 +49,18 @@ export const SCORES = {
   feverpain: { id: "feverpain", zh: "FeverPAIN（咽痛）", kind: "points",
     items: [{ id: "fever", zh: "24小时内发热", points: 1 }, { id: "purulence", zh: "咽或扁桃体脓性渗出", points: 1 }, { id: "attend", zh: "起病3天内就诊", points: 1 },
       { id: "inflamed", zh: "扁桃体明显红肿", points: 1 }, { id: "nocough", zh: "无咳嗽或鼻炎症状", points: 1 }],
-    bands: [[0, "0–1 分：链球菌可能性 13%–18%"], [2, "2–3 分：34%–40%"], [4, "4–5 分：62%–65%"]], src: [["ng84", "1.1.3"]], quote: "" },
+    bands: [[0, "0–1 分：链球菌可能性 13%–18%；不宜开抗生素，给予自我护理与何时复诊的建议"],
+      [2, "2–3 分：34%–40%；考虑不开抗生素（附建议）或开备用处方"], [4, "4–5 分：62%–65%；考虑立即或备用抗生素处方"]],
+    src: [["ng84", "1.1.3, 1.1.6–1.1.11"]], quote: "" },
   centor: { id: "centor", zh: "Centor（咽痛）", kind: "points",
     items: [{ id: "exudate", zh: "扁桃体渗出", points: 1 }, { id: "nodes", zh: "颈前淋巴结肿大或压痛", points: 1 }, { id: "fever", zh: "发热史（> 38 °C）", points: 1 },
       { id: "nocough", zh: "无咳嗽", points: 1 }],
-    bands: [[0, "0–2 分：链球菌可能性 3%–17%"], [3, "3–4 分：32%–56%"]], src: [["ng84", "1.1.3"]], quote: "" },
+    bands: [[0, "0–2 分：链球菌可能性 3%–17%；不宜开抗生素"], [3, "3–4 分：32%–56%；考虑立即或备用抗生素处方"]], src: [["ng84", "1.1.3, 1.1.6, 1.1.10"]], quote: "" },
   gcs: { id: "gcs", zh: "格拉斯哥昏迷量表（GCS）", kind: "levels",
     items: [{ id: "eye", zh: "睁眼", levels: [[4, "自发睁眼"], [3, "呼唤睁眼"], [2, "压迫刺激睁眼"], [1, "不睁眼"]] },
       { id: "verbal", zh: "言语", levels: [[5, "定向正确"], [4, "言语错乱"], [3, "只能说单词"], [2, "只能发声"], [1, "无言语"]] },
       { id: "motor", zh: "运动", levels: [[6, "遵嘱活动"], [5, "刺痛定位"], [4, "正常屈曲"], [3, "异常屈曲"], [2, "伸展"], [1, "无运动"]] }],
-    bands: [[3, "3–15 分：数值越低意识障碍越重"]], src: [["teasdale", ""]], quote: "" },
+    bands: [[3, "≤ 8 分：重度（颅脑损伤）"], [9, "9–12 分：中度"], [13, "13–15 分：轻度"]], src: [["teasdale", ""], ["ng232", "1.4.4–1.4.6, 1.5.8"]], quote: "" },
   phq9: { id: "phq9", zh: "PHQ-9（抑郁症状，过去2周）", kind: "likert", scale: OFTEN,
     items: [{ id: "q1", zh: "做事时提不起劲或没有兴趣", points: 0 }, { id: "q2", zh: "感到心情低落、沮丧或绝望", points: 0 },
       { id: "q3", zh: "入睡困难、睡不安稳或睡眠过多", points: 0 }, { id: "q4", zh: "感觉疲倦或没有活力", points: 0 }, { id: "q5", zh: "食欲不振或吃太多", points: 0 },
@@ -71,8 +73,13 @@ export const SCORES = {
     items: [{ id: "q1", zh: "感觉紧张、焦虑或急切", points: 0 }, { id: "q2", zh: "不能够停止或控制担忧", points: 0 }, { id: "q3", zh: "对各种各样的事情担忧过多", points: 0 },
       { id: "q4", zh: "很难放松下来", points: 0 }, { id: "q5", zh: "由于不安而无法静坐", points: 0 }, { id: "q6", zh: "变得容易烦恼或急躁", points: 0 },
       { id: "q7", zh: "感到似乎将有可怕的事情发生而害怕", points: 0 }],
-    bands: [[0, "0–4 分：极轻"], [5, "5–9 分：轻度"], [10, "10–14 分：中度"], [15, "15–21 分：重度"]], src: [["gad", ""]], quote: "" },
+    bands: [[0, "0–4 分：未达轻度切点"], [5, "5–9 分：轻度"], [10, "10–14 分：中度"], [15, "15–21 分：重度"]], src: [["gad", ""]], quote: "" },
 };
+SCORES.seven_point = { id: "seven_point", zh: "加权七点检查表（可疑色素性皮损）", kind: "points",
+  items: [{ id: "size", zh: "大小改变（主要）", points: 2 }, { id: "shape", zh: "形状不规则（主要）", points: 2 }, { id: "colour", zh: "颜色不规则（主要）", points: 2 },
+    { id: "diameter", zh: "最大直径 ≥ 7 毫米（次要）", points: 1 }, { id: "inflammation", zh: "炎症（次要）", points: 1 }, { id: "oozing", zh: "渗出（次要）", points: 1 },
+    { id: "sensation", zh: "感觉改变（次要）", points: 1 }],
+  bands: [[0, "< 3 分：NG12 未给出解读"], [3, "≥ 3 分：按疑似癌症路径转诊（黑色素瘤）"]], src: [["ng12", "1.7.1"]], quote: "" };
 export const SCORE_IDS = Object.keys(SCORES);
 
 /**

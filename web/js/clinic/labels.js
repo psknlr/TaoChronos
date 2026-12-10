@@ -11,7 +11,7 @@ import { FOODS } from "../diet/medicinal-data.js";
 import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES } from "./knowledge.js";
 import { RED_FLAGS, UNIVERSAL_SOURCES } from "./universal.js";
 import { SPECIALTIES } from "./specialties.js";
-import { SPECIALTY_SOURCES, specialtyFlag } from "./specialty.js";
+import { SPECIALTY_SOURCES, specialtyFlag, specialtyRule } from "./specialty.js";
 
 const FLAG = Object.fromEntries(RED_FLAGS.filter((f) => f.zh).map((f) => [f.id, f.zh]));
 
@@ -95,6 +95,7 @@ export function argText(arg) {
   if (k === "p:") return medName({ product: v, name: v });
   if (k === "n:") return num(Number(v));
   if (k === "t:") return v;
+  if (k === "r:") { const r = specialtyRule(v); return r ? T(r.zh) : v; }
   return arg;
 }
 
