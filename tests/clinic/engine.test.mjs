@@ -1117,7 +1117,7 @@ test("every specialty has its pack; every pack's scores exist; every rule names 
       for (const id of read) assert.ok(ids.has(id) || pk.flags.some((f) => f.id === id) || U.FLAG_IDS.includes(id) || K.FINDINGS.some((x) => x.id === id) || /^age_\d+$/.test(id), `${r.id} reads ${id}`);
     }
   }
-  for (const sc of Object.values(SCORES)) for (const [id] of sc.src) assert.ok(SP.SPECIALTY_SOURCES[id], `${sc.id}: ${id}`);
+  for (const sc of Object.values(SCORES)) for (const [id] of sc.src) assert.ok(SP.SPECIALTY_SOURCES[id] || U.UNIVERSAL_SOURCES[id], `${sc.id}: ${id}`);
 });
 
 test("the scores as their sources define them: points summed, levels and 0–3 items complete only when all answered, the band reached; nothing else accepted", () => {
@@ -1138,6 +1138,13 @@ test("the scores as their sources define them: points summed, levels and 0–3 i
   assert.deepEqual(total("phq9", phq).ask, ["suicidal_intent", "self_harm"]); // its ninth item not "not at all": the self-harm questions now
   assert.deepEqual(total("phq9", { ...phq, q9: 0 }).ask, []);
   assert.equal(total("gad7", Object.fromEntries(SCORES.gad7.items.map((i) => [i.id, 2]))).band, "10–14 分：中度");
+  // Glasgow-Blatchford: measured values in their bands, haemoglobin's by sex (CG141's table 9)
+  const gbs = (values, sex) => scoreOf(SCORES.gbs, values, { sex });
+  assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, "male").band, "0 分：可考虑早期出院（NICE 以 0 分为界）");
+  assert.deepEqual([gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "male").total, gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "female").total], [5, 4]);
+  assert.equal(gbs({ urea: 30, hb: 90, sbp: 85, pulse: true, syncope: true, hepatic: true, cardiac: true, melaena: true }, "female").total, 23);
+  assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, null).complete, false); // the sex unknown: haemoglobin cannot be banded
+  assert.equal(valuesOk("gbs", { urea: "5" }), false);
   for (const [id, bad] of [["crb65", { confusion: 1 }], ["crb65", { nosuch: true }], ["gcs", { eye: 5 }], ["phq9", { q1: 4 }], ["nosuch", {}]]) assert.equal(valuesOk(id, bad), false, `${id} ${JSON.stringify(bad)}`);
   // recorded with the encounter, refused when out of bounds, validated whole
   const rec = consultOf();

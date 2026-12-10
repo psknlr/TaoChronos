@@ -70,7 +70,7 @@ export function consultContext(rec, st, tri, o) {
     // the specialty's own history to take, as prompts, and the scores answered
     specialtyHistory: pack.history,
     scores: Object.entries(c.scores || {}).filter(([id]) => SCORES[id]).map(([id, e]) => {
-      const r = scoreOf(SCORES[id], e.values);
+      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex });
       return { name: SCORES[id].zh, total: r.total, complete: r.complete, reading: r.band };
     }),
     vitals: c.vitals ? { rr: c.vitals.rr, spo2: c.vitals.spo2, oxygen: c.vitals.o2, sbp: c.vitals.sbp, hr: c.vitals.hr, consciousness: c.vitals.acvpu, temp: c.vitals.temp } : null,

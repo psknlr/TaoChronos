@@ -159,8 +159,14 @@ function scores(c, ctx, kit, pack) {
     ...shown.map((id) => {
       const sc = SCORES[id];
       const values = rec.consult.scores?.[id]?.values || {};
-      const r = scoreOf(sc, values);
-      const items = sc.kind === "points"
+      const r = scoreOf(sc, values, { sex: rec.sex });
+      const items = sc.kind === "tables"
+        ? sc.items.map((it) => ("unit" in it
+          ? kit.field(T(it.zh), h("input", { type: "number", min: 0, step: 0.1, value: typeof values[it.id] === "number" ? values[it.id] : "", "data-k": `sc:${id}:${it.id}`,
+            on: { change: (e) => set(id, it.id, e.target.value === "" ? null : Number(e.target.value)) } }))
+          : h("label.check", h("input", { type: "checkbox", checked: values[it.id] === true, "data-k": `sc:${id}:${it.id}`, on: { change: (e) => set(id, it.id, e.target.checked) } }),
+            h("span", T(it.zh), h("small.muted", ` (+${/** @type {any} */ (it).points})`)))))
+        : sc.kind === "points"
         ? sc.items.map((it) => h("label.check", h("input", { type: "checkbox", checked: values[it.id] === true, "data-k": `sc:${id}:${it.id}`,
           on: { change: (e) => set(id, it.id, e.target.checked) } }), h("span", T(it.zh), h("small.muted", ` (${/** @type {any} */ (it).points > 0 ? "+" : ""}${/** @type {any} */ (it).points})`))))
         : sc.items.map((it) => h("div.clinic-answer", h("span", T(it.zh)), kit.seg((sc.kind === "likert" ? sc.scale : /** @type {any} */ (it).levels).map(([p, zh]) => [String(p), `${T(zh)} (${p})`]),

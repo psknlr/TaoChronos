@@ -52,7 +52,7 @@ export const SPECIALTY_PACKS = {
   general: pack("general", ["crb65", "feverpain", "centor", "wells_dvt", "phq9", "gad7"]),
   cardiology: pack("cardiology", ["chads_vasc", "orbit", "wells_pe"]),
   respiratory: pack("respiratory", ["crb65", "wells_pe"]),
-  gastroenterology: pack("gastroenterology"),
+  gastroenterology: pack("gastroenterology", ["gbs"]),
   neurology: pack("neurology", ["gcs"]),
   endocrinology: pack("endocrinology"),
   nephrology: pack("nephrology"),
@@ -71,7 +71,7 @@ export const SPECIALTY_PACKS = {
   stomatology: pack("stomatology"),
   psychiatry: pack("psychiatry", ["phq9", "gad7"]),
   rehabilitation: pack("rehabilitation", ["wells_dvt", "gcs"]),
-  emergency: pack("emergency", ["gcs", "crb65", "wells_pe", "wells_dvt"]),
+  emergency: pack("emergency", ["gcs", "crb65", "wells_pe", "wells_dvt", "gbs"]),
   tcm: pack("tcm"),
 };
 

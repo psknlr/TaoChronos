@@ -80,6 +80,14 @@ SCORES.seven_point = { id: "seven_point", zh: "加权七点检查表（可疑色
     { id: "diameter", zh: "最大直径 ≥ 7 毫米（次要）", points: 1 }, { id: "inflammation", zh: "炎症（次要）", points: 1 }, { id: "oozing", zh: "渗出（次要）", points: 1 },
     { id: "sensation", zh: "感觉改变（次要）", points: 1 }],
   bands: [[0, "< 3 分：NG12 未给出解读"], [3, "≥ 3 分：按疑似癌症路径转诊（黑色素瘤）"]], src: [["ng12", "1.7.1"]], quote: "" };
+SCORES.gbs = { id: "gbs", zh: "Glasgow-Blatchford 评分（急性上消化道出血，内镜前）", kind: "tables",
+  items: [{ id: "urea", zh: "血尿素（mmol/L）", unit: "mmol/L", bands: [{ upTo: 6.5, points: 0 }, { upTo: 8, points: 2 }, { upTo: 10, points: 3 }, { upTo: 25, points: 4 }, { upTo: Infinity, points: 6 }] },
+    { id: "hb", zh: "血红蛋白（g/L）", unit: "g/L", bands: [{ sex: "male", upTo: 100, points: 6 }, { sex: "male", upTo: 120, points: 3 }, { sex: "male", upTo: 130, points: 1 },
+      { sex: "male", upTo: Infinity, points: 0 }, { sex: "female", upTo: 100, points: 6 }, { sex: "female", upTo: 120, points: 1 }, { sex: "female", upTo: Infinity, points: 0 }] },
+    { id: "sbp", zh: "收缩压（mmHg）", unit: "mmHg", bands: [{ upTo: 90, points: 3 }, { upTo: 100, points: 2 }, { upTo: 110, points: 1 }, { upTo: Infinity, points: 0 }] },
+    { id: "pulse", zh: "脉搏 ≥ 100 次/分", points: 1 }, { id: "melaena", zh: "以黑便就诊", points: 1 }, { id: "syncope", zh: "以晕厥就诊", points: 2 },
+    { id: "hepatic", zh: "肝病", points: 2 }, { id: "cardiac", zh: "心力衰竭", points: 2 }],
+  bands: [[0, "0 分：可考虑早期出院（NICE 以 0 分为界）"], [1, "> 0 分：可能需要干预"]], src: [["cg141", "1.1.1–1.1.2; full guideline 5.2.1.2, table 9"]], quote: "" };
 export const SCORE_IDS = Object.keys(SCORES);
 
 /**
@@ -87,14 +95,20 @@ export const SCORE_IDS = Object.keys(SCORES);
  * an item not ticked counts 0 (a level not chosen leaves the total incomplete); likert: each item 0–3.
  * @param {Score} sc @param {Record<string, number | boolean>} values
  */
-export function scoreOf(sc, values) {
-  let total = 0, answered = 0;
+export function scoreOf(sc, values, who = { sex: /** @type {"female" | "male" | null} */ (null) }) {
+  let total = 0, answered = 0, measured = 0, measures = 0;
   for (const it of sc.items) {
     const v = values[it.id];
-    if (sc.kind === "points") { if (v === true) total += /** @type {PointItem} */ (it).points; answered++; }
+    if ("unit" in it) {
+      // a measured value in its bands — by sex where the bands are, so unknown while the sex is
+      measures++;
+      const bands = it.bands.filter((b) => !b.sex || b.sex === who.sex);
+      const band = typeof v === "number" ? bands.find((b) => v < b.upTo) : undefined;
+      if (band) { total += band.points; answered++; measured++; }
+    } else if (sc.kind === "points" || sc.kind === "tables") { if (v === true) total += /** @type {PointItem} */ (it).points; answered++; }
     else if (sc.kind === "levels" || sc.kind === "likert") { if (typeof v === "number") { total += v; answered++; } }
   }
-  const complete = sc.kind === "points" || answered === sc.items.length;
+  const complete = sc.kind === "points" || (sc.kind === "tables" ? measured === measures : answered === sc.items.length);
   const band = complete ? [...sc.bands].reverse().find(([from]) => total >= from)?.[1] || "" : "";
   // PHQ-9's ninth item: any answer above "not at all" asks for the self-harm questions now (the universal screen)
   const ask = sc.id === "phq9" && typeof values.q9 === "number" && values.q9 > 0 ? ["suicidal_intent", "self_harm"] : [];
@@ -108,7 +122,8 @@ export function valuesOk(id, values) {
   return Object.entries(values).every(([k, v]) => {
     const it = sc.items.find((x) => x.id === k);
     if (!it) return false;
-    if (sc.kind === "points") return typeof v === "boolean";
+    if ("unit" in it) return typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1000;
+    if (sc.kind === "points" || sc.kind === "tables") return typeof v === "boolean";
     if (sc.kind === "levels") return /** @type {LevelItem} */ (it).levels.some(([p]) => p === v);
     if (sc.kind === "likert") return [0, 1, 2, 3].includes(/** @type {number} */ (v));
     return typeof v === "number" && Number.isFinite(v);

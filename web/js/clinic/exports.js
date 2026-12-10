@@ -207,7 +207,7 @@ export function consultMarkdown(rec, g, now) {
   if (answered.length) {
     out.push("", `### ${T("评分工具")}`, "");
     for (const [id, e] of answered) {
-      const r = scoreOf(SCORES[id], e.values);
+      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex });
       out.push(`- ${T(SCORES[id].zh)}: ${r.complete ? `${r.total} — ${T(r.band)}` : fill(T("已答 {0}/{1}"), r.answered, SCORES[id].items.length)} (${refsText(SCORES[id].src)})`);
     }
   }
