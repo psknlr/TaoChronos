@@ -44,7 +44,8 @@ first; nothing that is not the clinician's is recorded unconfirmed; no dose.
    present asks what it waits on — so a consultation is not made to answer every cancer criterion of general practice.
    An age threshold ("aged 60 or over") is read from the recorded age, and so is the sex where a rule needs it (acute
    urinary retention in men); what the measures give **never raises a question by itself**: only a reported finding
-   does, so a well 80-year-old is asked nothing by any specialty.  A threshold a rule waits on sends the clinician to
+   does — any finding the rule's text names, wherever it sits in its logic (what a rule reads is taken from its text:
+   evaluating it hides what short-circuiting skips) —, so a well 80-year-old is asked nothing by any specialty.  A threshold a rule waits on sends the clinician to
    the age or sex field, not to a chip of its own.
 4. **Scores** (`scores.js`), as their sources define them, recorded with the encounter and given to the assistant (it is
    told to use their readings, not recompute them), each band with its source's reading, a note where the source
@@ -54,12 +55,16 @@ first; nothing that is not the clinician's is recorded unconfirmed; no dose.
    anticoagulation"), FeverPAIN and Centor (NG84, with NICE's own reading of each band), the Glasgow Coma
    Scale (with NG232's thresholds), PHQ-9 and GAD-7 (their manuals; PHQ-9's ninth item asks the self-harm questions now),
    the Glasgow-Blatchford score (CG141's table 9; NICE's cut-off is 0, ESGE's 1 or less — the page applies NICE's) and
-   the weighted 7-point checklist (NG12).
+   the weighted 7-point checklist (NG12).  A score reads the recorded age and sex where its items are those (they are
+   shown, locked, "from the record"); a points score has no total until it is answered; PHQ-9's ninth item above "not
+   at all" sets the self-harm questions back to unasked, so the case is not signed until they are asked again.
 5. **The universal screen, corrected**: its rule for bleeding with pain in pregnancy came from NICE NG126, which covers
    early pregnancy only; it now says where to send by gestation — early pregnancy assessment up to 13 weeks, secondary
    care after (NG201 1.4.17), a hospital maternity unit from 24+0 weeks (RCOG Green-top 63) — and the universal tables'
    version moved to 2026-12-10.
-6. **Readiness for a clinic** (`view/clinic-ready.js`, [clinic-operations.md](../clinic-operations.md)): 上线前检查 checks
+6. **The medicine review**, which every pathway runs, contraindicates an aconite-type herb in pregnancy (the Department
+   of Health, Hong Kong): a prescription is checked as it is written, whatever the specialty or the pathway.
+7. **Readiness for a clinic** (`view/clinic-ready.js`, [clinic-operations.md](../clinic-operations.md)): 上线前检查 checks
    this browser's database and whether it keeps it (persistent storage is asked for when a case is first made), a secure
    connection, every table within its review date, the approved model answering a synthetic request (no case in it) and
    how fast, the corpus searchable in this browser, the storage left and the last backup — each saying what works without
@@ -71,7 +76,8 @@ first; nothing that is not the clinician's is recorded unconfirmed; no dose.
 
 ## Results
 
-* `tests/clinic/engine.test.mjs`: every specialty has its pack, every score its definition, every rule a source the
+* `tests/clinic/engine.test.mjs`: a sweep of every rule, every finding it names and eight ages — held, shown; undecided,
+  asked with what would settle it; ruled out, neither; every specialty has its pack, every score its definition, every rule a source the
   tables hold and its words; **every rule of every specialty** met at its level when all it reads is present, never when
   all is absent, and asking what it waits on when part is, but never because of an age alone; **44 clinical vignettes**,
   one or more in every specialty — the alert its source calls for, and not another (cord compression from both legs
@@ -94,6 +100,8 @@ first; nothing that is not the clinician's is recorded unconfirmed; no dose.
   weeks); hypoglycaemia with reduced consciousness in type 2 diabetes (NICE NG17 covers type 1; the universal screen
   still stops the plan on any reduced consciousness); testicular torsion's pathway is GIRFT's for children and young
   people, applied at any age.
+* A consultation kept on the knee pathway (a rule pathway) applies the pathway's own rules and the medicine review,
+  not its specialty's pack.
 * Rules a source could not be read for (NICE CKS refuses automated reading outside the UK; some society guidelines are
   behind logins): left out, and listed by the verification.  More rules per specialty, the amber and green columns of
   NICE NG143's traffic light, paediatric NEWS-style scores, obstetric early-warning scores.
@@ -105,4 +113,6 @@ first; nothing that is not the clinician's is recorded unconfirmed; no dose.
 * A consultation in any specialty now has its specialty's own safety net, each line traceable to a source's words, and a
   clinic can see before it starts what works on its devices, and keep its cases.
 * **Rollback**: a pack is data; removing a specialty's content (or all of `specialty-content.js`) leaves the universal
-  screen, the scores and the assistant.  The readiness and backup cards can be removed from the start page alone.
+  screen, the scores and the assistant — its finding ids moved to `RETIRED_FLAG_IDS`, so the records that hold them stay
+  valid (`tests/clinic/released-finding-ids.json` holds every id released, and the tests fail if one stops being
+  valid).  The readiness and backup cards can be removed from the start page alone.
