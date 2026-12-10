@@ -858,7 +858,7 @@ test("every string the page shows of the tables is in the English dictionary, so
   for (const pk of Object.values(SP.SPECIALTY_PACKS)) {
     for (const f of pk.flags) shown.push(f.zh);
     for (const r of pk.rules) shown.push(r.zh, r.act);
-    shown.push(...pk.history);
+    shown.push(...pk.history, ...pk.refs.map((r) => r.title));
   }
   for (const sc of Object.values(SCORES)) {
     shown.push(sc.zh, ...sc.items.map((i) => i.zh), ...sc.bands.map(([, b]) => b), ...(sc.scale || []).map(([, x]) => x), ...(sc.note ? [sc.note] : []));
@@ -1097,14 +1097,20 @@ test("every specialty has its pack; every pack's scores exist; every rule names 
   assert.deepEqual(SPECIALTIES.filter((x) => !SP.SPECIALTY_PACKS[x.id]).map((x) => x.id), []);
   assert.deepEqual(SP.unknownScores(), []);
   const ids = new Set();
+  /** @type {Map<string, string>} a finding two specialties share (cord compression in neurology and oncology) is worded the same in both */
+  const worded = new Map();
   for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const own = new Set();
     for (const f of pk.flags) {
       // its own (worded here), or one of the knee pack's tables, shown by its words there — never a universal one again
       assert.ok(!U.FLAG_IDS.includes(f.id), `${name}: ${f.id} is universal`);
       if (!f.zh) { assert.ok(K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} has no words`); continue; }
       assert.ok(!K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} redefines a finding`);
-      assert.ok(!ids.has(f.id), `${name}: ${f.id} twice`);
+      assert.ok(!own.has(f.id), `${name}: ${f.id} twice`);
+      assert.ok(!worded.has(f.id) || worded.get(f.id) === f.zh, `${name}: ${f.id} worded otherwise in another specialty`);
+      own.add(f.id);
       ids.add(f.id);
+      worded.set(f.id, f.zh);
     }
     for (const r of pk.rules) {
       assert.ok(["emergency", "urgent", "soon", "block", "caution"].includes(r.level), r.id);
@@ -1217,11 +1223,13 @@ test("every specialty's every rule: met at its level when all it reads is presen
   for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
     const own = { flags: pk.flags.map((f) => f.id), rules: pk.rules };
     for (const r of pk.rules) {
-      const read = new Set();
+      const read = new Set(), negated = new Set();
       const note = (id) => { read.add(id); return true; };
-      r.when({ is: note, no: note });
-      r.when({ is: (id) => { read.add(id); return false; }, no: (id) => { read.add(id); return false; } });
-      const all = (state) => ({ ...universalAbsent, ...Object.fromEntries([...read].map((id) => [id, state])) });
+      r.when({ is: note, no: (id) => { negated.add(id); return note(id); } });
+      r.when({ is: (id) => { read.add(id); return false; }, no: (id) => { read.add(id); negated.add(id); return false; } });
+      // "all it reads present": what it reads as absent (male: not female) is absent then, and present when the rest is absent
+      const flip = { present: "absent", absent: "present" };
+      const all = (state) => ({ ...universalAbsent, ...Object.fromEntries([...read].map((id) => [id, negated.has(id) ? flip[state] : state])) });
       const on = triage(all("present"), null, { age: 40 }, own);
       const where = r.level === "soon" ? on.soon : r.level === "block" ? on.blocks : r.level === "caution" ? on.cautions : on.met;
       assert.ok(where.some((x) => x.id === r.id), `${name}: ${r.id} not met with all it reads present`);
@@ -1229,7 +1237,7 @@ test("every specialty's every rule: met at its level when all it reads is presen
       assert.ok(![...off.met, ...off.soon, ...off.blocks, ...off.cautions, ...off.pending].some((x) => x.id === r.id), `${name}: ${r.id} met or pending with all absent`);
       // one finding present, the others unknown: not met yet, and what it waits on is asked
       const ages = [...read].filter((id) => /^age_\d+$/.test(id));
-      const first = [...read].find((id) => !ages.includes(id));
+      const first = [...read].find((id) => !ages.includes(id) && !negated.has(id) && !K.DERIVED.includes(id)); // a finding reported, not a measure
       if (first) {
         // what the rule reads unknown (the universal screen's among them), the rest of the screen answered
         const rest = Object.fromEntries(Object.entries(universalAbsent).filter(([id]) => !read.has(id)));

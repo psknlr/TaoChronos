@@ -328,8 +328,9 @@ function banners(c, s, ctx) {
 
 /** A finding answered in place: present or absent.  */
 function answer(c, ctx, id) {
-  // an age threshold comes from the age: asked there, not as a finding of its own
-  if (/^age_\d+$/.test(id)) return h("div.clinic-answer", h("span", findingName(id)), h("span.muted.small", T("请先填写年龄")));
+  // what the measures give comes from them: the age, sex or BMI is asked where it is entered, not as a finding of its own
+  const from = /^age_\d+$/.test(id) ? T("请先填写年龄") : id === "female" ? T("请先填写性别") : id === "overweight" ? T("请先填写 BMI") : "";
+  if (from) return h("div.clinic-answer", h("span", findingName(id)), h("span.muted.small", from));
   const st = c.rec.findings[id]?.state || "unknown";
   return h("div.clinic-answer", h("span", findingName(id)),
     seg([["present", STATE().present], ["absent", STATE().absent]], st, (v) => change(c, ctx, () => setFinding(c.rec, id, v, nowMs())), `ans:${id}`, findingName(id)));
