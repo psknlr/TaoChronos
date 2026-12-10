@@ -3842,4 +3842,7 @@ export default {
   "心力衰竭": "Cardiac failure",
   "0 分：可考虑早期出院（NICE 以 0 分为界）": "0: early discharge may be considered (NICE's threshold is 0)",
   "> 0 分：可能需要干预": "> 0: intervention may be needed",
+  "由记录得出": "from the record",
+  "其余各项均无": "None of the rest",
+  "妊娠或可能妊娠：乌头类（川乌、草乌、附子）孕妇禁用": "Pregnant or possibly pregnant: aconite-type herbs (Chuanwu, Caowu, Fuzi) are contraindicated in pregnancy",
 };

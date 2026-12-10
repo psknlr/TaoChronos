@@ -249,6 +249,20 @@ test("the reminder abstains: sparse or incomplete records, an item already plann
   assert.equal(s.prompt.considered[0].freq.n, 0);
 });
 
+test("an aconite-type herb in pregnancy is contraindicated by the medicine review itself, in any pathway or specialty", () => {
+  const wutou = med("wutou_tang", "a", { status: "proposed" });
+  const pregnant = reviewMeds([wutou], { pregnancy: "present" });
+  assert.ok(pregnant.problems.some((p) => p.id === "aconite_pregnancy" && p.sev === "block" && p.meds.includes("a")));
+  assert.ok(!reviewMeds([wutou], { pregnancy: "absent" }).problems.some((p) => p.id === "aconite_pregnancy"));
+  // a general consultation in Chinese medicine: its signing stops on it, whatever the specialty's own findings say
+  const rec = consultOf("膝冷痛", "tcm");
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  setFinding(rec, "pregnancy", "present", T0);
+  rec.meds.push(med("wutou_tang", "m1", { status: "proposed" }));
+  freeze(rec, T0 + MIN);
+  assert.ok(generalProblems(rec, { diagnosis: "痹证", handoff: "x" }, T0 + MIN).some((p) => p.zh.startsWith("禁用、不能在此采纳")));
+});
+
 test("the medicines are checked together: duplicates and daily totals, two NSAIDs, alternatives one at a time, herbs and food", () => {
   const w = walkthrough();
   let r = reviewMeds(w.meds, statesOf(w));
@@ -1130,7 +1144,8 @@ test("the scores as their sources define them: points summed, levels and 0–3 i
   const total = (id, values) => scoreOf(SCORES[id], values);
   // NG250: 0 low, 1 and 2 intermediate (1 may stay in primary care, 2 is referred), 3–4 high
   const crb = (v) => total("crb65", v).band.slice(0, 3);
-  assert.deepEqual([total("crb65", {}).total, crb({})], [0, "0 分"]);
+  assert.deepEqual([total("crb65", { confusion: false }).total, crb({ confusion: false })], [0, "0 分"]);
+  assert.equal(total("crb65", {}).complete, false); // untouched: no total
   assert.equal(crb({ age65: true }), "1 分");
   assert.equal(crb({ confusion: true, age65: true }), "2 分");
   assert.equal(crb({ confusion: true, rr30: true, bp: true }), "3–4");
@@ -1382,6 +1397,92 @@ test("the assistant names a specialty's own findings by id, and a fact it reads 
   const got = parseConsult(JSON.stringify({ action: "ask", say: "", facts: [{ text: "左乳肿块两周", state: "present", flag: "gp_breast_lump" },
     { text: "年过四十", state: "present", flag: "age_40" }, { text: "女性", state: "present", flag: "female" }, { text: "胡编", state: "present", flag: "no_such" }] }), ctx);
   assert.deepEqual(got?.facts.map((f) => f.flag), ["gp_breast_lump", "", "", ""]);
+});
+
+test("scores read the recorded age and sex; a points score untouched has no total; one age band at a time; PHQ-9's ninth item asks again", () => {
+  const sc = (id, values, who) => scoreOf(SCORES[id], values, who);
+  // CHA₂DS₂-VASc of a recorded woman of 70 with hypertension: her sex and age count from the record — 3, not 1
+  const w70 = sc("chads_vasc", { htn: true }, { sex: "female", age: 70 });
+  assert.deepEqual([w70.total, w70.complete, w70.derived], [3, true, { age75: false, age65: true, female: true }]);
+  assert.ok(w70.band.startsWith("≥ 2 分"));
+  // the record's age outranks a box ticked before it was recorded
+  assert.equal(sc("chads_vasc", { htn: true, age75: true }, { sex: "male", age: 66 }).total, 2);
+  assert.equal(sc("crb65", { rr30: true }, { sex: "male", age: 80 }).total, 2);
+  assert.equal(sc("orbit", { bleed: true }, { sex: null, age: 75 }).total, 3);
+  // untouched: no total, no band; one item answered: the rest are absent
+  assert.deepEqual([sc("crb65", {}, { sex: "male", age: 80 }).complete, sc("crb65", {}, { sex: "male", age: 80 }).band], [false, ""]);
+  assert.equal(sc("crb65", { confusion: false }, { sex: "male", age: 80 }).total, 1);
+  // the two age bands exclusive when ticked by hand
+  const rec = consultOf("心悸两周", "cardiology");
+  setMeasure(rec, "age", null, T0);
+  setScore(rec, "chads_vasc", "age65", true, T0);
+  setScore(rec, "chads_vasc", "age75", true, T0 + MIN);
+  assert.deepEqual(rec.consult.scores.chads_vasc.values, { age65: false, age75: true });
+  // PHQ-9 item 9 above "not at all": the self-harm questions, answered "no" before, are asked again before signing
+  const p = consultOf("情绪低落一月", "psychiatry");
+  for (const id of U.FLAG_IDS) setFinding(p, id, "absent", T0);
+  assert.ok(generalSupport(p, T0).tri.screened);
+  setScore(p, "phq9", "q9", 2, T0 + MIN);
+  const g = generalSupport(p, T0 + MIN);
+  assert.deepEqual(g.tri.unscreened.filter((id) => ["suicidal_intent", "self_harm"].includes(id)).sort(), ["self_harm", "suicidal_intent"]);
+  assert.ok(generalProblems(p, { diagnosis: "抑郁发作" }, T0 + MIN).some((x) => x.zh.startsWith("危险信号尚未筛查完")));
+  const ctx = consultContext(p, g.st, g.tri, { mode: "next", search: false });
+  assert.deepEqual(ctx.scores[0].asksAgain.map((x) => x.id), ["suicidal_intent", "self_harm"]);
+  assert.equal(ctx.scores[0].answers.q9, 2);
+  // a present answer is never undone
+  const q = consultOf("情绪低落一月", "psychiatry");
+  setFinding(q, "self_harm", "present", T0);
+  setScore(q, "phq9", "q9", 3, T0 + MIN);
+  assert.equal(q.findings.self_harm.state, "present");
+});
+
+test("a score's id is one of its own; a restore puts nothing of the file's text in the audit but a date, keeps a duplicate's newest copy, never overfills the audit", () => {
+  assert.equal(SCORES.constructor, undefined);
+  assert.equal(valuesOk("constructor", {}), false);
+  const rec = consultOf();
+  rec.consult.scores = { constructor: { values: {}, known: T0 } };
+  assert.ok(validate(rec).includes("consult scores") || validate(rec).some((x) => x.includes("score")), validate(rec).join(", "));
+  // the file's "exported" is a mobile number: not carried into the restored record
+  const a = consultOf();
+  const b = structuredClone(a); b.updated = a.updated + DAY;
+  const file = (exported, encounters) => JSON.stringify({ format: "taoclin-backup", schema: 1, exported, encounters });
+  const r = readBackup(file("13812345678", [a, b]), new Set(), T0 + 2 * DAY);
+  assert.equal(r.restored.length, 1);
+  assert.equal(r.restored[0].updated, b.updated); // the newest copy of the two
+  assert.ok(!JSON.stringify(r.restored).includes("13812345678"));
+  assert.equal(r.restored[0].audit.at(-1).detail, "backup");
+  const dated = readBackup(file("2026-12-10T08:00:00.000Z", [consultOf()]), new Set(), T0);
+  assert.equal(dated.restored[0].audit.at(-1).detail, "backup 2026-12-10T08:00:00.000Z");
+  // an audit at its limit is not made invalid by the restore's entry
+  const full = consultOf();
+  full.audit = Array.from({ length: 20000 }, (_, i) => ({ at: T0 + i, what: "finding", detail: "x" }));
+  const back = readBackup(file("2026-12-10T08:00:00.000Z", [full]), new Set(), T0);
+  assert.equal(back.restored.length, 1);
+  assert.deepEqual(validate(back.restored[0]), []);
+});
+
+test("a new visit asks every specialty finding again; every finding id ever released stays valid; the decision's table versions are checked", () => {
+  const rec = consultOf("腿肿一周", "rehabilitation");
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  setFinding(rec, "calf_swelling", "present", T0);
+  setFinding(rec, "rehb_leg_swollen_painful", "present", T0);
+  assert.ok(generalSupport(rec, T0).tri.met.some((m) => m.id === "rehb_suspected_dvt"));
+  freeze(rec, T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "2026-12-11", handoff: "康复科医师——今日超声", diagnosis: "下肢肿胀待查" }, T0 + 2 * MIN);
+  const next = nextVisit(rec, "cl_cons0002", T0 + DAY);
+  assert.equal(next.findings.calf_swelling, undefined); // shared with the knee tables, and still asked again
+  assert.ok(!generalSupport(next, T0 + DAY).tri.met.some((m) => m.id === "rehb_suspected_dvt"));
+  const released = JSON.parse(fs.readFileSync(new URL("tests/clinic/released-finding-ids.json", ROOT), "utf8")).ids;
+  const fresh = consultOf();
+  for (const id of released) assert.ok(setFinding(fresh, id, "present", T0), `${id}: released, no longer valid`);
+  const signed = consultOf();
+  for (const id of U.FLAG_IDS) setFinding(signed, id, "absent", T0);
+  freeze(signed, T0 + MIN);
+  signGeneral(signed, { role: "physician", reviewOn: "2026-12-11", diagnosis: "x" }, T0 + 2 * MIN);
+  delete signed.decision.diagnosis;
+  delete signed.decision.items;
+  signed.decision.tables = 42;
+  assert.ok(validate(signed).includes("decision items"));
 });
 
 test("a specialty's findings shown under the rule that asks for them, each once", () => {

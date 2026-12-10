@@ -76,11 +76,16 @@ export function readBackup(text, held, now) {
   /** @type {Encounter[]} */
   const restored = [];
   let kept = 0, refused = 0;
+  // the file's own date, only if it is one: nothing else of the file's text goes into the audit
+  const date = typeof data.exported === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(data.exported) ? data.exported : "";
   for (const rec of data.encounters.slice(0, 5000)) {
     if (validate(rec).length) { refused++; continue; }
     try { assertDeidentified(rec); } catch { refused++; continue; }
-    if (held.has(rec.id) || restored.some((r) => r.id === rec.id)) { kept++; continue; }
-    rec.audit.push({ at: now, what: "restored", detail: `backup ${String(data.exported || "").slice(0, 30)}` });
+    if (held.has(rec.id)) { kept++; continue; }
+    // one id twice in the file: its newest copy
+    const twin = restored.findIndex((r) => r.id === rec.id);
+    if (twin >= 0) { kept++; if (rec.updated <= restored[twin].updated) continue; restored.splice(twin, 1); }
+    if (rec.audit.length < 20000) rec.audit.push({ at: now, what: "restored", detail: date ? `backup ${date}` : "backup" });
     restored.push(rec);
   }
   return { restored, kept, refused, problem: "" };
@@ -193,10 +198,18 @@ export function consultMarkdown(rec, g, now) {
   out.push(`- ${T("年龄")}: ${rec.age ?? "?"} · ${T("性别")}: ${rec.sex === "female" ? T("女") : rec.sex === "male" ? T("男") : "?"}`);
   for (const m of g.tri.met) { const u = rule(m.id); out.push(`- **${T("急症")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
   for (const m of g.tri.soon) { const u = rule(m.id); out.push(`- **${T("转诊")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  for (const m of g.tri.blocks) { const u = rule(m.id); out.push(`- **${T("禁用")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  for (const m of g.tri.cautions) { const u = rule(m.id); out.push(`- **${T("注意")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  for (const p of g.tri.pending) out.push(`- ${fill(T("尚未排除：{0}"), T(rule(p.id)?.zh || p.id))} — ${p.waits.map(findingName).join("; ")}`);
   const present = FLAG_IDS.filter((id) => g.st[id] === "present");
   out.push("", `### ${T("危险信号筛查（所有专科）")}`, "");
   out.push(`- ${T("有")}: ${present.map(findingName).join("; ") || "—"}`);
   out.push(g.tri.screened ? `- ${T("危险信号已筛查完。")}` : `- ${fill(T("危险信号尚未筛查完：{0}"), g.tri.unscreened.map(findingName).join("; "))}`);
+  // the specialty's own findings, as answered
+  const own = g.pack.flags.map((/** @type {{ id: string }} */ f) => f.id).filter((/** @type {string} */ id) => g.st[id] === "present" || g.st[id] === "absent");
+  if (own.length) {
+    out.push(`- ${fill(T("本专科：{0}"), specialtyName(cs.specialty))}: ${own.map((/** @type {string} */ id) => `${findingName(id)} ${STATE[/** @type {"present" | "absent"} */ (g.st[id])]}`).join("; ")}`);
+  }
   const v = cs.vitals;
   if (v) {
     out.push("", `### ${T("生命体征（NEWS2）")}`, "");
@@ -207,8 +220,9 @@ export function consultMarkdown(rec, g, now) {
   if (answered.length) {
     out.push("", `### ${T("评分工具")}`, "");
     for (const [id, e] of answered) {
-      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex });
+      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex, age: rec.age });
       out.push(`- ${T(SCORES[id].zh)}: ${r.complete ? `${r.total} — ${T(r.band)}` : fill(T("已答 {0}/{1}"), r.answered, SCORES[id].items.length)} (${refsText(SCORES[id].src)})`);
+      if (r.ask.length) out.push(`  - **${T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")}**`);
     }
   }
   if (cs.notes.length) {

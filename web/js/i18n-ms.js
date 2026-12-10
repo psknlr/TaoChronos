@@ -2814,4 +2814,7 @@ export default {
   "中医科": "Perubatan tradisional Cina",
   "成人膝痛（规则路径）": "Sakit lutut dewasa (laluan peraturan)",
   "助手的回答中疑似含身份信息的部分未记录。": "Bahagian jawapan pembantu yang kelihatan seperti maklumat pengenalan tidak direkodkan.",
+  "由记录得出": "daripada rekod",
+  "其余各项均无": "Tiada yang lain",
+  "妊娠或可能妊娠：乌头类（川乌、草乌、附子）孕妇禁用": "Hamil atau mungkin hamil: herba jenis akonit (Chuanwu, Caowu, Fuzi) dikontraindikasikan semasa hamil",
 };

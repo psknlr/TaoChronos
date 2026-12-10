@@ -14,8 +14,8 @@
 import { DERIVED, FINDINGS, VERSION } from "./knowledge.js";
 import { FLAG_IDS, NEW_FLAG_IDS, UNIVERSAL_VERSION } from "./universal.js";
 import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
-import { SPECIALTY_FLAG_IDS, SPECIALTY_VERSION } from "./specialty.js";
-import { SCORES, valuesOk } from "./scores.js";
+import { PACK_FLAG_IDS, RETIRED_FLAG_IDS, SPECIALTY_FLAG_IDS, SPECIALTY_VERSION } from "./specialty.js";
+import { SCORES, scoreOf, valuesOk } from "./scores.js";
 
 /** @typedef {import("./knowledge.js").State} State */
 /** @typedef {{ state: State, at: string, known: number, note: string }} Fact  `at`: when it occurred (a date or a span, as known); `known`: when it reached the clinician */
@@ -71,7 +71,7 @@ import { SCORES, valuesOk } from "./scores.js";
 
 export const SCHEMA = 1;
 const STATES = new Set(["present", "absent", "unknown", "conflicting"]);
-const KNOWN_IDS = new Set([...FINDINGS.map((f) => f.id), ...NEW_FLAG_IDS, ...SPECIALTY_FLAG_IDS]);
+const KNOWN_IDS = new Set([...FINDINGS.map((f) => f.id), ...NEW_FLAG_IDS, ...SPECIALTY_FLAG_IDS, ...RETIRED_FLAG_IDS]);
 /** How much a consultation keeps: what the clinician and the assistant said, and the passages it was given. */
 export const CONSULT_LIMITS = { notes: 300, turns: 300, evidence: 40, items: 40, text: 2000 };
 
@@ -183,15 +183,22 @@ const VITAL_RANGES = { rr: [1, 80], spo2: [50, 100], sbp: [40, 300], hr: [20, 25
  * @param {Encounter} rec @param {string} id the score @param {string} item @param {number | boolean | null} value @param {number} now
  */
 export function setScore(rec, id, item, value, now) {
-  if (!rec.consult || !SCORES[id]) return false;
+  const sc = SCORES[id];
+  if (!rec.consult || !sc) return false;
   const all = rec.consult.scores ||= {};
   const entry = all[id] || { values: {}, known: now };
   const values = { ...entry.values };
   if (value === null) delete values[item]; else values[item] = value;
+  // one of a group ticked: the others of the group are not (CHA₂DS₂-VASc's age bands)
+  const excl = /** @type {any} */ (sc.items.find((x) => x.id === item))?.excl;
+  if (excl && value === true) for (const x of sc.items) if (x.id !== item && /** @type {any} */ (x).excl === excl && values[x.id] === true) values[x.id] = false;
   if (!valuesOk(id, values)) return false;
   if (entry.values[item] === values[item]) return false;
   all[id] = { values, known: now };
   log(rec, now, frozen(rec) ? "score after freeze" : "score", `${id}.${item}: ${entry.values[item] ?? "?"} → ${value ?? "?"}`);
+  // what an answer asks again (PHQ-9's ninth item: the self-harm questions), however they were answered before
+  const before = scoreOf(sc, entry.values).ask, after = scoreOf(sc, values).ask;
+  for (const f of after.filter((x) => !before.includes(x))) if (rec.findings[f]?.state === "absent") setFinding(rec, f, "unknown", now);
   return true;
 }
 
@@ -359,7 +366,7 @@ export function nextVisit(prev, id, now) {
   // not (they are asked again at every visit)
   if (prev.consult) {
     rec.consult = { ...structuredClone(prev.consult), vitals: null, turns: [], evidence: [], scores: {} };
-    for (const id of [...FLAG_IDS, ...SPECIALTY_FLAG_IDS]) delete rec.findings[id];
+    for (const id of [...FLAG_IDS, ...PACK_FLAG_IDS]) delete rec.findings[id];
   }
   log(rec, now, "next visit", `${prev.id} → visit ${rec.visit}`);
   return rec;
@@ -442,7 +449,7 @@ export function validate(rec) {
   if (!Array.isArray(rec.audit) || rec.audit.length > 20000 || !rec.audit.every((/** @type {any} */ a) => obj(a) && num(a.at) && str(a.what, 60) && str(a.detail, 300))) p.push("audit");
   if (!str(rec.knowledge, 60)) p.push("knowledge");
   if (rec.consult !== undefined) consultProblems(rec.consult, p);
-  if (d && obj(d) && (d.diagnosis !== undefined || d.items !== undefined)) {
+  if (d && obj(d) && (d.diagnosis !== undefined || d.items !== undefined || d.tables !== undefined)) {
     const item = (/** @type {any} */ x) => obj(x) && str(x.id, 24) && str(x.kind, 24) && str(x.text, 200) && (x.by === "clinician" || x.by === "assistant");
     if (!str(d.diagnosis ?? "", 300) || !Array.isArray(d.items ?? []) || (d.items ?? []).length > CONSULT_LIMITS.items || !(d.items ?? []).every(item)
       || !str(d.tables ?? "", 200)) p.push("decision items");

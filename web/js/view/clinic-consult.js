@@ -161,21 +161,30 @@ function scores(c, ctx, kit, pack) {
     ...shown.map((id) => {
       const sc = SCORES[id];
       const values = rec.consult.scores?.[id]?.values || {};
-      const r = scoreOf(sc, values, { sex: rec.sex });
+      const r = scoreOf(sc, values, { sex: rec.sex, age: rec.age });
       const items = sc.kind === "tables"
         ? sc.items.map((it) => ("unit" in it
           ? kit.field(T(it.zh), h("input", { type: "number", min: 0, step: 0.1, value: typeof values[it.id] === "number" ? values[it.id] : "", "data-k": `sc:${id}:${it.id}`,
             on: { change: (e) => set(id, it.id, e.target.value === "" ? null : Number(e.target.value)) } }))
-          : h("label.check", h("input", { type: "checkbox", checked: values[it.id] === true, "data-k": `sc:${id}:${it.id}`, on: { change: (e) => set(id, it.id, e.target.checked) } }),
-            h("span", T(it.zh), h("small.muted", ` (+${/** @type {any} */ (it).points})`)))))
+          : h("label.check", h("input", { type: "checkbox", checked: r.derived[it.id] ?? values[it.id] === true, disabled: r.derived[it.id] !== undefined,
+            "data-k": `sc:${id}:${it.id}`, on: { change: (e) => set(id, it.id, e.target.checked) } }),
+            h("span", T(it.zh), h("small.muted", ` (+${/** @type {any} */ (it).points})`), r.derived[it.id] !== undefined ? h("small.muted", ` · ${T("由记录得出")}`) : null))))
         : sc.kind === "points"
-        ? sc.items.map((it) => h("label.check", h("input", { type: "checkbox", checked: values[it.id] === true, "data-k": `sc:${id}:${it.id}`,
-          on: { change: (e) => set(id, it.id, e.target.checked) } }), h("span", T(it.zh), h("small.muted", ` (${/** @type {any} */ (it).points > 0 ? "+" : ""}${/** @type {any} */ (it).points})`))))
+        // an item the record gives (the age, the sex) is taken from it, not ticked
+        ? sc.items.map((it) => h("label.check", h("input", { type: "checkbox", checked: r.derived[it.id] ?? values[it.id] === true, disabled: r.derived[it.id] !== undefined,
+          "data-k": `sc:${id}:${it.id}`, on: { change: (e) => set(id, it.id, e.target.checked) } }),
+          h("span", T(it.zh), h("small.muted", ` (${/** @type {any} */ (it).points > 0 ? "+" : ""}${/** @type {any} */ (it).points})`),
+            r.derived[it.id] !== undefined ? h("small.muted", ` · ${T("由记录得出")}`) : null)))
         : sc.items.map((it) => h("div.clinic-answer", h("span", T(it.zh)), kit.seg((sc.kind === "likert" ? sc.scale : /** @type {any} */ (it).levels).map(([p, zh]) => [String(p), `${T(zh)} (${p})`]),
           typeof values[it.id] === "number" ? String(values[it.id]) : "", (v) => set(id, it.id, Number(v)), `sc:${id}:${it.id}`, T(it.zh))));
       return h("details.cg-score", { open: Boolean(ui[id]), on: { toggle: (e) => { ui[id] = e.target.open; } } },
         h("summary", h("b", T(sc.zh)), r.complete && Object.keys(values).length ? h("span.tag", `${r.total} · ${T(r.band)}`) : r.answered ? h("span.tag", fill(T("已答 {0}/{1}"), r.answered, sc.items.length)) : null),
         ...items,
+        // a points score's total once it is answered: the items not ticked recorded as absent, in one click
+        sc.kind === "points" && sc.items.some((it) => r.derived[it.id] === undefined && typeof values[it.id] !== "boolean")
+          ? h("button.linkish.small", { type: "button", "data-k": `sc-none:${id}`, on: { click: () => kit.change(c, ctx, () => {
+            for (const it of sc.items) if (r.derived[it.id] === undefined && typeof values[it.id] !== "boolean") setScore(rec, id, it.id, false, nowMs());
+          }) } }, T("其余各项均无")) : null,
         r.complete ? h("p", h("b", fill(T("总分：{0}"), r.total)), " · ", T(r.band)) : null,
         r.ask.length ? h("p.warn.small", icon("warn", "sm"), " ", T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")) : null,
         sc.note ? h("p.small", icon("info", "sm"), " ", T(sc.note)) : null,

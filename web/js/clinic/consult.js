@@ -33,7 +33,7 @@ export const SEARCH_ROUNDS = 2;
 
 const FLAG_NAME = Object.fromEntries(RED_FLAGS.map((f) => [f.id, f.zh || FINDING[f.id]?.zh || f.id]));
 /** A red flag's words, universal or a specialty's.  @param {string} id @param {{ id: string, zh: string }[]} own */
-const flagName = (id, own) => FLAG_NAME[id] || own.find((f) => f.id === id)?.zh || (/^age_\d+$/.test(id) ? `年龄 ≥ ${id.slice(4)} 岁（由年龄得出）` : id);
+const flagName = (id, own) => FLAG_NAME[id] || own.find((f) => f.id === id)?.zh || FINDING[id]?.zh || (/^age_\d+$/.test(id) ? `年龄 ≥ ${id.slice(4)} 岁（由年龄得出）` : id);
 /** A rule's name and action, universal, NEWS2's or a specialty's.  @param {string} id */
 const ruleOf = (id) => RULE_NAME[id] || (specialtyRule(id) ? { zh: specialtyRule(id)?.zh || id, act: specialtyRule(id)?.act || "" } : { zh: id, act: "" });
 const RULE_NAME = Object.fromEntries([...UNIVERSAL.map((u) => [u.id, { zh: u.zh, act: u.act }]),
@@ -75,8 +75,9 @@ export function consultContext(rec, st, tri, o) {
     // the specialty's own history to take, as prompts, and the scores answered
     specialtyHistory: pack.history,
     scores: Object.entries(c.scores || {}).filter(([id]) => SCORES[id]).map(([id, e]) => {
-      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex });
-      return { name: SCORES[id].zh, total: r.total, complete: r.complete, reading: r.band };
+      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex, age: rec.age });
+      return { name: SCORES[id].zh, total: r.total, complete: r.complete, reading: r.band, answers: e.values,
+        ...(r.ask.length ? { asksAgain: r.ask.map(flag) } : {}) };
     }),
     vitals: c.vitals ? { rr: c.vitals.rr, spo2: c.vitals.spo2, oxygen: c.vitals.o2, sbp: c.vitals.sbp, hr: c.vitals.hr, consciousness: c.vitals.acvpu, temp: c.vitals.temp } : null,
     news2: tri.news2.applicable ? { score: tri.news2.score, level: tri.news2.level, complete: tri.news2.complete } : { notApplicable: tri.news2.why },
@@ -98,7 +99,7 @@ export function consultMessages(ctx) {
     "You assist a physician during a consultation, in any specialty, on a de-identified case given as JSON. You do not decide, diagnose for the physician or prescribe: you suggest what to ask next, read facts in the physician's words, compare the diagnoses worth considering with what speaks for and against each, and draft a plan the physician will review, change and sign.",
     "Urgent first: if redFlags.urgent is not empty, do not plan routine care — say in one or two sentences what it requires. While red flags that matter for this complaint are in redFlags.unscreened or redFlags.notYetRuledOut, ask about them first, giving their id in \"flag\". redFlags.specialtyUnasked lists this specialty's own findings not yet asked: ask those that matter for this complaint, giving their id in \"flag\"; a fact the physician states about one of them carries its id in \"flag\".",
     "Ask at most three questions at a time, the most useful first, never one already answered in facts, redFlags, background or conversation; take the history specialtyHistory lists for this specialty. A fact is only what the physician's last message states, present or absent: never infer one.",
-    "redFlags.referral lists referrals or prompt tests a source requires (such as a suspected-cancer pathway): name them in a plan. redFlags.contraindicated lists contraindications a source gives: never propose what they name, and say that the prescription must change. redFlags.cautions lists what a source says to heed: say it where it applies. scores are validated scores the physician answered: use their readings, do not recompute them.",
+    "redFlags.referral lists referrals or prompt tests a source requires (such as a suspected-cancer pathway): name them in a plan. redFlags.contraindicated lists contraindications a source gives: never propose what they name, and say that the prescription must change. redFlags.cautions lists what a source says to heed: say it where it applies. scores are validated scores the physician answered: use their readings, do not recompute them; a score's asksAgain names red flags its answers call for (PHQ-9's ninth item: self-harm) — ask them now.",
     "Never give a dose, an amount, a frequency or a duration of a medicine, and never convert an amount of a classical text into a modern unit. Name a medicine by its generic name, a Chinese medicine by its formula's name.",
     "Historical cases and classical formulas are history, not modern evidence: say so. Cite only ids from evidence. When passages of the classical corpus would help (similar historical cases, a formula's source) and search is true, ask for a search (terms in classical Chinese) instead of answering.",
     `Say what is uncertain. Write in ${LANGUAGE?.english || "English"}; keep each text short.`,

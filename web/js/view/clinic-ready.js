@@ -15,8 +15,9 @@ import { approvedProvider, askClinicalModel } from "../clinic-model.js";
 import { fill, when } from "../clinic/labels.js";
 import * as store from "../clinic/store.js";
 
-const READY_KEY = "tc.clinic.ready";
-const BACKUP_KEY = "tc.clinic.backup";
+// each person's own, as their encounters and their approval of a model are (store.js, clinic-model.js)
+const READY = (/** @type {any} */ ctx) => `tc.clinic.ready.${ctx.user?.() || "-"}`;
+const BACKUP = (/** @type {any} */ ctx) => `tc.clinic.backup.${ctx.user?.() || "-"}`;
 const DAY = 86_400_000;
 
 /** @typedef {{ id: string, status: "ok" | "warn" | "fail", detail: string }} Check */
@@ -80,10 +81,10 @@ export async function runChecks(ctx) {
     out.push({ id: "space", status: used > 0.8 ? "warn" : "ok", detail: e?.quota ? fill(T("已用 {0}%"), Math.round(used * 100)) : "" });
   } catch { /* not offered */ }
   // the last backup
-  const last = Number(storage.get(BACKUP_KEY, 0)) || 0;
+  const last = Number(storage.get(BACKUP(ctx), 0)) || 0;
   out.push({ id: "backup", status: last && Date.now() - last < 30 * DAY ? "ok" : "warn",
     detail: last ? fill(T("上次备份：{0}"), when(last)) : T("还没有备份：请导出全部病例，保存到本机以外的安全位置。") });
-  storage.set(READY_KEY, { at: Date.now(), checks: out });
+  storage.set(READY(ctx), { at: Date.now(), checks: out });
   return out;
 }
 
@@ -95,7 +96,8 @@ const NAMES = () => ({ database: T("本浏览器数据库"), persist: T("长期�
  * @param {any} c S.clinic @param {any} ctx
  */
 export function readyCard(c, ctx) {
-  const last = c.ready || storage.get(READY_KEY, null);
+  const mine = ctx.user?.() || "-";
+  const last = (c.ready?.owner === mine ? c.ready : null) || storage.get(READY(ctx), null);
   const names = NAMES();
   const mark = (/** @type {string} */ st) => icon(st === "ok" ? "check" : st === "warn" ? "info" : "warn", "sm"); // one icon a row: a node is in one place
   return h("article.clinic-card.ready",
@@ -107,17 +109,17 @@ export function readyCard(c, ctx) {
     h("button.btn.secondary", { type: "button", "data-k": "ready-run", disabled: Boolean(c.checking), on: { click: async () => {
       c.checking = true;
       ctx.redraw();
-      try { c.ready = { at: Date.now(), checks: await runChecks(ctx) }; } finally { c.checking = false; ctx.redraw(); }
+      try { c.ready = { owner: mine, at: Date.now(), checks: await runChecks(ctx) }; } finally { c.checking = false; ctx.redraw(); }
     } } }, c.checking ? T("正在检查…") : T("开始检查")));
 }
 
 /**
  * The backup card: every encounter of this browser in one file; restored from one (an encounter this browser already
  * holds is left as it is).
- * @param {any} c S.clinic @param {any} ctx @param {(list: any[]) => Promise<void>} restore keeps the restored ones (view/clinic.js)
+ * @param {any} c S.clinic @param {any} ctx @param {(list: any[]) => Promise<number>} restore keeps the restored ones, saying how many it kept (view/clinic.js)
  */
 export function backupCard(c, ctx, restore) {
-  const last = Number(storage.get(BACKUP_KEY, 0)) || 0;
+  const last = Number(storage.get(BACKUP(ctx), 0)) || 0;
   return h("article.clinic-card.backup",
     h("h2", icon("download", "sm"), T("备份与恢复")),
     h("p", T("把本浏览器中的全部病例导出为一个文件，保存到本机以外的安全位置；换电脑或清除浏览器数据后可从中恢复。")),
@@ -126,8 +128,9 @@ export function backupCard(c, ctx, restore) {
       h("button.btn.secondary", { type: "button", "data-k": "backup-all", disabled: !c.list.length, on: { click: () => {
         const { text, left } = backupJSON(c.list, Date.now());
         download(`taoclin-backup-${new Date().toISOString().slice(0, 10)}.json`, text, "application/json");
-        storage.set(BACKUP_KEY, Date.now());
+        // a backup that left cases out is not the backup of every case
         if (left.length) ctx.toast(fill(T("{0} 个病例含有身份信息，未导出"), left.length), "err", 6000);
+        else storage.set(BACKUP(ctx), Date.now());
         ctx.redraw();
       } } }, icon("download", "sm"), fill(T("导出全部病例（{0}）"), c.list.length)),
       h("label.btn.secondary.file", icon("upload", "sm"), h("span", T("从备份恢复")),
@@ -136,7 +139,7 @@ export function backupCard(c, ctx, restore) {
           if (!file) return;
           const r = readBackup(await file.text(), new Set(c.list.map((x) => x.id)), Date.now());
           if (r.problem) { ctx.toast(T("不是本工作区的备份文件"), "err", 5000); return; }
-          await restore(r.restored);
-          ctx.toast(fill(T("已恢复 {0} 个病例；已有 {1} 个保持不变；{2} 个无效或含身份信息，未恢复"), r.restored.length, r.kept, r.refused), "", 7000);
+          const saved = await restore(r.restored);
+          ctx.toast(fill(T("已恢复 {0} 个病例；已有 {1} 个保持不变；{2} 个无效或含身份信息，未恢复"), saved, r.kept, r.refused + r.restored.length - saved), "", 7000);
         } } }))));
 }

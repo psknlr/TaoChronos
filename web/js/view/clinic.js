@@ -228,12 +228,16 @@ function start(c, ctx) {
           h("input", { type: "file", accept: ".json,application/json", on: { change: (e) => importFile(c, ctx, e.target.files?.[0]) } }))),
       readyCard(c, ctx),
       backupCard(c, ctx, async (restored) => {
+        // only what this browser kept is restored (an identifier, or no room: refused)
+        let saved = 0;
         for (const rec of restored) {
-          await store.saveEncounter(rec).catch(() => {});
+          try { await store.saveEncounter(rec); } catch { continue; }
+          saved++;
           if (!c.list.some((r) => r.id === rec.id)) c.list.push(rec);
         }
         c.list.sort((a, b) => b.updated - a.updated);
         ctx.redraw();
+        return saved;
       })),
     h("section.clinic-about",
       h("h2", T("它做什么，不做什么")),

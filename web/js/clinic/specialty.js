@@ -77,10 +77,18 @@ export const SPECIALTY_PACKS = {
 };
 
 /** The pack of a specialty (none for one not listed).  @param {string} specialty @returns {Pack} */
-export const packFor = (specialty) => SPECIALTY_PACKS[specialty] || EMPTY;
+export const packFor = (specialty) => (Object.prototype.hasOwnProperty.call(SPECIALTY_PACKS, specialty) ? SPECIALTY_PACKS[specialty] : EMPTY);
 
 /** Every specialty's own red-flag findings: the ids a record may hold (those the knee pack defines it holds already). */
 export const SPECIALTY_FLAG_IDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.flags.filter((f) => f.zh).map((f) => f.id)))];
+/** Every finding a pack asks, its own and those it shares with the knee tables (asked again at each visit). */
+export const PACK_FLAG_IDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.flags.map((f) => f.id)))];
+/**
+ * Findings once released and since renamed or removed from the content: a record holding one stays valid (its finding
+ * read by no rule).  An id is never reused for another finding.  tests/clinic/released-finding-ids.json holds every id
+ * released; the tests fail if one of them stops being valid.
+ */
+export const RETIRED_FLAG_IDS = /** @type {string[]} */ ([]);
 
 /**
  * The age thresholds a specialty's rules read (age_<n>), as the recorded age gives them: present at or over, absent under,

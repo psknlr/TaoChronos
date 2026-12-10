@@ -5,7 +5,11 @@
 // measured, each in bands: the Glasgow-Blatchford score).  A score is a number with its source's reading of it; it decides
 // nothing, and a score of a drug treatment is the source's words, never a dose.
 
-/** @typedef {{ id: string, zh: string, points: number }} PointItem */
+/**
+ * @typedef {{ id: string, zh: string, points: number, from?: { sex?: "female" | "male", age?: [number, number] }, excl?: string }} PointItem
+ *   `from`: what the record gives it (the sex, an age range [from, below)) — taken from there when it is recorded;
+ *   `excl`: items of one group, only one of which can hold (CHA₂DS₂-VASc's two age bands)
+ */
 /** @typedef {{ id: string, zh: string, levels: [number, string][] }} LevelItem  a component and its levels, as [points, label] */
 /** @typedef {{ id: string, zh: string, unit: string, bands: { sex?: "female" | "male", upTo: number, points: number }[] }} TableItem  a value in bands: upTo exclusive, the last Infinity */
 /**
@@ -18,10 +22,10 @@
 const OFTEN = /** @type {[number, string][]} */ ([[0, "完全不会"], [1, "有几天"], [2, "一半以上的天数"], [3, "几乎每天"]]);
 
 /** @type {Record<string, Score>} */
-export const SCORES = {
+export const SCORES = Object.assign(Object.create(null), {
   crb65: { id: "crb65", zh: "CRB65（社区获得性肺炎，基层评估）", kind: "points",
     items: [{ id: "confusion", zh: "意识模糊（简易智力测试评分 ≤ 8 分，或新出现的对人、地点或时间定向障碍）", points: 1 }, { id: "rr30", zh: "呼吸频率 ≥ 30 次/分", points: 1 },
-      { id: "bp", zh: "收缩压 < 90 mmHg 或舒张压 ≤ 60 mmHg", points: 1 }, { id: "age65", zh: "年龄 ≥ 65 岁", points: 1 }],
+      { id: "bp", zh: "收缩压 < 90 mmHg 或舒张压 ≤ 60 mmHg", points: 1 }, { id: "age65", zh: "年龄 ≥ 65 岁", points: 1, from: { age: [65, Infinity] } }],
     bands: [[0, "0 分：低风险（30天死亡率 < 1%）；考虑基层诊疗，并告知何时复诊"],
       [1, "1 分：中风险（1%–10%）；考虑基层诊疗并告知何时复诊，或转至虚拟病房、当日急诊（SDEC）、居家医院或医院"],
       [2, "2 分：中风险（1%–10%）；考虑转诊至医院"], [3, "3–4 分：高风险（> 10%）；考虑转诊至医院"]],
@@ -46,16 +50,16 @@ export const SCORES = {
       [2, "≥ 2 分：深静脉血栓可能——近端下肢静脉超声（尽量4小时内出结果）；4小时内做不了时，先查 D-二聚体并过渡性抗凝，24小时内完成超声"]],
     src: [["ng158", "1.1.2, table 1, 1.1.3–1.1.4, 1.1.8–1.1.10"]], quote: "If DVT is suspected, use the 2‑level DVT Wells score (table 1) to estimate the clinical probability of DVT. … Table 1 Two-level DVT Wells score [table cells:] Clinical feature | Points | Active cancer (treatment ongoing, within 6 months, or palliative) | 1 | Paralysis, paresis or recent plaster immobilisation of the lower extremities | 1 | Recently bedridden for 3 days or more, or major surgery within 12 weeks requiring general or regional anaesthesia | 1 | Localised tenderness along the distribution of the deep venous system | 1 | Entire leg swollen | 1 | Calf swelling at least 3 cm larger than asymptomatic side | 1 | Pitting oedema confined to the symptomatic leg | 1 | Collateral superficial veins (non-varicose) | 1 | Previously documented DVT | 1 | An alternative diagnosis is at least as likely as DVT | -2 | Clinical probability simplified score | Points | DVT likely | 2 points or more | DVT unlikely | 1 point or less … Adapted with permission from Wells et al. (2003)" },
   chads_vasc: { id: "chads_vasc", zh: "CHA₂DS₂-VASc（房颤卒中风险）", kind: "points",
-    items: [{ id: "chf", zh: "充血性心力衰竭", points: 1 }, { id: "htn", zh: "高血压", points: 1 }, { id: "age75", zh: "年龄 ≥ 75 岁", points: 2 },
+    items: [{ id: "chf", zh: "充血性心力衰竭", points: 1 }, { id: "htn", zh: "高血压", points: 1 }, { id: "age75", zh: "年龄 ≥ 75 岁", points: 2, from: { age: [75, Infinity] }, excl: "age" },
       { id: "dm", zh: "糖尿病", points: 1 }, { id: "stroke", zh: "既往卒中、TIA 或血栓栓塞", points: 2 }, { id: "vascular", zh: "血管疾病（心肌梗死、外周动脉病或主动脉斑块）", points: 1 },
-      { id: "age65", zh: "年龄 65–74 岁", points: 1 }, { id: "female", zh: "女性", points: 1 }],
+      { id: "age65", zh: "年龄 65–74 岁", points: 1, from: { age: [65, 75] }, excl: "age" }, { id: "female", zh: "女性", points: 1, from: { sex: "female" } }],
     bands: [[0, "0 分：卒中风险极低，不予抗凝"], [1, "1 分：男性考虑直接口服抗凝药（权衡出血风险）；女性（仅性别得分、年龄 < 65 岁）卒中风险极低，不予抗凝"],
       [2, "≥ 2 分：给予直接口服抗凝药（权衡出血风险）"]],
     note: "NICE NG196 用 CHA₂DS₂-VASc；2024 年 ESC 房颤指南改用不计性别的 CHA₂DS₂-VA。",
     src: [["ng196", "1.2.1, 1.6.3, 1.6.4, 1.6.7"]], quote: "Use the CHA2DS2-VASc stroke risk score to assess stroke risk in people with any of the following: symptomatic or asymptomatic paroxysmal, persistent or permanent atrial fibrillation; atrial flutter; a continuing risk of arrhythmia recurrence after cardioversion back to sinus rhythm or catheter ablation. … Offer anticoagulation with a direct‑acting oral anticoagulant to people with atrial fibrillation and a CHA2DS2‑VASc score of 2 or above, taking into account the risk of bleeding. … Consider anticoagulation with a direct‑acting oral anticoagulant for men with atrial fibrillation and a CHA2DS2‑VASc score of 1, taking into account the risk of bleeding. … Do not offer stroke prevention therapy with anticoagulation to people aged under 65 years with atrial fibrillation and no risk factors other than their sex (that is, very low risk of stroke equating to a CHA2DS2‑VASc score of 0 for men or 1 for women)." },
   orbit: { id: "orbit", zh: "ORBIT（抗凝出血风险）", kind: "points",
     items: [{ id: "hb", zh: "血红蛋白低（男 < 130 g/L，女 < 120 g/L），或红细胞压积低（男 < 40%，女 < 36%）", points: 2 },
-      { id: "age74", zh: "年龄 ≥ 75 岁", points: 1 }, { id: "bleed", zh: "出血史（消化道出血、颅内出血或出血性卒中）", points: 2 },
+      { id: "age74", zh: "年龄 ≥ 75 岁", points: 1, from: { age: [75, Infinity] } }, { id: "bleed", zh: "出血史（消化道出血、颅内出血或出血性卒中）", points: 2 },
       { id: "renal", zh: "肾功能受损（eGFR < 60）", points: 1 }, { id: "antiplatelet", zh: "正在使用抗血小板药", points: 1 }],
     bands: [[0, "0–2 分：低出血风险"], [3, "3 分：中出血风险"], [4, "≥ 4 分：高出血风险"]],
     note: "用于估计与讨论出血风险、纠正可改变的危险因素；不作为决定是否抗凝的界值。停用抗凝须重新评估 CHA₂DS₂-VASc 与 ORBIT，并结合患者意愿。",
@@ -88,7 +92,7 @@ export const SCORES = {
       { id: "q4", zh: "很难放松下来", points: 0 }, { id: "q5", zh: "由于不安而无法静坐", points: 0 }, { id: "q6", zh: "变得容易烦恼或急躁", points: 0 },
       { id: "q7", zh: "感到似乎将有可怕的事情发生而害怕", points: 0 }],
     bands: [[0, "0–4 分：未达轻度切点"], [5, "5–9 分：轻度"], [10, "10–14 分：中度"], [15, "15–21 分：重度"]], src: [["gad", ""]], quote: "" },
-};
+});
 SCORES.seven_point = { id: "seven_point", zh: "加权七点检查表（可疑色素性皮损）", kind: "points",
   items: [{ id: "size", zh: "大小改变（主要）", points: 2 }, { id: "shape", zh: "形状不规则（主要）", points: 2 }, { id: "colour", zh: "颜色不规则（主要）", points: 2 },
     { id: "diameter", zh: "最大直径 ≥ 7 毫米（次要）", points: 1 }, { id: "inflammation", zh: "炎症（次要）", points: 1 }, { id: "oozing", zh: "渗出（次要）", points: 1 },
@@ -109,24 +113,41 @@ export const SCORE_IDS = Object.keys(SCORES);
  * an item not ticked counts 0 (a level not chosen leaves the total incomplete); likert: each item 0–3.
  * @param {Score} sc @param {Record<string, number | boolean>} values
  */
-export function scoreOf(sc, values, who = { sex: /** @type {"female" | "male" | null} */ (null) }) {
+export function scoreOf(sc, values, who = { sex: /** @type {"female" | "male" | null} */ (null), age: /** @type {number | null} */ (null) }) {
   let total = 0, answered = 0, measured = 0, measures = 0;
+  /** @type {Record<string, boolean>} what the record gives, item by item */
+  const derived = {};
   for (const it of sc.items) {
-    const v = values[it.id];
+    const d = derivedOf(/** @type {PointItem} */ (it), who);
+    if (d !== null) derived[it.id] = d;
+    const v = d ?? values[it.id];
     if ("unit" in it) {
       // a measured value in its bands — by sex where the bands are, so unknown while the sex is
       measures++;
       const bands = it.bands.filter((b) => !b.sex || b.sex === who.sex);
       const band = typeof v === "number" ? bands.find((b) => v < b.upTo) : undefined;
       if (band) { total += band.points; answered++; measured++; }
-    } else if (sc.kind === "points" || sc.kind === "tables") { if (v === true) total += /** @type {PointItem} */ (it).points; answered++; }
+    } else if (sc.kind === "points") { if (v === true) total += /** @type {PointItem} */ (it).points; if (typeof values[it.id] === "boolean") answered++; }
+    else if (sc.kind === "tables") { if (v === true) total += /** @type {PointItem} */ (it).points; answered++; }
     else if (sc.kind === "levels" || sc.kind === "likert") { if (typeof v === "number") { total += v; answered++; } }
   }
-  const complete = sc.kind === "points" || (sc.kind === "tables" ? measured === measures : answered === sc.items.length);
+  // a points score is answered once an item is (then an item not ticked is absent): untouched, it has no total
+  const complete = sc.kind === "points" ? answered > 0 : sc.kind === "tables" ? measured === measures : answered === sc.items.length;
   const band = complete ? [...sc.bands].reverse().find(([from]) => total >= from)?.[1] || "" : "";
   // PHQ-9's ninth item: any answer above "not at all" asks for the self-harm questions now (the universal screen)
   const ask = sc.id === "phq9" && typeof values.q9 === "number" && values.q9 > 0 ? ["suicidal_intent", "self_harm"] : [];
-  return { total, complete, answered, band, ask };
+  return { total, complete, answered, band, ask, derived };
+}
+
+/**
+ * What the record gives an item: its sex, or whether the age is in its range; null while that is not recorded.
+ * @param {PointItem} it @param {{ sex?: string | null, age?: number | null }} who @returns {boolean | null}
+ */
+export function derivedOf(it, who) {
+  if (!it.from) return null;
+  if (it.from.sex) return who.sex === "female" || who.sex === "male" ? who.sex === it.from.sex : null;
+  if (it.from.age) return typeof who.age === "number" ? who.age >= it.from.age[0] && who.age < it.from.age[1] : null;
+  return null;
 }
 
 /** Whether recorded values fit a score's items (for an import validated whole).  @param {string} id @param {any} values */
