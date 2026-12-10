@@ -70,7 +70,7 @@ export function consultView(c, ctx, kit) {
     ...tri.soon.map((m) => {
       const u = ruleOf(m.id);
       return h("div.cg-msg.bot.refer", h("div.cg-bubble", icon("info"), " ", h("b", T(u.zh)), h("p", T(u.act)), ...basis(u),
-        h("p.muted.small", T("须转诊的项目：在交接中写明由谁、何时转诊"))));
+        h("p.muted.small", T("须转诊或尽快检查：在交接中写明由谁、何时完成"))));
     }),
     assistant(c, ctx, kit),
     bot(h("p.cg-q", T("患者的年龄与性别？")), basicsRow(c, ctx, kit)),

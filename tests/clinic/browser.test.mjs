@@ -857,7 +857,7 @@ test("each specialty's own content: a contraindication stops the signing until t
     await p.click('[data-k="sc:phq9:q9:1"]');
     assert.ok((await p.innerText(".clinic-guide.consult")).includes("请即询问自伤与自杀"));
     await freezeAndDiagnose("食欲下降待查", "食欲下降待查");
-    assert.ok((await blockers()).some((x) => x.includes("须转诊的项目")), (await blockers()).join(" | "));
+    assert.ok((await blockers()).some((x) => x.includes("须转诊或尽快检查")), (await blockers()).join(" | "));
     assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
     await p.fill('[data-k="cd-handoff"]', "全科医师——本周按疑似癌症路径转诊");
     await p.locator('[data-k="cd-handoff"]').blur();

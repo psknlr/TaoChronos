@@ -43,7 +43,7 @@ export function generalProblems(rec, d, now) {
   if (!tri.screened) out.push({ zh: "危险信号尚未筛查完：{0}", args: tri.unscreened.map((id) => `f:${id}`) });
   if (tri.pending.length) out.push({ zh: "尚未排除：{0}", args: tri.pending.flatMap((p) => p.waits).map((id) => `f:${id}`) });
   if (tri.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
-  if (tri.soon.length && !handoff) out.push({ zh: "须转诊的项目：在交接中写明由谁、何时转诊", args: [] });
+  if (tri.soon.length && !handoff) out.push({ zh: "须转诊或尽快检查：在交接中写明由谁、何时完成", args: [] });
   if (tri.blocks.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: tri.blocks.map((b) => `r:${b.id}`) });
   const proposed = new Map(rec.meds.filter((m) => m.status === "proposed").map((m) => [m.id, m]));
   const named = (/** @type {string[]} */ ids) => ids.map((id) => /** @type {any} */ (proposed.get(id))).map((m) => (PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`));

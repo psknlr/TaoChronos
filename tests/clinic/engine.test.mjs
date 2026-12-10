@@ -1303,6 +1303,16 @@ test("clinical vignettes, one or more in every specialty: the alert its source c
     ["rehabilitation", 41, "male", ["rehb_sci_t6", "rehb_sbp_rise_20"], "met", "rehb_autonomic_dysreflexia", []],
     ["general", 64, "female", ["gp_appetite_loss"], "soon", "gp_weight_appetite_loss", []],
     ["general", 47, "male", ["gp_haemoptysis"], "soon", "gp_lung", []],
+    ["cardiology", 67, "male", ["card_af_new_onset", "haemo_unstable"], "met", "card_af_haemodynamic_instability", []],
+    ["cardiology", 70, "female", ["card_tloc", "card_no_prodrome"], "met", "card_tloc_cardiac_red_flags", []],
+    ["respiratory", 30, "female", ["resp_acute_asthma", "resp_pef_under_33"], "met", "resp_asthma_life_threatening", []],
+    ["respiratory", 72, "male", ["resp_copd_exacerbation", "resp_copd_living_alone"], "cautions", "resp_copd_exacerbation_hospital", []],
+    ["nephrology", 66, "male", ["neph_aki", "neph_hyperkalaemia_refractory"], "met", "neph_aki_rrt_referral", []],
+    ["endocrinology", 24, "female", ["endo_glucose_over_11_or_known_dm", "endo_ketones_over_3", "endo_acidosis"], "met", "endo_dka", []],
+    ["endocrinology", 58, "male", ["endo_diabetes", "endo_foot_gangrene"], "met", "endo_foot_limb_or_life_threatening", []],
+    ["haematology", 45, "female", ["haem_anticancer_treatment", "fever"], "met", "haem_neutropenic_sepsis", []],
+    ["haematology", 35, "male", ["haem_pallor"], "soon", "haem_leukaemia_very_urgent_fbc", []],
+    ["haematology", 65, "female", ["haem_persistent_bone_pain"], "soon", "haem_myeloma", []],
     ["tcm", 55, "male", ["tcm_aconite_taken", "tcm_numbness"], "met", "tcm_aconite_poisoning", []],
     ["tcm", 30, "female", ["pregnancy", "tcm_tropane_rx"], "blocks", "tcm_pregnancy_contraindicated_herb", []],
     ["tcm", 68, "male", ["tcm_on_warfarin", "tcm_warfarin_herb"], "cautions", "tcm_warfarin_interaction", []],
@@ -1316,6 +1326,7 @@ test("clinical vignettes, one or more in every specialty: the alert its source c
   assert.ok(!seen("general", 35, "male", ["gp_haemoptysis"], ["gp_cxr_lung"]).any.includes("gp_lung")); // NG12: 40 and over
   assert.ok(!seen("psychiatry", 40, "male", ["psyc_change_cognition"], ["psyc_cognitive_impairment", "psyc_hip_fracture", "psyc_severe_illness"]).any.includes("psyc_delirium"));
   assert.ok(!seen("urology", 72, "female", ["urol_acute_retention"]).any.includes("urol_acute_retention")); // CG97: men
+  assert.ok(!seen("haematology", 55, "female", ["haem_persistent_bone_pain"], ["haem_unexplained_fracture", "haem_bloods_suggest_myeloma"]).any.includes("haem_myeloma")); // NG12: 60 and over
   // a finding reported, its rule's other conditions unknown: asked, not shown
   assert.ok(seen("psychiatry", 40, "male", ["psyc_change_cognition"]).pending.includes("psyc_delirium"));
   // nothing reported: no specialty asks anything of a well person, whatever the age
