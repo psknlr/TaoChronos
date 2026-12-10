@@ -856,6 +856,11 @@ test("each specialty's own content: a contraindication stops the signing until t
     await p.locator(".cg-score > summary", { hasText: "PHQ-9" }).click();
     await p.click('[data-k="sc:phq9:q9:1"]');
     assert.ok((await p.innerText(".clinic-guide.consult")).includes("请即询问自伤与自杀"));
+    // CRB65 takes the age from the record (65: one point, locked); "none of the rest" answers the others
+    await p.locator(".cg-score > summary", { hasText: "CRB65" }).click();
+    assert.deepEqual(await p.$eval('[data-k="sc:crb65:age65"]', (x) => [x.checked, x.disabled]), [true, true]);
+    await p.click('[data-k="sc-none:crb65"]');
+    await p.locator(".cg-score", { hasText: "总分：1" }).waitFor();
     await freezeAndDiagnose("食欲下降待查", "食欲下降待查");
     assert.ok((await blockers()).some((x) => x.includes("须转诊或尽快检查")), (await blockers()).join(" | "));
     assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
@@ -867,6 +872,7 @@ test("each specialty's own content: a contraindication stops the signing until t
     [rec] = (await kept(p)).filter((r) => r.consult.specialty === "general");
     assert.equal(rec.findings.gp_appetite_loss.state, "present");
     assert.equal(rec.consult.scores.phq9.values.q9, 1);
+    assert.deepEqual(rec.consult.scores.crb65.values, { confusion: false, rr30: false, bp: false });
     assert.equal(rec.decision.handoff, "全科医师——本周按疑似癌症路径转诊");
     for (const r of requests) assert.equal(r.method, "GET", r.url);
     assert.deepEqual(errors, []);
