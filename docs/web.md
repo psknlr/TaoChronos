@@ -480,8 +480,8 @@ that no script reads, and the page asks its own origin (`web/js/account.js`).
   the person stands (`GET /api/questions`) after sign-in, after each turn and when the day turns, and says it plainly:
   a line under the input (what is left, and how it is made up), a notice above it when none is left (when they come
   back, what an invitation gives), the rule once a day, and **邀请好友** in the sidebar and in 设置 → 账户 (the link's QR
-  code, made in the page; 保存二维码 / 分享图片 save or share it as a card with the site's slogan and what scanning it
-  brings; the link, copy, share, the count and what is left).  A link
+  code, made in the page; 保存二维码 / 分享图片 save or share it as a card with the site's slogan, 溯古，知新, and what
+  scanning it brings; the link, copy, share, the count and what is left).  A link
   opened before signing in is kept in this browser (30 days at most); the sign-in screen opens on 注册 and tells the
   newcomer what registering brings, and the invitation is accepted once they have signed in (`POST /api/questions/claim`), with a
   word on how it went.  Someone asking with a key of

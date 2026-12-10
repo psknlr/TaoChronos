@@ -2655,7 +2655,7 @@ export default {
   "邀请链接的二维码": "QR-Code des Einladungslinks",
   "保存失败": "Speichern fehlgeschlagen",
   "中医古籍溯源与释义": "Die Ursprünge alter Texte der Traditionellen Chinesischen Medizin zurückverfolgen und ihren Sinn deuten",
-  "每一条引文都可逐字核对": "Jedes Zitat lässt sich Wort für Wort prüfen",
+  "溯古，知新": "Das Alte ergründen. Das Neue erkennen.",
   "扫码注册，即得 {0} 次额外提问，永不过期": "Scannen, registrieren und {0} Zusatzfragen erhalten, die nie verfallen",
   "分享图片": "Bild teilen",
   "已邀请 {0} 位新朋友。": "Eingeladene neue Freunde: {0}.",

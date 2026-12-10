@@ -2655,7 +2655,7 @@ export default {
   "邀请链接的二维码": "Mã QR của liên kết mời",
   "保存失败": "Không lưu được",
   "中医古籍溯源与释义": "Truy tìm nguồn gốc và diễn giải ý nghĩa cổ thư Đông y",
-  "每一条引文都可逐字核对": "Mỗi trích dẫn đều có thể đối chiếu từng chữ",
+  "溯古，知新": "Truy cổ, tri tân",
   "扫码注册，即得 {0} 次额外提问，永不过期": "Quét mã để đăng ký và nhận {0} câu hỏi bổ sung không bao giờ hết hạn",
   "分享图片": "Chia sẻ ảnh",
   "已邀请 {0} 位新朋友。": "Số bạn mới đã mời: {0}.",

@@ -2659,7 +2659,7 @@ export default {
   "邀请链接的二维码": "Kod QR pautan jemputan",
   "保存失败": "Gagal menyimpan",
   "中医古籍溯源与释义": "Menjejak Asal Usul dan Mentafsir Makna Teks Purba Perubatan Tradisional Cina",
-  "每一条引文都可逐字核对": "Setiap petikan boleh disemak perkataan demi perkataan",
+  "溯古，知新": "Menjejak yang lama. Mengenal yang baharu.",
   "扫码注册，即得 {0} 次额外提问，永不过期": "Imbas untuk mendaftar dan dapatkan {0} soalan tambahan yang tidak pernah luput",
   "分享图片": "Kongsi imej",
   "已邀请 {0} 位新朋友。": "Rakan baharu yang dijemput: {0}.",
