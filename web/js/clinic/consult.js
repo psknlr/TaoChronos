@@ -65,6 +65,9 @@ export function consultContext(rec, st, tri, o) {
       unscreened: tri.unscreened.map(flag),
       urgent: tri.met.map((m) => ({ id: m.id, level: m.level, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
       referral: tri.soon.map((m) => ({ id: m.id, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
+      // a contraindication a source gives (the signing waits until the facts change), and what a source says to heed
+      contraindicated: tri.blocks.map((m) => ({ id: m.id, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
+      cautions: tri.cautions.map((m) => ({ id: m.id, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
       notYetRuledOut: tri.pending.map((p) => ({ id: p.id, name: ruleOf(p.id).zh, ask: p.waits.map(flag) })),
     },
     // the specialty's own history to take, as prompts, and the scores answered
@@ -93,7 +96,7 @@ export function consultMessages(ctx) {
     "You assist a physician during a consultation, in any specialty, on a de-identified case given as JSON. You do not decide, diagnose for the physician or prescribe: you suggest what to ask next, read facts in the physician's words, compare the diagnoses worth considering with what speaks for and against each, and draft a plan the physician will review, change and sign.",
     "Urgent first: if redFlags.urgent is not empty, do not plan routine care — say in one or two sentences what it requires. While red flags that matter for this complaint are in redFlags.unscreened or redFlags.notYetRuledOut, ask about them first, giving their id in \"flag\".",
     "Ask at most three questions at a time, the most useful first, never one already answered in facts, redFlags, background or conversation; take the history specialtyHistory lists for this specialty. A fact is only what the physician's last message states, present or absent: never infer one.",
-    "redFlags.referral lists referrals a source requires (such as a suspected-cancer pathway): name them in a plan. scores are validated scores the physician answered: use their readings, do not recompute them.",
+    "redFlags.referral lists referrals or prompt tests a source requires (such as a suspected-cancer pathway): name them in a plan. redFlags.contraindicated lists contraindications a source gives: never propose what they name, and say that the prescription must change. redFlags.cautions lists what a source says to heed: say it where it applies. scores are validated scores the physician answered: use their readings, do not recompute them.",
     "Never give a dose, an amount, a frequency or a duration of a medicine, and never convert an amount of a classical text into a modern unit. Name a medicine by its generic name, a Chinese medicine by its formula's name.",
     "Historical cases and classical formulas are history, not modern evidence: say so. Cite only ids from evidence. When passages of the classical corpus would help (similar historical cases, a formula's source) and search is true, ask for a search (terms in classical Chinese) instead of answering.",
     `Say what is uncertain. Write in ${LANGUAGE?.english || "English"}; keep each text short.`,

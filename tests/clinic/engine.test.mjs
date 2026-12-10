@@ -1335,3 +1335,18 @@ test("clinical vignettes, one or more in every specialty: the alert its source c
     assert.deepEqual([s.any, s.pending], [[], []], `${sp.id}: ${[...s.any, ...s.pending].join(", ")}`);
   }
 });
+
+test("the assistant is told a specialty's contraindications and cautions, as it is its referrals", () => {
+  const rec = newEncounter({ id: "cl_ctxb0001", now: T0, synthetic: true, consult: { specialty: "tcm", complaint: "胃脘冷痛", pack: "" } });
+  setMeasure(rec, "age", 30, T0);
+  setMeasure(rec, "sex", "female", T0);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  for (const id of ["pregnancy", "tcm_aconite_rx", "tcm_on_warfarin", "tcm_warfarin_herb"]) setFinding(rec, id, "present", T0);
+  const g = generalSupport(rec, T0);
+  const ctx = consultContext(rec, g.st, g.tri, { mode: "plan", search: false });
+  assert.deepEqual(ctx.redFlags.contraindicated.map((x) => x.id), ["tcm_pregnancy_contraindicated_herb"]);
+  assert.deepEqual(ctx.redFlags.cautions.map((x) => x.id), ["tcm_warfarin_interaction"]);
+  assert.ok(ctx.redFlags.contraindicated[0].act.includes("孕妇禁用"));
+  const sys = consultMessages(ctx).system;
+  assert.ok(sys.includes("redFlags.contraindicated") && sys.includes("never propose what they name"));
+});
