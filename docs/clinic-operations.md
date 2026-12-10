@@ -33,7 +33,12 @@ NHS England): a deployment checks them against the guidance its own institution 
    dose, citations only to passages found, the medicines adopted checked.  Keep the exported cases as the record of the
    validation.  A site that builds its own copy runs `tests/clinic/site.test.mjs` against the build (the assistant's
    corpus search, end to end).
-6. **Training**: the impression written and frozen before the assistant assesses; facts recorded only when confirmed;
+6. **Local guidance.**  The specialties' rules follow UK guidance (NICE, the Royal Colleges, SIGN, GIRFT, UKHSA) and,
+   for Chinese medicines, Hong Kong's (the Department of Health, Cap. 549): the table in [clinic.md](clinic.md) lists
+   each specialty's sources.  Before go-live, the clinical lead of each specialty you use reads its rules (each shows its
+   source's words) against the guidance your institution follows, and records where yours differs — a threshold, a time
+   frame, a route of referral.  ADR 0050 lists the gaps already known.
+7. **Training**: the impression written and frozen before the assistant assesses; facts recorded only when confirmed;
    the red flags and what a handoff is for; what the assistant cannot do (decide, prescribe, dose).
 
 ## In clinic
@@ -43,6 +48,10 @@ NHS England): a deployment checks them against the guidance its own institution 
 * The red-flag screen and NEWS2 first, every time; a rule met stops the routine plan, and the decision needs a handoff
   saying who acts.  No alert is not reassurance: the rules cover the conditions they list.
 * Children: the universal red flags and NEWS2 are adults'; paediatrics has its own (its pack), and the page says so.
+* Each specialty's own findings are asked as its rules need them, once a finding is reported (the age and sex alone ask
+  nothing).  A *soon* item — a referral or a prompt test — needs the handoff to say who does it and when; a
+  contraindication (*block*) stops the signing until the prescription changes; a *caution* is said.  The scores show
+  their source's reading; they decide nothing.
 * **Backups.**  导出全部病例 exports every case of the browser to one file; keep it outside the device, as your
   institution keeps clinical records.  Clearing the browser's data, or losing the device, loses what is not backed up.
   The readiness check warns after 30 days without one.  从备份恢复 restores a file: a case the browser already holds is

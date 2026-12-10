@@ -182,12 +182,48 @@ headache).
 Every specialty has a pack beside the universal screen: its own red-flag findings and rules — each with its source, the
 place in it and the source's own words, shown with the rule (出处原文) —, the history a consultation in it takes, as
 prompts, and the validated scores it uses, as calculators.  A rule met at emergency or urgent level comes first and
-stops the routine plan; at *soon* (a referral within weeks: a suspected cancer pathway) the decision must say who refers;
-at *block* (a contraindication) the signing waits until the facts change; at *caution* it is said.  A specialty's
-findings are asked as its rules need them; an age threshold comes from the recorded age.  The scores — CRB65, Wells for
-PE and DVT, CHA₂DS₂-VASc, ORBIT, FeverPAIN, Centor, the Glasgow Coma Scale, PHQ-9, GAD-7, Glasgow-Blatchford, the weighted
-7-point checklist — are answered item by item, with their source's reading of the total; any other score can be added to
-a consultation.
+stops the routine plan; at *soon* (a referral or a prompt test: a suspected cancer pathway, a very urgent blood count)
+the decision must say who does it and when; at *block* (a contraindication) the signing waits until the facts change; at
+*caution* it is said.  A specialty's findings are asked as its rules need them, and only once a finding is reported: an
+age threshold and the sex come from the record and never raise a question by themselves.  The scores — CRB65 (NICE
+NG250), Wells for PE and DVT, CHA₂DS₂-VASc, ORBIT, FeverPAIN, Centor, the Glasgow Coma Scale, PHQ-9, GAD-7,
+Glasgow-Blatchford, the weighted 7-point checklist — are answered item by item, with their source's reading of the total,
+its note where the source qualifies it, and its words; any other score can be added to a consultation.
+
+The content, verified source by source (each rule's source and its words are in `specialty-content.js`, generated from
+the verification; ADR 0050 says how):
+
+| Specialty | Rules (by level) | Findings | History prompts | Scores | Sources of its rules |
+|---|---|---|---|---|---|
+| 全科（普通内科） (general) | 5 (soon 5) | 13 | 8 | CRB65, FeverPAIN, Centor, Wells (DVT), PHQ-9, GAD-7 | NICE NG12 |
+| 心血管内科 (cardiology) | 5 (emergency 2, urgent 2, soon 1) | 19 | 8 | CHA₂DS₂-VASc, ORBIT, Wells (PE) | NICE CG109; NICE NG106; NICE NG196; NICE CG187 |
+| 呼吸内科 (respiratory) | 5 (emergency 2, urgent 1, soon 1, caution 1) | 33 | 7 | CRB65, Wells (PE) | BTS/SIGN 158; NICE NG158; NICE NG250; NICE NG115; NICE NG12 |
+| 消化内科 (gastroenterology) | 5 (emergency 1, urgent 2, soon 2) | 17 | 8 | Glasgow-Blatchford | NICE NG12; RCS England / ASGBI commissioning guide (2014); NICE NG104; BSG (Oakland K et al. Gut 2019) |
+| 神经内科 (neurology) | 5 (emergency 1, urgent 2, soon 2) | 16 | 8 | GCS | NICE NG127; NICE NG234; NICE NG217; NICE NG12 |
+| 内分泌科 (endocrinology) | 5 (emergency 4, urgent 1) | 23 | 8 | — | JBDS-IP 02 (2023); NICE NG17; NICE NG19 |
+| 肾内科 (nephrology) | 4 (urgent 3, soon 1) | 26 | 8 | — | NICE NG148; NICE NG203 |
+| 风湿免疫科 (rheumatology) | 3 (urgent 2, soon 1) | 10 | 7 | — | BSR GCA guideline (2020); NICE NG219; NICE NG100 |
+| 感染科 (infectious) | 5 (emergency 2, urgent 3) | 34 | 8 | CRB65 | UKHSA malaria prevention guidelines (2026); ACDP VHF guidance (DHSC, 2026); NICE NG253; NICE NG141 |
+| 血液科 (haematology) | 5 (emergency 1, urgent 1, soon 3) | 19 | 8 | Wells (DVT), Wells (PE) | NICE CG151; NICE NG12; NICE NG158 |
+| 肿瘤科 (oncology) | 5 (emergency 2, urgent 3) | 22 | 8 | Wells (DVT), Wells (PE) | NICE NG234; NICE NG253; Scottish Palliative Care Guidelines (NHS Scotland); Society for Endocrinology emergency guidance (2016) |
+| 普通外科 (surgery) | 5 (emergency 2, urgent 2, soon 1) | 26 | 8 | Wells (DVT) | NICE NG156; RCS England / British Hernia Society commissioning guide (2016); RCS England / ASGBI commissioning guide (2014); NICE NG147; NICE NG12 |
+| 骨科 (orthopaedics) | 5 (emergency 3, urgent 2) | 10 | 7 | Wells (DVT) | NICE NG37; BOAST Compartment Syndrome (2025); NICE NG219; NICE CG124 |
+| 泌尿外科 (urology) | 5 (emergency 2, urgent 1, soon 2) | 17 | 8 | — | NICE NG12; NICE CG97; NHS England GIRFT testicular torsion pathway (2026); NICE NG111 |
+| 妇产科 (obstetrics) | 5 (emergency 1, urgent 3, soon 1) | 11 | 8 | — | RCOG Green-top 63; NICE NG133; NICE NG201; NICE NG12 |
+| 儿科 (paediatrics) | 4 (emergency 2, urgent 2) | 26 | 8 | — | NICE NG143; NICE NG9; NICE NG18 |
+| 皮肤科 (dermatology) | 4 (emergency 1, urgent 2, soon 1) | 19 | 8 | 7-point checklist | BAD SJS/TEN guidelines 2016; NICE CG57; NICE NG12; NICE NG141 |
+| 眼科 (ophthalmology) | 5 (emergency 1, urgent 4) | 18 | 8 | — | College of Optometrists CMG: PAC/PACG; College of Optometrists CMG: Trauma (chemical); College of Optometrists, Annex 4; BSR GCA guideline (2020) |
+| 耳鼻咽喉科 (ent) | 5 (urgent 4, soon 1) | 18 | 8 | FeverPAIN, Centor | NICE NG98; NICE NG84; NICE NG12 |
+| 口腔科 (stomatology) | 5 (emergency 3, urgent 1, soon 1) | 20 | 8 | — | SDCEP Management of Acute Dental Problems (2nd ed.); NICE NG12 |
+| 精神心理科 (psychiatry) | 5 (emergency 1, urgent 4) | 18 | 8 | PHQ-9, GAD-7 | NICE CG103; NICE CG178; NICE NG69 |
+| 康复医学科 (rehabilitation) | 4 (emergency 2, urgent 1, soon 1) | 27 | 8 | Wells (DVT), GCS | NICE NG249; NICE NG232; NICE NG158; Consortium for Spinal Cord Medicine CPG: Autonomic Dysreflexia (2020) |
+| 急诊科 (emergency) | 4 (emergency 3, urgent 1) | 19 | 8 | GCS, CRB65, Wells (PE), Wells (DVT), Glasgow-Blatchford | NICE NG232; NICE NG217; NICE NG39 |
+| 中医科 (tcm) | 4 (emergency 2, block 1, caution 1) | 18 | 8 | — | 香港衞生署中醫藥規管辦公室（2026年8月21日）; 香港衞生署中醫藥規管辦公室：毒性中藥常識; 香港衞生署中醫藥規管辦公室：安全使用含烏頭類生物鹼中藥材; Chua YT et al. Singapore Med J 2015 |
+
+Total: 112 rules, 479 findings, 189 prompts in 24 specialties; 12 scores.
+
+44 clinical vignettes in `tests/clinic/engine.test.mjs` hold one or more cases of every specialty to the alert its source
+calls for, and to no other.
 
 On the start page, 上线前检查 checks what a clinic needs (database, persistent storage, HTTPS, the tables' review dates, the
 approved model answering a synthetic request, the corpus in this browser, storage, the last backup), and 备份与恢复 exports
