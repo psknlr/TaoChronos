@@ -5,7 +5,7 @@
 // never imputed).  For adults: under 16, and in pregnancy for NEWS2, the page says these are not the standard to use.
 
 /** The tables' version, and the date they are due to be checked again against their sources. */
-export const UNIVERSAL_VERSION = "taoclin-universal/2026-12-05";
+export const UNIVERSAL_VERSION = "taoclin-universal/2026-12-10";
 export const UNIVERSAL_REVIEW_BY = "2027-06-05";
 
 /** @typedef {{ cite: string, title: string, where: string, url: string }} Source */
@@ -23,6 +23,8 @@ export const UNIVERSAL_SOURCES = {
   cg150: { cite: "NICE CG150", title: "Headaches in over 12s: diagnosis and management", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/cg150" },
   ng240: { cite: "NICE NG240", title: "Meningitis (bacterial) and meningococcal disease: recognition, diagnosis and management (2024)", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng240" },
   ng126: { cite: "NICE NG126", title: "Ectopic pregnancy and miscarriage: diagnosis and initial management (2019)", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng126" },
+  ng201: { cite: "NICE NG201", title: "Antenatal care (2021)", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng201" },
+  rcog_gtg63: { cite: "RCOG Green-top 63", title: "Antepartum Haemorrhage (Green-top Guideline No. 63, 2011)", where: "GB", url: "https://www.rcog.org.uk/media/pwdi1tef/gtg_63.pdf" },
   cg141: { cite: "NICE CG141", title: "Acute upper gastrointestinal bleeding in over 16s: management (2012, updated 2016)", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/cg141" },
   ng225: { cite: "NICE NG225", title: "Self-harm: assessment, management and preventing recurrence (2022)", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng225" },
   girft_ces: { cite: "NHS England GIRFT (2026)", title: "Spinal Surgery: National Suspected Cauda Equina Syndrome (CES) Pathway", where: "GB-ENG", url: "https://gettingitrightfirsttime.co.uk/wp-content/uploads/2026/04/National-Suspected-Cauda-Equina-Pathway-March-2026.pdf" },
@@ -95,8 +97,10 @@ export const UNIVERSAL = [
   { id: "u_ectopic", zh: "妊娠伴腹痛与压痛：须排除异位妊娠", level: "urgent",
     act: "妊娠试验阳性者立即转早孕评估或妇科急诊（未做者先做妊娠试验）；血流动力学不稳者直接送急诊；记录交接",
     when: (f) => f.is("pregnancy") && f.is("pelvic_pain") && f.is("pelvic_tenderness"), src: [["ng126", "1.3.1, 1.3.5, 1.3.7"]] },
-  { id: "u_early_bleed", zh: "妊娠出血伴腹痛", level: "urgent", act: "转早孕评估或妇科，紧急程度视情况而定；血流动力学不稳者直接送急诊；记录交接",
-    when: (f) => f.is("pregnancy") && f.is("vaginal_bleeding") && f.is("pelvic_pain"), src: [["ng126", "1.3.1, 1.3.9"]] },
+  { id: "u_early_bleed", zh: "妊娠出血伴腹痛", level: "urgent",
+    act: "孕13周及以内：转早孕评估或妇科，紧急程度视情况而定；13周后：转上级医院产科复查；24+0 周起为产前出血：转至有复苏与急诊手术分娩条件的医院产科；血流动力学不稳者直接送急诊；记录交接",
+    when: (f) => f.is("pregnancy") && f.is("vaginal_bleeding") && f.is("pelvic_pain"),
+    src: [["ng126", "1.3.1, 1.3.9"], ["ng201", "1.4.17"], ["rcog_gtg63", "sections 1, 6 and 7"]] },
   { id: "u_cauda", zh: "疑似马尾综合征", level: "emergency", act: "伴腰背或腿痛、症状14天内新发或加重：立即转有急诊 MRI 的医院；记录交接",
     when: (f) => f.is("saddle_anaesthesia") || f.is("bladder_bowel") || f.is("bilateral_leg_deficit"), src: [["girft_ces", ""]] },
   { id: "u_suicide", zh: "自伤或自杀意图：须确认当下安全", level: "urgent",

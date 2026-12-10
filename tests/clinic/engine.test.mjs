@@ -861,7 +861,7 @@ test("every string the page shows of the tables is in the English dictionary, so
     shown.push(...pk.history);
   }
   for (const sc of Object.values(SCORES)) {
-    shown.push(sc.zh, ...sc.items.map((i) => i.zh), ...sc.bands.map(([, b]) => b), ...(sc.scale || []).map(([, x]) => x));
+    shown.push(sc.zh, ...sc.items.map((i) => i.zh), ...sc.bands.map(([, b]) => b), ...(sc.scale || []).map(([, x]) => x), ...(sc.note ? [sc.note] : []));
     for (const it of sc.items) if ("levels" in it) shown.push(...it.levels.map(([, x]) => x));
   }
   // the messages the medication review and the controller build, and the demo's notes (written in the page's language)
@@ -1122,15 +1122,28 @@ test("every specialty has its pack; every pack's scores exist; every rule names 
 
 test("the scores as their sources define them: points summed, levels and 0–3 items complete only when all answered, the band reached; nothing else accepted", () => {
   const total = (id, values) => scoreOf(SCORES[id], values);
-  assert.deepEqual([total("crb65", {}).total, total("crb65", {}).band], [0, "低风险（30天死亡率 < 1%）"]);
-  assert.equal(total("crb65", { confusion: true, age65: true }).band, "中风险（1%–10%）");
-  assert.equal(total("crb65", { confusion: true, rr30: true, bp: true }).band, "高风险（> 10%）");
-  assert.deepEqual([total("wells_pe", { hr100: true, immobile: true, haemoptysis: true }).total, total("wells_pe", { hr100: true, immobile: true, haemoptysis: true }).band], [4, "肺栓塞可能性小（≤ 4 分）"]);
-  assert.equal(total("wells_pe", { dvt_signs: true, hr100: true }).band, "肺栓塞可能（> 4 分）");
-  assert.deepEqual([total("wells_dvt", { leg: true, alt: true }).total, total("wells_dvt", { leg: true, alt: true }).band], [-1, "深静脉血栓可能性小（≤ 1 分）"]);
-  assert.equal(total("wells_dvt", { leg: true, pitting: true }).band, "深静脉血栓可能（≥ 2 分）");
+  // NG250: 0 low, 1 and 2 intermediate (1 may stay in primary care, 2 is referred), 3–4 high
+  const crb = (v) => total("crb65", v).band.slice(0, 3);
+  assert.deepEqual([total("crb65", {}).total, crb({})], [0, "0 分"]);
+  assert.equal(crb({ age65: true }), "1 分");
+  assert.equal(crb({ confusion: true, age65: true }), "2 分");
+  assert.equal(crb({ confusion: true, rr30: true, bp: true }), "3–4");
+  assert.ok(total("crb65", { age65: true }).band.includes("当日急诊"));
+  // NG158 tables 2 and 1: PE likely above 4, DVT likely from 2
+  const pe = total("wells_pe", { hr100: true, immobile: true, haemoptysis: true });
+  assert.deepEqual([pe.total, pe.band.startsWith("≤ 4 分：肺栓塞可能性小")], [4, true]);
+  assert.ok(total("wells_pe", { dvt_signs: true, hr100: true }).band.startsWith("> 4 分：肺栓塞可能"));
+  const dvt = total("wells_dvt", { leg: true, alt: true });
+  assert.deepEqual([dvt.total, dvt.band.startsWith("≤ 1 分")], [-1, true]);
+  assert.ok(total("wells_dvt", { leg: true, pitting: true }).band.startsWith("≥ 2 分：深静脉血栓可能"));
+  // NG196: a woman's 1 is her sex alone (very low risk); 2 or more, anticoagulation offered
   assert.equal(total("chads_vasc", { htn: true, age75: true, female: true }).total, 4);
-  assert.equal(total("orbit", { hb: true, age74: true }).band, "中出血风险（3 分）");
+  assert.ok(total("chads_vasc", { female: true }).band.includes("女性（仅性别得分"));
+  assert.ok(total("chads_vasc", { female: true, htn: true }).band.startsWith("≥ 2 分"));
+  assert.equal(total("orbit", { hb: true, age74: true }).band, "3 分：中出血风险");
+  assert.ok(SCORES.orbit.note?.includes("不作为决定是否抗凝的界值"));
+  // every score's source is one the page lists, and its words are the source's when given
+  for (const sc of Object.values(SCORES)) for (const [key] of sc.src) assert.ok(SP.SPECIALTY_SOURCES[key] || U.UNIVERSAL_SOURCES[key], `${sc.id}: ${key}`);
   assert.equal(total("gcs", { eye: 4, verbal: 5 }).complete, false);
   assert.deepEqual([total("gcs", { eye: 2, verbal: 2, motor: 4 }).total, total("gcs", { eye: 2, verbal: 2, motor: 4 }).complete], [8, true]);
   const phq = Object.fromEntries(SCORES.phq9.items.map((i) => [i.id, 1]));
@@ -1218,7 +1231,9 @@ test("every specialty's every rule: met at its level when all it reads is presen
       const ages = [...read].filter((id) => /^age_\d+$/.test(id));
       const first = [...read].find((id) => !ages.includes(id));
       if (first) {
-        const part = triage({ ...universalAbsent, [first]: "present" }, null, { age: 40 }, own);
+        // what the rule reads unknown (the universal screen's among them), the rest of the screen answered
+        const rest = Object.fromEntries(Object.entries(universalAbsent).filter(([id]) => !read.has(id)));
+        const part = triage({ ...rest, [first]: "present" }, null, { age: 40 }, own);
         const met = [...part.met, ...part.soon, ...part.blocks, ...part.cautions].some((x) => x.id === r.id);
         if (!met) assert.ok(part.pending.some((x) => x.id === r.id && x.waits.length), `${name}: ${r.id} neither met nor asking with ${first} present`);
       }

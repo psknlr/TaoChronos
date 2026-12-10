@@ -28,7 +28,7 @@ export const SPECIALTY_REVIEW_BY = "2027-06-10";
 /** @type {Record<string, Source & { en?: string }>} */
 export const SPECIALTY_SOURCES = {
   ...CONTENT_SOURCES,
-  ng138: { cite: "NICE NG138", title: "Pneumonia (community-acquired): antimicrobial prescribing", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng138" },
+  ng250: { cite: "NICE NG250", title: "Pneumonia: diagnosis and management (2025; replaces CG191 and NG138)", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng250" },
   ng158: { cite: "NICE NG158", title: "Venous thromboembolic diseases: diagnosis, management and thrombophilia testing", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng158" },
   ng196: { cite: "NICE NG196", title: "Atrial fibrillation: diagnosis and management", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng196" },
   ng84: { cite: "NICE NG84", title: "Sore throat (acute): antimicrobial prescribing", where: "GB-ENG", url: "https://www.nice.org.uk/guidance/ng84" },

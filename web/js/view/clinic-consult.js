@@ -176,7 +176,9 @@ function scores(c, ctx, kit, pack) {
         ...items,
         r.complete ? h("p", h("b", fill(T("总分：{0}"), r.total)), " · ", T(r.band)) : null,
         r.ask.length ? h("p.warn.small", icon("warn", "sm"), " ", T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")) : null,
-        h("p.muted.small", refsText(sc.src)));
+        sc.note ? h("p.small", icon("info", "sm"), " ", T(sc.note)) : null,
+        h("p.muted.small", refsText(sc.src)),
+        sc.quote ? h("details.small.cg-quote", h("summary", T("出处原文")), h("q", { lang: "en" }, sc.quote)) : null);
     }),
     others.length ? h("select", { "aria-label": T("其他评分…"), "data-k": "sc-add", on: { change: (e) => { if (e.target.value) { ui.extra.push(e.target.value); ui[e.target.value] = true; ctx.redraw(); } } } },
       h("option", { value: "" }, T("其他评分…")), ...others.map((id) => h("option", { value: id }, T(SCORES[id].zh)))) : null);
