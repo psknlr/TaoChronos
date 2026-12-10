@@ -33,7 +33,7 @@ export const SEARCH_ROUNDS = 2;
 
 const FLAG_NAME = Object.fromEntries(RED_FLAGS.map((f) => [f.id, f.zh || FINDING[f.id]?.zh || f.id]));
 /** A red flag's words, universal or a specialty's.  @param {string} id @param {{ id: string, zh: string }[]} own */
-const flagName = (id, own) => FLAG_NAME[id] || own.find((f) => f.id === id)?.zh || id;
+const flagName = (id, own) => FLAG_NAME[id] || own.find((f) => f.id === id)?.zh || (/^age_\d+$/.test(id) ? `年龄 ≥ ${id.slice(4)} 岁（由年龄得出）` : id);
 /** A rule's name and action, universal, NEWS2's or a specialty's.  @param {string} id */
 const ruleOf = (id) => RULE_NAME[id] || (specialtyRule(id) ? { zh: specialtyRule(id)?.zh || id, act: specialtyRule(id)?.act || "" } : { zh: id, act: "" });
 const RULE_NAME = Object.fromEntries([...UNIVERSAL.map((u) => [u.id, { zh: u.zh, act: u.act }]),

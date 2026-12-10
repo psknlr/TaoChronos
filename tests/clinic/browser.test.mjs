@@ -784,6 +784,98 @@ test("ready for a clinic: the readiness check says what works and what does not;
   }
 });
 
+test("each specialty's own content: a contraindication stops the signing until the prescription changes; a caution with its source's words; the history prompts; a suspected cancer referral needs who refers", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    const open = async (specialty, complaint, age, sex) => {
+      await p.goto(`${base}/#/clinic`);
+      await p.waitForSelector('[data-k="new-specialty"]');
+      await p.selectOption('[data-k="new-specialty"]', specialty);
+      await p.fill('[data-k="new-complaint"]', complaint);
+      await p.click('[data-k="new-confirmed"]');
+      await p.click('[data-k="new-go"]');
+      await p.waitForSelector(".clinic-guide.consult");
+      await p.fill('[data-k="g-age"]', age);
+      await p.locator('[data-k="g-age"]').blur();
+      await p.click(`[data-k="g-sex:${sex}"]`);
+    };
+    const freezeAndDiagnose = async (impression, diagnosis) => {
+      await p.click('[data-k="rf-none"]');
+      await p.fill('[data-k="c-impression"]', impression);
+      await p.click('[data-k="c-freeze"]');
+      await p.fill('[data-k="cd-diagnosis"]', diagnosis);
+      await p.locator('[data-k="cd-diagnosis"]').blur();
+    };
+    const blockers = () => p.$$eval(".clinic-blockers li", (els) => els.map((e) => e.innerText));
+    // Chinese medicine: its own findings beside the universal screen, its history prompts and the Schedule 1 list
+    await open("tcm", "胃脘冷痛", "30", "female");
+    assert.ok((await p.innerText(".cg-sec.own")).includes("处方含乌头类生物碱中药"));
+    assert.equal(await p.$$eval(".cg-prompts li", (els) => els.length), 8);
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("31种毒剧中药"));
+    // pregnant, and the prescription holds aconite: a contraindication, with its source and the source's own words
+    await p.click('[data-k="rf:pregnancy"]');
+    await p.click('[data-k="rf:tcm_aconite_rx"]');
+    const block = p.locator(".cg-msg.urgent", { hasText: "妊娠：处方含乌头类或莨菪烷类中药（孕妇禁用）" });
+    await block.waitFor();
+    assert.ok((await block.innerText()).includes("安全使用含烏頭類生物鹼中藥材") || (await block.innerText()).includes("烏頭類"));
+    await block.locator(".cg-quote > summary").click();
+    assert.ok((await block.locator(".cg-quote").innerText()).includes("孕婦禁用"));
+    // on warfarin with danshen: said, and it stops nothing
+    await p.click('[data-k="rf:tcm_on_warfarin"]');
+    await p.click('[data-k="rf:tcm_warfarin_herb"]');
+    await p.locator(".cg-msg.pending", { hasText: "华法林合用可能相互作用的中药" }).waitFor();
+    await freezeAndDiagnose("脾胃虚寒", "胃脘痛（脾胃虚寒）");
+    assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
+    assert.ok((await blockers()).some((x) => x.includes("禁用、不能在此采纳") && x.includes("孕妇禁用")), (await blockers()).join(" | "));
+    // the prescription changed: no aconite — and pregnant, so the other contraindicated group is asked before signing
+    await p.click('[data-k="rf:tcm_aconite_rx"]');
+    await p.locator("p.warn", { hasText: "尚未排除：妊娠：处方含乌头类或莨菪烷类中药（孕妇禁用）" }).waitFor();
+    assert.ok((await blockers()).some((x) => x.includes("尚未排除") && x.includes("莨菪烷类")), (await blockers()).join(" | "));
+    await p.click('p.warn [data-k="ans:tcm_tropane_rx:absent"]');
+    // the signing goes ahead, the caution still said
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    assert.equal(await p.locator(".cg-msg.urgent").count(), 0);
+    assert.equal(await p.locator(".cg-msg.pending", { hasText: "华法林" }).count(), 1);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cfu-add"]');
+    let [rec] = await kept(p);
+    assert.equal(rec.consult.specialty, "tcm");
+    assert.equal(rec.findings.tcm_aconite_rx.state, "absent");
+    assert.equal(rec.findings.tcm_warfarin_herb.state, "present");
+    assert.ok(rec.audit.some((a) => a.what === "finding after freeze" && a.detail.includes("tcm_aconite_rx")), JSON.stringify(rec.audit.map((a) => a.what)));
+    assert.match(rec.decision.tables, /taoclin-specialty\//);
+    // general practice, 65: unexplained appetite loss — a suspected cancer pathway; the decision says who refers
+    await open("general", "乏力、食欲差两个月", "65", "male");
+    await p.click('[data-k="rf:gp_appetite_loss"]');
+    const refer = p.locator(".cg-msg.refer", { hasText: "须考虑癌症" });
+    await refer.waitFor();
+    assert.ok((await refer.innerText()).includes("NICE NG12"));
+    // a score of the specialty: PHQ-9's ninth question not "not at all" asks about self-harm at once
+    await p.locator(".cg-score > summary", { hasText: "PHQ-9" }).click();
+    await p.click('[data-k="sc:phq9:q9:1"]');
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("请即询问自伤与自杀"));
+    await freezeAndDiagnose("食欲下降待查", "食欲下降待查");
+    assert.ok((await blockers()).some((x) => x.includes("须转诊的项目")), (await blockers()).join(" | "));
+    assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
+    await p.fill('[data-k="cd-handoff"]', "全科医师——本周按疑似癌症路径转诊");
+    await p.locator('[data-k="cd-handoff"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cfu-add"]');
+    [rec] = (await kept(p)).filter((r) => r.consult.specialty === "general");
+    assert.equal(rec.findings.gp_appetite_loss.state, "present");
+    assert.equal(rec.consult.scores.phq9.values.q9, 1);
+    assert.equal(rec.decision.handoff, "全科医师——本周按疑似癌症路径转诊");
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("the clinic in English: the workspace's own words translated, the proper nouns romanised", { skip: !chromium && "Playwright is not installed" }, async () => {
   const { server, base } = await serve();
   const browser = await chromium.launch({ executablePath });

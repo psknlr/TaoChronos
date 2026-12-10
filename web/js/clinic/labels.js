@@ -39,8 +39,11 @@ export function joined(items, type = "conjunction") {
 /** A number as the page writes it.  @param {number} n @param {number} [digits] */
 export const num = (n, digits = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
+// an age threshold a rule reads (specialty.js ageStates): known from the recorded age, never answered on its own
+const AGE_ID = /^age_(\d+)$/;
 /** @param {string} id */
-export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : FLAG[id] ? T(FLAG[id]) : specialtyFlag(id) ? T(specialtyFlag(id)) : id);
+export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : FLAG[id] ? T(FLAG[id]) : specialtyFlag(id) ? T(specialtyFlag(id))
+  : AGE_ID.test(id) ? fill(T("年龄 ≥ {0} 岁"), /** @type {RegExpExecArray} */ (AGE_ID.exec(id))[1]) : id);
 /** A specialty by its id.  @param {string} id */
 export const specialtyName = (id) => { const x = SPECIALTIES.find((y) => y.id === id); return x ? T(x.zh) : id; };
 /** An action of the pathway, or one it does not offer.  @param {string} id */

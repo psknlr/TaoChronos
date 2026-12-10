@@ -34,7 +34,7 @@ const RULE = Object.fromEntries([...UNIVERSAL.map((u) => [u.id, u]), ...Object.e
 /** A rule met or pending, universal, NEWS2's or the specialty's.  @param {string} id @returns {any} */
 const ruleOf = (id) => RULE[id] || specialtyRule(id) || { zh: id, act: "", src: [] };
 /** A rule's basis: its sources, and the source's own words where the table keeps them.  @param {any} u */
-const basis = (u) => [h("p.muted.small", refsText(u.src)), u.quote ? h("details.small.cg-quote", h("summary", T("出处原文")), h("q", { lang: "en" }, u.quote)) : null];
+const basis = (u) => [h("p.muted.small", refsText(u.src)), u.quote ? h("details.small.cg-quote", h("summary", T("出处原文")), h("q", { lang: /[㐀-鿿]/.test(u.quote) ? "zh" : "en" }, u.quote)) : null];
 // the background that matters in any specialty: not what age, sex and BMI give (derived), not pregnancy (a red flag
 // here), not the knee's own (a prosthesis)
 const BACKGROUND = FINDINGS.filter((f) => f.section === "background" && !DERIVED.includes(f.id) && !["pregnancy", "prosthesis"].includes(f.id)).map((f) => f.id);
@@ -528,7 +528,7 @@ function decision(c, ctx, kit, g) {
         ctx.redraw();
       } } }, T("添加"))),
     h("div.cg-row", kit.roleSelect(d), kit.field(T("复评日期"), h("input", { type: "date", value: d.reviewOn, "data-k": "cd-review", on: { change: (e) => { d.reviewOn = e.target.value; } } }))),
-    field("handoff", T("交接（急症或暂缓项目由谁解决）"), 200, 2),
+    field("handoff", T("交接（急症、转诊或暂缓项目由谁、何时解决）"), 200, 2),
     field("note", T("说明"), 600, 2),
     problems.length ? h("ul.clinic-blockers", ...problems.map((p) => h("li", p))) : null,
     h("button.btn", { type: "button", "data-k": "cd-sign", disabled: problems.length > 0, on: { click: () => {

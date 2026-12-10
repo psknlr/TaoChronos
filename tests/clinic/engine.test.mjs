@@ -1215,10 +1215,18 @@ test("every specialty's every rule: met at its level when all it reads is presen
       const off = triage(all("absent"), null, { age: 40 }, own);
       assert.ok(![...off.met, ...off.soon, ...off.blocks, ...off.cautions, ...off.pending].some((x) => x.id === r.id), `${name}: ${r.id} met or pending with all absent`);
       // one finding present, the others unknown: not met yet, and what it waits on is asked
-      const first = [...read][0];
-      const part = triage({ ...universalAbsent, [first]: "present" }, null, { age: 40 }, own);
-      const met = [...part.met, ...part.soon, ...part.blocks, ...part.cautions].some((x) => x.id === r.id);
-      if (!met) assert.ok(part.pending.some((x) => x.id === r.id && x.waits.length), `${name}: ${r.id} neither met nor asking with ${first} present`);
+      const ages = [...read].filter((id) => /^age_\d+$/.test(id));
+      const first = [...read].find((id) => !ages.includes(id));
+      if (first) {
+        const part = triage({ ...universalAbsent, [first]: "present" }, null, { age: 40 }, own);
+        const met = [...part.met, ...part.soon, ...part.blocks, ...part.cautions].some((x) => x.id === r.id);
+        if (!met) assert.ok(part.pending.some((x) => x.id === r.id && x.waits.length), `${name}: ${r.id} neither met nor asking with ${first} present`);
+      }
+      // an age reached asks nothing by itself: a finding must be reported first
+      for (const a of ages) {
+        const old = triage({ ...universalAbsent, ...SP.ageStates(Number(a.slice(4)) + 10) }, null, { age: 40 }, own);
+        assert.ok(!old.pending.some((x) => x.id === r.id), `${name}: ${r.id} asks at ${a} with nothing reported`);
+      }
     }
   }
 });

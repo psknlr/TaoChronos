@@ -6,6 +6,7 @@
 
 import { FLAG_IDS, NEWS2_BANDS, UNIVERSAL } from "./universal.js";
 import { open, reads, tri, waitsFor } from "./facts.js";
+import { DERIVED } from "./knowledge.js";
 
 /** @typedef {import("./facts.js").States} States */
 /** @typedef {{ rr: number | null, spo2: number | null, o2: boolean | null, sbp: number | null, hr: number | null, acvpu: "A" | "C" | "V" | "P" | "U" | null, temp: number | null, known: number }} Vitals */
@@ -72,6 +73,9 @@ export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
   const soon = [], blocks = [], cautions = [];
   /** @type {{ id: string, waits: string[] }[]} */
   const pending = [];
+  // a finding reported raises a rule's questions; what the measures give (an age threshold, the sex, the BMI) does not
+  // by itself: a woman of 65 is not asked every rule that names women or that age
+  const told = (/** @type {string} */ id) => st[id] === "present" && !DERIVED.includes(id) && !/^age_\d+$/.test(id);
   for (const u of [...UNIVERSAL, ...pack.rules]) {
     const t = tri(u.when, st, none);
     if (t === "yes") {
@@ -80,7 +84,7 @@ export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
       else if (u.level === "caution") cautions.push({ id: u.id });
       else met.push({ id: u.id, level: u.level });
     }
-    else if (t === "maybe" && reads(u.when, st, none).some((id) => st[id] === "present")) {
+    else if (t === "maybe" && reads(u.when, st, none).some(told)) {
       const waits = waitsFor(u.when, st, none, ids);
       pending.push({ id: u.id, waits: waits.length ? waits : reads(u.when, st, none).filter((id) => open(st, id)) });
     }
