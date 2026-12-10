@@ -1117,9 +1117,8 @@ test("every specialty has its pack; every pack's scores exist; every rule names 
       assert.ok(r.src.length && r.src.every(([id]) => SP.SPECIALTY_SOURCES[id] || U.UNIVERSAL_SOURCES[id]), `${r.id}: a source the tables do not hold`);
       assert.ok(r.quote.length > 20, `${r.id}: the source's own words`);
       // the rule reads only findings the record may hold
-      const read = new Set();
-      r.when({ is: (id) => { read.add(id); return false; }, no: (id) => { read.add(id); return false; } });
-      r.when({ is: (id) => { read.add(id); return true; }, no: (id) => { read.add(id); return true; } });
+      const read = new Set(SP.ruleReads(r));
+      assert.ok(read.size, `${r.id}: reads nothing its text names`);
       for (const id of read) assert.ok(ids.has(id) || pk.flags.some((f) => f.id === id) || U.FLAG_IDS.includes(id) || K.FINDINGS.some((x) => x.id === id) || /^age_\d+$/.test(id), `${r.id} reads ${id}`);
     }
   }
@@ -1223,10 +1222,7 @@ test("every specialty's every rule: met at its level when all it reads is presen
   for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
     const own = { flags: pk.flags.map((f) => f.id), rules: pk.rules };
     for (const r of pk.rules) {
-      const read = new Set(), negated = new Set();
-      const note = (id) => { read.add(id); return true; };
-      r.when({ is: note, no: (id) => { negated.add(id); return note(id); } });
-      r.when({ is: (id) => { read.add(id); return false; }, no: (id) => { read.add(id); negated.add(id); return false; } });
+      const read = new Set(SP.ruleReads(r)), negated = new Set(SP.ruleNegates(r));
       // "all it reads present": what it reads as absent (male: not female) is absent then, and present when the rest is absent
       const flip = { present: "absent", absent: "present" };
       const all = (state) => ({ ...universalAbsent, ...Object.fromEntries([...read].map((id) => [id, negated.has(id) ? flip[state] : state])) });
@@ -1334,6 +1330,16 @@ test("clinical vignettes, one or more in every specialty: the alert its source c
     const s = seen(sp.id, 80, "female", []);
     assert.deepEqual([s.any, s.pending], [[], []], `${sp.id}: ${[...s.any, ...s.pending].join(", ")}`);
   }
+});
+
+test("a specialty's findings shown under the rule that asks for them, each once", () => {
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const shown = SP.flagGroups(pk).flatMap((g) => g.ids);
+    assert.deepEqual([...shown].sort(), pk.flags.map((f) => f.id).sort(), name);
+    for (const g of SP.flagGroups(pk)) if (g.rule) for (const id of g.ids) assert.ok(SP.ruleReads(g.rule).includes(id), `${name}: ${id} under ${g.rule.id}`);
+  }
+  const onco = SP.flagGroups(SP.SPECIALTY_PACKS.oncology).find((g) => g.rule?.id === "onco_mscc");
+  assert.ok(onco && ["mscc_limb_weakness", "mscc_gait", "mscc_sensory", "mscc_radicular", "mscc_cord_signs"].every((id) => onco.ids.includes(id)));
 });
 
 test("the assistant is told a specialty's contraindications and cautions, as it is its referrals", () => {

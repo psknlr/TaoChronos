@@ -13,7 +13,7 @@ import { DERIVED, FINDINGS } from "../clinic/knowledge.js";
 import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, UNIVERSAL_REVIEW_BY, VITALS } from "../clinic/universal.js";
 import { NEWS2_RULES } from "../clinic/triage.js";
 import { addFollowUp, addNote, addTurn, freeze, frozen, log, removeNote, setFinding, setScore, setVital } from "../clinic/record.js";
-import { SPECIALTY_REVIEW_BY, specialtyRule } from "../clinic/specialty.js";
+import { SPECIALTY_REVIEW_BY, flagGroups, specialtyRule } from "../clinic/specialty.js";
 import { SCORES, scoreOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, signGeneral } from "../clinic/general.js";
 import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf } from "../clinic/consult.js";
@@ -109,8 +109,10 @@ function screen(c, ctx, kit, tri, pack) {
   return bot(h("p.cg-q", T("危险信号筛查（所有专科）")),
     h("p.small.muted", T("点一次为“有”，再点为“无”，再点为未知。逐项询问后，其余可一次记为“无”。")),
     ...FLAG_GROUPS.map(([group, zh]) => h("div.cg-sec", h("span.lb", T(zh)), h("div.chips", ...RED_FLAGS.filter((f) => f.group === group).map((f) => flagChip(c, ctx, kit, f.id))))),
+    // the specialty's own findings, under the rule that asks for each: asked as the rules need them
     pack.flags.length ? h("div.cg-sec.own", h("span.lb", fill(T("本专科：{0}"), specialtyName(c.rec.consult.specialty))),
-      h("div.chips", ...pack.flags.map((f) => flagChip(c, ctx, kit, f.id)))) : null,
+      ...flagGroups(pack).map((g) => h("div.cg-own-rule", g.rule ? h("span.small.muted", T(g.rule.zh)) : null,
+        h("div.chips", ...g.ids.map((id) => flagChip(c, ctx, kit, id)))))) : null,
     ...tri.pending.map((p) => h("p.warn.small", icon("warn", "sm"), " ", fill(T("尚未排除：{0}"), T(ruleOf(p.id).zh)), " — ", T("请先回答："),
       ...p.waits.map((id) => kit.answer(c, ctx, id)))),
     left.length

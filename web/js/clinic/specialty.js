@@ -17,7 +17,7 @@ export const SPECIALTY_REVIEW_BY = "2027-06-10";
 /**
  * @typedef {{ id: string, zh: string, act: string, level: "emergency" | "urgent" | "soon" | "block" | "caution", when: (f: Reads) => boolean,
  *   src: [string, string][], quote: string }} Rule  `quote`: the source's own words, verbatim.  Levels: emergency and urgent
- *   come first and stop the routine plan; soon is a referral (a suspected-cancer pathway); block stops the signing while it
+ *   come first and stop the routine plan; soon is a referral or a prompt test (a suspected-cancer pathway); block stops the signing while it
  *   holds (a contraindication: the prescription is changed); caution is said
  */
 /**
@@ -93,15 +93,43 @@ export function ageStates(age) {
   for (const n of AGE_THRESHOLDS) out[`age_${n}`] = age >= n ? "present" : "absent";
   return out;
 }
+
+/**
+ * Every finding a rule reads, in the order its logic names them — from the logic's text, a rule being written as
+ * f.is("…") and f.no("…") joined by && and || (evaluating it misses what short-circuiting hides: c in a && (b || c)).
+ * @param {{ when: Function }} r @returns {string[]}
+ */
+export function ruleReads(r) {
+  return [...new Set([...String(r.when).matchAll(/\.(?:is|no)\("([^"]+)"\)/g)].map((m) => m[1]))];
+}
+/** The findings a rule reads as absent (male: not female).  @param {{ when: Function }} r @returns {string[]} */
+export function ruleNegates(r) {
+  return [...new Set([...String(r.when).matchAll(/\.no\("([^"]+)"\)/g)].map((m) => m[1]))];
+}
+
+/**
+ * A pack's findings by the rule that asks for them, each once (under the first rule that reads it): a specialty's chips
+ * grouped by why they are asked.  Findings no rule reads, if any, come last, under no rule.
+ * @param {Pack} pack @returns {{ rule: Rule | null, ids: string[] }[]}
+ */
+export function flagGroups(pack) {
+  const own = pack.flags.map((f) => f.id);
+  const placed = new Set();
+  /** @type {{ rule: Rule | null, ids: string[] }[]} */
+  const out = [];
+  for (const r of pack.rules) {
+    const ids = ruleReads(r).filter((id) => own.includes(id) && !placed.has(id));
+    for (const id of ids) placed.add(id);
+    if (ids.length) out.push({ rule: r, ids });
+  }
+  const rest = own.filter((id) => !placed.has(id));
+  if (rest.length) out.push({ rule: null, ids: rest });
+  return out;
+}
+
 /** Every age threshold a rule reads. */
-export const AGE_THRESHOLDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.rules).flatMap((r) => {
-  /** @type {number[]} */
-  const seen = [];
-  const read = (/** @type {string} */ id) => { const m = /^age_(\d+)$/.exec(id); if (m) seen.push(Number(m[1])); return true; };
-  r.when({ is: read, no: read });
-  r.when({ is: (id) => { read(id); return false; }, no: (id) => { read(id); return false; } });
-  return seen;
-}))];
+export const AGE_THRESHOLDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.rules).flatMap((r) => ruleReads(r))
+  .map((id) => /^age_(\d+)$/.exec(id)).filter((m) => m !== null).map((m) => Number(/** @type {RegExpExecArray} */ (m)[1])))];
 
 /** A rule of any specialty by its id.  @param {string} id */
 export const specialtyRule = (id) => Object.values(SPECIALTY_PACKS).flatMap((p) => p.rules).find((r) => r.id === id) || null;
