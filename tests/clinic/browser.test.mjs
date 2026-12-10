@@ -727,6 +727,63 @@ test("a consultation's step stays with its own case; facts picked by what they s
   }
 });
 
+test("ready for a clinic: the readiness check says what works and what does not; a score answered; every case backed up to one file and restored into an empty browser", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, ctx, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector('[data-k="ready-run"]');
+    // the check: no model approved yet, no runtime here — said, and the rest still works
+    await p.click('[data-k="ready-run"]');
+    await p.waitForSelector(".cg-ready");
+    await p.waitForFunction(() => !document.querySelector('[data-k="ready-run"]')?.disabled);
+    const lines = await p.$$eval(".cg-ready li", (els) => els.map((e) => [e.className, e.innerText]));
+    const line = (name) => lines.find(([, x]) => x.includes(name)) || ["", ""];
+    assert.equal(line("本浏览器数据库")[0], "st-ok");
+    assert.equal(line("安全连接")[0], "st-ok"); // this machine
+    assert.equal(line("知识表复核期")[0], "st-ok");
+    assert.ok(line("机构批准的模型")[0] === "st-warn" && line("机构批准的模型")[1].includes("其余功能正常"));
+    assert.equal(line("古籍检索")[0], "st-warn");
+    assert.equal(line("备份")[0], "st-warn");
+    // a consultation in neurology: its score, the Glasgow Coma Scale, answered
+    await p.click('[data-k="demo-general"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    await p.click(".cg-score > summary");
+    for (const [item, v] of [["eye", 3], ["verbal", 4], ["motor", 6]]) await p.click(`[data-k="sc:gcs:${item}:${v}"]`);
+    assert.ok((await p.innerText(".cg-score")).includes("总分：13"));
+    // every case of the browser in one file; restored into a browser that has none
+    await p.click("button.new");
+    const [download] = await Promise.all([p.waitForEvent("download"), p.click('[data-k="backup-all"]')]);
+    const file = await download.path();
+    const backup = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(backup.format, "taoclin-backup");
+    assert.equal(backup.encounters.length, 1);
+    assert.deepEqual(backup.encounters[0].consult.scores.gcs.values, { eye: 3, verbal: 4, motor: 6 });
+    const other = await page(browser, base, "zh-CN", { mode: "guide" });
+    await other.p.goto(`${base}/#/clinic`);
+    await other.p.waitForSelector('[data-k="backup-restore"]', { state: "attached" }); // a file input inside its button
+    await other.p.setInputFiles('[data-k="backup-restore"]', file);
+    await other.p.waitForSelector(".clinic-item");
+    const [restored] = await kept(other.p);
+    assert.equal(restored.id, backup.encounters[0].id);
+    assert.ok(restored.audit.some((a) => a.what === "restored"));
+    // and again: the case it holds is left as it is
+    await other.p.setInputFiles('[data-k="backup-restore"]', file);
+    await other.p.waitForTimeout(300);
+    assert.equal((await kept(other.p)).length, 1);
+    await other.ctx.close();
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("the clinic in English: the workspace's own words translated, the proper nouns romanised", { skip: !chromium && "Playwright is not installed" }, async () => {
   const { server, base } = await serve();
   const browser = await chromium.launch({ executablePath });

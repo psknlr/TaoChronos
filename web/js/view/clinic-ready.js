@@ -97,11 +97,11 @@ const NAMES = () => ({ database: T("本浏览器数据库"), persist: T("长期�
 export function readyCard(c, ctx) {
   const last = c.ready || storage.get(READY_KEY, null);
   const names = NAMES();
-  const mark = { ok: icon("check", "sm"), warn: icon("info", "sm"), fail: icon("warn", "sm") };
+  const mark = (/** @type {string} */ st) => icon(st === "ok" ? "check" : st === "warn" ? "info" : "warn", "sm"); // one icon a row: a node is in one place
   return h("article.clinic-card.ready",
     h("h2", icon("shield", "sm"), T("上线前检查")),
     h("p", T("在用于真实（已去标识）病例之前，以及环境有变化时，检查本浏览器、模型、古籍检索与备份。")),
-    last?.checks?.length ? h("ul.cg-ready", ...last.checks.map((/** @type {Check} */ x) => h("li", { class: `st-${x.status}` }, mark[x.status], " ", h("b", names[x.id] || x.id),
+    last?.checks?.length ? h("ul.cg-ready", ...last.checks.map((/** @type {Check} */ x) => h("li", { class: `st-${x.status}` }, mark(x.status), " ", h("b", names[x.id] || x.id),
       x.detail ? h("small.muted", ` — ${x.detail}`) : null))) : null,
     last?.at ? h("p.small.muted", fill(T("检查于 {0}"), when(last.at))) : null,
     h("button.btn.secondary", { type: "button", "data-k": "ready-run", disabled: Boolean(c.checking), on: { click: async () => {

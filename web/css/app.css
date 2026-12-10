@@ -1602,3 +1602,4 @@ details.cg-assistant > * + * { margin-top: 6px; }
 .cg-ready .st-ok { color: var(--ink); }
 .cg-ready .st-warn { color: color-mix(in srgb, var(--ochre) 80%, var(--ink)); }
 .cg-ready .st-fail { color: var(--danger); }
+.clinic-card.ready { grid-column: 1 / -1; }
