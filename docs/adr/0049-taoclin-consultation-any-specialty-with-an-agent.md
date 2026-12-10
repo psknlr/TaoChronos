@@ -3,7 +3,8 @@
 **Status:** accepted · 2026-12-05 · amends [ADR 0046](0046-taoclin-clinical-decision-support.md) (the scope: adult knee
 pain becomes the first rule pack), [ADR 0047](0047-taoclin-guided-mode-candidates-and-assistant.md) (the assistant now
 leads the history and drafts an assessment and a plan, within the same gate) and
-[ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md); a pilot, not validated for clinical use.
+[ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md); a pilot, not validated for clinical use.  Extended by
+[ADR 0050](0050-taoclin-specialty-packs-and-clinic-readiness.md): every specialty's own content, and readiness for a clinic.
 
 ## Context
 

@@ -15,7 +15,9 @@ model only) that leads the history, then — after the clinician's own impressio
 the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
 [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md),
 [ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md) and
-[ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md).  The code: `web/js/clinic/` (the engine and its
+[ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md) and
+[ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md); running it in a clinic:
+[clinic-operations.md](clinic-operations.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
 `tests/test_clinic.py`.
@@ -175,6 +177,22 @@ Every request to the model, and every search, is written to the encounter's audi
 consultation is the same record by hand.  `通用问诊示例` opens a synthetic one (a 35-year-old woman with three days of
 headache).
 
+## Each specialty's own content, the scores, and readiness (`specialty.js`, `scores.js`, `view/clinic-ready.js`)
+
+Every specialty has a pack beside the universal screen: its own red-flag findings and rules — each with its source, the
+place in it and the source's own words, shown with the rule (出处原文) —, the history a consultation in it takes, as
+prompts, and the validated scores it uses, as calculators.  A rule met at emergency or urgent level comes first and
+stops the routine plan; at *soon* (a referral within weeks: a suspected cancer pathway) the decision must say who refers;
+at *block* (a contraindication) the signing waits until the facts change; at *caution* it is said.  A specialty's
+findings are asked as its rules need them; an age threshold comes from the recorded age.  The scores — CRB65, Wells for
+PE and DVT, CHA₂DS₂-VASc, ORBIT, FeverPAIN, Centor, the Glasgow Coma Scale, PHQ-9, GAD-7, Glasgow-Blatchford, the weighted
+7-point checklist — are answered item by item, with their source's reading of the total; any other score can be added to
+a consultation.
+
+On the start page, 上线前检查 checks what a clinic needs (database, persistent storage, HTTPS, the tables' review dates, the
+approved model answering a synthetic request, the corpus in this browser, storage, the last backup), and 备份与恢复 exports
+every case to one file and restores from one.  [clinic-operations.md](clinic-operations.md) says how a clinic runs it.
+
 ## Historical amounts
 
 Every formula shows the amounts its source records, and every historical case its treatment as recorded — quoted
@@ -325,6 +343,10 @@ classical quotations are not translated.
 | `web/js/clinic/triage.js` | NEWS2, and the universal screen: met, not yet ruled out, not yet screened |
 | `web/js/clinic/consult.js` | the agent of a consultation: what it is sent, its actions, what is kept of its answers (sends nothing) |
 | `web/js/clinic/general.js` | a general consultation's support and what stops its signing |
+| `web/js/clinic/specialty.js` | each specialty's pack: its findings, rules, prompts, references and scores; the age thresholds |
+| `web/js/clinic/specialty-content.js` | the packs' content, generated from the verified sources (each rule with its source's words) |
+| `web/js/clinic/scores.js` | the validated scores: items, points, bands and their sources' readings |
+| `web/js/view/clinic-ready.js` | the readiness check and the backup of every case |
 | `web/js/clinic/agent.js` | the assistant's prompts and what is kept of its answers (sends nothing) |
 | `web/js/clinic-model.js` | the gate: the one module that may send anything of a case — to an approved endpoint only, never the relay |
 | `web/js/view/clinic.js` | the workspace as a form, and the parts it shares |
