@@ -7,6 +7,7 @@
 
 import { SCORES } from "./scores.js";
 import { CONTENT, CONTENT_SOURCES } from "./specialty-content.js";
+import { named } from "./facts.js";
 
 /** The tables' version, and the date they are due to be checked again against their sources. */
 export const SPECIALTY_VERSION = "taoclin-specialty/2026-12-10";
@@ -100,7 +101,7 @@ export function ageStates(age) {
  * @param {{ when: Function }} r @returns {string[]}
  */
 export function ruleReads(r) {
-  return [...new Set([...String(r.when).matchAll(/\.(?:is|no)\("([^"]+)"\)/g)].map((m) => m[1]))];
+  return named(r.when);
 }
 /** The findings a rule reads as absent (male: not female).  @param {{ when: Function }} r @returns {string[]} */
 export function ruleNegates(r) {

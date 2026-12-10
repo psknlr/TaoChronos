@@ -5,7 +5,7 @@
 // complete once no red-flag finding is unknown: a plan is drafted, and a decision signed, only then.
 
 import { FLAG_IDS, NEWS2_BANDS, UNIVERSAL } from "./universal.js";
-import { open, reads, tri, waitsFor } from "./facts.js";
+import { named, open, tri, waitsFor } from "./facts.js";
 import { DERIVED } from "./knowledge.js";
 
 /** @typedef {import("./facts.js").States} States */
@@ -84,9 +84,12 @@ export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
       else if (u.level === "caution") cautions.push({ id: u.id });
       else met.push({ id: u.id, level: u.level });
     }
-    else if (t === "maybe" && reads(u.when, st, none).some(told)) {
-      const waits = waitsFor(u.when, st, none, ids);
-      pending.push({ id: u.id, waits: waits.length ? waits : reads(u.when, st, none).filter((id) => open(st, id)) });
+    else if (t === "maybe" && named(u.when).some(told)) {
+      // what would settle it: every finding it names, the screen's and its own, and an age or sex it reads (asked where
+      // they are entered)
+      const all = named(u.when);
+      const waits = waitsFor(u.when, st, none, [...new Set([...ids, ...all])]);
+      pending.push({ id: u.id, waits: waits.length ? waits : all.filter((id) => open(st, id)) });
     }
   }
   const score = news2(vitals, { age: who.age, pregnant: st.pregnancy === "present" });

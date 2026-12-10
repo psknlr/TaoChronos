@@ -37,6 +37,7 @@ import { doses, explainContext, explainMessages, intakeMessages, parseExplain, p
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
+import { tri } from "../../web/js/clinic/facts.js";
 
 const ROOT = new URL("../../", import.meta.url);
 const T0 = Date.UTC(2026, 11, 4, 2); // 2026-12-04, 10:00 in China
@@ -1330,6 +1331,57 @@ test("clinical vignettes, one or more in every specialty: the alert its source c
     const s = seen(sp.id, 80, "female", []);
     assert.deepEqual([s.any, s.pending], [[], []], `${sp.id}: ${[...s.any, ...s.pending].join(", ")}`);
   }
+});
+
+test("a rule asks for what it needs as soon as any finding it names is reported, wherever that finding sits in its logic", () => {
+  // the review's sweep: every rule, every reported finding it names alone, at ages either side of every threshold
+  const universalAbsent = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  let tried = 0;
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const own = { flags: pk.flags.map((f) => f.id), rules: pk.rules };
+    for (const r of pk.rules) {
+      const reads = SP.ruleReads(r), negated = SP.ruleNegates(r);
+      const rest = Object.fromEntries(Object.entries(universalAbsent).filter(([id]) => !reads.includes(id)));
+      for (const id of reads.filter((x) => !/^age_\d+$/.test(x) && !negated.includes(x) && !K.DERIVED.includes(x))) {
+        for (const age of [null, 10, 35, 47, 52, 57, 62, 70]) {
+          const st = { ...rest, ...SP.ageStates(age), [id]: "present" };
+          const t = triage(st, null, { age }, own);
+          const shown = [...t.met, ...t.soon, ...t.blocks, ...t.cautions].some((x) => x.id === r.id);
+          const p = t.pending.find((x) => x.id === r.id);
+          // held: shown; not decided: asked, with what would settle it; ruled out: neither
+          const could = tri(r.when, st, new Set());
+          if (could === "yes") assert.ok(shown, `${name}: ${r.id} not shown with ${id} present at ${age ?? "no age"}`);
+          else if (could === "maybe") assert.ok(p && p.waits.length, `${name}: ${r.id} not asked with ${id} present at ${age ?? "no age"}`);
+          else assert.ok(!shown && !p, `${name}: ${r.id} shown or asked when ruled out`);
+          tried++;
+        }
+      }
+    }
+  }
+  assert.ok(tried > 3000, `${tried}`);
+  // the review's cases
+  const onco = triage({ ...universalAbsent, ...SP.ageStates(60), mscc_limb_weakness: "present" }, null, { age: 60 },
+    { flags: SP.SPECIALTY_PACKS.oncology.flags.map((f) => f.id), rules: SP.SPECIALTY_PACKS.oncology.rules });
+  assert.deepEqual(onco.pending.find((x) => x.id === "onco_mscc")?.waits, ["cancer_history"]);
+  const gp = (st, age) => triage({ ...universalAbsent, ...SP.ageStates(age), ...st }, null, { age },
+    { flags: SP.SPECIALTY_PACKS.general.flags.map((f) => f.id), rules: SP.SPECIALTY_PACKS.general.rules });
+  const reflux = gp({ gp_reflux: "present" }, 60).pending.find((x) => x.id === "gp_upper_gi");
+  assert.ok(reflux && ["gp_dysphagia", "weight_loss"].every((id) => reflux.waits.includes(id)), JSON.stringify(reflux));
+  // the age unknown: asked for where it is entered
+  assert.ok(gp({ gp_haemoptysis: "present" }, null).pending.find((x) => x.id === "gp_lung")?.waits.includes("age_40"));
+});
+
+test("the assistant names a specialty's own findings by id, and a fact it reads about one is recorded as that finding", () => {
+  const rec = newEncounter({ id: "cl_ctxs0001", now: T0, synthetic: true, consult: { specialty: "general", complaint: "乳房肿块", pack: "" } });
+  setMeasure(rec, "age", 45, T0);
+  setMeasure(rec, "sex", "female", T0);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  const g = generalSupport(rec, T0);
+  const ctx = consultContext(rec, g.st, g.tri, { mode: "next", search: false });
+  assert.ok(ctx.redFlags.specialtyUnasked.some((x) => x.id === "gp_breast_lump" && x.name.includes("乳房肿块")));
+  const got = parseConsult(JSON.stringify({ action: "ask", say: "", facts: [{ text: "左乳肿块两周", state: "present", flag: "gp_breast_lump" },
+    { text: "年过四十", state: "present", flag: "age_40" }, { text: "女性", state: "present", flag: "female" }, { text: "胡编", state: "present", flag: "no_such" }] }), ctx);
+  assert.deepEqual(got?.facts.map((f) => f.flag), ["gp_breast_lump", "", "", ""]);
 });
 
 test("a specialty's findings shown under the rule that asks for them, each once", () => {

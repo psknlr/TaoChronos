@@ -69,6 +69,8 @@ export function consultContext(rec, st, tri, o) {
       contraindicated: tri.blocks.map((m) => ({ id: m.id, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
       cautions: tri.cautions.map((m) => ({ id: m.id, name: ruleOf(m.id).zh, act: ruleOf(m.id).act })),
       notYetRuledOut: tri.pending.map((p) => ({ id: p.id, name: ruleOf(p.id).zh, ask: p.waits.map(flag) })),
+      // the specialty's own findings not yet asked: asked as its rules need them
+      specialtyUnasked: own.filter((id) => !(st[id] === "present" || st[id] === "absent")).map(flag),
     },
     // the specialty's own history to take, as prompts, and the scores answered
     specialtyHistory: pack.history,
@@ -94,7 +96,7 @@ export function consultContext(rec, st, tri, o) {
 export function consultMessages(ctx) {
   const system = [
     "You assist a physician during a consultation, in any specialty, on a de-identified case given as JSON. You do not decide, diagnose for the physician or prescribe: you suggest what to ask next, read facts in the physician's words, compare the diagnoses worth considering with what speaks for and against each, and draft a plan the physician will review, change and sign.",
-    "Urgent first: if redFlags.urgent is not empty, do not plan routine care — say in one or two sentences what it requires. While red flags that matter for this complaint are in redFlags.unscreened or redFlags.notYetRuledOut, ask about them first, giving their id in \"flag\".",
+    "Urgent first: if redFlags.urgent is not empty, do not plan routine care — say in one or two sentences what it requires. While red flags that matter for this complaint are in redFlags.unscreened or redFlags.notYetRuledOut, ask about them first, giving their id in \"flag\". redFlags.specialtyUnasked lists this specialty's own findings not yet asked: ask those that matter for this complaint, giving their id in \"flag\"; a fact the physician states about one of them carries its id in \"flag\".",
     "Ask at most three questions at a time, the most useful first, never one already answered in facts, redFlags, background or conversation; take the history specialtyHistory lists for this specialty. A fact is only what the physician's last message states, present or absent: never infer one.",
     "redFlags.referral lists referrals or prompt tests a source requires (such as a suspected-cancer pathway): name them in a plan. redFlags.contraindicated lists contraindications a source gives: never propose what they name, and say that the prescription must change. redFlags.cautions lists what a source says to heed: say it where it applies. scores are validated scores the physician answered: use their readings, do not recompute them.",
     "Never give a dose, an amount, a frequency or a duration of a medicine, and never convert an amount of a classical text into a modern unit. Name a medicine by its generic name, a Chinese medicine by its formula's name.",
@@ -143,7 +145,10 @@ export function parseConsult(answer, ctx) {
   const s = (/** @type {any} */ v, /** @type {number} */ n) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
   /** @template T @param {any} v @param {number} n @param {(x: any) => T | null} f @returns {T[]} */
   const list = (v, n, f) => /** @type {T[]} */ ((Array.isArray(v) ? v : []).map(f).filter((x) => x !== null && x !== "")).slice(0, n);
-  const flag = (/** @type {any} */ v) => (typeof v === "string" && FLAG_IDS.includes(v) ? v : "");
+  // a finding by an id the context gave: the screen's, or the specialty's own — never one the measures give (age, sex)
+  const given = new Set([...FLAG_IDS, ...[ctx.redFlags.present, ctx.redFlags.absent, ctx.redFlags.unscreened, ctx.redFlags.specialtyUnasked,
+    ...ctx.redFlags.notYetRuledOut.map((p) => p.ask)].flat().map((x) => x.id)]);
+  const flag = (/** @type {any} */ v) => (typeof v === "string" && given.has(v) && !DERIVED.includes(v) && !/^age_\d+$/.test(v) ? v : "");
   const known = new Set(ctx.evidence.map((e) => e.id));
   // an assessment or a plan may quote no amount but a passage's; a question or a fact may echo the clinician's own words
   const strict = { evidence: ctx.evidence };
