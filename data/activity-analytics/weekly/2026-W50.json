@@ -1,33 +1,72 @@
 {
  "backfill": {
-  "days": 1,
+  "days": 4,
+  "edge": {
+   "by_status": {
+    "2xx": 13109,
+    "3xx": 8359,
+    "4xx": 1555,
+    "5xx": 14
+   },
+   "requests": 23037,
+   "visits": 232
+  },
   "records": {
    "by_model": {
-    "MiniMax-M4": 4,
-    "gpt-6-luna": 1
+    "MiniMax-M3": 14,
+    "MiniMax-M4": 18,
+    "gpt-6-luna": 4
    },
    "by_provider": {
-    "impf": 5
+    "deepseek": 3,
+    "impf": 36
    },
    "by_status": {
-    "error": 5
+    "done": 22,
+    "error": 15,
+    "stopped": 2
    },
-   "model_calls": 5,
-   "questions": 5,
-   "tokens_in": 0,
-   "tokens_out": 0,
-   "tool_calls": 0
+   "model_calls": 230,
+   "questions": 39,
+   "tokens_in": 10226325,
+   "tokens_out": 346656,
+   "tool_calls": 564,
+   "tools": {
+    "classics.canon": 7,
+    "classics.get_passage": 171,
+    "classics.list_books": 23,
+    "classics.search": 278,
+    "kg.claims": 3,
+    "kg.term": 10,
+    "modern.safety": 2,
+    "study.casefind": 8,
+    "study.commentaries": 4,
+    "study.compare": 1,
+    "study.concordance": 3,
+    "study.entities": 1,
+    "study.formula": 4,
+    "study.glosses": 3,
+    "study.herb": 4,
+    "study.names": 2,
+    "study.point": 4,
+    "study.term": 17,
+    "study.translate": 1,
+    "taochronos_catalog": 4,
+    "taochronos_research": 2,
+    "taot.remember": 2,
+    "validation.verify_quote": 10
+   }
   },
   "usage": {
-   "asker_days": 58,
-   "model_calls_default_service": 186,
-   "page_views": 111,
-   "questions_default_service": 160,
-   "visitor_days": 85
+   "asker_days": 136,
+   "model_calls_default_service": 1035,
+   "page_views": 447,
+   "questions_default_service": 403,
+   "visitor_days": 275
   },
   "visitors": {
-   "at_least": 85,
-   "at_most": 85
+   "at_least": 87,
+   "at_most": 275
   }
  },
  "complete": false,

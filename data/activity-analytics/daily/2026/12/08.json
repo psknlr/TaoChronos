@@ -1,0 +1,61 @@
+{
+ "backfill": {
+  "edge": {
+   "by_status": {
+    "2xx": 6284,
+    "3xx": 5254,
+    "4xx": 622,
+    "5xx": 12
+   },
+   "requests": 12172,
+   "visits": 123
+  },
+  "records": {
+   "by_model": {
+    "MiniMax-M3": 1,
+    "MiniMax-M4": 14,
+    "gpt-6-luna": 3
+   },
+   "by_provider": {
+    "impf": 18
+   },
+   "by_status": {
+    "done": 6,
+    "error": 10,
+    "stopped": 2
+   },
+   "model_calls": 63,
+   "questions": 18,
+   "tokens_in": 1732526,
+   "tokens_out": 83937,
+   "tool_calls": 157,
+   "tools": {
+    "classics.get_passage": 63,
+    "classics.list_books": 4,
+    "classics.search": 77,
+    "kg.term": 3,
+    "study.concordance": 2,
+    "study.term": 1,
+    "study.translate": 1,
+    "taot.remember": 2,
+    "validation.verify_quote": 4
+   }
+  },
+  "usage": {
+   "asker_days": 36,
+   "model_calls_default_service": 252,
+   "page_views": 117,
+   "questions_default_service": 128,
+   "visitor_days": 69
+  }
+ },
+ "complete": true,
+ "kind": "daily",
+ "ledger": null,
+ "period": {
+  "from": "2026-12-08",
+  "label": "2026-12-08",
+  "to": "2026-12-08"
+ },
+ "v": 1
+}
