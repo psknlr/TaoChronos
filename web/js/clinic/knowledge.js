@@ -30,7 +30,7 @@
  */
 /** @typedef {{ id: string, zh: string, src: Ref[], unless?: (f: Facts) => boolean, except?: string, differs?: boolean }} DoNot */
 
-export const VERSION = "taoclin-knee/2026-12-04";
+export const VERSION = "taoclin-knee/2026-12-10";
 /** The day the tables were last checked against their sources, and the day (six months on) they lapse. */
 export const REVIEWED = "2026-12-04";
 export const REVIEW_BY = "2027-06-04";
@@ -48,6 +48,8 @@ export const SOURCES = {
   cn_rx: { cite: "互联网诊疗监管细则（试行）", title: "国卫办医发〔2022〕2号，第十三条、第二十一条", en: "Rules for the supervision of internet diagnosis and treatment (trial), Art. 13, 21", where: "CN", url: "" },
   cn_toxic: { cite: "医疗用毒性药品管理办法", title: "国务院令第23号（1988）", en: "Measures for the administration of toxic drugs for medical use (1988)", where: "CN", url: "" },
   cn_tiger: { cite: "国务院关于禁止犀牛角和虎骨贸易的通知", title: "国发〔1993〕39号", en: "State Council notice banning trade in rhinoceros horn and tiger bone (1993)", where: "CN", url: "" },
+  hk_aconite: { cite: "香港衞生署中醫藥規管辦公室：安全使用含烏頭類生物鹼中藥材", title: "安全使用含烏頭類生物鹼中藥材", en: "Department of Health, Hong Kong — The safe use of Chinese medicines containing aconitum alkaloids", where: "HK",
+    url: "https://www.cmro.gov.hk/html/b5/useful_information/public_health/pamphlet/The_safe_use_of_Chinese_medicines_containing_aconitum_alkaloids.html" },
   cn_pharm: { cite: "中华人民共和国药典 一部", title: "各药【注意】项", en: "Pharmacopoeia of the People's Republic of China, vol. I (cautions)", where: "CN", url: "" },
   cn_bmi: { cite: "WS/T 428—2013", title: "成人体重判定", en: "Criteria of weight for adults (China)", where: "CN", url: "" },
   cn_food: { cite: "按照传统既是食品又是中药材的物质目录", title: "国家卫生健康委", en: "List of substances traditionally both food and Chinese medicinal (NHC)", where: "CN", url: "" },
@@ -659,6 +661,8 @@ export const INTERACTIONS = [
   { id: "licorice_diuretic", zh: "甘草与利尿剂合用：低钾风险", sev: "caution", a: "glycyrrhizin", b: "diuretic", src: [["nccih_licorice", ""]] },
   { id: "licorice_steroid", zh: "甘草与糖皮质激素合用：低钾风险", sev: "caution", a: "glycyrrhizin", b: "corticosteroid", src: [["nccih_licorice", ""]] },
   { id: "licorice_htn", zh: "甘草（甘草酸）可升高血压、致水钠潴留", sev: "caution", a: "glycyrrhizin", finding: "hypertension", src: [["nccih_licorice", ""]] },
+  // a contraindication of the medicine itself, whatever the pathway or specialty: 孕婦禁用 (the Department of Health)
+  { id: "aconite_pregnancy", zh: "妊娠或可能妊娠：乌头类（川乌、草乌、附子）孕妇禁用", sev: "block", a: "aconite", finding: "pregnancy", src: [["hk_aconite", "使用注意"]] },
   { id: "aconite", zh: "乌头类有毒：须先煎、久煎，按药典核对用量", sev: "caution", a: "aconite", src: [["cn_pharm", ""]] },
   { id: "ephedra_htn", zh: "麻黄（含麻黄碱）可升高血压、加快心率：高血压者须权衡", sev: "caution", a: "ephedra", finding: "hypertension", src: [["nccih_ephedra", ""]] },
   { id: "ephedra_cv", zh: "麻黄（含麻黄碱）与心血管病：可致心律失常、心肌梗死或卒中", sev: "hold", a: "ephedra", finding: "cv_disease", src: [["nccih_ephedra", ""]] },

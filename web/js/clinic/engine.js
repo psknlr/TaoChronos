@@ -9,6 +9,7 @@
 // when to withdraw it and when to review it (validateCandidate).
 
 import { ACTION, ACTIONS, DO_NOT, FINDING, FINDINGS, PRODUCT, QUESTIONS, REVIEW_BY, SPARSE_COUNTS, SYNTHETIC_COUNTS, VERSION, HISTORICAL } from "./knowledge.js";
+import { packOf } from "./specialties.js";
 import { open, reads, tri, waitsFor } from "./facts.js";
 import { differentials, osteoarthritis, patterns, urgency } from "./assess.js";
 import { classesOf, reviewMeds } from "./medication.js";
@@ -238,7 +239,10 @@ export function nextQuestions(rec, st, base, o) {
  * Decision support for an encounter: the whole of it.
  * @param {Encounter} rec @param {{ records?: Encounter[], now: number }} o
  */
-export function support(rec, { records = [], now }) {
+export function support(rec, { records: all = [], now }) {
+  // the other encounters the reminder's frequencies and the cases read: the knee pack's only (a general consultation
+  // decides no item of its pathway)
+  const records = all.filter((r) => packOf(r) === "knee_pain");
   const st = statesOf(rec);
   /** @type {Map<string, ReturnType<typeof frequency>>} */
   const cache = new Map();

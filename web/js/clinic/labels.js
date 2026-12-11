@@ -9,6 +9,11 @@
 import { LANG, LOCALE, T } from "../i18n.js";
 import { FOODS } from "../diet/medicinal-data.js";
 import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES } from "./knowledge.js";
+import { RED_FLAGS, UNIVERSAL_SOURCES } from "./universal.js";
+import { SPECIALTIES } from "./specialties.js";
+import { SPECIALTY_SOURCES, specialtyFlag, specialtyRule } from "./specialty.js";
+
+const FLAG = Object.fromEntries(RED_FLAGS.filter((f) => f.zh).map((f) => [f.id, f.zh]));
 
 /** @typedef {import("./knowledge.js").Ref} Ref */
 /** @typedef {import("./record.js").Med} Med */
@@ -34,8 +39,13 @@ export function joined(items, type = "conjunction") {
 /** A number as the page writes it.  @param {number} n @param {number} [digits] */
 export const num = (n, digits = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
+// an age threshold a rule reads (specialty.js ageStates): known from the recorded age, never answered on its own
+const AGE_ID = /^age_(\d+)$/;
 /** @param {string} id */
-export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : id);
+export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : FLAG[id] ? T(FLAG[id]) : specialtyFlag(id) ? T(specialtyFlag(id))
+  : AGE_ID.test(id) ? fill(T("年龄 ≥ {0} 岁"), /** @type {RegExpExecArray} */ (AGE_ID.exec(id))[1]) : id);
+/** A specialty by its id.  @param {string} id */
+export const specialtyName = (id) => { const x = SPECIALTIES.find((y) => y.id === id); return x ? T(x.zh) : id; };
 /** An action of the pathway, or one it does not offer.  @param {string} id */
 export const actionName = (id) => { const a = ACTION[id] || DONOT[id]; return a ? T(a.zh) : id; };
 /** @param {string} id */
@@ -69,7 +79,7 @@ export const approachName = (id) => (APPROACHES[id] ? T(APPROACHES[id]) : "");
 
 /** A source and the place in it, as a clinician would look it up.  @param {Ref} r */
 export function refText([id, where]) {
-  const s = SOURCES[id];
+  const s = /** @type {{ cite: string, en?: string } | undefined} */ (SOURCES[id] || UNIVERSAL_SOURCES[id] || SPECIALTY_SOURCES[id]);
   if (!s) return id;
   const name = HAN || !s.en ? s.cite : s.en;
   return where ? `${name} ${where}` : name;
@@ -77,7 +87,7 @@ export function refText([id, where]) {
 /** Several sources.  @param {Ref[]} refs */
 export const refsText = (refs) => refs.map(refText).join("; ");
 /** A source's link, if it has one.  @param {Ref} r */
-export const refUrl = ([id]) => SOURCES[id]?.url || "";
+export const refUrl = ([id]) => SOURCES[id]?.url || UNIVERSAL_SOURCES[id]?.url || SPECIALTY_SOURCES[id]?.url || "";
 
 /** An argument of a message.  @param {string} arg */
 export function argText(arg) {
@@ -88,6 +98,7 @@ export function argText(arg) {
   if (k === "p:") return medName({ product: v, name: v });
   if (k === "n:") return num(Number(v));
   if (k === "t:") return v;
+  if (k === "r:") { const r = specialtyRule(v); return r ? T(r.zh) : v; }
   return arg;
 }
 

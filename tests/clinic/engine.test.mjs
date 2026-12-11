@@ -15,7 +15,8 @@ import * as K from "../../web/js/clinic/knowledge.js";
 import { benefit, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
 import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
-import { addFollowUp, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, setFinding, setMeasure, snapshot, stage, statesOf, validate } from "../../web/js/clinic/record.js";
+import { addFollowUp, addNote, addTurn, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setScore, setVital, snapshot,
+  stage, statesOf, validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
 import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
@@ -23,10 +24,20 @@ import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/cl
 import { message } from "../../web/js/clinic/labels.js";
 import { SELECTED, recommend } from "../../web/js/clinic/recommend.js";
 import { draftPlan } from "../../web/js/clinic/plan.js";
+import * as U from "../../web/js/clinic/universal.js";
+import { NEWS2_RULES, news2, triage } from "../../web/js/clinic/triage.js";
+import { PACKS, SPECIALTIES, isGeneral, packOf, suggestPack } from "../../web/js/clinic/specialties.js";
+import { agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productOf } from "../../web/js/clinic/consult.js";
+import { generalProblems, generalSupport, signGeneral } from "../../web/js/clinic/general.js";
+import { generalDemo } from "../../web/js/clinic/demo.js";
+import { SCORES, scoreOf, valuesOk } from "../../web/js/clinic/scores.js";
+import * as SP from "../../web/js/clinic/specialty.js";
+import { backupJSON, readBackup } from "../../web/js/clinic/exports.js";
 import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
+import { tri } from "../../web/js/clinic/facts.js";
 
 const ROOT = new URL("../../", import.meta.url);
 const T0 = Date.UTC(2026, 11, 4, 2); // 2026-12-04, 10:00 in China
@@ -236,6 +247,20 @@ test("the reminder abstains: sparse or incomplete records, an item already plann
   s = support(local, { now: T0 + 3 * MIN, records: [] });
   assert.equal(s.prompt.pick, null);
   assert.equal(s.prompt.considered[0].freq.n, 0);
+});
+
+test("an aconite-type herb in pregnancy is contraindicated by the medicine review itself, in any pathway or specialty", () => {
+  const wutou = med("wutou_tang", "a", { status: "proposed" });
+  const pregnant = reviewMeds([wutou], { pregnancy: "present" });
+  assert.ok(pregnant.problems.some((p) => p.id === "aconite_pregnancy" && p.sev === "block" && p.meds.includes("a")));
+  assert.ok(!reviewMeds([wutou], { pregnancy: "absent" }).problems.some((p) => p.id === "aconite_pregnancy"));
+  // a general consultation in Chinese medicine: its signing stops on it, whatever the specialty's own findings say
+  const rec = consultOf("膝冷痛", "tcm");
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  setFinding(rec, "pregnancy", "present", T0);
+  rec.meds.push(med("wutou_tang", "m1", { status: "proposed" }));
+  freeze(rec, T0 + MIN);
+  assert.ok(generalProblems(rec, { diagnosis: "痹证", handoff: "x" }, T0 + MIN).some((p) => p.zh.startsWith("禁用、不能在此采纳")));
 });
 
 test("the medicines are checked together: duplicates and daily totals, two NSAIDs, alternatives one at a time, herbs and food", () => {
@@ -666,10 +691,12 @@ test("the recommended plan drafts one NSAID and one formula at most: the one alr
   assert.equal(draft(q).formula, null);
 });
 
-test("an answer that gives a dose is caught in Chinese numerals too, the source's own amounts and everyday words not", () => {
+test("an answer that gives a dose is caught in Chinese numerals too, and in the page's other languages; the source's own amounts, lab values and everyday words not", () => {
   const ctx = { formulas: [{ recordedAmounts: "當歸（一錢半）　芍藥（一錢半）　生薑三片" }] };
-  for (const t of ["当归约合现代五克", "可用当归十克", "每次两片，每日两次", "黄芪三钱", "每次1片", "当归 6 g"]) assert.ok(doses(t, ctx).length, t);
-  for (const t of ["一两个月后复诊", "两三天", "逐一克服困难", "减重五千克", "原书用當歸一錢半", "生薑三片", "疼痛评分7分", "水一升"]) assert.deepEqual(doses(t, ctx), [], t);
+  for (const t of ["当归约合现代五克", "可用当归十克", "每次两片，每日两次", "黄芪三钱", "每次1片", "当归 6 g", "1 gram", "400 milligrams", "400 мг", "10 единиц",
+    "200ミリグラム", "２錠", "10 units", "1000 IU", "two tablets", "2 g/d", "10 mg/kg", "٤٠٠ ملغ", "400 מ\"ג", "400 มก.", "400 मिलीग्राम", "2 viên", "3정"]) assert.ok(doses(t, ctx).length, t);
+  for (const t of ["一两个月后复诊", "两三天", "逐一克服困难", "减重五千克", "原书用當歸一錢半", "生薑三片", "疼痛评分7分", "水一升", "eGFR 60 mL/min", "肌酐 1.2 mg/dL",
+    "血糖 7 mmol/L", "3정도", "4 groups", "NEWS2 7", "SpO2 95%", "3 ملاحظات", "2 еды"]) assert.deepEqual(doses(t, ctx), [], t);
 });
 
 test("the amounts the sources record — each formula's and each case's treatment — are the corpus's own text", () => {
@@ -835,11 +862,650 @@ test("every string the page shows of the tables is in the English dictionary, so
   for (const x of K.PRODUCTS) if (!x.formula) shown.push(x.zh);
   for (const x of K.INTERACTIONS) shown.push(x.zh);
   shown.push(...Object.values(K.CAUTIONS), ...K.FORMULAS.map((f) => f.place));
+  // the universal screen and the specialties
+  for (const f of U.RED_FLAGS) if (f.zh) shown.push(f.zh);
+  for (const [, zh] of U.FLAG_GROUPS) shown.push(zh);
+  for (const u of U.UNIVERSAL) shown.push(u.zh, u.act);
+  for (const x of Object.values(NEWS2_RULES)) shown.push(x.zh, x.act);
+  for (const x of Object.values(U.VITALS)) shown.push(x.zh);
+  for (const x of [...SPECIALTIES, ...PACKS]) shown.push(x.zh);
+  // each specialty's own findings, rules and prompts, and the scores' words
+  for (const pk of Object.values(SP.SPECIALTY_PACKS)) {
+    for (const f of pk.flags) shown.push(f.zh);
+    for (const r of pk.rules) shown.push(r.zh, r.act);
+    shown.push(...pk.history, ...pk.refs.map((r) => r.title));
+  }
+  for (const sc of Object.values(SCORES)) {
+    shown.push(sc.zh, ...sc.items.map((i) => i.zh), ...sc.bands.map(([, b]) => b), ...(sc.scale || []).map(([, x]) => x), ...(sc.note ? [sc.note] : []));
+    for (const it of sc.items) if ("levels" in it) shown.push(...it.levels.map(([, x]) => x));
+  }
   // the messages the medication review and the controller build, and the demo's notes (written in the page's language)
-  for (const file of ["web/js/clinic/medication.js", "web/js/clinic/engine.js"]) {
+  for (const file of ["web/js/clinic/medication.js", "web/js/clinic/engine.js", "web/js/clinic/general.js"]) {
     for (const m of fs.readFileSync(new URL(file, ROOT), "utf8").matchAll(/zh: "([^"]+)"/g)) shown.push(m[1]);
   }
   for (const m of fs.readFileSync(new URL("web/js/clinic/demo.js", ROOT), "utf8").matchAll(/tr\("([^"]+)"\)/g)) shown.push(m[1]);
   const missing = [...new Set(shown.filter((s) => s && /[㐀-鿿]/.test(s)))].filter((s) => en[s] === undefined);
   assert.deepEqual(missing, []);
+});
+
+// ------------------------------------------------------------------ a consultation in any specialty
+
+const consultOf = (complaint = "反复头痛三天", specialty = "neurology") => {
+  const rec = newEncounter({ id: "cl_cons0001", now: T0, synthetic: true, consult: { specialty, complaint, pack: "" } });
+  setMeasure(rec, "age", 35, T0);
+  setMeasure(rec, "sex", "female", T0);
+  return rec;
+};
+const VITALS_OK = { rr: 16, spo2: 98, o2: false, sbp: 120, hr: 72, acvpu: "A", temp: 36.8 };
+
+test("NEWS2 by the RCP chart: each parameter's bands, the sum and the response; partial sums only rise; not for children or in pregnancy", () => {
+  const score = (v) => news2({ ...VITALS_OK, known: 0, ...v }, { age: 40, pregnant: false });
+  assert.deepEqual([score({}).score, score({}).level, score({}).complete], [0, "low", true]);
+  const parts = (k, vals) => vals.map((x) => score({ [k]: x }).parts[k]);
+  assert.deepEqual(parts("rr", [8, 9, 11, 12, 20, 21, 24, 25]), [3, 1, 1, 0, 0, 2, 2, 3]);
+  assert.deepEqual(parts("spo2", [91, 92, 93, 94, 95, 96]), [3, 2, 2, 1, 1, 0]);
+  assert.deepEqual(parts("sbp", [90, 91, 100, 101, 110, 111, 219, 220]), [3, 2, 2, 1, 1, 0, 0, 3]);
+  assert.deepEqual(parts("hr", [40, 41, 50, 51, 90, 91, 110, 111, 130, 131]), [3, 1, 1, 0, 0, 1, 1, 2, 2, 3]);
+  assert.deepEqual(parts("temp", [35.0, 35.1, 36.0, 36.1, 38.0, 38.1, 39.0, 39.1]), [3, 1, 1, 0, 0, 1, 1, 2]);
+  assert.equal(score({ o2: true }).parts.o2, 2);
+  assert.deepEqual(["A", "C", "V", "P", "U"].map((x) => score({ acvpu: x }).parts.acvpu), [0, 3, 3, 3, 3]);
+  assert.equal(score({ hr: 135 }).level, "low-medium"); // a single 3
+  assert.equal(score({ hr: 115, rr: 22, temp: 38.5 }).level, "medium"); // 2 + 2 + 1
+  assert.equal(score({ hr: 135, rr: 26, sbp: 95 }).level, "high"); // 3 + 3 + 2
+  // a parameter missing: what the sum already reaches, and no "low"
+  const part = news2({ rr: 26, spo2: null, o2: null, sbp: 95, hr: null, acvpu: null, temp: null, known: 0 }, { age: 40, pregnant: false });
+  assert.deepEqual([part.score, part.complete, part.level, part.missing.length], [5, false, "medium", 5]);
+  assert.equal(news2({ rr: 16, spo2: null, o2: null, sbp: null, hr: null, acvpu: null, temp: null, known: 0 }, { age: 40, pregnant: false }).level, "");
+  assert.deepEqual([news2(null, { age: 12, pregnant: false }).applicable, news2(null, { age: 30, pregnant: true }).why], [false, "pregnancy"]);
+});
+
+test("the universal screen: a rule met comes first, one partly present asks what it waits on, the rest wait for the screen", () => {
+  const rec = consultOf();
+  let g = generalSupport(rec, T0);
+  assert.ok(!g.tri.screened && g.tri.unscreened.length === U.FLAG_IDS.length && !g.tri.met.length && !g.tri.pending.length);
+  // pelvic pain, pregnancy unknown: not yet ruled out (NG126), asking what each rule waits on
+  setFinding(rec, "pelvic_pain", "present", T0 + MIN);
+  g = generalSupport(rec, T0 + MIN);
+  assert.deepEqual(g.tri.pending, [{ id: "u_ectopic", waits: ["pregnancy", "pelvic_tenderness"] }, { id: "u_early_bleed", waits: ["pregnancy", "vaginal_bleeding"] }]);
+  setFinding(rec, "pregnancy", "present", T0 + MIN);
+  setFinding(rec, "pelvic_tenderness", "present", T0 + MIN);
+  setFinding(rec, "vaginal_bleeding", "absent", T0 + MIN);
+  g = generalSupport(rec, T0 + MIN);
+  assert.deepEqual([g.tri.met, g.tri.pending], [[{ id: "u_ectopic", level: "urgent" }], []]);
+  // each rule on its own findings
+  const met = (ids) => {
+    const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, ids.includes(id) ? "present" : "absent"]));
+    return triage(st, null, { age: 40 }).met.map((m) => m.id);
+  };
+  assert.deepEqual(met([]), []);
+  assert.deepEqual(met(["speech_disturbance"]), ["u_stroke"]);
+  assert.deepEqual(met(["chest_pain_with"]), ["u_acs"]);
+  assert.deepEqual(met(["abc_threat", "skin_mucosal"]), ["u_anaphylaxis", "u_abc"]);
+  assert.deepEqual(met(["skin_mucosal"]), []);
+  assert.deepEqual(met(["fever", "neck_stiffness"]), ["u_meningitis"]);
+  // NG240 1.1.9: a non-blanching rash with a sign of meningitis, or one spreading (purpura over 2 mm) — not a rash alone
+  assert.deepEqual(met(["nonblanching_rash"]), []);
+  assert.deepEqual(met(["nonblanching_rash", "fever"]), ["u_meningococcal"]);
+  assert.deepEqual(met(["rash_spreading"]), ["u_meningococcal"]);
+  assert.deepEqual(met(["thunderclap"]), ["u_thunderclap"]);
+  assert.deepEqual(met(["melaena"]), ["u_gi_bleed"]);
+  assert.deepEqual(met(["bladder_bowel"]), ["u_cauda"]);
+  assert.deepEqual(met(["bilateral_leg_deficit"]), ["u_cauda"]);
+  assert.deepEqual(met(["self_harm"]), ["u_suicide"]);
+  // pregnancy, pain and bleeding (NG126 1.3.9) but no tenderness: not 1.3.7's
+  assert.deepEqual(met(["pregnancy", "pelvic_pain", "vaginal_bleeding"]), ["u_early_bleed"]);
+  // a measurement outranks an answer: 39 °C is fever, a consciousness other than alert is reduced — the meningitis rule
+  const answered = { ...Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"])), neck_stiffness: "present" };
+  const hot = triage(answered, { ...VITALS_OK, temp: 39.0, known: 0 }, { age: 40 });
+  assert.equal(hot.states.fever, "present");
+  assert.ok(hot.met.some((m) => m.id === "u_meningitis"));
+  const drowsy = triage({ ...answered, neck_stiffness: "absent", fever: "present" }, { ...VITALS_OK, acvpu: "V", known: 0 }, { age: 40 });
+  assert.ok(drowsy.met.some((m) => m.id === "u_meningitis") && drowsy.met.some((m) => m.id === "u_news2_urgent"));
+  // NEWS2 joins them: a single 3 is urgent, 7 or more an emergency
+  const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  assert.deepEqual(triage(st, { ...VITALS_OK, hr: 135, known: 0 }, { age: 40 }).met, [{ id: "u_news2_urgent", level: "urgent" }]);
+  assert.deepEqual(triage(st, { ...VITALS_OK, hr: 135, rr: 26, sbp: 95, known: 0 }, { age: 40 }).met, [{ id: "u_news2_high", level: "emergency" }]);
+  assert.ok(triage(st, null, { age: 10 }).child);
+  // every rule's sources are in the table
+  for (const u of [...U.UNIVERSAL, ...Object.values(NEWS2_RULES)]) for (const [id] of u.src) assert.ok(U.UNIVERSAL_SOURCES[id], id);
+});
+
+test("a consultation's record: its specialty, complaint and pack; vitals within range; facts in words; turns and passages bounded; validated whole", () => {
+  const rec = consultOf();
+  assert.ok(isGeneral(rec) && packOf(rec) === "" && packOf(walkthrough()) === "knee_pain");
+  assert.equal(suggestPack("orthopaedics", "右膝痛半年"), "knee_pain");
+  assert.equal(suggestPack("dermatology", "膝部皮疹"), "");
+  assert.equal(setVital(rec, "hr", 400, T0), false); // outside its range: refused
+  assert.ok(setVital(rec, "hr", 72, T0) && setVital(rec, "temp", 36.84, T0) && setVital(rec, "acvpu", "A", T0) && setVital(rec, "o2", false, T0));
+  assert.equal(rec.consult.vitals.temp, 36.8);
+  const n = addNote(rec, "  头痛以前额为主  ", "present", "clinician", T0);
+  assert.equal(n.text, "头痛以前额为主");
+  assert.equal(addNote(rec, "头痛以前额为主", "absent", "clinician", T0 + MIN).id, n.id); // the same words: its state changed
+  assert.equal(rec.consult.notes.length, 1);
+  addTurn(rec, clinicianTurn("头痛三天"), T0 + MIN, [{ id: "p1", book: "b", title: "t", text: "x" }]);
+  assert.deepEqual(validate(rec), []);
+  freeze(rec, T0 + 2 * MIN);
+  assert.equal(rec.plan.snapshot.notes.length, 1);
+  assert.equal(rec.plan.snapshot.vitals.hr, 72);
+  assert.deepEqual(validate(rec), []);
+  // damaged: refused whole
+  for (const bad of [(r) => { r.consult.specialty = "nosuch"; }, (r) => { r.consult.notes[0].state = "maybe"; }, (r) => { r.consult.turns[0].role = "system"; },
+    (r) => { r.consult.vitals.hr = "72"; }, (r) => { r.consult.evidence.push({ id: 1 }); }, (r) => { r.consult.turns[0].items = [{ id: "i1", kind: "dose" }]; }]) {
+    const x = structuredClone(rec);
+    bad(x);
+    assert.ok(validate(x).length, String(bad));
+  }
+  assert.ok(removeNote(rec, n.id, T0 + 3 * MIN) && !rec.consult.notes.length);
+  // a note's number is never given twice, a withdrawn one included
+  const a1 = addNote(rec, "甲", "present", "clinician", T0 + 3 * MIN), a2 = addNote(rec, "乙", "present", "clinician", T0 + 3 * MIN);
+  removeNote(rec, a1.id, T0 + 3 * MIN);
+  const a3 = addNote(rec, "丙", "present", "clinician", T0 + 3 * MIN);
+  assert.equal(new Set([n.id, a1.id, a2.id, a3.id]).size, 4);
+  removeNote(rec, a2.id, T0 + 3 * MIN);
+  removeNote(rec, a3.id, T0 + 3 * MIN);
+  const twice = structuredClone(rec);
+  twice.consult.notes = [{ id: "n9", text: "x", state: "present", known: T0, by: "clinician" }, { id: "n9", text: "y", state: "present", known: T0, by: "clinician" }];
+  assert.ok(validate(twice).includes("consult notes"));
+  // the next visit: the specialty, complaint and facts go on; the vitals and the conversation do not
+  addNote(rec, "睡眠差", "present", "clinician", T0 + 3 * MIN);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + 3 * MIN);
+  const next = nextVisit(rec, "cl_cons0002", T0 + 4 * MIN);
+  assert.deepEqual([next.consult.specialty, next.consult.complaint, next.consult.notes.length, next.consult.vitals, next.consult.turns.length], ["neurology", "反复头痛三天", 1, null, 0]);
+  assert.ok(!U.FLAG_IDS.some((id) => next.findings[id])); // the red flags are asked again at every visit
+  assert.ok(!generalSupport(next, T0 + 4 * MIN).tri.screened);
+  assert.deepEqual(validate(generalDemo("cl_cons0003", T0)), []);
+});
+
+test("the assistant in a consultation: the case de-identified and without the clinician's impression; its answer kept within bounds, no dose, red flags by id, citations to what it was given", () => {
+  const rec = consultOf();
+  rec.patient = "PSEUDO-7";
+  addNote(rec, "胀痛", "present", "clinician", T0);
+  rec.plan.note = "我的判断：紧张型头痛";
+  const g = generalSupport(rec, T0);
+  const ctx = consultContext(rec, g.st, g.tri, { mode: "next", search: true, fresh: [{ id: "jc_x.001", book: "jc_x", title: "某书", text: "頭痛，當歸一錢" }] });
+  const sent = JSON.stringify(consultMessages(ctx));
+  assert.ok(!sent.includes("PSEUDO-7") && !sent.includes("紧张型头痛") && sent.includes("反复头痛三天") && sent.includes("胀痛"));
+  assert.equal(ctx.redFlags.unscreened.length, U.FLAG_IDS.length);
+  const ask = parseConsult(JSON.stringify({ action: "ask", say: "先问危险信号", questions: [{ text: "是否突发剧烈头痛？", finding: "雷击样头痛", flag: "thunderclap" },
+    { text: "q2" }, { text: "q3" }, { text: "q4" }], facts: [{ text: "发热", state: "absent", flag: "fever" }, { text: "x", state: "maybe" }, { text: "y", state: "present", flag: "nosuch" }] }), ctx);
+  assert.equal(ask.asks.length, 3);
+  assert.deepEqual(ask.asks[0], { text: "是否突发剧烈头痛？", finding: "雷击样头痛", flag: "thunderclap" });
+  assert.deepEqual(ask.facts, [{ text: "发热", state: "absent", flag: "fever" }, { text: "y", state: "present", flag: "" }]);
+  const answer = `\`\`\`json\n${JSON.stringify({ action: "plan", say: "可用布洛芬 400mg", items: [
+    { kind: "medicine", text: "布洛芬，按需", why: "止痛", cites: ["jc_x.001", "made_up"] },
+    { kind: "medicine", text: "对乙酰氨基酚", why: "每次 0.5 g" },
+    { kind: "formula", text: "川芎茶调散", why: "原书：當歸一錢", cites: ["jc_x.001"] },
+    { kind: "dose", text: "x" }] })}\n\`\`\``;
+  // before the clinician's impression is frozen: the history only — an assessment or a plan is not kept, nor its words
+  assert.equal(ctx.stage, "history");
+  const early = parseConsult(answer, ctx);
+  assert.deepEqual([early.action, early.say, early.items, early.diff, early.early], ["ask", "", [], [], true]);
+  freeze(rec, T0 + MIN);
+  const g2 = generalSupport(rec, T0 + MIN);
+  const after = consultContext(rec, g2.st, g2.tri, { mode: "plan", search: true, fresh: [{ id: "jc_x.001", book: "jc_x", title: "某书", text: "頭痛，當歸一錢" }] });
+  assert.equal(after.stage, "assessment");
+  const plan = parseConsult(answer, after);
+  assert.equal(plan.say, ""); // its text gave a dose
+  assert.deepEqual(plan.items.map((i) => [i.kind, i.text, i.product, i.dosed, i.cites]), [
+    ["medicine", "布洛芬，按需", "ibuprofen", false, ["jc_x.001"]],
+    ["medicine", "", "", true, []],
+    ["formula", "川芎茶调散", "", false, ["jc_x.001"]]]); // the source's own amount quoted is not a dose
+  assert.equal(plan.dropped, 1);
+  assert.equal(parseConsult("not json", ctx), null);
+  assert.equal(parseConsult(JSON.stringify({ action: "prescribe" }), ctx), null);
+  // a dose the clinician mentioned is still no dose for the plan to give; nor for a question's finding, nor a search
+  addNote(rec, "自服布洛芬 400mg", "present", "clinician", T0 + 2 * MIN);
+  const g3 = generalSupport(rec, T0 + 2 * MIN);
+  const ctx3 = consultContext(rec, g3.st, g3.tri, { mode: "plan", search: true });
+  const echo = parseConsult(JSON.stringify({ action: "plan", say: "", items: [{ kind: "medicine", text: "布洛芬 400mg 每日三次", why: "" }] }), ctx3);
+  assert.deepEqual(echo.items.map((i) => [i.text, i.dosed]), [["", true]]);
+  const asked = parseConsult(JSON.stringify({ action: "ask", say: "", questions: [{ text: "现在还在服吗？", finding: "布洛芬400mg每日三次" }, { text: "自服布洛芬 400mg 几天了？", finding: "服用天数" }],
+    facts: [] }), ctx3);
+  assert.deepEqual(asked.asks.map((a) => a.finding), ["服用天数"]); // the clinician's own amount may be echoed in a question, not given as a finding
+  const searched = parseConsult(JSON.stringify({ action: "search", queries: ["川芎 三錢", "頭痛 川芎"] }), ctx3);
+  assert.deepEqual(searched.queries, ["頭痛 川芎"]);
+  // an item that says to avoid or stop a medicine proposes none
+  assert.equal(productOf("避免布洛芬等 NSAID"), "");
+  assert.equal(productOf("停用华法林"), "");
+  assert.equal(productOf("Avoid ibuprofen"), "");
+  assert.equal(productOf("布洛芬，按需"), "ibuprofen");
+  const turn = agentTurn(plan, "Hospital · m");
+  assert.equal(turn.kind, "plan");
+  assert.deepEqual(turn.cites, ["jc_x.001"]);
+  assert.equal(productOf("塞来昔布胶囊"), "celecoxib");
+  assert.equal(productOf("某种新药"), "");
+  assert.deepEqual(passagesOf({ hits: [{ passage_id: "a.1", book_id: "a", title: "甲", text: "  文  本 " }, { passage_id: "", text: "x" }] }), [{ id: "a.1", book: "a", title: "甲", text: "文 本" }]);
+});
+
+test("a consultation's decision: the screen complete, nothing not ruled out, a handoff when urgent or held, a diagnosis or an item — then signed", () => {
+  const rec = consultOf();
+  freeze(rec, T0 + MIN);
+  const now = T0 + 2 * MIN;
+  const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
+  assert.deepEqual(zh({}), ["危险信号尚未筛查完：{0}", "请写下诊断，或至少一项计划"]);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), []);
+  // an NSAID proposed: held until what it needs is known — a handoff
+  const m = medFrom("ibuprofen", "sel_t1", now);
+  rec.meds.push(m);
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), ["最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。"]);
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛", handoff: "医师补问" }), []);
+  // urgent: a handoff too
+  setFinding(rec, "thunderclap", "present", now);
+  assert.ok(zh({ diagnosis: "x", handoff: "" }).includes("急症：须填写交接"));
+  setFinding(rec, "thunderclap", "absent", now);
+  assert.throws(() => signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "" }, now), /not signed/);
+  signGeneral(rec, { role: "physician", reviewOn: "", handoff: "医师补问", diagnosis: "紧张型头痛", items: [{ id: "d1", kind: "nondrug", text: "放松训练", by: "assistant" }] }, now);
+  assert.equal(rec.decision.diagnosis, "紧张型头痛");
+  assert.deepEqual(rec.decision.items.map((i) => i.by), ["assistant"]);
+  assert.deepEqual(validate(rec), []);
+  // a knee encounter's frequencies never count a consultation
+  const knee = walkthrough();
+  const s1 = support(knee, { now: T0 + 3 * MIN, records: [] });
+  const s2 = support(knee, { now: T0 + 3 * MIN, records: [rec] });
+  assert.deepEqual(shownItems(s1), shownItems(s2));
+});
+
+// ------------------------------------------------------------------ each specialty's own content, the scores, the backup
+
+test("every specialty has its pack; every pack's scores exist; every rule names a source the tables hold, with its words", () => {
+  assert.deepEqual(SPECIALTIES.filter((x) => !SP.SPECIALTY_PACKS[x.id]).map((x) => x.id), []);
+  assert.deepEqual(SP.unknownScores(), []);
+  const ids = new Set();
+  /** @type {Map<string, string>} a finding two specialties share (cord compression in neurology and oncology) is worded the same in both */
+  const worded = new Map();
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const own = new Set();
+    for (const f of pk.flags) {
+      // its own (worded here), or one of the knee pack's tables, shown by its words there — never a universal one again
+      assert.ok(!U.FLAG_IDS.includes(f.id), `${name}: ${f.id} is universal`);
+      if (!f.zh) { assert.ok(K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} has no words`); continue; }
+      assert.ok(!K.FINDINGS.some((x) => x.id === f.id), `${name}: ${f.id} redefines a finding`);
+      assert.ok(!own.has(f.id), `${name}: ${f.id} twice`);
+      assert.ok(!worded.has(f.id) || worded.get(f.id) === f.zh, `${name}: ${f.id} worded otherwise in another specialty`);
+      own.add(f.id);
+      ids.add(f.id);
+      worded.set(f.id, f.zh);
+    }
+    for (const r of pk.rules) {
+      assert.ok(["emergency", "urgent", "soon", "block", "caution"].includes(r.level), r.id);
+      assert.ok(r.src.length && r.src.every(([id]) => SP.SPECIALTY_SOURCES[id] || U.UNIVERSAL_SOURCES[id]), `${r.id}: a source the tables do not hold`);
+      assert.ok(r.quote.length > 20, `${r.id}: the source's own words`);
+      // the rule reads only findings the record may hold
+      const read = new Set(SP.ruleReads(r));
+      assert.ok(read.size, `${r.id}: reads nothing its text names`);
+      for (const id of read) assert.ok(ids.has(id) || pk.flags.some((f) => f.id === id) || U.FLAG_IDS.includes(id) || K.FINDINGS.some((x) => x.id === id) || /^age_\d+$/.test(id), `${r.id} reads ${id}`);
+    }
+  }
+  for (const sc of Object.values(SCORES)) for (const [id] of sc.src) assert.ok(SP.SPECIALTY_SOURCES[id] || U.UNIVERSAL_SOURCES[id], `${sc.id}: ${id}`);
+});
+
+test("the scores as their sources define them: points summed, levels and 0–3 items complete only when all answered, the band reached; nothing else accepted", () => {
+  const total = (id, values) => scoreOf(SCORES[id], values);
+  // NG250: 0 low, 1 and 2 intermediate (1 may stay in primary care, 2 is referred), 3–4 high
+  const crb = (v) => total("crb65", v).band.slice(0, 3);
+  assert.deepEqual([total("crb65", { confusion: false }).total, crb({ confusion: false })], [0, "0 分"]);
+  assert.equal(total("crb65", {}).complete, false); // untouched: no total
+  assert.equal(crb({ age65: true }), "1 分");
+  assert.equal(crb({ confusion: true, age65: true }), "2 分");
+  assert.equal(crb({ confusion: true, rr30: true, bp: true }), "3–4");
+  assert.ok(total("crb65", { age65: true }).band.includes("当日急诊"));
+  // NG158 tables 2 and 1: PE likely above 4, DVT likely from 2
+  const pe = total("wells_pe", { hr100: true, immobile: true, haemoptysis: true });
+  assert.deepEqual([pe.total, pe.band.startsWith("≤ 4 分：肺栓塞可能性小")], [4, true]);
+  assert.ok(total("wells_pe", { dvt_signs: true, hr100: true }).band.startsWith("> 4 分：肺栓塞可能"));
+  const dvt = total("wells_dvt", { leg: true, alt: true });
+  assert.deepEqual([dvt.total, dvt.band.startsWith("≤ 1 分")], [-1, true]);
+  assert.ok(total("wells_dvt", { leg: true, pitting: true }).band.startsWith("≥ 2 分：深静脉血栓可能"));
+  // NG196: a woman's 1 is her sex alone (very low risk); 2 or more, anticoagulation offered
+  assert.equal(total("chads_vasc", { htn: true, age75: true, female: true }).total, 4);
+  assert.ok(total("chads_vasc", { female: true }).band.includes("女性（仅性别得分"));
+  assert.ok(total("chads_vasc", { female: true, htn: true }).band.startsWith("≥ 2 分"));
+  assert.equal(total("orbit", { hb: true, age74: true }).band, "3 分：中出血风险");
+  assert.ok(SCORES.orbit.note?.includes("不作为决定是否抗凝的界值"));
+  // every score's source is one the page lists, and its words are the source's when given
+  for (const sc of Object.values(SCORES)) for (const [key] of sc.src) assert.ok(SP.SPECIALTY_SOURCES[key] || U.UNIVERSAL_SOURCES[key], `${sc.id}: ${key}`);
+  assert.equal(total("gcs", { eye: 4, verbal: 5 }).complete, false);
+  assert.deepEqual([total("gcs", { eye: 2, verbal: 2, motor: 4 }).total, total("gcs", { eye: 2, verbal: 2, motor: 4 }).complete], [8, true]);
+  const phq = Object.fromEntries(SCORES.phq9.items.map((i) => [i.id, 1]));
+  assert.deepEqual([total("phq9", phq).total, total("phq9", phq).band], [9, "5–9 分：轻度"]);
+  assert.deepEqual(total("phq9", phq).ask, ["suicidal_intent", "self_harm"]); // its ninth item not "not at all": the self-harm questions now
+  assert.deepEqual(total("phq9", { ...phq, q9: 0 }).ask, []);
+  assert.equal(total("gad7", Object.fromEntries(SCORES.gad7.items.map((i) => [i.id, 2]))).band, "10–14 分：中度");
+  // Glasgow-Blatchford: measured values in their bands, haemoglobin's by sex (CG141's table 9)
+  const gbs = (values, sex) => scoreOf(SCORES.gbs, values, { sex });
+  assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, "male").band, "0 分：可考虑早期出院（NICE 以 0 分为界）");
+  assert.deepEqual([gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "male").total, gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "female").total], [5, 4]);
+  assert.equal(gbs({ urea: 30, hb: 90, sbp: 85, pulse: true, syncope: true, hepatic: true, cardiac: true, melaena: true }, "female").total, 23);
+  assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, null).complete, false); // the sex unknown: haemoglobin cannot be banded
+  assert.equal(valuesOk("gbs", { urea: "5" }), false);
+  for (const [id, bad] of [["crb65", { confusion: 1 }], ["crb65", { nosuch: true }], ["gcs", { eye: 5 }], ["phq9", { q1: 4 }], ["nosuch", {}]]) assert.equal(valuesOk(id, bad), false, `${id} ${JSON.stringify(bad)}`);
+  // recorded with the encounter, refused when out of bounds, validated whole
+  const rec = consultOf();
+  assert.ok(setScore(rec, "crb65", "confusion", true, T0));
+  assert.equal(setScore(rec, "gcs", "eye", 7, T0), false);
+  assert.equal(setScore(rec, "nosuch", "x", true, T0), false);
+  assert.deepEqual(validate(rec), []);
+  const bad = structuredClone(rec);
+  bad.consult.scores.crb65.values.confusion = "yes";
+  assert.ok(validate(bad).includes("consult scores"));
+});
+
+test("a specialty's own rules in the screen: its findings asked as its rules need them (only the universal ones must all be answered); one met at 'soon' asks who refers without stopping the plan", () => {
+  const pack = { flags: ["zz_lump"], rules: [{ id: "zz_refer", level: /** @type {const} */ ("soon"), when: (f) => f.is("zz_lump") }, { id: "zz_now", level: /** @type {const} */ ("emergency"), when: (f) => f.is("zz_lump") && f.is("fever") }] };
+  const st = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  let t = triage(st, null, { age: 50 }, pack);
+  assert.deepEqual([t.screened, t.unscreened, t.soon, t.met], [true, [], [], []]);
+  t = triage({ ...st, zz_lump: "present" }, null, { age: 50 }, pack);
+  assert.deepEqual([t.soon, t.met, t.screened], [[{ id: "zz_refer" }], [], true]);
+  t = triage({ ...st, zz_lump: "present", fever: "present" }, null, { age: 50 }, pack);
+  assert.deepEqual(t.met.map((m) => m.id), ["zz_now"]);
+});
+
+test("the backup: every encounter in one file, restored under its own id; one this browser holds left as it is; a damaged or identifying one refused", () => {
+  const a = consultOf(), b = walkthrough();
+  b.id = "cl_bk000002";
+  const { text, left } = backupJSON([a, b], T0);
+  assert.deepEqual(left, []);
+  let r = readBackup(text, new Set([a.id]), T0 + MIN);
+  assert.deepEqual([r.restored.map((x) => x.id), r.kept, r.refused, r.problem], [[b.id], 1, 0, ""]);
+  assert.ok(r.restored[0].audit.at(-1).what === "restored");
+  const data = JSON.parse(text);
+  data.encounters[1].consult = { specialty: "nosuch" };
+  data.encounters.push({ ...structuredClone(a), id: "cl_bk000003", patient: "P1", goalNote: "电话 13812345678" });
+  r = readBackup(JSON.stringify(data), new Set(), T0 + MIN);
+  assert.deepEqual([r.restored.map((x) => x.id), r.refused], [[a.id], 2]);
+  assert.equal(readBackup("{}", new Set(), T0).problem, "format");
+  // an identifier in one: that one left out of the file, and said so
+  const leak = structuredClone(a);
+  leak.id = "cl_bk000004";
+  leak.goalNote = "电话 13812345678";
+  assert.deepEqual(backupJSON([a, leak], T0).left, ["cl_bk000004"]);
+});
+
+test("a consultation's decision records the versions of the tables it was made under", () => {
+  const rec = consultOf();
+  freeze(rec, T0 + MIN);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "紧张型头痛" }, T0 + 2 * MIN);
+  assert.equal(rec.decision.tables, `${U.UNIVERSAL_VERSION} · ${SP.SPECIALTY_VERSION}`);
+  assert.deepEqual(validate(rec), []);
+});
+
+
+test("every specialty's every rule: met at its level when all it reads is present, never when all is absent, asking what it waits on when part is", () => {
+  const universalAbsent = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const own = { flags: pk.flags.map((f) => f.id), rules: pk.rules };
+    for (const r of pk.rules) {
+      const read = new Set(SP.ruleReads(r)), negated = new Set(SP.ruleNegates(r));
+      // "all it reads present": what it reads as absent (male: not female) is absent then, and present when the rest is absent
+      const flip = { present: "absent", absent: "present" };
+      const all = (state) => ({ ...universalAbsent, ...Object.fromEntries([...read].map((id) => [id, negated.has(id) ? flip[state] : state])) });
+      const on = triage(all("present"), null, { age: 40 }, own);
+      const where = r.level === "soon" ? on.soon : r.level === "block" ? on.blocks : r.level === "caution" ? on.cautions : on.met;
+      assert.ok(where.some((x) => x.id === r.id), `${name}: ${r.id} not met with all it reads present`);
+      const off = triage(all("absent"), null, { age: 40 }, own);
+      assert.ok(![...off.met, ...off.soon, ...off.blocks, ...off.cautions, ...off.pending].some((x) => x.id === r.id), `${name}: ${r.id} met or pending with all absent`);
+      // one finding present, the others unknown: not met yet, and what it waits on is asked
+      const ages = [...read].filter((id) => /^age_\d+$/.test(id));
+      const first = [...read].find((id) => !ages.includes(id) && !negated.has(id) && !K.DERIVED.includes(id)); // a finding reported, not a measure
+      if (first) {
+        // what the rule reads unknown (the universal screen's among them), the rest of the screen answered
+        const rest = Object.fromEntries(Object.entries(universalAbsent).filter(([id]) => !read.has(id)));
+        const part = triage({ ...rest, [first]: "present" }, null, { age: 40 }, own);
+        const met = [...part.met, ...part.soon, ...part.blocks, ...part.cautions].some((x) => x.id === r.id);
+        if (!met) assert.ok(part.pending.some((x) => x.id === r.id && x.waits.length), `${name}: ${r.id} neither met nor asking with ${first} present`);
+      }
+      // an age reached asks nothing by itself: a finding must be reported first
+      for (const a of ages) {
+        const old = triage({ ...universalAbsent, ...SP.ageStates(Number(a.slice(4)) + 10) }, null, { age: 40 }, own);
+        assert.ok(!old.pending.some((x) => x.id === r.id), `${name}: ${r.id} asks at ${a} with nothing reported`);
+      }
+    }
+  }
+});
+
+test("clinical vignettes, one or more in every specialty: the alert its source calls for, and no other that does not belong", () => {
+  /**
+   * A consultation in `specialty`: the age and sex recorded, what is named present, the rest of the universal screen
+   * answered absent; what the screen then shows, by level.
+   */
+  const seen = (specialty, age, sex, present, absent = []) => {
+    const rec = newEncounter({ id: "cl_vign0001", now: T0, synthetic: true, consult: { specialty, complaint: "vignette", pack: "" } });
+    setMeasure(rec, "age", age, T0);
+    setMeasure(rec, "sex", sex, T0);
+    for (const id of U.FLAG_IDS) if (!present.includes(id)) setFinding(rec, id, "absent", T0);
+    for (const id of present) assert.ok(setFinding(rec, id, "present", T0), `${specialty}: ${id} is no finding the record takes`);
+    for (const id of absent) setFinding(rec, id, "absent", T0);
+    const { tri } = generalSupport(rec, T0);
+    const ids = (xs) => xs.map((x) => x.id);
+    return { met: ids(tri.met), soon: ids(tri.soon), blocks: ids(tri.blocks), cautions: ids(tri.cautions), pending: ids(tri.pending), any: [...ids(tri.met), ...ids(tri.soon), ...ids(tri.blocks), ...ids(tri.cautions)] };
+  };
+  const V = [
+    // [specialty, age, sex, present, where it shows, the rule, rules it must not show]
+    ["oncology", 62, "male", ["cancer_history", "mscc_limb_weakness"], "met", "onco_mscc", ["u_stroke"]], // both legs weak: not a stroke
+    ["neurology", 58, "female", ["cancer_history", "mscc_gait"], "met", "neur_mscc", ["u_stroke"]],
+    ["urology", 72, "male", ["urol_acute_retention"], "met", "urol_acute_retention", []],
+    ["obstetrics", 29, "female", ["pregnancy", "obgy_24w", "vaginal_bleeding"], "met", "obgy_aph", ["u_early_bleed"]], // painless: not the early rule
+    ["obstetrics", 31, "female", ["pregnancy", "obgy_24w", "obgy_rfm"], "met", "obgy_rfm", []],
+    ["obstetrics", 60, "female", ["obgy_pmb"], "soon", "obgy_pmb", []],
+    ["paediatrics", 0.2, "female", ["fever", "paed_under_3m"], "met", "paed_fever_red", []],
+    ["paediatrics", 1, "male", ["paed_bronchiolitis", "paed_apnoea"], "met", "paed_bronchiolitis_emergency", []],
+    ["psychiatry", 78, "female", ["psyc_change_cognition"], "met", "psyc_delirium", []],
+    ["psychiatry", 19, "male", ["psyc_psychotic_symptoms", "psyc_first_episode"], "met", "psyc_first_episode_psychosis", []],
+    ["dermatology", 45, "male", ["derm_cellulitis", "derm_necrotising"], "met", "derm_cellulitis_serious", []],
+    ["dermatology", 40, "female", ["derm_sjs_ten"], "met", "derm_sjs_ten", []],
+    ["ophthalmology", 33, "male", ["opht_chemical_injury"], "met", "opht_eye_trauma_severe", []],
+    ["ophthalmology", 70, "female", ["opht_visual_loss_or_diplopia", "opht_jaw_claudication"], "met", "opht_gca_visual", []],
+    ["ent", 50, "male", ["ent_hl_sudden_3d", "ent_hl_within_30d", "ent_hl_not_ear_cause"], "met", "ent_sudden_hearing_loss", []],
+    ["stomatology", 35, "female", ["stom_oral_swelling", "stom_breathing_difficulty"], "met", "stom_airway_compromise", []],
+    ["stomatology", 9, "male", ["stom_permanent_tooth_avulsed"], "met", "stom_avulsed_permanent_tooth", []],
+    ["surgery", 71, "male", ["surg_new_abdo_back_pain", "surg_smoker"], "met", "surg_ruptured_aaa", []],
+    ["surgery", 55, "female", ["surg_groin_hernia", "surg_hernia_strangulation"], "met", "surg_strangulated_hernia", []],
+    ["infectious", 30, "male", ["infe_malaria_area_travel", "fever"], "met", "infe_malaria", []],
+    ["infectious", 66, "female", ["infe_suspected_infection", "infe_rr_25_plus"], "met", "infe_sepsis_high_risk", []],
+    ["gastroenterology", 61, "male", ["gast_dysphagia"], "soon", "gast_upper_gi_cancer", []],
+    ["gastroenterology", 70, "female", ["gast_lgib", "gast_shock_index_over_1"], "met", "gast_lgib_unstable", []],
+    ["emergency", 24, "male", ["emer_seizure_5min"], "met", "emer_status_epilepticus", []],
+    ["rheumatology", 74, "female", ["rheu_new_headache", "rheu_jaw_claudication"], "met", "rheu_gca", []],
+    ["rheumatology", 46, "female", ["rheu_persistent_synovitis", "rheu_small_joints"], "soon", "rheu_persistent_synovitis", []],
+    ["orthopaedics", 52, "male", ["orth_red_swollen_joint"], "met", "orth_septic_joint", []],
+    ["orthopaedics", 23, "male", ["orth_open_fracture"], "met", "orth_open_fracture", []],
+    ["rehabilitation", 41, "male", ["rehb_sci_t6", "rehb_sbp_rise_20"], "met", "rehb_autonomic_dysreflexia", []],
+    ["general", 64, "female", ["gp_appetite_loss"], "soon", "gp_weight_appetite_loss", []],
+    ["general", 47, "male", ["gp_haemoptysis"], "soon", "gp_lung", []],
+    ["cardiology", 67, "male", ["card_af_new_onset", "haemo_unstable"], "met", "card_af_haemodynamic_instability", []],
+    ["cardiology", 70, "female", ["card_tloc", "card_no_prodrome"], "met", "card_tloc_cardiac_red_flags", []],
+    ["respiratory", 30, "female", ["resp_acute_asthma", "resp_pef_under_33"], "met", "resp_asthma_life_threatening", []],
+    ["respiratory", 72, "male", ["resp_copd_exacerbation", "resp_copd_living_alone"], "cautions", "resp_copd_exacerbation_hospital", []],
+    ["nephrology", 66, "male", ["neph_aki", "neph_hyperkalaemia_refractory"], "met", "neph_aki_rrt_referral", []],
+    ["endocrinology", 24, "female", ["endo_glucose_over_11_or_known_dm", "endo_ketones_over_3", "endo_acidosis"], "met", "endo_dka", []],
+    ["endocrinology", 58, "male", ["endo_diabetes", "endo_foot_gangrene"], "met", "endo_foot_limb_or_life_threatening", []],
+    ["haematology", 45, "female", ["haem_anticancer_treatment", "fever"], "met", "haem_neutropenic_sepsis", []],
+    ["haematology", 35, "male", ["haem_pallor"], "soon", "haem_leukaemia_very_urgent_fbc", []],
+    ["haematology", 65, "female", ["haem_persistent_bone_pain"], "soon", "haem_myeloma", []],
+    ["tcm", 55, "male", ["tcm_aconite_taken", "tcm_numbness"], "met", "tcm_aconite_poisoning", []],
+    ["tcm", 30, "female", ["pregnancy", "tcm_tropane_rx"], "blocks", "tcm_pregnancy_contraindicated_herb", []],
+    ["tcm", 68, "male", ["tcm_on_warfarin", "tcm_warfarin_herb"], "cautions", "tcm_warfarin_interaction", []],
+  ];
+  for (const [specialty, age, sex, present, where, rule, never] of V) {
+    const s = seen(specialty, age, sex, present);
+    assert.ok(s[where].includes(rule), `${specialty}, ${age} ${sex}, ${present.join(" + ")}: ${rule} not in ${where} (${s.any.join(", ") || "nothing"})`);
+    for (const id of never) assert.ok(!s.any.includes(id), `${specialty}: ${id} shown with ${present.join(" + ")}`);
+  }
+  // the thresholds the sources set, from the recorded age: below them, the same findings ask or show nothing of the rule
+  assert.ok(!seen("general", 35, "male", ["gp_haemoptysis"], ["gp_cxr_lung"]).any.includes("gp_lung")); // NG12: 40 and over
+  assert.ok(!seen("psychiatry", 40, "male", ["psyc_change_cognition"], ["psyc_cognitive_impairment", "psyc_hip_fracture", "psyc_severe_illness"]).any.includes("psyc_delirium"));
+  assert.ok(!seen("urology", 72, "female", ["urol_acute_retention"]).any.includes("urol_acute_retention")); // CG97: men
+  assert.ok(!seen("haematology", 55, "female", ["haem_persistent_bone_pain"], ["haem_unexplained_fracture", "haem_bloods_suggest_myeloma"]).any.includes("haem_myeloma")); // NG12: 60 and over
+  // a finding reported, its rule's other conditions unknown: asked, not shown
+  assert.ok(seen("psychiatry", 40, "male", ["psyc_change_cognition"]).pending.includes("psyc_delirium"));
+  // nothing reported: no specialty asks anything of a well person, whatever the age
+  for (const sp of SPECIALTIES) {
+    const s = seen(sp.id, 80, "female", []);
+    assert.deepEqual([s.any, s.pending], [[], []], `${sp.id}: ${[...s.any, ...s.pending].join(", ")}`);
+  }
+});
+
+test("a rule asks for what it needs as soon as any finding it names is reported, wherever that finding sits in its logic", () => {
+  // the review's sweep: every rule, every reported finding it names alone, at ages either side of every threshold
+  const universalAbsent = Object.fromEntries(U.FLAG_IDS.map((id) => [id, "absent"]));
+  let tried = 0;
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const own = { flags: pk.flags.map((f) => f.id), rules: pk.rules };
+    for (const r of pk.rules) {
+      const reads = SP.ruleReads(r), negated = SP.ruleNegates(r);
+      const rest = Object.fromEntries(Object.entries(universalAbsent).filter(([id]) => !reads.includes(id)));
+      for (const id of reads.filter((x) => !/^age_\d+$/.test(x) && !negated.includes(x) && !K.DERIVED.includes(x))) {
+        for (const age of [null, 10, 35, 47, 52, 57, 62, 70]) {
+          const st = { ...rest, ...SP.ageStates(age), [id]: "present" };
+          const t = triage(st, null, { age }, own);
+          const shown = [...t.met, ...t.soon, ...t.blocks, ...t.cautions].some((x) => x.id === r.id);
+          const p = t.pending.find((x) => x.id === r.id);
+          // held: shown; not decided: asked, with what would settle it; ruled out: neither
+          const could = tri(r.when, st, new Set());
+          if (could === "yes") assert.ok(shown, `${name}: ${r.id} not shown with ${id} present at ${age ?? "no age"}`);
+          else if (could === "maybe") assert.ok(p && p.waits.length, `${name}: ${r.id} not asked with ${id} present at ${age ?? "no age"}`);
+          else assert.ok(!shown && !p, `${name}: ${r.id} shown or asked when ruled out`);
+          tried++;
+        }
+      }
+    }
+  }
+  assert.ok(tried > 3000, `${tried}`);
+  // the review's cases
+  const onco = triage({ ...universalAbsent, ...SP.ageStates(60), mscc_limb_weakness: "present" }, null, { age: 60 },
+    { flags: SP.SPECIALTY_PACKS.oncology.flags.map((f) => f.id), rules: SP.SPECIALTY_PACKS.oncology.rules });
+  assert.deepEqual(onco.pending.find((x) => x.id === "onco_mscc")?.waits, ["cancer_history"]);
+  const gp = (st, age) => triage({ ...universalAbsent, ...SP.ageStates(age), ...st }, null, { age },
+    { flags: SP.SPECIALTY_PACKS.general.flags.map((f) => f.id), rules: SP.SPECIALTY_PACKS.general.rules });
+  const reflux = gp({ gp_reflux: "present" }, 60).pending.find((x) => x.id === "gp_upper_gi");
+  assert.ok(reflux && ["gp_dysphagia", "weight_loss"].every((id) => reflux.waits.includes(id)), JSON.stringify(reflux));
+  // the age unknown: asked for where it is entered
+  assert.ok(gp({ gp_haemoptysis: "present" }, null).pending.find((x) => x.id === "gp_lung")?.waits.includes("age_40"));
+});
+
+test("the assistant names a specialty's own findings by id, and a fact it reads about one is recorded as that finding", () => {
+  const rec = newEncounter({ id: "cl_ctxs0001", now: T0, synthetic: true, consult: { specialty: "general", complaint: "乳房肿块", pack: "" } });
+  setMeasure(rec, "age", 45, T0);
+  setMeasure(rec, "sex", "female", T0);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  const g = generalSupport(rec, T0);
+  const ctx = consultContext(rec, g.st, g.tri, { mode: "next", search: false });
+  assert.ok(ctx.redFlags.specialtyUnasked.some((x) => x.id === "gp_breast_lump" && x.name.includes("乳房肿块")));
+  const got = parseConsult(JSON.stringify({ action: "ask", say: "", facts: [{ text: "左乳肿块两周", state: "present", flag: "gp_breast_lump" },
+    { text: "年过四十", state: "present", flag: "age_40" }, { text: "女性", state: "present", flag: "female" }, { text: "胡编", state: "present", flag: "no_such" }] }), ctx);
+  assert.deepEqual(got?.facts.map((f) => f.flag), ["gp_breast_lump", "", "", ""]);
+});
+
+test("scores read the recorded age and sex; a points score untouched has no total; one age band at a time; PHQ-9's ninth item asks again", () => {
+  const sc = (id, values, who) => scoreOf(SCORES[id], values, who);
+  // CHA₂DS₂-VASc of a recorded woman of 70 with hypertension: her sex and age count from the record — 3, not 1
+  const w70 = sc("chads_vasc", { htn: true }, { sex: "female", age: 70 });
+  assert.deepEqual([w70.total, w70.complete, w70.derived], [3, true, { age75: false, age65: true, female: true }]);
+  assert.ok(w70.band.startsWith("≥ 2 分"));
+  // the record's age outranks a box ticked before it was recorded
+  assert.equal(sc("chads_vasc", { htn: true, age75: true }, { sex: "male", age: 66 }).total, 2);
+  assert.equal(sc("crb65", { rr30: true }, { sex: "male", age: 80 }).total, 2);
+  assert.equal(sc("orbit", { bleed: true }, { sex: null, age: 75 }).total, 3);
+  // untouched: no total, no band; one item answered: the rest are absent
+  assert.deepEqual([sc("crb65", {}, { sex: "male", age: 80 }).complete, sc("crb65", {}, { sex: "male", age: 80 }).band], [false, ""]);
+  assert.equal(sc("crb65", { confusion: false }, { sex: "male", age: 80 }).total, 1);
+  // the two age bands exclusive when ticked by hand
+  const rec = consultOf("心悸两周", "cardiology");
+  setMeasure(rec, "age", null, T0);
+  setScore(rec, "chads_vasc", "age65", true, T0);
+  setScore(rec, "chads_vasc", "age75", true, T0 + MIN);
+  assert.deepEqual(rec.consult.scores.chads_vasc.values, { age65: false, age75: true });
+  // PHQ-9 item 9 above "not at all": the self-harm questions, answered "no" before, are asked again before signing
+  const p = consultOf("情绪低落一月", "psychiatry");
+  for (const id of U.FLAG_IDS) setFinding(p, id, "absent", T0);
+  assert.ok(generalSupport(p, T0).tri.screened);
+  setScore(p, "phq9", "q9", 2, T0 + MIN);
+  const g = generalSupport(p, T0 + MIN);
+  assert.deepEqual(g.tri.unscreened.filter((id) => ["suicidal_intent", "self_harm"].includes(id)).sort(), ["self_harm", "suicidal_intent"]);
+  assert.ok(generalProblems(p, { diagnosis: "抑郁发作" }, T0 + MIN).some((x) => x.zh.startsWith("危险信号尚未筛查完")));
+  const ctx = consultContext(p, g.st, g.tri, { mode: "next", search: false });
+  assert.deepEqual(ctx.scores[0].asksAgain.map((x) => x.id), ["suicidal_intent", "self_harm"]);
+  assert.equal(ctx.scores[0].answers.q9, 2);
+  // a present answer is never undone
+  const q = consultOf("情绪低落一月", "psychiatry");
+  setFinding(q, "self_harm", "present", T0);
+  setScore(q, "phq9", "q9", 3, T0 + MIN);
+  assert.equal(q.findings.self_harm.state, "present");
+});
+
+test("a score's id is one of its own; a restore puts nothing of the file's text in the audit but a date, keeps a duplicate's newest copy, never overfills the audit", () => {
+  assert.equal(SCORES.constructor, undefined);
+  assert.equal(valuesOk("constructor", {}), false);
+  const rec = consultOf();
+  rec.consult.scores = { constructor: { values: {}, known: T0 } };
+  assert.ok(validate(rec).includes("consult scores") || validate(rec).some((x) => x.includes("score")), validate(rec).join(", "));
+  // the file's "exported" is a mobile number: not carried into the restored record
+  const a = consultOf();
+  const b = structuredClone(a); b.updated = a.updated + DAY;
+  const file = (exported, encounters) => JSON.stringify({ format: "taoclin-backup", schema: 1, exported, encounters });
+  const r = readBackup(file("13812345678", [a, b]), new Set(), T0 + 2 * DAY);
+  assert.equal(r.restored.length, 1);
+  assert.equal(r.restored[0].updated, b.updated); // the newest copy of the two
+  assert.ok(!JSON.stringify(r.restored).includes("13812345678"));
+  assert.equal(r.restored[0].audit.at(-1).detail, "backup");
+  const dated = readBackup(file("2026-12-10T08:00:00.000Z", [consultOf()]), new Set(), T0);
+  assert.equal(dated.restored[0].audit.at(-1).detail, "backup 2026-12-10T08:00:00.000Z");
+  // an audit at its limit is not made invalid by the restore's entry
+  const full = consultOf();
+  full.audit = Array.from({ length: 20000 }, (_, i) => ({ at: T0 + i, what: "finding", detail: "x" }));
+  const back = readBackup(file("2026-12-10T08:00:00.000Z", [full]), new Set(), T0);
+  assert.equal(back.restored.length, 1);
+  assert.deepEqual(validate(back.restored[0]), []);
+});
+
+test("a new visit asks every specialty finding again; every finding id ever released stays valid; the decision's table versions are checked", () => {
+  const rec = consultOf("腿肿一周", "rehabilitation");
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  setFinding(rec, "calf_swelling", "present", T0);
+  setFinding(rec, "rehb_leg_swollen_painful", "present", T0);
+  assert.ok(generalSupport(rec, T0).tri.met.some((m) => m.id === "rehb_suspected_dvt"));
+  freeze(rec, T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "2026-12-11", handoff: "康复科医师——今日超声", diagnosis: "下肢肿胀待查" }, T0 + 2 * MIN);
+  const next = nextVisit(rec, "cl_cons0002", T0 + DAY);
+  assert.equal(next.findings.calf_swelling, undefined); // shared with the knee tables, and still asked again
+  assert.ok(!generalSupport(next, T0 + DAY).tri.met.some((m) => m.id === "rehb_suspected_dvt"));
+  const released = JSON.parse(fs.readFileSync(new URL("tests/clinic/released-finding-ids.json", ROOT), "utf8")).ids;
+  const fresh = consultOf();
+  for (const id of released) assert.ok(setFinding(fresh, id, "present", T0), `${id}: released, no longer valid`);
+  const signed = consultOf();
+  for (const id of U.FLAG_IDS) setFinding(signed, id, "absent", T0);
+  freeze(signed, T0 + MIN);
+  signGeneral(signed, { role: "physician", reviewOn: "2026-12-11", diagnosis: "x" }, T0 + 2 * MIN);
+  delete signed.decision.diagnosis;
+  delete signed.decision.items;
+  signed.decision.tables = 42;
+  assert.ok(validate(signed).includes("decision items"));
+});
+
+test("a specialty's findings shown under the rule that asks for them, each once", () => {
+  for (const [name, pk] of Object.entries(SP.SPECIALTY_PACKS)) {
+    const shown = SP.flagGroups(pk).flatMap((g) => g.ids);
+    assert.deepEqual([...shown].sort(), pk.flags.map((f) => f.id).sort(), name);
+    for (const g of SP.flagGroups(pk)) if (g.rule) for (const id of g.ids) assert.ok(SP.ruleReads(g.rule).includes(id), `${name}: ${id} under ${g.rule.id}`);
+  }
+  const onco = SP.flagGroups(SP.SPECIALTY_PACKS.oncology).find((g) => g.rule?.id === "onco_mscc");
+  assert.ok(onco && ["mscc_limb_weakness", "mscc_gait", "mscc_sensory", "mscc_radicular", "mscc_cord_signs"].every((id) => onco.ids.includes(id)));
+});
+
+test("the assistant is told a specialty's contraindications and cautions, as it is its referrals", () => {
+  const rec = newEncounter({ id: "cl_ctxb0001", now: T0, synthetic: true, consult: { specialty: "tcm", complaint: "胃脘冷痛", pack: "" } });
+  setMeasure(rec, "age", 30, T0);
+  setMeasure(rec, "sex", "female", T0);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  for (const id of ["pregnancy", "tcm_aconite_rx", "tcm_on_warfarin", "tcm_warfarin_herb"]) setFinding(rec, id, "present", T0);
+  const g = generalSupport(rec, T0);
+  const ctx = consultContext(rec, g.st, g.tri, { mode: "plan", search: false });
+  assert.deepEqual(ctx.redFlags.contraindicated.map((x) => x.id), ["tcm_pregnancy_contraindicated_herb"]);
+  assert.deepEqual(ctx.redFlags.cautions.map((x) => x.id), ["tcm_warfarin_interaction"]);
+  assert.ok(ctx.redFlags.contraindicated[0].act.includes("孕妇禁用"));
+  const sys = consultMessages(ctx).system;
+  assert.ok(sys.includes("redFlags.contraindicated") && sys.includes("never propose what they name"));
 });

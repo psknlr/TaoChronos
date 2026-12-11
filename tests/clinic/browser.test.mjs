@@ -36,6 +36,16 @@ function serve() {
         const j = JSON.parse(body);
         asked.push(j);
         const system = j.messages.find((m) => m.role === "system")?.content || "";
+        if (system.includes("during a consultation")) {
+          const user = j.messages.find((m) => m.role === "user")?.content || "";
+          const c = JSON.parse(user.slice(user.indexOf("{")));
+          const answer = () => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(consultReply(c)) }, finish_reason: "stop" }] }));
+          };
+          if (c.complaint.includes("慢") && c.mode === "next") setTimeout(answer, 1500); else answer();
+          return;
+        }
         const content = system.includes("free-text account")
           ? JSON.stringify({ findings: { activity_pain: "present", walk_difficulty: "present", stairs_difficulty: "present", nosuch: "present" }, age: 62, sex: "female",
             bmi: null, goals: ["walk", "nosuch"], meds: [{ product: "valsartan", status: "current" }], unmatched: ["想去市场"] })
@@ -51,6 +61,34 @@ function serve() {
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, asked, base: `http://127.0.0.1:${server.address().port}` })));
+}
+
+/** The stand-in model's turns in a consultation: by what the physician asked for (the case's `mode`).  */
+function consultReply(c) {
+  const odd = c.complaint.includes("慢");
+  if (c.mode === "plan" && odd) {
+    return { action: "plan", say: "", items: [{ kind: "medicine", text: "布洛芬，按需", why: "止痛", cites: [] },
+      { kind: "medicine", text: "避免阿司匹林", why: "胃出血风险", cites: [] }, { kind: "nondrug", text: "头痛日记", why: "", cites: [] }] };
+  }
+  if (c.mode === "assess" && odd) return { action: "assess", say: "患者名字是张三。以下供参考。", differential: [{ name: "紧张型头痛", likelihood: "high", for: [], against: [], next: "" }], questions: [], facts: [] };
+  if (c.mode === "plan") {
+    return { action: "plan", say: "方案草案如下，由医师判断。", items: [
+      { kind: "nondrug", text: "规律作息，放松训练", why: "紧张型头痛的非药物处理", cites: [] },
+      { kind: "medicine", text: "布洛芬，按需", why: "急性期止痛", cites: [] },
+      { kind: "medicine", text: "对乙酰氨基酚 500mg 每日三次", why: "", cites: [] },
+      { kind: "formula", text: "川芎茶调散", why: "风邪头痛", cites: ["made_up"] },
+      { kind: "safety", text: "突发剧烈头痛、发热颈强或肢体无力，立即就诊", why: "", cites: [] }] };
+  }
+  if (c.mode === "assess") {
+    return { action: "assess", say: "以下供参考。", differential: [
+      { name: "紧张型头痛", likelihood: "high", for: ["胀痛", "睡眠差、紧张"], against: [], next: "头痛日记" },
+      { name: "偏头痛", likelihood: "moderate", for: [], against: ["无恶心呕吐"], next: "有无畏光畏声" }],
+      tcm: { pattern: "肝阳上亢", basis: ["紧张"], cites: ["made_up"] }, questions: [], facts: [] };
+  }
+  return { action: "ask", say: "先排除危险信号。", questions: [
+    { text: "是否突然剧烈头痛、5分钟内达到最重？", finding: "雷击样头痛", flag: "thunderclap" },
+    { text: "头痛是否晨起最重？", finding: "晨起头痛最重", flag: "" }],
+    facts: [{ text: "头痛三天", state: "present", flag: "" }, { text: "发热", state: "absent", flag: "fever" }, { text: "胡编", state: "present", flag: "nosuch" }] };
 }
 
 async function page(browser, base, lang = "zh-CN", { mode = "form", settings = null } = {}) {
@@ -338,6 +376,9 @@ test("the quick mode: a new case, symptoms clicked, the urgent questions answere
     await p.addInitScript(() => localStorage.setItem("tc.clinic.gmode", JSON.stringify("quick")));
     await p.goto(`${base}/#/clinic`);
     await p.waitForSelector(".clinic-ws");
+    // a knee complaint: the knee pack is suggested, and taken
+    await p.fill('[data-k="new-complaint"]', "右膝痛半年");
+    assert.equal(await p.$eval('[data-k="new-pack"]', (s) => s.value), "knee_pain");
     await p.click('[data-k="new-confirmed"]');
     await p.click('[data-k="new-go"]');
     await p.waitForSelector(".clinic-guide");
@@ -477,6 +518,7 @@ test("nothing routine before the urgent questions; the folded grounds stay open;
     // a new case in the quick mode: the grounds are folded; opened, they stay open whatever is clicked inside
     await p.click('[data-k="gm:quick"]');
     await p.click("button.new");
+    await p.fill('[data-k="new-complaint"]', "右膝痛半年");
     await p.click('[data-k="new-confirmed"]');
     await p.click('[data-k="new-go"]');
     await p.waitForSelector('[data-k="q-generate"]');
@@ -499,6 +541,340 @@ test("nothing routine before the urgent questions; the folded grounds stay open;
     assert.equal(await p.$eval("details.cg-details", (d) => d.open), true);
     for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
     assert.ok(!requests.some((r) => r.url.includes("api.openai.example")));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("a consultation in any specialty: the red flags and NEWS2 first, the assistant leading the history, the impression frozen, an assessment and a plan adopted and signed", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base, asked } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    // a new case filed under a specialty, with its complaint: no rule pack, a general consultation
+    await p.selectOption('[data-k="new-specialty"]', "neurology");
+    await p.fill('[data-k="new-complaint"]', "反复头痛三天");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("神经内科"));
+    await p.fill('[data-k="g-age"]', "35");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:female"]');
+    // the vitals, then NEWS2; a heart rate of 135 alone scores 3: urgent, and the routine plan stops
+    for (const [k, v] of [["rr", "16"], ["spo2", "98"], ["sbp", "118"], ["hr", "135"], ["temp", "36.6"]]) {
+      await p.fill(`[data-k="v-${k}"]`, v);
+      await p.locator(`[data-k="v-${k}"]`).blur();
+    }
+    await p.click('[data-k="v-o2:false"]');
+    await p.click('[data-k="v-acvpu:A"]');
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("NEWS2 5–6，或单项 3 分"));
+    await p.fill('[data-k="v-hr"]', "76");
+    await p.locator('[data-k="v-hr"]').blur();
+    await p.waitForFunction(() => !document.querySelector(".cg-msg.urgent"));
+    // the assistant, approved, leads the history: its questions answered here, the facts it read confirmed here
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    await p.fill('[data-k="c-say"]', "头痛三天，无发热");
+    await p.click('[data-k="c-send"]');
+    await p.waitForSelector(".cg-msg.ai");
+    await p.click('.cg-msg.ai [data-k="ans:thunderclap:absent"]');
+    await p.click('.cg-msg.ai [data-k^="qa:"][data-k$=":absent"]');
+    const chips = await p.$$eval('[data-k^="cf:"]', (els) => els.map((e) => e.innerText));
+    // a red flag by its id only: one the tables do not have is offered as the words it is, to confirm or leave
+    assert.deepEqual(chips, ["头痛三天：有", "发热（≥38 ℃）：无", "胡编：有"]);
+    await p.click('[data-k="cf:0"]');
+    await p.click('[data-k="cf:1"]');
+    await p.click('[data-k="cf-keep"]');
+    // the rest of the screen in one click; then the impression, frozen, before the assistant assesses or plans
+    await p.click('[data-k="rf-none"]');
+    assert.equal(await p.$('[data-k="c-plan"]'), null);
+    await p.fill('[data-k="c-impression"]', "紧张型头痛可能");
+    await p.click('[data-k="c-freeze"]');
+    await p.click('[data-k="c-assess"]');
+    await p.waitForFunction(() => document.querySelector(".clinic-guide.consult")?.innerText.includes("偏头痛"));
+    await p.click('[data-k="c-plan"]');
+    await p.waitForSelector('[data-k="cp-adopt"]');
+    const card = await p.innerText(".cg-msg.plan");
+    assert.ok(card.includes("含剂量，未显示") && !card.includes("500mg"), card);
+    assert.equal(await p.$eval('[data-k="cp:i3"]', (b) => b.disabled), true);
+    await p.click('[data-k="cp-adopt"]');
+    if (process.env.TAOCLIN_SHOTS) { // for a person to look at, not asserted
+      const ai = await p.$$(".cg-msg.ai");
+      for (const [i, el] of ai.entries()) await el.screenshot({ path: `${process.env.TAOCLIN_SHOTS}/consult-ai-${i}.png` });
+      await (await p.$(".cg-msg.plan")).screenshot({ path: `${process.env.TAOCLIN_SHOTS}/consult-plan.png` });
+    }
+    await p.fill('[data-k="cd-diagnosis"]', "紧张型头痛");
+    await p.locator('[data-k="cd-diagnosis"]').blur();
+    // ibuprofen is held until what an NSAID needs is known: a handoff first
+    assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
+    await p.fill('[data-k="cd-handoff"]', "医师——补问 NSAID 相关病史");
+    await p.locator('[data-k="cd-handoff"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cfu-add"]');
+    // a follow-up recorded once, however quickly the button is pressed again
+    await p.click('[data-k="cfu-o:better"]');
+    await p.click('[data-k="cfu-add"]');
+    await p.$eval('[data-k="cfu-add"]', (x) => x.click());
+    const [rec] = await kept(p);
+    assert.equal(rec.followups.length, 1);
+    assert.equal(rec.consult.specialty, "neurology");
+    assert.equal(rec.consult.pack, "");
+    assert.equal(rec.findings.thunderclap.state, "absent");
+    assert.equal(rec.findings.fever.state, "absent");
+    assert.ok(rec.consult.notes.some((n) => n.text === "头痛三天" && n.state === "present" && n.by === "assistant"));
+    assert.ok(rec.consult.notes.some((n) => n.text === "晨起头痛最重" && n.state === "absent" && n.by === "clinician"));
+    assert.ok(!rec.consult.notes.some((n) => n.text === "胡编")); // left unconfirmed: not recorded
+    assert.equal(rec.decision.diagnosis, "紧张型头痛");
+    assert.deepEqual(rec.decision.items.map((i) => i.by), ["assistant", "assistant", "assistant", "assistant"]);
+    assert.ok(rec.meds.some((m) => m.product === "ibuprofen" && m.status === "proposed" && m.id.startsWith("sel_")));
+    assert.ok(rec.meds.some((m) => m.product === "custom" && m.name === "川芎茶调散" && m.status === "proposed"));
+    assert.ok(!JSON.stringify(rec).includes("500mg")); // no dose the assistant gave is kept
+    const turn = rec.consult.turns.find((x) => x.kind === "assess");
+    assert.deepEqual(turn.tcm.cites, []); // a citation to nothing it was given is dropped
+    const audited = rec.audit.filter((a) => a.what === "assistant").map((a) => a.detail);
+    assert.ok(["consult next", "consult assess", "consult plan"].every((x) => audited.some((d) => d.startsWith(x))), audited.join(" | "));
+    // what the model was sent: no pseudonym, not the clinician's own impression
+    const sent = asked.map((j) => JSON.stringify(j.messages)).join("\n");
+    assert.ok(!sent.includes(rec.patient) && !sent.includes("紧张型头痛可能"));
+    for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("a consultation's step stays with its own case; facts picked by what they say; a refused message kept; an identifier in an answer withheld; avoiding a medicine proposes none; an adopted one withdrawn with its item", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.fill('[data-k="new-patient"]', "SLOW-1");
+    await p.fill('[data-k="new-complaint"]', "头痛（慢）");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    // a message with a telephone number is refused, and stays in the box to be corrected
+    await p.fill('[data-k="c-say"]', "电话 13812345678");
+    await p.click('[data-k="c-send"]');
+    assert.equal(await p.$eval('[data-k="c-say"]', (x) => x.value), "电话 13812345678");
+    // the step answers slowly: another case opened meanwhile, the answer still goes to the first, and only there
+    await p.fill('[data-k="c-say"]', "头痛三天");
+    await p.click('[data-k="c-send"]');
+    await p.waitForFunction(() => document.querySelector('[data-k="c-send"]')?.disabled);
+    await p.click("button.new");
+    await p.fill('[data-k="new-patient"]', "OTHER-2");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForTimeout(2200);
+    let all = await kept(p);
+    const slow = all.find((r) => r.patient === "SLOW-1"), other = all.find((r) => r.patient === "OTHER-2");
+    assert.equal(slow.consult.turns.filter((x) => x.role === "agent").length, 1);
+    assert.ok(slow.audit.some((a) => a.what === "assistant") && !other.audit.some((a) => a.what === "assistant"));
+    // back to it: the facts it read, picked by what they say — recording one does not select the next
+    await p.click(".clinic-item >> text=SLOW-1");
+    await p.waitForSelector('[data-k="cf:0"]');
+    await p.click('[data-k="cf:0"]');
+    await p.click('[data-k="cf-keep"]');
+    await p.waitForSelector('[data-k="cf:0"]');
+    assert.deepEqual(await p.$$eval('[data-k^="cf:"]', (els) => els.map((e) => e.getAttribute("aria-pressed"))), ["false", "false"]);
+    assert.equal(await p.$eval('[data-k="cf-keep"]', (x) => x.disabled), true);
+    // a temperature of 39 is fever: the screen does not mark it absent with the rest
+    await p.fill('[data-k="v-temp"]', "39");
+    await p.locator('[data-k="v-temp"]').blur();
+    await p.click('[data-k="rf-none"]');
+    all = await kept(p);
+    assert.notEqual(all.find((r) => r.patient === "SLOW-1").findings.fever?.state, "absent");
+    // the impression frozen; an assessment whose words carry a name label: those words withheld, the case still kept
+    await p.fill('[data-k="c-impression"]', "紧张型头痛");
+    await p.click('[data-k="c-freeze"]');
+    await p.click('[data-k="c-assess"]');
+    await p.waitForFunction(() => document.querySelector(".clinic-guide.consult")?.innerText.includes("紧张型头痛") && !document.querySelector('[data-k="c-assess"]')?.disabled);
+    all = await kept(p);
+    const assessed = all.find((r) => r.patient === "SLOW-1").consult.turns.find((x) => x.kind === "assess");
+    assert.equal(assessed.text, "");
+    assert.equal(assessed.diff[0].name, "紧张型头痛");
+    // a plan: "avoid aspirin" proposes no aspirin; ibuprofen proposed, then withdrawn with its item
+    await p.click('[data-k="c-plan"]');
+    await p.waitForSelector('[data-k="cp-adopt"]');
+    await p.click('[data-k="cp-adopt"]');
+    all = await kept(p);
+    let rec = all.find((r) => r.patient === "SLOW-1");
+    assert.deepEqual(rec.meds.filter((m) => m.status === "proposed").map((m) => m.product), ["ibuprofen"]);
+    await p.click('[data-k^="cd-x:"]'); // the first item: ibuprofen
+    all = await kept(p);
+    rec = all.find((r) => r.patient === "SLOW-1");
+    assert.deepEqual(rec.meds.filter((m) => m.status === "proposed"), []);
+    for (const r of requests) assert.ok(r.method === "GET" || r.url.startsWith(`${base}/mock/`), r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("ready for a clinic: the readiness check says what works and what does not; a score answered; every case backed up to one file and restored into an empty browser", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, ctx, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector('[data-k="ready-run"]');
+    // the check: no model approved yet, no runtime here — said, and the rest still works
+    await p.click('[data-k="ready-run"]');
+    await p.waitForSelector(".cg-ready");
+    await p.waitForFunction(() => !document.querySelector('[data-k="ready-run"]')?.disabled);
+    const lines = await p.$$eval(".cg-ready li", (els) => els.map((e) => [e.className, e.innerText]));
+    const line = (name) => lines.find(([, x]) => x.includes(name)) || ["", ""];
+    assert.equal(line("本浏览器数据库")[0], "st-ok");
+    assert.equal(line("安全连接")[0], "st-ok"); // this machine
+    assert.equal(line("知识表复核期")[0], "st-ok");
+    assert.ok(line("机构批准的模型")[0] === "st-warn" && line("机构批准的模型")[1].includes("其余功能正常"));
+    assert.equal(line("古籍检索")[0], "st-warn");
+    assert.equal(line("备份")[0], "st-warn");
+    // a consultation in neurology: its score, the Glasgow Coma Scale, answered
+    await p.click('[data-k="demo-general"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    await p.click(".cg-score > summary");
+    for (const [item, v] of [["eye", 3], ["verbal", 4], ["motor", 6]]) await p.click(`[data-k="sc:gcs:${item}:${v}"]`);
+    assert.ok((await p.innerText(".cg-score")).includes("总分：13"));
+    // every case of the browser in one file; restored into a browser that has none
+    await p.click("button.new");
+    const [download] = await Promise.all([p.waitForEvent("download"), p.click('[data-k="backup-all"]')]);
+    const file = await download.path();
+    const backup = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(backup.format, "taoclin-backup");
+    assert.equal(backup.encounters.length, 1);
+    assert.deepEqual(backup.encounters[0].consult.scores.gcs.values, { eye: 3, verbal: 4, motor: 6 });
+    const other = await page(browser, base, "zh-CN", { mode: "guide" });
+    await other.p.goto(`${base}/#/clinic`);
+    await other.p.waitForSelector('[data-k="backup-restore"]', { state: "attached" }); // a file input inside its button
+    await other.p.setInputFiles('[data-k="backup-restore"]', file);
+    await other.p.waitForSelector(".clinic-item");
+    const [restored] = await kept(other.p);
+    assert.equal(restored.id, backup.encounters[0].id);
+    assert.ok(restored.audit.some((a) => a.what === "restored"));
+    // and again: the case it holds is left as it is
+    await other.p.setInputFiles('[data-k="backup-restore"]', file);
+    await other.p.waitForTimeout(300);
+    assert.equal((await kept(other.p)).length, 1);
+    await other.ctx.close();
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("each specialty's own content: a contraindication stops the signing until the prescription changes; a caution with its source's words; the history prompts; a suspected cancer referral needs who refers", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    const open = async (specialty, complaint, age, sex) => {
+      await p.goto(`${base}/#/clinic`);
+      await p.waitForSelector('[data-k="new-specialty"]');
+      await p.selectOption('[data-k="new-specialty"]', specialty);
+      await p.fill('[data-k="new-complaint"]', complaint);
+      await p.click('[data-k="new-confirmed"]');
+      await p.click('[data-k="new-go"]');
+      await p.waitForSelector(".clinic-guide.consult");
+      await p.fill('[data-k="g-age"]', age);
+      await p.locator('[data-k="g-age"]').blur();
+      await p.click(`[data-k="g-sex:${sex}"]`);
+    };
+    const freezeAndDiagnose = async (impression, diagnosis) => {
+      await p.click('[data-k="rf-none"]');
+      await p.fill('[data-k="c-impression"]', impression);
+      await p.click('[data-k="c-freeze"]');
+      await p.fill('[data-k="cd-diagnosis"]', diagnosis);
+      await p.locator('[data-k="cd-diagnosis"]').blur();
+    };
+    const blockers = () => p.$$eval(".clinic-blockers li", (els) => els.map((e) => e.innerText));
+    // Chinese medicine: its own findings beside the universal screen, its history prompts and the Schedule 1 list
+    await open("tcm", "胃脘冷痛", "30", "female");
+    assert.ok((await p.innerText(".cg-sec.own")).includes("处方含乌头类生物碱中药"));
+    assert.equal(await p.$$eval(".cg-prompts li", (els) => els.length), 8);
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("31种毒剧中药"));
+    // pregnant, and the prescription holds aconite: a contraindication, with its source and the source's own words
+    await p.click('[data-k="rf:pregnancy"]');
+    await p.click('[data-k="rf:tcm_aconite_rx"]');
+    const block = p.locator(".cg-msg.urgent", { hasText: "妊娠：处方含乌头类或莨菪烷类中药（孕妇禁用）" });
+    await block.waitFor();
+    assert.ok((await block.innerText()).includes("安全使用含烏頭類生物鹼中藥材") || (await block.innerText()).includes("烏頭類"));
+    await block.locator(".cg-quote > summary").click();
+    assert.ok((await block.locator(".cg-quote").innerText()).includes("孕婦禁用"));
+    // on warfarin with danshen: said, and it stops nothing
+    await p.click('[data-k="rf:tcm_on_warfarin"]');
+    await p.click('[data-k="rf:tcm_warfarin_herb"]');
+    await p.locator(".cg-msg.pending", { hasText: "华法林合用可能相互作用的中药" }).waitFor();
+    await freezeAndDiagnose("脾胃虚寒", "胃脘痛（脾胃虚寒）");
+    assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
+    assert.ok((await blockers()).some((x) => x.includes("禁用、不能在此采纳") && x.includes("孕妇禁用")), (await blockers()).join(" | "));
+    // the prescription changed: no aconite — and pregnant, so the other contraindicated group is asked before signing
+    await p.click('[data-k="rf:tcm_aconite_rx"]');
+    await p.locator("p.warn", { hasText: "尚未排除：妊娠：处方含乌头类或莨菪烷类中药（孕妇禁用）" }).waitFor();
+    assert.ok((await blockers()).some((x) => x.includes("尚未排除") && x.includes("莨菪烷类")), (await blockers()).join(" | "));
+    await p.click('p.warn [data-k="ans:tcm_tropane_rx:absent"]');
+    // the signing goes ahead, the caution still said
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    assert.equal(await p.locator(".cg-msg.urgent").count(), 0);
+    assert.equal(await p.locator(".cg-msg.pending", { hasText: "华法林" }).count(), 1);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cfu-add"]');
+    let [rec] = await kept(p);
+    assert.equal(rec.consult.specialty, "tcm");
+    assert.equal(rec.findings.tcm_aconite_rx.state, "absent");
+    assert.equal(rec.findings.tcm_warfarin_herb.state, "present");
+    assert.ok(rec.audit.some((a) => a.what === "finding after freeze" && a.detail.includes("tcm_aconite_rx")), JSON.stringify(rec.audit.map((a) => a.what)));
+    assert.match(rec.decision.tables, /taoclin-specialty\//);
+    // general practice, 65: unexplained appetite loss — a suspected cancer pathway; the decision says who refers
+    await open("general", "乏力、食欲差两个月", "65", "male");
+    await p.click('[data-k="rf:gp_appetite_loss"]');
+    const refer = p.locator(".cg-msg.refer", { hasText: "须考虑癌症" });
+    await refer.waitFor();
+    assert.ok((await refer.innerText()).includes("NICE NG12"));
+    // a score of the specialty: PHQ-9's ninth question not "not at all" asks about self-harm at once
+    await p.locator(".cg-score > summary", { hasText: "PHQ-9" }).click();
+    await p.click('[data-k="sc:phq9:q9:1"]');
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("请即询问自伤与自杀"));
+    // CRB65 takes the age from the record (65: one point, locked); "none of the rest" answers the others
+    await p.locator(".cg-score > summary", { hasText: "CRB65" }).click();
+    assert.deepEqual(await p.$eval('[data-k="sc:crb65:age65"]', (x) => [x.checked, x.disabled]), [true, true]);
+    await p.click('[data-k="sc-none:crb65"]');
+    await p.locator(".cg-score", { hasText: "总分：1" }).waitFor();
+    await freezeAndDiagnose("食欲下降待查", "食欲下降待查");
+    assert.ok((await blockers()).some((x) => x.includes("须转诊或尽快检查")), (await blockers()).join(" | "));
+    assert.equal(await p.$eval('[data-k="cd-sign"]', (b) => b.disabled), true);
+    await p.fill('[data-k="cd-handoff"]', "全科医师——本周按疑似癌症路径转诊");
+    await p.locator('[data-k="cd-handoff"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cfu-add"]');
+    [rec] = (await kept(p)).filter((r) => r.consult.specialty === "general");
+    assert.equal(rec.findings.gp_appetite_loss.state, "present");
+    assert.equal(rec.consult.scores.phq9.values.q9, 1);
+    assert.deepEqual(rec.consult.scores.crb65.values, { confusion: false, rr30: false, bp: false });
+    assert.equal(rec.decision.handoff, "全科医师——本周按疑似癌症路径转诊");
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

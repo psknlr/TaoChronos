@@ -5,7 +5,7 @@
 // whose strength nobody has checked.  Whether the knee became hot or swollen, and how far she can walk, are not yet
 // known: the workspace asks.  Every value here is invented, and the encounter is marked synthetic.
 
-import { newEncounter, setFinding, setMeasure } from "./record.js";
+import { addNote, newEncounter, setFinding, setMeasure } from "./record.js";
 import { medFrom } from "./medication.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
@@ -40,5 +40,21 @@ export function demoEncounter(id, now, tr = (s) => s) {
   rec.plan.actions = ["education", "exercise", "topical_nsaid", "review"];
   rec.plan.note = tr("外用 NSAID，4周后复诊");
   rec.audit.push({ at: now, what: "demo", detail: "synthetic walkthrough" });
+  return rec;
+}
+
+/**
+ * A general consultation to try (docs/clinic.md, all specialties): a 35-year-old woman in neurology with three days of
+ * recurrent frontal headache.  The red flags are not yet screened and no vital sign is taken: the workspace asks.  Its
+ * facts are written in Chinese, as a clinician there would; every value is invented, and the encounter is synthetic.
+ * @param {string} id @param {number} now @returns {Encounter}
+ */
+export function generalDemo(id, now) {
+  const rec = newEncounter({ id, now, synthetic: true, patient: "DEMO-35", consult: { specialty: "neurology", complaint: "反复头痛三天，以前额为主", pack: "" } });
+  setMeasure(rec, "age", 35, now);
+  setMeasure(rec, "sex", "female", now);
+  addNote(rec, "胀痛，午后加重", "present", "clinician", now);
+  addNote(rec, "近期睡眠差、工作紧张", "present", "clinician", now);
+  addNote(rec, "恶心呕吐", "absent", "clinician", now);
   return rec;
 }

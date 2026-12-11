@@ -9,7 +9,11 @@ import { T } from "../i18n.js";
 import { ACTION, DONOT, FINDINGS, NOT_CHECKED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
 import { assertDeidentified } from "./privacy.js";
 import { derived, statesOf, validate } from "./record.js";
-import { actionName, fill, findingName, goalName, medName, message, refsText, when } from "./labels.js";
+import { actionName, fill, findingName, goalName, medName, message, refsText, specialtyName, when } from "./labels.js";
+import { FLAG_IDS, UNIVERSAL, UNIVERSAL_REVIEW_BY, UNIVERSAL_VERSION, VITALS } from "./universal.js";
+import { NEWS2_RULES } from "./triage.js";
+import { specialtyRule } from "./specialty.js";
+import { SCORES, scoreOf } from "./scores.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -39,6 +43,52 @@ export function readEncounter(text, id, now) {
   rec.updated = now;
   rec.audit.push({ at: now, what: "imported", detail: `${was} (${version})` });
   return { rec, problems: [] };
+}
+
+export const BACKUP = "taoclin-backup";
+
+/**
+ * Every encounter of this browser in one file, to keep elsewhere and restore from: each checked for identifiers as a
+ * single export is, and none left out silently (one that fails is named instead).
+ * @param {Encounter[]} list @param {number} now @returns {{ text: string, left: string[] }}
+ */
+export function backupJSON(list, now) {
+  /** @type {Encounter[]} */
+  const encounters = [];
+  /** @type {string[]} */
+  const left = [];
+  for (const rec of list) {
+    try { assertDeidentified(rec); encounters.push(rec); } catch { left.push(rec.id); }
+  }
+  return { text: JSON.stringify({ format: BACKUP, schema: 1, exported: new Date(now).toISOString(), count: encounters.length, encounters }, null, 1), left };
+}
+
+/**
+ * A backup read back: each encounter validated whole and checked for identifiers; one whose id this browser already holds
+ * is left as it is here (counted, not overwritten); the others restored under their own ids, the audit saying so.
+ * @param {string} text @param {Set<string>} held the ids this browser holds @param {number} now
+ * @returns {{ restored: Encounter[], kept: number, refused: number, problem: string }}
+ */
+export function readBackup(text, held, now) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { restored: [], kept: 0, refused: 0, problem: "json" }; }
+  if (!data || data.format !== BACKUP || !Array.isArray(data.encounters)) return { restored: [], kept: 0, refused: 0, problem: "format" };
+  /** @type {Encounter[]} */
+  const restored = [];
+  let kept = 0, refused = 0;
+  // the file's own date, only if it is one: nothing else of the file's text goes into the audit
+  const date = typeof data.exported === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(data.exported) ? data.exported : "";
+  for (const rec of data.encounters.slice(0, 5000)) {
+    if (validate(rec).length) { refused++; continue; }
+    try { assertDeidentified(rec); } catch { refused++; continue; }
+    if (held.has(rec.id)) { kept++; continue; }
+    // one id twice in the file: its newest copy
+    const twin = restored.findIndex((r) => r.id === rec.id);
+    if (twin >= 0) { kept++; if (rec.updated <= restored[twin].updated) continue; restored.splice(twin, 1); }
+    if (rec.audit.length < 20000) rec.audit.push({ at: now, what: "restored", detail: date ? `backup ${date}` : "backup" });
+    restored.push(rec);
+  }
+  return { restored, kept, refused, problem: "" };
 }
 
 /** A file name: the pseudonym, the visit and the day.  @param {Encounter} rec @param {string} ext */
@@ -126,6 +176,95 @@ export function encounterMarkdown(rec, s, now) {
     }
   }
   out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${Object.keys(st).length} ${T("项事实")}`);
+  return out.join("\n") + "\n";
+}
+
+/**
+ * The summary of a consultation in any specialty (no rule pack), in the page's language: the complaint, the red flags and
+ * NEWS2, the facts in the clinician's words, the medicines and their review, the clinician's impression as frozen, what
+ * the assistant assessed and drafted, the decision and the follow-up.
+ * @param {Encounter} rec @param {ReturnType<typeof import("./general.js").generalSupport>} g @param {number} now
+ */
+export function consultMarkdown(rec, g, now) {
+  assertDeidentified(rec);
+  const cs = rec.consult;
+  if (!cs) throw new Error("not a consultation");
+  const STATE = { present: T("有"), absent: T("无") };
+  const rule = (/** @type {string} */ id) => /** @type {any} */ (UNIVERSAL.find((u) => u.id === id) || /** @type {any} */ (NEWS2_RULES)[id] || specialtyRule(id));
+  const out = [`# TaoClin · ${T("临床决策支持")} — ${rec.patient} · ${fill(T("第{0}次就诊"), rec.visit)}`, ""];
+  out.push(`> ${T("临床决策支持，不是处方：由医师本人判断、开具并负责。")} ${rec.synthetic ? T("本病例为合成示例。") : T("本病例已去标识。")}`);
+  out.push(`> ${fill(T("知识版本 {0}，复核期至 {1}；导出于 {2}。"), UNIVERSAL_VERSION, UNIVERSAL_REVIEW_BY, when(now))}`, "");
+  out.push(`## ${specialtyName(cs.specialty)} · ${cs.complaint || "—"}`, "");
+  out.push(`- ${T("年龄")}: ${rec.age ?? "?"} · ${T("性别")}: ${rec.sex === "female" ? T("女") : rec.sex === "male" ? T("男") : "?"}`);
+  for (const m of g.tri.met) { const u = rule(m.id); out.push(`- **${T("急症")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  for (const m of g.tri.soon) { const u = rule(m.id); out.push(`- **${T("转诊")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  for (const m of g.tri.blocks) { const u = rule(m.id); out.push(`- **${T("禁用")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  for (const m of g.tri.cautions) { const u = rule(m.id); out.push(`- **${T("注意")}**: ${T(u.zh)} — ${T(u.act)} (${refsText(u.src)})`); }
+  for (const p of g.tri.pending) out.push(`- ${fill(T("尚未排除：{0}"), T(rule(p.id)?.zh || p.id))} — ${p.waits.map(findingName).join("; ")}`);
+  const present = FLAG_IDS.filter((id) => g.st[id] === "present");
+  out.push("", `### ${T("危险信号筛查（所有专科）")}`, "");
+  out.push(`- ${T("有")}: ${present.map(findingName).join("; ") || "—"}`);
+  out.push(g.tri.screened ? `- ${T("危险信号已筛查完。")}` : `- ${fill(T("危险信号尚未筛查完：{0}"), g.tri.unscreened.map(findingName).join("; "))}`);
+  // the specialty's own findings, as answered
+  const own = g.pack.flags.map((/** @type {{ id: string }} */ f) => f.id).filter((/** @type {string} */ id) => g.st[id] === "present" || g.st[id] === "absent");
+  if (own.length) {
+    out.push(`- ${fill(T("本专科：{0}"), specialtyName(cs.specialty))}: ${own.map((/** @type {string} */ id) => `${findingName(id)} ${STATE[/** @type {"present" | "absent"} */ (g.st[id])]}`).join("; ")}`);
+  }
+  const v = cs.vitals;
+  if (v) {
+    out.push("", `### ${T("生命体征（NEWS2）")}`, "");
+    out.push(`- ${Object.entries(VITALS).map(([k, x]) => `${T(x.zh)}: ${/** @type {any} */ (v)[k] ?? "?"}`).join(" · ")} · ${T("吸氧")}: ${v.o2 === null ? "?" : v.o2 ? T("是") : T("否")} · ACVPU: ${v.acvpu ?? "?"}`);
+    if (g.tri.news2.applicable) out.push(`- ${fill(T("NEWS2：{0} 分"), g.tri.news2.complete ? g.tri.news2.score : `≥ ${g.tri.news2.score}`)}`);
+  }
+  const answered = Object.entries(cs.scores || {}).filter(([id]) => SCORES[id]);
+  if (answered.length) {
+    out.push("", `### ${T("评分工具")}`, "");
+    for (const [id, e] of answered) {
+      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex, age: rec.age });
+      out.push(`- ${T(SCORES[id].zh)}: ${r.complete ? `${r.total} — ${T(r.band)}` : fill(T("已答 {0}/{1}"), r.answered, SCORES[id].items.length)} (${refsText(SCORES[id].src)})`);
+      if (r.ask.length) out.push(`  - **${T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")}**`);
+    }
+  }
+  if (cs.notes.length) {
+    out.push("", `### ${T("病史与查体要点")}`, "");
+    for (const n of cs.notes) out.push(`- ${n.text}: **${STATE[n.state]}**${n.by === "assistant" ? ` (${T("助手读出，已确认")})` : ""}`);
+  }
+  if (rec.meds.length) {
+    out.push("", `### ${T("用药（含自行用药、中成药、保健品与药膳）")}`, "");
+    const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
+    for (const m of rec.meds) out.push(`- ${medName(m)} — ${STATUS[m.status]}`);
+    if (g.meds.problems.length) out.push(`- **${T("用药核查")}**: ${g.meds.problems.map((x) => message(x.zh, x.args)).join("; ")}`);
+    if (g.unchecked.length) out.push(`- ${fill(T("不在药物表中，用药核查未覆盖：{0}"), g.unchecked.map(medName).join("; "))}`);
+  }
+  out.push("", `## ${T("我的初步判断：")}`, "");
+  out.push(rec.plan.frozen ? `${rec.plan.note || T("（未先写）")} — ${fill(T("冻结于 {0}"), when(rec.plan.frozen))}` : T("尚未冻结。"));
+  const agent = cs.turns.filter((t) => t.role === "agent");
+  const assess = [...agent].reverse().find((t) => t.diff.length || t.tcm);
+  if (assess) {
+    out.push("", `## ${T("鉴别诊断（AI，供参考）")}`, "", `${fill(T("AI 助手（{0}）：供参考，由医师判断"), assess.model)}`, "");
+    for (const d of assess.diff) out.push(`- ${d.name} (${d.likelihood})${d.for.length ? ` — ${d.for.join("; ")}` : ""}${d.against.length ? ` / ${d.against.join("; ")}` : ""}`);
+    if (assess.tcm) out.push(`- ${T("中医辨证（AI，单独判断）：")} ${assess.tcm.pattern}${assess.tcm.cites.length ? ` (${assess.tcm.cites.join(", ")})` : ""}`);
+  }
+  const plan = [...agent].reverse().find((t) => t.kind === "plan" && t.items.length);
+  if (plan) {
+    out.push("", `## ${T("助手的方案（草案，由你审阅、修改与签署）")}`, "");
+    for (const i of plan.items) out.push(`- ${i.dosed ? T("含剂量，未显示") : i.text}${i.why ? ` — ${i.why}` : ""}${i.cites.length ? ` (${i.cites.join(", ")})` : ""}`);
+  }
+  if (rec.decision) {
+    const dcs = rec.decision;
+    out.push("", `## ${T("决策")}`, "", fill(T("{0} 于 {1} 签署；复核日期 {2}。"), roleName(dcs.role) || "?", when(dcs.at), dcs.reviewOn || "—"), "");
+    if (dcs.tables) out.push(`> ${dcs.tables}`, "");
+    out.push(`${T("诊断：")} ${dcs.diagnosis || "—"}`, "");
+    for (const i of dcs.items || []) out.push(`- ${i.text}${i.by === "assistant" ? ` (${T("来自助手")})` : ""}`);
+    if (dcs.handoff) out.push("", `${T("交接")}: ${dcs.handoff}`);
+    if (dcs.note) out.push("", dcs.note);
+  }
+  if (rec.followups.length) {
+    out.push("", `## ${T("随访")}`, "");
+    const OUT = { better: T("好转"), same: T("无变化"), worse: T("加重"), adverse: T("不良反应") };
+    for (const f of rec.followups) out.push(`- ${f.on || when(f.at)}: ${OUT[f.outcome]}${f.note ? ` · ${f.note}` : ""}`);
+  }
+  out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${fill(T("与 AI 助手的对话：{0} 轮"), cs.turns.length)}`);
   return out.join("\n") + "\n";
 }
 

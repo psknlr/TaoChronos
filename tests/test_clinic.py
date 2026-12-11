@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CLINIC = ROOT / "web" / "js" / "clinic"
 VIEW = ROOT / "web" / "js" / "view" / "clinic.js"
 GUIDE = ROOT / "web" / "js" / "view" / "clinic-guide.js"
+CONSULT = ROOT / "web" / "js" / "view" / "clinic-consult.js"
+READY = ROOT / "web" / "js" / "view" / "clinic-ready.js"
 GATE = ROOT / "web" / "js" / "clinic-model.js"
 APP = ROOT / "web" / "js" / "app.js"
 
@@ -68,15 +70,16 @@ def _code(path: Path) -> str:
 def test_nothing_of_a_case_leaves_the_page():
     modules = sorted(CLINIC.glob("*.js"))
     assert {p.name for p in modules} >= {"knowledge.js", "record.js", "privacy.js", "medication.js", "rank.js", "cases.js", "engine.js", "store.js",
-                                         "exports.js", "recommend.js", "agent.js"}
-    views = (VIEW, GUIDE)
+                                         "exports.js", "recommend.js", "agent.js", "plan.js", "consult.js", "triage.js", "universal.js",
+                                         "specialties.js", "general.js", "specialty.js", "scores.js"}
+    views = (VIEW, GUIDE, CONSULT, READY)
     for path in [*modules, *views]:
         code = _code(path)
         hit = NO_EXIT.search(code)
         assert not hit, f"{path.relative_to(ROOT)}: {hit.group(0)}"
         for spec in re.findall(r'\bfrom\s+"([^"]+)"', code):
             ok = (spec in ALLOWED or (path.parent == CLINIC and spec.startswith("./"))
-                  or (path in views and (spec.startswith("../clinic/") or spec in {"./clinic-guide.js", "../clinic-model.js"})))
+                  or (path in views and (spec.startswith("../clinic/") or spec in {"./clinic-guide.js", "./clinic-consult.js", "./clinic-ready.js", "../clinic-model.js"})))
             assert ok, f"{path.relative_to(ROOT)} imports {spec}"
     # the gate: the one module that may send anything of a case — to an approved endpoint, never the relay, never an identifier
     gate = _code(GATE)
@@ -87,12 +90,16 @@ def test_nothing_of_a_case_leaves_the_page():
     # the clinic is reached from the page's shell and its own view only: no sync, memory, relay or other module names it
     # (the dictionaries hold its words, "TaoClin" among them, and import nothing)
     for path in (ROOT / "web" / "js").rglob("*.js"):
-        if path.parent == CLINIC or path in (VIEW, GUIDE, GATE, APP) or re.fullmatch(r"i18n-[A-Za-z-]+\.js", path.name):
+        if path.parent == CLINIC or path in (VIEW, GUIDE, CONSULT, READY, GATE, APP) or re.fullmatch(r"i18n-[A-Za-z-]+\.js", path.name):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         assert "clinic/" not in text and "taoclin" not in text.lower(), path.relative_to(ROOT)
     app = APP.read_text(encoding="utf-8")
     assert 'from "./clinic/store.js"' in app and "dropClinic(user)" in app  # signing out with this browser's copy deleted deletes it
+    # the consultation's assistant searches the classical corpus only where it runs on this machine, and nothing else
+    corpus = app[app.index("async corpus(name, args)"):]
+    corpus = corpus[:corpus.index("\n  },")]
+    assert 'if (name !== "classics.search")' in corpus and "if (!runtime.local)" in corpus, corpus
     # nor do the site's Workers, the relay or the research harness
     for base in (ROOT / "cloud", ROOT / "relay", ROOT / "security", ROOT / "src" / "taochronos"):
         for path in base.rglob("*"):

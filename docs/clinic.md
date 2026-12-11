@@ -1,4 +1,4 @@
-# TaoClin · 临床决策支持 — clinical decision support, a pilot for adult knee pain
+# TaoClin · 临床决策支持 — clinical decision support: a consultation in any specialty, and adult knee pain as its first rule pack
 
 A workspace of its own in the web client, below 科研综述 in the side bar: a clinician records the facts of an encounter
 and **their own initial plan first**, freezes it, and only then sees what the workspace has to say — what needs
@@ -9,10 +9,15 @@ errors it introduced.  It never writes a prescription or a dose; nothing of a ca
 has approved a model for the assistant, and then only what they ask it, to that model alone.  It opens as a guided
 conversation (the form one click away); after the freeze, the prescriptions and formulas the symptoms suggest and the
 cases worth reading can be clicked to select, each with the amounts its source records, as history.  Its quick mode turns
-clicked symptoms into a recommended plan the rules draft, for the clinician to adopt, change and sign.  The decisions and
-their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
-[ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md) and
-[ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md).  The code: `web/js/clinic/` (the engine and its
+clicked symptoms into a recommended plan the rules draft, for the clinician to adopt, change and sign.  A complaint of
+any other specialty is a general consultation: the universal red flags and NEWS2 first, and an AI agent (an approved
+model only) that leads the history, then — after the clinician's own impression is frozen — assesses and drafts a plan
+the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
+[ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md),
+[ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md) and
+[ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md) and
+[ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md); running it in a clinic:
+[clinic-operations.md](clinic-operations.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
 `tests/test_clinic.py`.
@@ -130,6 +135,99 @@ card says when the draft and the decision agree; when a new fact changes the pla
 adopted again.  Then the clinician changes what they will and signs with the same checks as everywhere (the review's
 blocks and holds, the handoff).  The full support (what needs attention, the candidates, the cases, the review) stays
 below, folded until opened.  The assistant, where approved, can be asked to explain the plan; it does not change it.
+
+## A consultation in any specialty, with the agent (`consult.js`, `triage.js`, `view/clinic-consult.js`)
+
+A new case is filed under a specialty (24 departments) with its chief complaint.  A complaint a rule pack covers (adult
+knee pain, so far) is suggested that pack, and the clinician keeps it or not; every other one is a **general
+consultation**, one column:
+
+* **The red flags, first and always** (`universal.js`): 25 findings by system — neurological, heart, lungs and
+  circulation, infection, digestive, obstetric, spine, mental health — each clicked present, absent or unknown, and,
+  once each has been asked, the rest recorded absent in one click.  Rules on them, each as its source says it (stroke by
+  FAST, NG128; acute coronary syndrome, CG95; anaphylaxis and the ABCDE approach, Resuscitation Council UK; meningococcal
+  disease and meningitis, NG240; thunderclap headache, CG150; upper GI bleeding, CG141; ectopic pregnancy and bleeding
+  in pregnancy, NG126; cauda equina, the NHS England pathway; self-harm, NG225).  A rule met comes first, with what to
+  do: the routine plan stops and the decision needs a handoff.  A rule partly present asks what it waits on (pelvic pain
+  with pregnancy unknown asks pregnancy and tenderness).  Children: the page says these are adults' red flags.
+* **NEWS2** (`triage.js`, RCP 2017) on the vital signs: each parameter's points, the sum, its response (a single 3 or
+  5–6 urgent, 7 or more high); a sum with parameters missing says only what it already reaches.  Not for under 16s or in
+  pregnancy.
+* **The background and medicines**: comorbidities, the medicines taken or proposed — those of the tables reviewed
+  together as in the knee pack, a medicine the tables do not hold named and said to be unchecked.
+* **The facts in the clinician's words**: each present or absent; changed or withdrawn; recorded with who first stated
+  it.
+* **The agent**, an approved model only (the gate, as for the assistant): it leads the history, one action a turn —
+  *ask* (at most three questions, a red flag by its id; the facts it read in the clinician's words, each recorded only
+  once confirmed), *search* (the classical corpus, searched by this browser's own runtime — or one on this machine, never
+  one elsewhere — at most two rounds, the passages given back), *assess* (the diagnoses to compare, for, against and what
+  tells them apart; the traditional pattern apart, citing only the passages it was given) or *plan* (items by kind, no
+  dose).  It is sent the case without the pseudonym, any date or the clinician's impression.  Before the impression is
+  frozen it only asks and searches.  Whatever it answers, only what passes is kept: a known action within bounds, red
+  flags by known ids, citations to passages it was given, no text that gives a dose (Arabic or Chinese numerals, modern
+  units, or old ones not quoted from the source); its medicines named to the tables where they can be.
+* **The impression, frozen**: the clinician's own judgement and plan before the agent's assessment and plan (or none,
+  which the audit says).
+* **The plan adopted and the decision signed**: the agent's items ticked and adopted (a medicine or formula as
+  *proposed*, reviewed with everything else); the clinician's own items and diagnosis; signed once the screen is
+  complete, nothing is not yet ruled out, a handoff says who resolves what is urgent or held, and there is a diagnosis or
+  an item.  Then the follow-up.
+
+Every request to the model, and every search, is written to the encounter's audit log.  Without a model the
+consultation is the same record by hand.  `通用问诊示例` opens a synthetic one (a 35-year-old woman with three days of
+headache).
+
+## Each specialty's own content, the scores, and readiness (`specialty.js`, `scores.js`, `view/clinic-ready.js`)
+
+Every specialty has a pack beside the universal screen: its own red-flag findings and rules — each with its source, the
+place in it and the source's own words, shown with the rule (出处原文) —, the history a consultation in it takes, as
+prompts, and the validated scores it uses, as calculators.  A rule met at emergency or urgent level comes first and
+stops the routine plan; at *soon* (a referral or a prompt test: a suspected cancer pathway, a very urgent blood count)
+the decision must say who does it and when; at *block* (a contraindication) the signing waits until the facts change; at
+*caution* it is said.  A specialty's findings are asked as its rules need them, and only once a finding is reported: an
+age threshold and the sex come from the record and never raise a question by themselves.  The scores — CRB65 (NICE
+NG250), Wells for PE and DVT, CHA₂DS₂-VASc, ORBIT, FeverPAIN, Centor, the Glasgow Coma Scale, PHQ-9, GAD-7,
+Glasgow-Blatchford, the weighted 7-point checklist — are answered item by item, with their source's reading of the total,
+its note where the source qualifies it, and its words; any other score can be added to a consultation.
+
+The content, verified source by source (each rule's source and its words are in `specialty-content.js`, generated from
+the verification; ADR 0050 says how):
+
+| Specialty | Rules (by level) | Findings | History prompts | Scores | Sources of its rules |
+|---|---|---|---|---|---|
+| 全科（普通内科） (general) | 5 (soon 5) | 13 | 8 | CRB65, FeverPAIN, Centor, Wells (DVT), PHQ-9, GAD-7 | NICE NG12 |
+| 心血管内科 (cardiology) | 5 (emergency 2, urgent 2, soon 1) | 19 | 8 | CHA₂DS₂-VASc, ORBIT, Wells (PE) | NICE CG109; NICE NG106; NICE NG196; NICE CG187 |
+| 呼吸内科 (respiratory) | 5 (emergency 2, urgent 1, soon 1, caution 1) | 33 | 7 | CRB65, Wells (PE) | BTS/SIGN 158; NICE NG158; NICE NG250; NICE NG115; NICE NG12 |
+| 消化内科 (gastroenterology) | 5 (emergency 1, urgent 2, soon 2) | 17 | 8 | Glasgow-Blatchford | NICE NG12; RCS England / ASGBI commissioning guide (2014); NICE NG104; BSG (Oakland K et al. Gut 2019) |
+| 神经内科 (neurology) | 5 (emergency 1, urgent 2, soon 2) | 16 | 8 | GCS | NICE NG127; NICE NG234; NICE NG217; NICE NG12 |
+| 内分泌科 (endocrinology) | 5 (emergency 4, urgent 1) | 23 | 8 | — | JBDS-IP 02 (2023); NICE NG17; NICE NG19 |
+| 肾内科 (nephrology) | 4 (urgent 3, soon 1) | 26 | 8 | — | NICE NG148; NICE NG203 |
+| 风湿免疫科 (rheumatology) | 3 (urgent 2, soon 1) | 10 | 7 | — | BSR GCA guideline (2020); NICE NG219; NICE NG100 |
+| 感染科 (infectious) | 5 (emergency 2, urgent 3) | 34 | 8 | CRB65 | UKHSA malaria prevention guidelines (2026); ACDP VHF guidance (DHSC, 2026); NICE NG253; NICE NG141 |
+| 血液科 (haematology) | 5 (emergency 1, urgent 1, soon 3) | 19 | 8 | Wells (DVT), Wells (PE) | NICE CG151; NICE NG12; NICE NG158 |
+| 肿瘤科 (oncology) | 5 (emergency 2, urgent 3) | 22 | 8 | Wells (DVT), Wells (PE) | NICE NG234; NICE NG253; Scottish Palliative Care Guidelines (NHS Scotland); Society for Endocrinology emergency guidance (2016) |
+| 普通外科 (surgery) | 5 (emergency 2, urgent 2, soon 1) | 26 | 8 | Wells (DVT) | NICE NG156; RCS England / British Hernia Society commissioning guide (2016); RCS England / ASGBI commissioning guide (2014); NICE NG147; NICE NG12 |
+| 骨科 (orthopaedics) | 5 (emergency 3, urgent 2) | 10 | 7 | Wells (DVT) | NICE NG37; BOAST Compartment Syndrome (2025); NICE NG219; NICE CG124 |
+| 泌尿外科 (urology) | 5 (emergency 2, urgent 1, soon 2) | 17 | 8 | — | NICE NG12; NICE CG97; NHS England GIRFT testicular torsion pathway (2026); NICE NG111 |
+| 妇产科 (obstetrics) | 5 (emergency 1, urgent 3, soon 1) | 11 | 8 | — | RCOG Green-top 63; NICE NG133; NICE NG201; NICE NG12 |
+| 儿科 (paediatrics) | 4 (emergency 2, urgent 2) | 26 | 8 | — | NICE NG143; NICE NG9; NICE NG18 |
+| 皮肤科 (dermatology) | 4 (emergency 1, urgent 2, soon 1) | 19 | 8 | 7-point checklist | BAD SJS/TEN guidelines 2016; NICE CG57; NICE NG12; NICE NG141 |
+| 眼科 (ophthalmology) | 5 (emergency 1, urgent 4) | 18 | 8 | — | College of Optometrists CMG: PAC/PACG; College of Optometrists CMG: Trauma (chemical); College of Optometrists, Annex 4; BSR GCA guideline (2020) |
+| 耳鼻咽喉科 (ent) | 5 (urgent 4, soon 1) | 18 | 8 | FeverPAIN, Centor | NICE NG98; NICE NG84; NICE NG12 |
+| 口腔科 (stomatology) | 5 (emergency 3, urgent 1, soon 1) | 20 | 8 | — | SDCEP Management of Acute Dental Problems (2nd ed.); NICE NG12 |
+| 精神心理科 (psychiatry) | 5 (emergency 1, urgent 4) | 18 | 8 | PHQ-9, GAD-7 | NICE CG103; NICE CG178; NICE NG69 |
+| 康复医学科 (rehabilitation) | 4 (emergency 2, urgent 1, soon 1) | 27 | 8 | Wells (DVT), GCS | NICE NG249; NICE NG232; NICE NG158; Consortium for Spinal Cord Medicine CPG: Autonomic Dysreflexia (2020) |
+| 急诊科 (emergency) | 4 (emergency 3, urgent 1) | 19 | 8 | GCS, CRB65, Wells (PE), Wells (DVT), Glasgow-Blatchford | NICE NG232; NICE NG217; NICE NG39 |
+| 中医科 (tcm) | 4 (emergency 2, block 1, caution 1) | 18 | 8 | — | 香港衞生署中醫藥規管辦公室（2026年8月21日）; 香港衞生署中醫藥規管辦公室：毒性中藥常識; 香港衞生署中醫藥規管辦公室：安全使用含烏頭類生物鹼中藥材; Chua YT et al. Singapore Med J 2015 |
+
+Total: 112 rules, 479 findings, 189 prompts in 24 specialties; 12 scores.
+
+44 clinical vignettes in `tests/clinic/engine.test.mjs` hold one or more cases of every specialty to the alert its source
+calls for, and to no other.
+
+On the start page, 上线前检查 checks what a clinic needs (database, persistent storage, HTTPS, the tables' review dates, the
+approved model answering a synthetic request, the corpus in this browser, storage, the last backup), and 备份与恢复 exports
+every case to one file and restores from one.  [clinic-operations.md](clinic-operations.md) says how a clinic runs it.
 
 ## Historical amounts
 
@@ -276,7 +374,17 @@ classical quotations are not translated.
 | `web/js/clinic/demo.js` | the synthetic walkthrough (62, knee osteoarthritis, wants to walk to the market) |
 | `web/js/clinic/recommend.js` | the candidates to click: the pathway's medicines and their products, the formulas of the supported patterns (with the amounts their sources record), the cases — each checked as if proposed |
 | `web/js/clinic/plan.js` | the recommended plan of the quick mode, drafted from the engine's tiers, the reminder, the candidates and the cases |
+| `web/js/clinic/specialties.js` | the specialties, and the rule packs (adult knee pain) with the complaints they cover |
+| `web/js/clinic/universal.js` | the red flags of any specialty, the rules on them with their sources, NEWS2's chart |
+| `web/js/clinic/triage.js` | NEWS2, and the universal screen: met, not yet ruled out, not yet screened |
+| `web/js/clinic/consult.js` | the agent of a consultation: what it is sent, its actions, what is kept of its answers (sends nothing) |
+| `web/js/clinic/general.js` | a general consultation's support and what stops its signing |
+| `web/js/clinic/specialty.js` | each specialty's pack: its findings, rules, prompts, references and scores; the age thresholds |
+| `web/js/clinic/specialty-content.js` | the packs' content, generated from the verified sources (each rule with its source's words) |
+| `web/js/clinic/scores.js` | the validated scores: items, points, bands and their sources' readings |
+| `web/js/view/clinic-ready.js` | the readiness check and the backup of every case |
 | `web/js/clinic/agent.js` | the assistant's prompts and what is kept of its answers (sends nothing) |
 | `web/js/clinic-model.js` | the gate: the one module that may send anything of a case — to an approved endpoint only, never the relay |
 | `web/js/view/clinic.js` | the workspace as a form, and the parts it shares |
 | `web/js/view/clinic-guide.js` | the workspace as a conversation (step by step, or quick with the recommended plan), and the candidates panel |
+| `web/js/view/clinic-consult.js` | a consultation in any specialty: the screen, NEWS2, the agent, the impression, the plan and the signature |

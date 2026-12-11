@@ -20,8 +20,8 @@ import { actionName, bookName, fill, findingName, goalName, historicalName, ingr
   refsText, when } from "../clinic/labels.js";
 
 const nowMs = () => Date.now();
-const bot = (...children) => h("div.cg-msg.bot", h("div.cg-bubble", ...children));
-const me = (...children) => h("div.cg-msg.me", h("div.cg-bubble", ...children));
+export const bot = (...children) => h("div.cg-msg.bot", h("div.cg-bubble", ...children));
+export const me = (...children) => h("div.cg-msg.me", h("div.cg-bubble", ...children));
 const STANDING = () => ({ optional: T("可选用"), pending: T("暂缓"), prohibited: T("禁用") });
 const TIER = () => ({ required: T("必需"), optional: T("可选"), pending: T("暂缓"), prohibited: T("禁用"), suppressed: T("已暂停") });
 const SEV = () => ({ block: T("禁止"), hold: T("暂缓"), caution: T("注意"), info: T("提示") });
@@ -87,7 +87,7 @@ export function guideView(c, s, ctx, kit) {
 
 const wrap = (items) => h("div.clinic-guide", ...items.filter(Boolean));
 /** What the medication review says of a candidate, each with its severity.  */
-const problemList = (list) => (list.length ? h("ul.small.cg-problems", ...list.map((p) => h("li", { class: `sev-${p.sev}` }, h("span.sev", SEV()[p.sev]), " ", message(p.zh, p.args)))) : null);
+export const problemList = (list) => (list.length ? h("ul.small.cg-problems", ...list.map((p) => h("li", { class: `sev-${p.sev}` }, h("span.sev", SEV()[p.sev]), " ", message(p.zh, p.args)))) : null);
 /** A formula's cautions, less what the review already reports for this patient (said once, by the review).  */
 const cautionsOf = (f) => f.cautions.filter((k) => !f.problems.some((q) => q.id === k || q.id.startsWith(`${k}_`))).map((k) => h("p.warn.small", icon("warn", "sm"), " ", T(CAUTIONS[k])));
 /** Reasons run together in the page's punctuation.  @param {string[]} xs */
@@ -216,7 +216,7 @@ const edit = (ctx, g, key) => h("button.linkish.small", { type: "button", "data-
 
 // ------------------------------------------------------------------ the assistant (step 2): an approved model only
 
-function assistant(c, ctx, kit) {
+export function assistant(c, ctx, kit) {
   const settings = ctx.settings?.();
   if (!settings) return null;
   const user = ctx.user?.() ?? null;
@@ -254,11 +254,11 @@ function hostOf(url) {
 }
 
 /** A request to the approved model, written to the audit (what for, to which host and model) once it is sent.  */
-async function callModel(c, ctx, kit, purpose, msg) {
-  const rec = c.rec;
+export async function callModel(c, ctx, kit, purpose, msg, rec = c.rec) {
   const settings = ctx.settings(), user = ctx.user?.() ?? null;
   const busy = (c.busy ||= {});
-  busy[rec.id] = purpose;
+  const had = busy[rec.id]; // a step's own busy state outlives its requests
+  busy[rec.id] = had || purpose;
   ctx.redraw();
   try {
     // once every check has passed, written to this record before anything is sent — and kept, whatever the reply and
@@ -272,7 +272,7 @@ async function callModel(c, ctx, kit, purpose, msg) {
     else ctx.toast(fill(T("AI 助手没有回答：{0}"), String(err?.message || err).slice(0, 200)), "err", 6000);
     return null;
   } finally {
-    delete busy[rec.id];
+    if (!had) delete busy[rec.id];
     ctx.redraw();
   }
 }
@@ -383,7 +383,7 @@ function ask(c, s, ctx, kit, rx, draft = null) {
 // ------------------------------------------------------------------ the intake, click by click
 
 /** Age, sex and BMI as one row of inputs.  */
-function basicsRow(c, ctx, kit) {
+export function basicsRow(c, ctx, kit) {
   const rec = c.rec;
   const set = (k, v) => kit.change(c, ctx, () => setMeasure(rec, k, v, nowMs()));
   return h("div.cg-row",
@@ -460,10 +460,15 @@ function medicines(c, ctx, kit, g) {
 }
 
 /** The medicines taken or proposed, each current or proposed, and one more added from the tables.  */
-function medsEditor(c, ctx, kit) {
+export function medsEditor(c, ctx, kit) {
   const live = c.rec.meds.filter((m) => m.status !== "stopped");
   return [live.length ? h("div.cg-meds", ...live.map((m) => h("div.cg-row", h("span", medName(m)),
-      kit.seg([["current", T("正在用")], ["proposed", T("拟用")]], m.status, (v) => kit.setMedStatus(c, ctx, m, v), `g-ms:${m.id}`, T("状态"))))) : h("p.muted", T("尚无记录。")),
+      kit.seg([["current", T("正在用")], ["proposed", T("拟用")]], m.status, (v) => kit.setMedStatus(c, ctx, m, v), `g-ms:${m.id}`, T("状态")),
+      // a proposal a click or an adoption made (sel_…) can be taken back; the patient's or the clinician's own entry is stopped in the form
+      m.status === "proposed" && m.id.startsWith("sel_") ? h("button.linkish.small", { type: "button", "data-k": `g-mx:${m.id}`, on: { click: () => kit.change(c, ctx, () => {
+        c.rec.meds = c.rec.meds.filter((x) => x !== m);
+        log(c.rec, nowMs(), frozen(c.rec) ? "medicine after freeze" : "medicine", `-${m.id}`);
+      }) } }, T("删除")) : null))) : h("p.muted", T("尚无记录。")),
     h("select", { "aria-label": T("添加用药"), "data-k": "g-add-med", on: { change: (e) => { if (e.target.value) kit.addMed(c, ctx, e.target.value, "current"); } } },
       h("option", { value: "" }, T("添加用药…")),
       h("optgroup", { label: T("西药与外用药") }, ...PRODUCTS.filter((p) => !p.formula).map((p) => h("option", { value: p.id }, T(p.zh)))),

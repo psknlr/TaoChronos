@@ -62,6 +62,22 @@ export function waitsFor(rule, st, classes, ids) {
   return out;
 }
 
+/** @type {WeakMap<Function, string[]>} */
+const NAMED = new WeakMap();
+/**
+ * Every finding a rule names, in the order its text names them: a rule is written as f.is("…") and f.no("…") joined by
+ * && and ||, so its text says all it can read — evaluating it does not (short-circuiting hides c in a && (b || c)).
+ * @param {Function} rule @returns {string[]}
+ */
+export function named(rule) {
+  let ids = NAMED.get(rule);
+  if (!ids) {
+    ids = [...new Set([...String(rule).matchAll(/\.(?:is|no)\("([^"]+)"\)/g)].map((m) => m[1]))];
+    NAMED.set(rule, ids);
+  }
+  return ids;
+}
+
 /**
  * The findings a rule reads, as far as it reads them strictly and loosely: what to ask when no single answer settles it
  * (a rule of either-or parts), and what to name when several findings each make it hold.

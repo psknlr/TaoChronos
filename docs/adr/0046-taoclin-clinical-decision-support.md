@@ -6,7 +6,8 @@ optional assistant behind an approved model only; and by
 [ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md): a quick mode with a recommended plan, and
 the amounts the sources record shown as history (no modern dose).  Adds a workspace to the
 web client ([ADR 0034](0034-what-the-site-ships.md): `web/` ships as it is, so `web/js/clinic/` with it); touches no
-server, Worker, relay or harness.
+server, Worker, relay or harness.  Amended by
+[ADR 0049](0049-taoclin-consultation-any-specialty-with-an-agent.md): a consultation in any specialty, with an agent in it.
 
 ## Context
 

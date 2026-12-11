@@ -2,7 +2,8 @@
 
 **Status:** accepted · 2026-12-04 · amends [ADR 0047](0047-taoclin-guided-mode-candidates-and-assistant.md) (the
 assistant's approval, and the plan written before anything is shown) and [ADR 0046](0046-taoclin-clinical-decision-support.md)
-(no dose of any kind shown); a pilot, not validated for clinical use.
+(no dose of any kind shown); a pilot, not validated for clinical use.  Amended by
+[ADR 0049](0049-taoclin-consultation-any-specialty-with-an-agent.md): a consultation in any specialty, with an agent in it.
 
 ## Context
 
