@@ -15,6 +15,7 @@ import { gateCall, logged as ledgerLogged, turnFinished, turnRecorded } from "..
 import { config, defaultModel, handle, normalizeFeedback, normalizeRecord, normalizeTurn, openaiBody, placedFetch, publicText, waitAsked, withoutReasoning } from "../src/relay.js";
 import { normalizeSponsor, seal, SponsorBookCore, unseal } from "../src/sponsors.js";
 import { LimiterCore, LogBookCore } from "../src/state.js";
+import { QuestionBookCore, personKey, questionsConfig } from "../src/questions.js";
 import { PAGE_CHARS, pageEnd } from "../../security/sentinel.js";
 import { UsageCore } from "../../security/usage.js";
 
@@ -41,13 +42,14 @@ const TOKEN = "export-token-0123456789abcdef";
 const PAGE = "https://chat.impf.ai";
 
 /** The relay with its stores in memory.  `cf`: what the edge would say of every request (request.cf). */
-function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0), cf, burst, gateFails = false, egress, routes, passKey } = {}) {
+function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0), cf, burst, gateFails = false, egress, routes, passKey, questions = false, entry } = {}) {
   const limiter = new LimiterCore(sqlStore());
   const watch = new WatchCore(sqlStore());
   const book = new LogBookCore(sqlStore());
   const usage = new UsageCore(sqlStore());
   const sponsors = new SponsorBookCore(sqlStore());
   const ledger = new LedgerCore(sqlStore(), "relay"); // the turns the object remembers, and the activity ledger's outbox
+  const book_ = questions ? new QuestionBookCore(sqlStore()) : null; // a signed-in person's questions (index.js: QuestionBook)
   const fullEnv = { MINIMAX_API_KEY: KEY, LOG_EXPORT_TOKEN: TOKEN, ...env };
   const lcfg = ledgerConfig(fullEnv);
   const calls = [];
@@ -90,6 +92,12 @@ function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0)
     ...(routes ? { routes } : {}), // what the instance remembers of the places between calls
     pause: async (ms) => { pauses.push(ms); }, // between two asks of the upstream: noted, not waited for
     ...(passKey !== undefined ? { passKey } : {}), // the console's public key, which checks a person's pass
+    // as the QuestionBook object does it (relay/src/index.js)
+    ...(book_ ? { questions: {
+      admit: async (user, q) => book_.admit(await personKey(user), q, now(), questionsConfig(fullEnv)),
+      refund: async (user, day, q) => book_.refund(await personKey(user), day, q),
+    } } : {}),
+    ...(entry ? { entry } : {}),
     now,
   };
   const call = (path, init = {}) => {
@@ -108,7 +116,7 @@ function relay({ env = {}, upstream, now = () => Date.UTC(2026, 8, 28, 12, 0, 0)
     await rollup(db);
     return db;
   };
-  return { call, calls, book, limiter, watch, usage, sponsors, settle, bursts, pauses, ledger, events, registry, env: fullEnv };
+  return { call, calls, book, limiter, watch, usage, sponsors, settle, bursts, pauses, ledger, events, registry, env: fullEnv, questions: book_ };
 }
 
 function sse(events) {
@@ -124,7 +132,7 @@ const post = (body, headers = {}) => ({
   body: typeof body === "string" ? body : JSON.stringify(body),
 });
 
-const ask = { model: "MiniMax-M4", messages: [{ role: "user", content: "桂枝汤主治什么？" }], stream: true, max_completion_tokens: 100000, n: 3 };
+const ask = { model: "MiniMax-M3", messages: [{ role: "user", content: "桂枝汤主治什么？" }], stream: true, max_completion_tokens: 100000, n: 3 };
 
 // ------------------------------------------------------------------ the model calls
 test("the key is added by the relay, the page never has it; the stream passes through", async () => {
@@ -173,9 +181,24 @@ test("asked for no thinking, the relay lets no reasoning through, however the st
   assert.equal(read(["<think>一", "<think>一二", "<think>一二</think>答", "<think>一二</think>答案"]), "||答|答案");
 });
 
-test("no thinking is asked of MiniMax-M4 as the least it does: it refuses thinking turned off", async () => {
+test("MiniMax-M3 is asked for no thinking as the page asks", async () => {
   const r = relay();
-  for (const body of [{ ...ask, thinking: { type: "disabled" } }, ask, { ...ask, thinking: { type: "disabled" }, reasoning_effort: "medium" }]) {
+  for (const body of [{ ...ask, thinking: { type: "disabled" } }, ask]) {
+    assert.equal((await r.call("/v1/chat/completions", post(body))).status, 200);
+  }
+  const raw = JSON.stringify({ model: "Tao-R1", messages: [{ role: "user", content: "你是谁？" }], stream: true, max_completion_tokens: 8192,
+    thinking: { type: "disabled" } });
+  assert.equal((await r.call("/v1/chat/completions", post(raw))).status, 200);
+  const [off, on, short] = r.calls.map((c) => c.body);
+  assert.deepEqual([off.model, off.thinking, off.reasoning_effort], ["MiniMax-M3", { type: "disabled" }, undefined]);
+  assert.deepEqual([on.thinking, on.reasoning_effort], [undefined, undefined]);
+  assert.deepEqual([short.model, short.thinking, short.reasoning_effort, short.reasoning_split], ["MiniMax-M3", { type: "disabled" }, undefined, true]);
+});
+
+test("no thinking is asked of MiniMax-M4 as the least it does: it refuses thinking turned off", async () => {
+  const r = relay({ env: { MODELS: "MiniMax-M4" } });
+  const asked = { ...ask, model: "Tao-R1" }; // the page's name for whatever model is behind it
+  for (const body of [{ ...asked, thinking: { type: "disabled" } }, asked, { ...asked, thinking: { type: "disabled" }, reasoning_effort: "medium" }]) {
     assert.equal((await r.call("/v1/chat/completions", post(body))).status, 200);
   }
   // as the page asks it, and as a page whose question is short enough to go on as its own text
@@ -191,7 +214,7 @@ test("no thinking is asked of MiniMax-M4 as the least it does: it refuses thinki
 
 test("a request the relay need not change goes on byte for byte", async () => {
   const r = relay();
-  const raw = JSON.stringify({ model: "MiniMax-M4", messages: [{ role: "user", content: "桂枝汤" }], stream: true, max_completion_tokens: 8192,
+  const raw = JSON.stringify({ model: "MiniMax-M3", messages: [{ role: "user", content: "桂枝汤" }], stream: true, max_completion_tokens: 8192,
     reasoning_split: true });
   assert.equal((await r.call("/v1/chat/completions", post(raw))).status, 200);
   assert.equal(r.calls[0].init.body, raw);
@@ -207,7 +230,7 @@ test("only the page's origins, only the allowed models, bodies within the limit"
   assert.equal(other.status, 400);
   const refused = (await other.json()).error.message;
   assert.match(refused, /默认服务不提供这个模型/);
-  assert.doesNotMatch(refused, /MiniMax|M4/); // the models the upstream has are not named
+  assert.doesNotMatch(refused, /MiniMax|M3/); // the models the upstream has are not named
   const big = await relay({ env: { MAX_BODY_BYTES: "1000" } }).call("/v1/chat/completions", post({ ...ask, messages: [{ role: "user", content: "字".repeat(2000) }] }));
   assert.equal(big.status, 413);
   const declared = post(ask, { "Content-Length": "5000" }); // a declared length over the limit is refused before reading
@@ -220,7 +243,7 @@ test("only the page's origins, only the allowed models, bodies within the limit"
   assert.equal(r.calls.length, 0); // none of these reached MiniMax
   const noModel = relay();
   await noModel.call("/v1/chat/completions", post({ messages: ask.messages }));
-  assert.equal(noModel.calls[0].body.model, "MiniMax-M4");
+  assert.equal(noModel.calls[0].body.model, "MiniMax-M3");
   assert.equal(noModel.calls[0].body.max_completion_tokens, 32768);
 });
 
@@ -256,7 +279,7 @@ test("a visitor sees none of the upstream: its model, its reasoning formats, its
   for (const line of text.split("\n").filter((l) => l.startsWith("data: {"))) JSON.parse(line.slice(6)); // every event still JSON
   // the upstream is asked in its own terms
   const [c] = r.calls;
-  assert.equal(c.body.model, "MiniMax-M4");
+  assert.equal(c.body.model, "MiniMax-M3");
   assert.equal(c.body.reasoning_split, true);
   assert.equal(c.body.messages[1].reasoning_details[0].format, "MiniMax-response-v1");
   // an error the upstream reports inside the stream is told in the default service's words
@@ -275,7 +298,7 @@ test("a visitor sees none of the upstream: its model, its reasoning formats, its
   await (await edited.call("/v1/chat/completions", post({ model: "Tao-R1", messages: [{ role: "user", content: said }, ...history.slice(1)],
     stream: true, max_completion_tokens: 1000 }))).text();
   const sent = edited.calls[0];
-  assert.ok(sent.init.body.startsWith('{"model":"MiniMax-M4","reasoning_split":true,"messages":')); // not written anew
+  assert.ok(sent.init.body.startsWith('{"model":"MiniMax-M3","reasoning_split":true,"messages":')); // not written anew
   assert.equal(sent.body.messages[0].content, said);
   assert.equal(sent.body.messages[1].reasoning_details[0].format, "MiniMax-response-v1");
   // a stream in \r\n lines, with a comment, and the upstream's fields in its last event
@@ -300,7 +323,7 @@ test("preflight: allowed origins only", async () => {
   // the page's address over plain http is nobody's now: the site redirects it, so a page there is one put in its place
   const plain = await r.call("/v1/chat/completions", { method: "OPTIONS", headers: { Origin: "http://chat.impf.ai", "Access-Control-Request-Method": "POST" } });
   assert.deepEqual([plain.status, plain.headers.get("Access-Control-Allow-Origin")], [403, null]);
-  assert.deepEqual(config({}).origins, ["https://chat.impf.ai", "https://psknlr.github.io"]);
+  assert.deepEqual(config({}).origins, ["https://chat.impf.ai", "https://psknlr.github.io", "https://zixi.impf.ai"]);
   const bad = await r.call("/v1/chat/completions", { method: "OPTIONS", headers: { Origin: "https://evil.example" } });
   assert.equal(bad.status, 403);
   assert.equal(bad.headers.get("Access-Control-Allow-Origin"), null);
@@ -681,7 +704,7 @@ test("a quota spent is told apart from a busy moment, and what the upstream asks
     assert.deepEqual([busy.status, busy.headers.get("Retry-After")], [429, null]);
     assert.equal((await busy.json()).error.type, "upstream_rate");
     const asked = await refuse({ base_resp: { status_code: 1002 } }, { "Retry-After": "20" }).call("/v1/chat/completions", post(ask));
-    assert.deepEqual([asked.status, asked.headers.get("Retry-After"), asked.headers.get("Access-Control-Expose-Headers")], [429, "20", "Retry-After, X-Tao-Asks, X-Tao-Via"]);
+    assert.deepEqual([asked.status, asked.headers.get("Retry-After"), asked.headers.get("Access-Control-Expose-Headers")], [429, "20", "Retry-After, X-Tao-Asks, X-Tao-Via, X-Tao-Questions-Left, X-Tao-Questions-Reset"]);
     const long = await refuse({}, { "Retry-After": "86400" }).call("/v1/chat/completions", post(ask));
     assert.deepEqual([long.status, long.headers.get("Retry-After")], [429, "60"]);
   });
@@ -739,7 +762,7 @@ test("a record is kept only as its known fields, from the page, within its limit
   assert.equal(items.length, 2);
   const kept = items[1].record;
   assert.equal(kept.question, turn.question);
-  assert.equal(kept.model, "MiniMax-M4"); // the page's public name, kept as the model that answered
+  assert.equal(kept.model, "MiniMax-M3"); // the page's public name, kept as the model that answered
   assert.equal(kept.apiKey, undefined);
   assert.equal(kept.settings, undefined);
   assert.equal(kept.tools[0].extra, undefined);
@@ -856,7 +879,7 @@ test("with the archive's bucket the records and events go there: the repository'
   await drain(r.book, ARCHIVE, { prefix: RECORDS, field: "record" }); // what the Durable Object's alarm does (relay/src/index.js)
   assert.equal(r.book.waiting(), 0);
   const day = await (await r.call("/v1/logs/archive?day=2026-09-28", { headers: auth })).json();
-  assert.deepEqual(day.items.map((i) => [i.n, i.turn, i.model]), [[1, 1, "MiniMax-M4"]]);
+  assert.deepEqual(day.items.map((i) => [i.n, i.turn, i.model]), [[1, 1, "MiniMax-M3"]]);
   assert.equal((await r.call("/v1/logs/archive?day=2026-09-28")).status, 401);
   // the sentinel's events: the same
   assert.equal((await r.call("/wp-config.php", { headers: { "CF-Connecting-IP": "45.138.12.10" } })).status, 404);
@@ -983,7 +1006,7 @@ test("feedback: the visitor's own act, on a turn of any day, kept with the recor
   assert.equal((await r.call("/v1/feedback", post({ ...rated, rating: null, comment: "kept?" }))).status, 204); // taken back
   const [down, up, back] = r.book.records(0, 10).items.map((i) => i.record);
   assert.deepEqual(down, { v: 1, kind: "feedback", id: "t1", conversation: "c_x", turn: 1, rating: "down", given: "2026-09-28T12:00:00.000Z",
-    model: "MiniMax-M4", provider: "impf", runtime: "browser", corpus: "canon", app: "0.1.0", reasons: ["citation", "incomplete"],
+    model: "MiniMax-M3", provider: "impf", runtime: "browser", corpus: "canon", app: "0.1.0", reasons: ["citation", "incomplete"],
     comment: "引的不是这一条。", recorded: true });
   assert.deepEqual([up.rating, up.question, up.answer, up.recorded], ["up", "桂枝汤主治什么？", "太阳中风……", undefined]);
   assert.deepEqual([back.rating, back.reasons, back.comment], [null, undefined, undefined]);
@@ -1897,4 +1920,98 @@ test("the pass the console's Rust signs is the one this relay reads (one vector,
   await ok.text();
   const after = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => key, now: () => 1_795_900_000_000 });
   assert.equal((await after.call("/v1/chat/completions", ASK({ "X-Tao-Account": PASS }))).status, 401, "its time passed");
+});
+
+// ------------------------------------------------------------------ questions a day (docs/adr/0049-questions-a-day-and-invitations.md)
+const TURN = (n) => `turn-${String(n).padStart(4, "0")}-abcdef`;
+
+/** A signed-in person's chat of turn `turn`, its status, its body read whole. */
+async function asked(r, c, user, turn, now, extra = {}) {
+  const until = Math.floor(now() / 1000) + 600;
+  const res = await r.call("/v1/chat/completions", ASK({ "X-Tao-Account": await c.pass(user, until), "X-Tao-Turn": turn, ...extra }));
+  return { res, status: res.status, text: await res.text() };
+}
+
+test("a free person asks three questions a UTC day; a turn's rounds are one question; the fourth is refused with when", async () => {
+  const c = await console_();
+  let t = Date.UTC(2026, 11, 9, 10, 0, 0);
+  const now = () => t;
+  const r = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true });
+  const health = await (await r.call("/v1/health")).json();
+  assert.deepEqual(health.limits.daily_questions, { per_day: 3, per_invite: 10, welcome: 10 });
+  const first = await asked(r, c, PERSON, TURN(1), now);
+  assert.equal(first.status, 200);
+  assert.equal(first.res.headers.get("X-Tao-Questions-Left"), "2");
+  assert.equal(first.res.headers.get("X-Tao-Questions-Reset"), String(Date.UTC(2026, 11, 10) / 1000));
+  assert.match(first.res.headers.get("Access-Control-Expose-Headers"), /X-Tao-Questions-Left/);
+  // the same turn's tool rounds: no new question
+  for (let i = 0; i < 4; i++) assert.equal((await asked(r, c, PERSON, TURN(1), now)).res.headers.get("X-Tao-Questions-Left"), "2");
+  assert.equal((await asked(r, c, PERSON, TURN(2), now)).status, 200);
+  assert.equal((await asked(r, c, PERSON, TURN(3), now)).res.headers.get("X-Tao-Questions-Left"), "0");
+  const calls = r.calls.length;
+  const fourth = await asked(r, c, PERSON, TURN(4), now);
+  assert.equal(fourth.status, 429);
+  const body = JSON.parse(fourth.text);
+  assert.equal(body.error.type, "question_limit");
+  assert.match(body.error.message, /3 次免费提问已用完/);
+  assert.match(body.error.message, /你多得 10 次额外提问，朋友也得 10 次，永不过期/);
+  assert.equal(body.error.questions.left, 0);
+  assert.equal(body.error.questions.per_invite, 10);
+  assert.equal(body.error.questions.welcome, 10);
+  assert.equal(fourth.res.headers.get("Retry-After"), String(14 * 3600));
+  assert.equal(r.calls.length, calls, "the model is not asked");
+  // another person, the same day: three of their own
+  assert.equal((await asked(r, c, OTHER, TURN(4), now)).status, 200);
+  // the next UTC day: three again
+  t = Date.UTC(2026, 11, 10, 0, 0, 1);
+  assert.equal((await asked(r, c, PERSON, TURN(5), now)).res.headers.get("X-Tao-Questions-Left"), "2");
+});
+
+test("a question the model service never answered is given back; one it began answering is not", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 11, 9, 10, 0, 0);
+  let fail = true;
+  const upstream = () => (fail ? new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 500, headers: { "Content-Type": "application/json" } })
+    : sse(["{\"choices\":[{\"delta\":{\"content\":\"可以\"}}]}", "[DONE]"]));
+  const r = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true, upstream });
+  for (let i = 1; i <= 5; i++) assert.notEqual((await asked(r, c, PERSON, TURN(i), now)).status, 200);
+  await r.settle();
+  const key = await personKey(PERSON);
+  assert.equal(r.questions.view(key, now(), questionsConfig({})).left, 3, "five failures, nothing spent");
+  fail = false;
+  assert.equal((await asked(r, c, PERSON, TURN(9), now)).status, 200);
+  await r.settle();
+  assert.equal(r.questions.view(key, now(), questionsConfig({})).left, 2);
+});
+
+test("ZiXi's calls through its own entry are not counted (ZiXi counts its own); from the internet they are", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 11, 9, 10, 0, 0);
+  const ZIXI = { Origin: "https://zixi.impf.ai" };
+  const zixi = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true, entry: "zixi" });
+  for (let i = 1; i <= 6; i++) {
+    const got = await asked(zixi, c, PERSON, TURN(i), now, ZIXI);
+    assert.equal(got.status, 200);
+    assert.equal(got.res.headers.get("X-Tao-Questions-Left"), null);
+  }
+  assert.equal((await (await zixi.call("/v1/health")).json()).limits.daily_questions, undefined);
+  const open = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true });
+  for (let i = 1; i <= 3; i++) assert.equal((await asked(open, c, PERSON, TURN(i), now, ZIXI)).status, 200);
+  assert.equal((await asked(open, c, PERSON, TURN(4), now, ZIXI)).status, 429, "an Origin header is not a way past the count");
+});
+
+test("with no book bound, or sign-in off, or QUESTIONS_PER_DAY 0, nothing is counted; a book that cannot be asked lets nothing through", async () => {
+  const c = await console_();
+  const now = () => Date.UTC(2026, 11, 9, 10, 0, 0);
+  const unbound = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now });
+  for (let i = 1; i <= 4; i++) assert.equal((await asked(unbound, c, PERSON, TURN(i), now)).status, 200);
+  const off = relay({ env: { ACCOUNTS: "required", CONSOLE: {}, QUESTIONS_PER_DAY: "0" }, passKey: async () => c.key, now, questions: true });
+  for (let i = 1; i <= 4; i++) assert.equal((await asked(off, c, PERSON, TURN(i), now)).status, 200);
+  assert.equal((await (await off.call("/v1/health")).json()).limits.daily_questions, undefined);
+  const broken = relay({ env: { ACCOUNTS: "required", CONSOLE: {} }, passKey: async () => c.key, now, questions: true });
+  broken.questions.admit = () => { throw new Error("Durable Object reset"); };
+  const res = await asked(broken, c, PERSON, TURN(1), now);
+  assert.equal(res.status, 503);
+  assert.equal(JSON.parse(res.text).error.type, "unavailable");
+  assert.equal(broken.calls.length, 0);
 });

@@ -42,7 +42,7 @@
 醫方類聚:  # in Category:醫書, outside the 中醫 tree
   title: 医方类聚
   authors: [金礼蒙, 柳诚源, 闵普和]
-  dynasty: 朝鲜
+  dynasty: 朝鲜·李朝
   composition: [1443, 1445]
   category: 方书
   notes_text: 朝鲜世宗（李祹）命金礼蒙、柳诚源、闵普和等据中国医书一百五十余种分门类编，1445年编成，1477年活字初刊；维基文库仅录凡例、引用诸书及部分卷次；所引宋元明医书原文可资辑佚与校勘
@@ -67,7 +67,7 @@
 婦人壽草:
   title: 妇人寿草
   authors: [香月牛山]
-  dynasty: 日本
+  dynasty: 日本·江户
   composition: [1726, 1726]
   category: 妇科
   mixed: {layer: 今人汉译（据1986年小野正弘校订日文本）, year: [1986, 2010], attribution: 维基文库“一步两搭桥”整理汉译，后四卷删}
@@ -79,3 +79,25 @@
 
 男科重編考釋:
   work: jc:傅青主男科重编考释  # 即笈成 F006
+
+# --- Works written outside China: labelled by country and era (日本·江户, 朝鲜·李朝 …, see jicheng-overrides.yaml),
+# never by the Chinese dynasty of the same years.  A copy of a 笈成 book takes that book's date but not its label, so
+# the copies below carry the label of the 笈成 book they copy (its override gives the evidence).
+東醫寶鑒:
+  dynasty: 朝鲜·李朝
+  notes_text: 朝鲜许浚撰；李廷龟序称“我宣宗大王……召太医臣许浚”编书，“至圣上即位之三年庚戌”书成（1610），序署“万历三十九年辛亥孟夏”（1611），按序年断代
+
+中國醫藥論文集:
+  dynasty: 日本·昭和
+  notes_text: 日本医史学家富士川游撰；1936（昭和十一年）据维基文库所载公元年，是否为汉译本及原作年代待核
+
+素問識: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 A014
+靈樞識: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 A103
+難經古義: {dynasty: 日本}  # 笈成 A305
+傷寒論輯義: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 B027
+金匱玉函要略述義: {authors: [丹波元坚], dynasty: 日本·江户}  # 笈成 B105
+金匱玉函要略輯義: {authors: [丹波元简], dynasty: 日本·江户}  # 笈成 B106
+藥徵續編: {dynasty: 日本}  # 笈成 C043
+醫心方: {dynasty: 日本·平安}  # 笈成 D005
+雜病廣要: {dynasty: 日本·江户}  # 笈成 F004
+先哲醫話: {dynasty: 日本·明治}  # 笈成 N023

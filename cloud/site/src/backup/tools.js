@@ -60,8 +60,13 @@ export async function getPassage(corpus, a) {
   if (!near?.exact) throw await passageNotFound(corpus, String(a.passage_id), near);
   // to read on: the passages before and after it in its book
   const [prev, next] = [near.before, near.after].map((hit) => (hit ? passageId(near.book, hit.p) : null));
-  return { ...passageCard(near.exact, near.card, { full: true }), prev, next };
+  // the witness it is read in, for a bibliography (版本项): the passage's own edition, else its book's first
+  const edition = editionOf(await corpus.bookData(near.book), locatorJson(near.exact, near.card).edition_id);
+  return { ...passageCard(near.exact, near.card, { full: true }), prev, next, edition: edition?.name ?? null };
 }
+
+/** Book.edition: the book's edition of this id, else its first; null for a book of no editions. */
+const editionOf = (book, id) => (book?.editions || []).find((e) => e.id === id) || (book?.editions || [])[0] || null;
 
 export async function listBooks(corpus, a) {
   const query = String(a.query ?? "").trim();
@@ -220,8 +225,7 @@ export async function inspectPage(corpus, a) {
   if (!hit) return [];
   const card = hit.card;
   const loc = locatorJson(hit, card);
-  const book = await corpus.bookData(hit.book);
-  const edition = (book?.editions || []).find((e) => e.id === loc.edition_id) || (book?.editions || [])[0] || null;
+  const edition = editionOf(await corpus.bookData(hit.book), loc.edition_id);
   const chain = [
     { level: "Passage", id: passageId(hit.book, hit.p), label: hit.p.t, available: true },
     { level: "Book", id: hit.book, label: card?.title ?? hit.book, available: Boolean(card) },

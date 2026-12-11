@@ -1,77 +1,91 @@
 {
  "backfill": {
-  "days": 4,
+  "days": 7,
   "edge": {
    "by_status": {
-    "2xx": 9224,
-    "3xx": 3679,
-    "4xx": 2119,
-    "5xx": 16
+    "2xx": 39388,
+    "3xx": 14789,
+    "4xx": 8551,
+    "5xx": 19
    },
-   "requests": 15038,
-   "visits": 174
+   "requests": 62747,
+   "visits": 558
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 19
+    "MiniMax-M3": 38,
+    "MiniMax-M4": 12
    },
    "by_provider": {
-    "impf": 19
+    "deepseek": 1,
+    "impf": 50
    },
    "by_status": {
-    "done": 18,
-    "stopped": 1
+    "done": 43,
+    "error": 3,
+    "stopped": 5
    },
-   "model_calls": 234,
-   "questions": 19,
-   "tokens_in": 10609671,
-   "tokens_out": 329317,
-   "tool_calls": 566,
+   "model_calls": 549,
+   "questions": 51,
+   "tokens_in": 23246728,
+   "tokens_out": 807965,
+   "tool_calls": 1170,
    "tools": {
     "analysis.formula_evolution": 1,
-    "audit.claim": 2,
-    "bridge.reverse": 3,
+    "analysis.temporal_profile": 3,
+    "audit.claim": 4,
+    "bridge.reverse": 9,
     "classics.canon": 2,
-    "classics.get_passage": 206,
-    "classics.list_books": 11,
-    "classics.search": 242,
-    "kg.claims": 1,
-    "kg.term": 7,
-    "literature.modern_evidence": 1,
-    "modern.safety": 5,
-    "modern.search": 2,
-    "study.commentaries": 8,
-    "study.compare": 5,
-    "study.concordance": 5,
+    "classics.get_passage": 413,
+    "classics.list_books": 19,
+    "classics.search": 490,
+    "kg.claims": 4,
+    "kg.neighbors": 1,
+    "kg.term": 18,
+    "literature.modern_evidence": 4,
+    "modern.safety": 8,
+    "modern.search": 9,
+    "philology.normalize": 2,
+    "study.chain": 1,
+    "study.commentaries": 15,
+    "study.compare": 7,
+    "study.concordance": 9,
+    "study.disputes": 3,
     "study.family": 3,
-    "study.formula": 11,
-    "study.herb": 8,
-    "study.network": 1,
+    "study.formula": 23,
+    "study.glosses": 3,
+    "study.herb": 13,
+    "study.names": 3,
+    "study.network": 4,
     "study.properties": 1,
-    "study.protocol": 1,
-    "study.term": 14,
-    "study.translate": 2,
-    "study.usage": 2,
+    "study.protocol": 2,
+    "study.reading": 3,
+    "study.senses": 3,
+    "study.term": 33,
+    "study.translate": 3,
+    "study.usage": 4,
+    "study.variants": 2,
     "taochronos_ask": 1,
-    "taochronos_catalog": 7,
-    "taochronos_research": 1,
-    "taochronos_session": 1,
-    "validation.verify_quote": 12
+    "taochronos_call": 1,
+    "taochronos_catalog": 17,
+    "taochronos_research": 2,
+    "taochronos_session": 2,
+    "validation.verify_quote": 25
    }
   },
   "usage": {
-   "asker_days": 24,
-   "model_calls_default_service": 603,
-   "page_views": 250,
-   "questions_default_service": 53,
-   "visitor_days": 152
+   "asker_days": 76,
+   "model_calls_default_service": 1092,
+   "page_views": 556,
+   "questions_default_service": 244,
+   "visitor_days": 324
   },
   "visitors": {
-   "at_least": 53,
-   "at_most": 152
+   "at_least": 102,
+   "at_most": 324
   }
  },
- "complete": false,
+ "complete": true,
  "kind": "weekly",
  "ledger": null,
  "period": {

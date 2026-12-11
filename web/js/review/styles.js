@@ -55,12 +55,7 @@ const LINKED = new Set(["semanticscholar", "openalex"]);
 export function reference(r, style) {
   const title = r.title || "[untitled]";
   const doi = r.identifiers.doi;
-  if (r.source_type === "classical_text") {
-    const who = r.authors.map((a) => a.family).join(", ");
-    const where = `TaoChronos corpus, ${r.identifiers.passage_id}${r.locator ? `, ${r.locator}` : ""}`;
-    if (style === "gbt7714") return `${who ? `${who}. ` : ""}${title}[M]${r.dynasty ? `. ${r.dynasty}` : ""}. (${where})`;
-    return `${who ? `${end(who)} ` : ""}${title}${r.dynasty ? ` (${r.dynasty})` : ""}. ${where}.`;
-  }
+  if (r.source_type === "classical_text") return classical(r, style);
   const y = r.publication_year;
   const nct = r.identifiers.nct;
   if (r.source_type === "trial_registration" && nct) {
@@ -94,9 +89,37 @@ export function reference(r, style) {
     .replace(/' ([^.])/, "', $1");
 }
 
+/** A locator as a reader cites it: its juan, chapter and article ("卷三 · 辨太阳病脉证并治中"), never an internal id (a
+ * passage without them is located by its corpus alone, which the audit record keeps).  @param {string | null} x */
+const locatorOf = (x) => {
+  const t = String(x || "").trim();
+  return !t || /^[\x21-\x7e]+$/.test(t) && /[_.]/.test(t) ? "" : t.replace(/\s*·\s*/g, " · ");
+};
+
+/**
+ * A classical work as its reference is written (the bibliography of a classical text, never the corpus's internal ids,
+ * which stay in the review's audit record: its evidence table): GB/T 7714 as Chinese journals write an ancient book —
+ * （朝代）作者. 书名: 卷次 · 篇名[M]. 版本. — and the other styles with the work's period and date.
+ * @param {Evidence} r @param {string} style
+ */
+function classical(r, style) {
+  const title = r.title || "[untitled]";
+  const where = locatorOf(r.locator);
+  const edition = String(/** @type {any} */ (r).edition || "").trim();
+  const era = r.dynasty || "";
+  if (style === "gbt7714") {
+    const who = r.authors.map((a) => a.family).filter(Boolean).join("，");
+    return `${era ? `（${era}）` : ""}${who ? `${who}. ` : ""}${title}${where ? `: ${where}` : ""}[M]${edition ? `. ${edition}` : ""}.`;
+  }
+  const who = r.authors.map((a) => a.family).filter(Boolean).join(", ");
+  const y = r.publication_year;
+  const when = [era, Number.isInteger(y) ? (/** @type {number} */ (y) < 0 ? `c. ${-/** @type {number} */ (y)} BCE` : `c. ${y}`) : ""].filter(Boolean).join(", ");
+  return `${who ? `${end(who)} ` : ""}${title}${where ? `, ${where}` : ""}${when ? ` (${when})` : ""}.${edition ? ` ${end(edition)}` : ""}`;
+}
+
 /** How a source is named in the text of an author-and-year style.  @param {Evidence} r @param {string} style */
 function inText(r, style) {
-  if (r.source_type === "classical_text") return `${r.title || r.identifiers.passage_id}${r.dynasty ? `, ${r.dynasty}` : ""}`;
+  if (r.source_type === "classical_text") return `${r.title || "[untitled]"}${r.dynasty ? `, ${r.dynasty}` : ""}`;
   if (r.source_type === "trial_registration" && r.identifiers.nct) return style === "apa" ? `${r.identifiers.nct}, ${r.publication_year ?? "n.d."}` : `${r.identifiers.nct} ${r.publication_year ?? "n.d."}`;
   const fam = r.authors.map((a) => a.family);
   const y = r.publication_year ?? "n.d.";

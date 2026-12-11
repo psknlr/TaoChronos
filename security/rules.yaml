@@ -10,6 +10,7 @@ zone: impf.ai
 origins:
   - https://chat.impf.ai
   - https://psknlr.github.io
+  - https://zixi.impf.ai
 
 # 仓库自己的客户端（relay/collect.py、security/collect.py、cloud/site/deploy.sh）：免于浏览器完整性检查（它质询
 # 非常规 UA）。以 UA 识别是可以冒充的，所以只免这一项：突发限制不免——自己的客户端一小时也只发几十个请求，用不着

@@ -72,7 +72,8 @@ function field(/** @type {string} */ label, /** @type {Record<string, any>} */ a
 
 /**
  * The sign-in screen, over the page, until its reader is signed in: resolves with who they are (account.me).
- * @param {{ note?: string }} [opts]  a word to show first (a session that ended)
+ * @param {{ note?: string, register?: boolean }} [opts]  a word to show first (a session that ended, an invitation);
+ *   `register`: open on 注册 (someone who came by a friend's invitation is, most likely, new here)
  * @returns {Promise<acct.Me | null>}
  */
 export function showSignIn(opts = {}) {
@@ -301,6 +302,6 @@ export function showSignIn(opts = {}) {
         h("div.signin-links", link(T("返回登录"), signIn)));
     }
 
-    acct.loadConfig().finally(() => signIn());
+    acct.loadConfig().finally(() => (opts.register ? register() : signIn()));
   });
 }

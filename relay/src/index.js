@@ -7,13 +7,14 @@
 // keeps the activity ledger's outbox and drains it from the same alarm (security/ledger.js).
 // Deployed by .github/workflows/relay.yml (relay/README.md).
 
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { Drainer, EVENTS, RECORDS } from "../../security/archive.js";
 import { LedgerCore, LedgerDrainer } from "../../security/ledger.js";
 import { WatchCore } from "../../security/sentinel.js";
 import { UsageCore, usageConfig } from "../../security/usage.js";
 import { ledgerConfig } from "../../security/visitor.js";
 import { evented, gateCall, logged, turnFinished, turnRecorded } from "./gate.js";
+import { QuestionBookCore, personKey, questionsApi, questionsConfig } from "./questions.js";
 import { handle, placedFetch } from "./relay.js";
 import { SponsorBookCore } from "./sponsors.js";
 import { LimiterCore, LogBookCore } from "./state.js";
@@ -180,6 +181,29 @@ export class SponsorBook extends DurableObject {
   }
 }
 
+/** A signed-in person's questions a day and their invitations (./questions.js): one object, named "questions".  The
+ * relay asks it of each call (admit, refund); the site's Worker reads and changes it through its own binding of the class
+ * (cloud/site/deploy.sh: QUESTIONS, script_name taochronos-relay), by fetch: a person's state and an invitation accepted. */
+export class QuestionBook extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.core = new QuestionBookCore(ctx.storage.sql, { atomic: (fn) => ctx.storage.transactionSync(fn) });
+    this.cfg = questionsConfig(env);
+  }
+
+  async admit(user, question) {
+    return this.core.admit(await personKey(user), question, Date.now(), this.cfg);
+  }
+
+  async refund(user, day, question) {
+    this.core.refund(await personKey(user), day, question);
+  }
+
+  fetch(request) {
+    return questionsApi(request, this.core, this.cfg, Date.now());
+  }
+}
+
 /** Where a model service is called from when not from where the Worker runs (relay.js: UPSTREAM_VIA for the default
  * model, OPENAI_LOCATION for the second): a Durable Object created with that location hint lives there, and so do the
  * calls it makes.  The Worker runs at the Cloudflare location the visitor reached — for a visitor in mainland China one
@@ -218,60 +242,79 @@ async function passKey(env) {
   }
 }
 
-export default {
-  async fetch(request, env, ctx) {
-    const limiter = () => env.LIMITER.get(env.LIMITER.idFromName("limits"));
-    const book = () => env.LOGBOOK.get(env.LOGBOOK.idFromName("records"));
-    const sponsors = () => env.SPONSORS.get(env.SPONSORS.idFromName("sponsors"));
-    return handle(request, env, {
-      limit: (who, kind, limits) => limiter().hit(who, kind, limits),
-      gate: (args) => limiter().gate(args),
+/** The relay's requests, as the internet sends them (`entry` "public") or as ZiXi's Worker does through its own entry
+ * ("zixi": Zixi below), whose people's questions ZiXi counts itself. */
+function serve(request, env, ctx, entry) {
+  const limiter = () => env.LIMITER.get(env.LIMITER.idFromName("limits"));
+  const book = () => env.LOGBOOK.get(env.LOGBOOK.idFromName("records"));
+  const sponsors = () => env.SPONSORS.get(env.SPONSORS.idFromName("sponsors"));
+  const questions = () => env.QUESTIONS.get(env.QUESTIONS.idFromName("questions"));
+  return handle(request, env, {
+    entry,
+    // a signed-in person's questions a day (./questions.js); without the binding, none are counted
+    ...(env.QUESTIONS ? { questions: { admit: (user, question) => questions().admit(user, question), refund: (user, day, question) => questions().refund(user, day, question) } } : {}),
+    limit: (who, kind, limits) => limiter().hit(who, kind, limits),
+    gate: (args) => limiter().gate(args),
+    observe: (fp, a, extra, cfg) => limiter().observe(fp, a, extra, cfg),
+    spend: (who, kind, tokens) => limiter().spend(who, kind, tokens),
+    stats: (days, today) => limiter().stats(days, today),
+    // the activity ledger's outbox (the Limiter object keeps it: security/ledger.js)
+    ledger: {
+      settle: (outcome) => limiter().settle(outcome),
+      finished: (act, key, info) => limiter().finished(act, key, info),
+      recorded: (act, key, info, counted) => limiter().recorded(act, key, info, counted),
+      logged: (act) => limiter().logged(act),
+      health: () => limiter().ledgerHealth(),
+    },
+    watch: {
       observe: (fp, a, extra, cfg) => limiter().observe(fp, a, extra, cfg),
-      spend: (who, kind, tokens) => limiter().spend(who, kind, tokens),
-      stats: (days, today) => limiter().stats(days, today),
-      // the activity ledger's outbox (the Limiter object keeps it: security/ledger.js)
-      ledger: {
-        settle: (outcome) => limiter().settle(outcome),
-        finished: (act, key, info) => limiter().finished(act, key, info),
-        recorded: (act, key, info, counted) => limiter().recorded(act, key, info, counted),
-        logged: (act) => limiter().logged(act),
-        health: () => limiter().ledgerHealth(),
-      },
-      watch: {
-        observe: (fp, a, extra, cfg) => limiter().observe(fp, a, extra, cfg),
-        records: (after, limit) => limiter().records(after, limit),
-        remove: (through) => limiter().remove(through),
-        summary: () => limiter().summary(),
-      },
-      logbook: {
-        add: (record, received, keep) => book().add(record, received, keep),
-        records: (after, limit) => book().records(after, limit),
-        remove: (through) => book().remove(through),
-      },
-      sponsors: {
-        add: (row, keep) => sponsors().add(row, keep),
-        list: () => sponsors().list(),
-        get: (id) => sponsors().get(id),
-        remove: (id) => sponsors().remove(id),
-      },
-      // per visitor and Cloudflare location, over ten seconds (wrangler.toml: [[ratelimits]]); without the binding, no gate
-      burst: async (key) => {
-        if (!env.BURST) return true;
-        const { success } = await env.BURST.limit({ key });
-        return success;
-      },
-      // work that may finish after the answer went out (a note of a request, the tokens an answer cost)
-      defer: (promise) => ctx.waitUntil(Promise.resolve(promise).catch((err) => console.error("deferred", err?.name || "Error"))),
-      fetch: (input, init) => fetch(input, init),
-      // a call made from a Durable Object placed at `location` (Egress).  The visitor leaving still ends it: the
-      // stream it answers with is cancelled (a signal does not cross into the object)
-      egress: (location, input, init = {}) => {
-        const { signal, ...rest } = init;
-        return env.EGRESS.get(env.EGRESS.idFromName(`egress-${location}`), { locationHint: location }).fetch(input, rest);
-      },
-      routes: ROUTES,
-      passKey: () => passKey(env),
-      now: () => Date.now(),
-    });
+      records: (after, limit) => limiter().records(after, limit),
+      remove: (through) => limiter().remove(through),
+      summary: () => limiter().summary(),
+    },
+    logbook: {
+      add: (record, received, keep) => book().add(record, received, keep),
+      records: (after, limit) => book().records(after, limit),
+      remove: (through) => book().remove(through),
+    },
+    sponsors: {
+      add: (row, keep) => sponsors().add(row, keep),
+      list: () => sponsors().list(),
+      get: (id) => sponsors().get(id),
+      remove: (id) => sponsors().remove(id),
+    },
+    // per visitor and Cloudflare location, over ten seconds (wrangler.toml: [[ratelimits]]); without the binding, no gate
+    burst: async (key) => {
+      if (!env.BURST) return true;
+      const { success } = await env.BURST.limit({ key });
+      return success;
+    },
+    // work that may finish after the answer went out (a note of a request, the tokens an answer cost)
+    defer: (promise) => ctx.waitUntil(Promise.resolve(promise).catch((err) => console.error("deferred", err?.name || "Error"))),
+    fetch: (input, init) => fetch(input, init),
+    // a call made from a Durable Object placed at `location` (Egress).  The visitor leaving still ends it: the
+    // stream it answers with is cancelled (a signal does not cross into the object)
+    egress: (location, input, init = {}) => {
+      const { signal, ...rest } = init;
+      return env.EGRESS.get(env.EGRESS.idFromName(`egress-${location}`), { locationHint: location }).fetch(input, rest);
+    },
+    routes: ROUTES,
+    passKey: () => passKey(env),
+    now: () => Date.now(),
+  });
+}
+
+/** ZiXi's Worker (zixi.impf.ai) reaches the relay here, by its service binding's entrypoint: no request from the internet
+ * can.  Its calls are the relay's as any other's — origin, sign-in, limits, sentinel — but for the questions a day: ZiXi
+ * counts its own people's (its Worker's ZixiPromo), by its own rules, and they are not counted twice. */
+export class Zixi extends WorkerEntrypoint {
+  fetch(request) {
+    return serve(request, this.env, this.ctx, "zixi");
+  }
+}
+
+export default {
+  fetch(request, env, ctx) {
+    return serve(request, env, ctx, "public");
   },
 };

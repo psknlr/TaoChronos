@@ -31,7 +31,8 @@ def _node() -> str:
 
 
 def test_the_review_engine_the_sites_routes_and_taotreviewbench_under_node():
-    run = subprocess.run([_node(), "--test", "tests/review/engine.test.mjs", "tests/review/manuscript.test.mjs", "tests/review/bench.test.mjs", "cloud/test/review.test.js"], cwd=ROOT, capture_output=True, text=True, timeout=600)
+    run = subprocess.run([_node(), "--test", "tests/review/engine.test.mjs", "tests/review/manuscript.test.mjs", "tests/review/release.test.mjs",
+                          "tests/review/classics.test.mjs", "tests/review/bench.test.mjs", "cloud/test/review.test.js"], cwd=ROOT, capture_output=True, text=True, timeout=600)
     assert run.returncode == 0, (run.stdout + run.stderr)[-4000:]
 
 

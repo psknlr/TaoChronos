@@ -12,7 +12,7 @@
 
 | 接口 | 作用 |
 |---|---|
-| `POST /v1/chat/completions` | 转发网页的模型调用（流式）；只接受网页来源（`ALLOWED_ORIGINS`）、只接受默认服务的模型（公开名 `PUBLIC_MODEL`，即 Tao-R1）、输出上限 `MAX_OUTPUT_TOKENS`（默认每次回复 32,768 token，含思考）；网页要求不思考（`thinking: disabled`，涉及模型与智能体身份的提问）时，流中的思考内容一律去掉再转发（MiniMax-M4 不能关闭思考，这样问会被拒，返回 400：中转改请它以最低档 `reasoning_effort: low` 思考）；每人每分钟 `PER_MINUTE`、每天 `PER_DAY` 次，全体每天 `TOTAL_PER_DAY` 次 |
+| `POST /v1/chat/completions` | 转发网页的模型调用（流式）；只接受网页来源（`ALLOWED_ORIGINS`）、只接受默认服务的模型（公开名 `PUBLIC_MODEL`，即 Tao-R1）、输出上限 `MAX_OUTPUT_TOKENS`（默认每次回复 32,768 token，含思考）；网页要求不思考（`thinking: disabled`，涉及模型与智能体身份的提问）时，流中的思考内容一律去掉再转发（默认的 MiniMax-M3 按网页的要求转达；若换成不能关闭思考的 MiniMax-M4，这样问会被拒、返回 400，中转改请它以最低档 `reasoning_effort: low` 思考）；每人每分钟 `PER_MINUTE`、每天 `PER_DAY` 次，全体每天 `TOTAL_PER_DAY` 次 |
 | `GET /v1/health` | 是否配置好、模型的公开名、是否收集记录与反馈、限额（网页据此决定用不用默认服务、显不显示评价按钮） |
 | `POST /v1/logs` | 网页在访客**同意后**发来的一轮问答记录（只保留已知字段，截断过长内容；不含密钥、设置、IP）。默认服务自己的记录（`provider: impf`）只收自中转在前 26 小时内答过的地址；访客用自己 Key 的对话记录只看来源 |
 | `POST /v1/feedback` | 访客对一条回答的评价（有帮助 / 有问题）、勾选的原因、写下的说明，以及**访客勾选附上时**这一轮的问题和回答；只保留已知字段（说明 ≤2000 字），与对话记录存在一起、一起被取走。不需要访客同意记录（反馈是访客自己提交的），也不要求这一轮经过中转；每人每分钟 `FEEDBACK_PER_MINUTE`、每天 `FEEDBACK_PER_DAY` 条，与记录分开计数 |
@@ -45,6 +45,29 @@
 `*_sensitive`、`usage.total_characters`）去掉；上游的任何报错（HTTP 错误、200 回复里的失败、流中的错误）都换成默认服务自己的
 一句话（检查哪个选项、稍后再试或改用自己的 Key），上游原文只以状态码记进 Worker 日志。对话记录（研究院自己的）仍记下实际作答的
 模型：中转把公开名换回 `MODELS` 的模型名。
+
+## 每天的提问次数与邀请
+
+[ADR 0049](../docs/adr/0049-questions-a-day-and-invitations.md)、[ADR 0050](../docs/adr/0050-lasting-invitation-questions-and-qr.md)。须登录时（见上），每个人向默认服务（Tao-R1，以及第二个模型）提问
+的次数另有一个计数，放在一个 Durable Object（`QuestionBook`，名为 `questions`；`src/questions.js`）里：
+
+- **免费用户每天 `QUESTIONS_PER_DAY` 个问题**（默认 3，按 UTC 日计，0 点重置）。一个问题是网页的一轮（`X-Tao-Turn`）：同一轮的
+  工具调用、失败后的重试都算同一个问题；模型服务没有作答（被拒、连不上、开始回答之前就超时）的问题退回不计。
+- **邀请**：每人有一个自己的邀请码（网页上的链接 `https://chat.impf.ai/?invite=<码>`，以及它的二维码）。每有一位**新用户**
+  （账户建立不超过 `INVITE_NEW_DAYS` 天，默认 7）通过它登录并接受，邀请人多得 `INVITE_QUESTIONS` 个额外提问（默认 10），
+  新用户自己也得 `WELCOME_QUESTIONS` 个（默认 10）。额外提问**永不过期**：当天的免费次数用完后才用，任何一天都能用，邀请越多
+  累加越多。每个账户一生只能接受一次邀请，不能接受自己的。
+- **超级 VIP**（控制台的 `super_vip`）不限次数；层级由网站的 Worker 在网页读取时告诉这个对象。
+- 用完后答 429 `question_limit`，正文里带 `questions`（今天还剩多少、额外提问还剩多少、何时重置），`Retry-After` 到下一个 UTC
+  0 点；每次放行的回答带 `X-Tao-Questions-Left`、`X-Tao-Questions-Reset`。`GET /v1/health` 的 `limits.daily_questions` 给出这些
+  规则（`per_day`、`per_invite`、`welcome`）。
+- 对象里只存账户 id 的摘要（`personKey`），不存 id 本身；免费提问一周后删除，用额外提问问过的问题一直保留（剩多少由它算出）。
+- **紫析（zixi.impf.ai）的调用不在这里计数**：紫析的 Worker 自己按自己的规则计数，经服务绑定的专用入口 `Zixi`
+  （`src/index.js`，互联网到不了）调用中转；从互联网带着 `Origin: https://zixi.impf.ai` 来的请求照常计数。两站的次数与邀请互不相通。
+
+网站的 Worker（chat.impf.ai，`cloud/site/src/questions.js`）以 `script_name = "taochronos-relay"` 绑定同一个类（`QUESTIONS`，
+`cloud/site/deploy.sh` 在中转已有这个类时才绑定），提供 `GET /api/questions`（今天的情况、邀请链接）和
+`POST /api/questions/claim`（接受邀请：账户建立时间以控制台的 `GET /account` 为准）。没有绑定时这两个接口答 404，网页不显示任何次数。
 
 ## 第二个模型：GPT-6 Luna（OpenAI）
 

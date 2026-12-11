@@ -207,7 +207,8 @@ export function keysOf(r) {
   if (id.passage_id) k.push(`passage:${id.passage_id}`);
   if (id.nct) k.push(`nct:${id.nct}`);
   if (id.s2) k.push(`s2:${id.s2}`);
-  const f = fingerprint(r.title);
+  // by title and year a study, never a classical passage: two passages of one book share both
+  const f = r.source_type === "classical_text" ? "" : fingerprint(r.title);
   if (f.length >= 24) k.push(`title:${f}|${r.publication_year ?? ""}`);
   return k;
 }

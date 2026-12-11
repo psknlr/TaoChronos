@@ -472,6 +472,20 @@ that no script reads, and the page asks its own origin (`web/js/account.js`).
   ends, and each round of a long turn carries the one current then).  The relay counts the free questions by account.
   A session that ends while the page is open — the site or the relay answers 401 — brings the sign-in screen back; the
   same person carries on where they were.
+* **Questions a day and invitations** ([ADR 0049](adr/0049-questions-a-day-and-invitations.md),
+  [ADR 0050](adr/0050-lasting-invitation-questions-and-qr.md); `js/questions.js`, `js/view/invite.js`, `js/qr.js`): a
+  free person asks the default service 3 questions a UTC day; each new person who signs in through their invitation
+  link (`/?invite=<code>`, or its QR code) gives them 10 extra questions and gets 10 themselves — never expiring, asked
+  once the day's free ones are spent, adding up.  The page reads where
+  the person stands (`GET /api/questions`) after sign-in, after each turn and when the day turns, and says it plainly:
+  a line under the input (what is left, and how it is made up), a notice above it when none is left (when they come
+  back, what an invitation gives), the rule once a day, and **邀请好友** in the sidebar and in 设置 → 账户 (the link's QR
+  code, made in the page; 保存二维码 / 分享图片 save or share it as a card with the site's slogan and what scanning it
+  brings; the link, copy, share, the count and what is left).  A link
+  opened before signing in is kept in this browser (30 days at most); the sign-in screen opens on 注册 and tells the
+  newcomer what registering brings, and the invitation is accepted once they have signed in (`POST /api/questions/claim`), with a
+  word on how it went.  Someone asking with a key of
+  their own, a super VIP, or a site without the count (404) sees none of it.
 
 ## 小道 · Taot — the persistent personal memory
 
@@ -497,11 +511,12 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   exchanged with the conversations by `sync.js`'s `more` hook); learning, continuity, consolidation, tasks; every memory to
   read, edit, pin, delete; export; delete everything; the tasks — run in the page as a turn of their own, with only the
   tools of their families, their rounds and their tokens.
-* **科研综述** (below 新对话; `#/review`, `web/js/view/review.js`, [ADR 0043](adr/0043-taot-scientific-review.md)): the
-  review workspace in the main area, without the composer — a review admitted by the site (one a UTC day), run in the
-  page in ten stages (`web/js/review/pipeline.js`) with the person's model service, its literature through the site's
-  gateway and its classics through the runtime; saved after each step in `taot-review-u-<user>` and taken up where it
-  stopped; its manuscript editable and verified again; exported as Markdown, Word, PDF, BibTeX, RIS and Excel.
+* **科研综述** (below 新对话; `#/review`, `web/js/view/review.js`, [ADR 0043](adr/0043-taot-scientific-review.md),
+  [ADR 0048](adr/0048-review-shape-evidence-gate-and-release.md)): the review workspace in the main area, without the
+  composer — a review admitted by the site (one a UTC day), run in the page in ten stages (`web/js/review/pipeline.js`)
+  with the person's model service, its literature through the site's gateway and its classics through the runtime; saved
+  after each step in `taot-review-u-<user>` and taken up where it stopped; its manuscript editable and verified again;
+  exported as Markdown, Word, PDF (refused while the release check fails), BibTeX, RIS, Excel and its verification report.
 * **临床决策支持** (below 科研综述; `#/clinic`, `web/js/view/clinic.js`, [clinic.md](clinic.md),
   [ADR 0046](adr/0046-taoclin-clinical-decision-support.md)): TaoClin, clinical decision support for adult knee pain —
   facts, the clinician's initial plan frozen before any suggestion, the four questions (attention now, a missed action,
@@ -931,7 +946,7 @@ a request first carried the change.
 
 ## 道乃久默认服务 — asking without a key, and conversation records
 
-The published page lets a visitor ask at once: **道乃久默认服务** is MiniMax-M4 behind a relay of IMPF-AI's
+The published page lets a visitor ask at once: **道乃久默认服务** is MiniMax-M3 behind a relay of IMPF-AI's
 ([`relay/`](../relay/README.md), a Cloudflare Worker at `chat-api.impf.ai`).  The MiniMax key is a secret of that Worker,
 set from the repository's Actions secrets when it is deployed: it is never in the page, the site or the repository, and
 the page sends no key to the relay.  A key inside a static page cannot be kept, however it is encoded — the browser has to
@@ -1000,8 +1015,8 @@ site's build leaves them out (`taochronos web build --unlist minimax,minimax-glo
 local server's page offers every preset, and its proxy reaches them all).  Between the page and the relay only the
 service's own terms travel (`relay/src/relay.js`, `publicText`): the relay's health names the model Tao-R1; the page asks
 for Tao-R1 and sends nothing only the upstream would understand (the relay adds `reasoning_split`, renames the reasoning
-formats the page sends back, and asks no thinking of MiniMax-M4, which refuses it, as the least it does:
-`reasoning_effort: low`); in the replies the model reads Tao-R1 and the reasoning formats `Tao-…`, the
+formats the page sends back, and, should the model behind it be one that always thinks such as MiniMax-M4, which
+refuses to be asked for none, asks it the least it does instead: `reasoning_effort: low`); in the replies the model reads Tao-R1 and the reasoning formats `Tao-…`, the
 upstream's own fields (`base_resp`, the `*_sensitive` flags, `usage.total_characters`) are dropped, and an upstream error
 — an HTTP error, a failure reported in a 200 body or inside the stream — reaches the visitor as a sentence of the
 service's own, never the upstream's text (the relay logs its status and its short code only).  A quota that is spent is

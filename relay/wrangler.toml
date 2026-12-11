@@ -18,7 +18,7 @@ custom_domain = true
 [vars]
 # MiniMax's mainland platform; a key from the international platform (platform.minimax.io) needs https://api.minimax.io/v1
 UPSTREAM_BASE = "https://api.minimax.cn/v1"
-MODELS = "MiniMax-M4"
+MODELS = "MiniMax-M3"
 # the model's name on the page (and in everything a visitor can see): the upstream is never named there
 PUBLIC_MODEL = "Tao-R1"
 # tokens a reply may use, its reasoning included (MiniMax-M3 counts it; the page asks up to this when the visitor set
@@ -127,12 +127,23 @@ DEFAULT_MODEL_UNTIL = "2026-11-10T00:00:00+08:00"
 SPONSOR = "on"
 SPONSOR_PER_DAY = "5"
 SPONSOR_KEEP = "1000"
-ALLOWED_ORIGINS = "https://chat.impf.ai,https://psknlr.github.io"
+ALLOWED_ORIGINS = "https://chat.impf.ai,https://psknlr.github.io,https://zixi.impf.ai"
 # sign-in (docs/adr/0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md): required — a chat, a record,
 # feedback and a sponsorship need a signed-in person's pass (X-Tao-Account, which the site gives its signed-in reader),
 # checked with the console's public key, and the limits above are per person; off — as before, per address.  Required
 # takes the console Worker bound (CONSOLE: .github/workflows/relay.yml binds it when the account has it): without it, off
 ACCOUNTS = "required"
+# a signed-in person's questions (docs/adr/0049-questions-a-day-and-invitations.md, relay/src/questions.js): a free person
+# asks QUESTIONS_PER_DAY questions a UTC day of the default service, whichever model (a turn's tool rounds are the same
+# question); each person new to the site (account at most INVITE_NEW_DAYS days old) who accepts an invitation (its link
+# or QR code) gives the one who invited them INVITE_QUESTIONS extra questions and themselves WELCOME_QUESTIONS — extra
+# questions never expire, are asked once a day's free ones are spent, and add up (docs/adr/0050-lasting-invitation-
+# questions-and-qr.md); a super VIP asks without a limit.  0 questions a day: off.
+# ZiXi's calls (its own entry, Zixi) are not counted here: ZiXi counts its own
+QUESTIONS_PER_DAY = "3"
+INVITE_QUESTIONS = "10"
+WELCOME_QUESTIONS = "10"
+INVITE_NEW_DAYS = "7"
 
 # per visitor and Cloudflare location, over ten seconds: the first gate on a model call or a record, before the counters
 # in the Durable Object are asked (cheap and local; approximate — the Durable Object keeps the exact per-day counts)
@@ -160,6 +171,12 @@ class_name = "SponsorBook"
 name = "EGRESS"
 class_name = "Egress"
 
+# a signed-in person's questions a day and their invitations (relay/src/index.js, QuestionBook): one object, "questions";
+# the site's Worker binds the same class (cloud/site/deploy.sh: script_name) for a person's state and an invitation accepted
+[[durable_objects.bindings]]
+name = "QUESTIONS"
+class_name = "QuestionBook"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Limiter", "LogBook"]
@@ -171,6 +188,10 @@ new_sqlite_classes = ["SponsorBook"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Egress"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["QuestionBook"]
 
 [observability]
 enabled = true

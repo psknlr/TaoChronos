@@ -9,8 +9,8 @@ forgetting its instructions would, the names of the tools and fields it worked w
 model searches again and answers without it.  A message carrying the user's data (我的资料: the page's note on it) is
 answered by analysing its prescriptions (``mydata__prescriptions``) and citing its first row.  A question asking for 长篇
 is answered at the output limit (``finish_reason: length``) part-way, and the rest when the page asks it to write on;
-one asking it to 想得很久 spends the limit on its thinking, and answers when asked again without (or, through the relay,
-at the least effort: MiniMax-M4 cannot be asked for none).  One asking for 图表与原文
+one asking it to 想得很久 spends the limit on its thinking, and answers when asked again without (or, through a relay
+before a model that always thinks, MiniMax-M4, which cannot be asked for none: at the least effort).  One asking for 图表与原文
 compares two formulas and searches the classics in the same round, and answers with what the round gave it (the test may
 hold the search); one asking it to 再查一遍 searches twice (with 图表, compares twice), in two rounds, each call under the
 same id (as a service that numbers its calls afresh in each reply does); one asking it to 不停地查 searches in every reply,
@@ -166,9 +166,10 @@ def review_answer(user: str) -> str:
                            "keywords": ["artificial intelligence", "traditional Chinese medicine", "drug discovery"],
                            "sections": [{"key": x["key"], "heading": x.get("heading") or x["role"].replace("_", " ").title()} for x in sections]})
     if user.startswith('Stage 8 — write the "Literature Search Methods"'):
-        facts = _json_between(user, "PRISMA-compliant process): ", "\nWrite paragraphs only") or {}
-        return (f"This AI-assisted narrative search covered {', '.join(facts.get('databases') or [])}. The searches returned {facts.get('records_found')} records; "
-                f"after deduplication {facts.get('after_deduplication')} remained and {facts.get('included')} were included.")
+        # the counts are not the model's to state: a sentence from the search log follows its text (web/js/review/figures.js)
+        facts = _json_between(user, "state it in one sentence. ", "\n") or {}
+        return (f"This AI-assisted narrative search covered {', '.join(facts.get('databases') or [])}. Records were screened by title and abstract "
+                "against the protocol's criteria, and the included records were read for their findings.")
     if user.startswith("Stage 8 — write the section"):
         records = _json_between(user, "<evidence>", "</evidence>") or []
         out = []
@@ -472,7 +473,7 @@ class _AnthropicHandler(_Handler):
 
 
 PUBLIC_MODEL = "Tao-R1"          # the default service's model, as the page knows it (relay/src/relay.js: PUBLIC_MODEL)
-UPSTREAM_MODEL = "MiniMax-M4"    # the model behind it (relay.js: MODELS)
+UPSTREAM_MODEL = "MiniMax-M3"    # the model behind it (relay.js: MODELS)
 # the relay's refusal once a visitor's free calls for the day are spent (relay.js: its gate's "day"), and the seconds it
 # asks the page to wait: to its midnight
 SPENT = "今天的免费额度已用完（每人每天 600 次模型调用），明天再来，或在“设置 → 模型”里填入自己的 API Key"
@@ -487,7 +488,8 @@ def _upstream_request(raw: bytes) -> bytes:
     if body.get("model") in (None, "", PUBLIC_MODEL):
         body["model"] = UPSTREAM_MODEL
     body.setdefault("reasoning_split", True)
-    if isinstance(body.get("thinking"), dict) and body["thinking"].get("type") == "disabled":  # M4 cannot think none: the least
+    always_thinks = re.match(r"MiniMax-M4\b", str(body["model"]), re.I)  # relay.js: ALWAYS_THINKS — of it, the least
+    if always_thinks and isinstance(body.get("thinking"), dict) and body["thinking"].get("type") == "disabled":
         del body["thinking"]
         body.setdefault("reasoning_effort", "low")
     for m in body.get("messages") or []:
