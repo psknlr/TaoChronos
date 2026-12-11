@@ -36,10 +36,14 @@ questions of a UTC day stay as they are.
    holds the link (3 for chat.impf.ai's), dark on white with a four-module quiet zone whatever the theme.  What is
    saved (**保存二维码**) or shared (**分享图片**, where the browser can share a picture: phones, mostly) is a card for
    promotion, asked for by the owner ("the images to be shared should include a slogan"): the logo and name, the
-   owner's slogan — *Tracing the Origins and Interpreting the Meanings of Ancient Traditional Chinese Medicine Texts*,
-   中医古籍溯源与释义 — over the site's own line *每一条引文都可逐字核对*, the QR code, what
-   scanning it brings (*扫码注册，即得 10 次额外提问，永不过期*) and the address; drawn on a canvas in the page's language
-   and direction, on the light theme's paper, 1080 pixels wide.  A friend's phone camera opens the link; the page keeps the code, opens the
+   slogan **溯古，知新** (*Trace the Old. Know the New.*, after 温故知新; chosen by the owner when ZiXi's card took
+   知己，悦活, so that the two cards speak alike) over what the site does — 中医古籍溯源与释义, *Tracing the Origins and
+   Interpreting the Meanings of Ancient Traditional Chinese Medicine Texts* —, the QR code, what scanning it brings
+   (*扫码注册，即得 10 次额外提问，永不过期*) and the address; drawn on a canvas in the page's language and direction, on
+   the light theme's paper inside a double rule (as round the page of an old printed book), the name and the slogan in
+   the language's serif — letter-spaced where they are Chinese, Japanese or Korean characters alone, a sentence to a
+   line where a slogan does not fit on one —, 1080 pixels wide, the code on whole pixels so that a camera finds clean
+   edges between its modules.  The share text keeps the site's own line, *每一条引文都可逐字核对*.  A friend's phone camera opens the link; the page keeps the code, opens the
    sign-in screen on **注册** (the human check, Turnstile, as ever) with a word on what registering brings (10 extra
    questions for them, 10 for the friend), and accepts the invitation once they have signed in.  Where the encoder cannot load, the dialog is the link alone.
 6. **What people are told** (all sixteen languages): the line under the input ("今日免费 n 次 + 额外提问 m 次"), the

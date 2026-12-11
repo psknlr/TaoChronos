@@ -3877,7 +3877,7 @@ export default {
   "邀请链接的二维码": "Code QR du lien d'invitation",
   "保存失败": "Échec de l'enregistrement",
   "中医古籍溯源与释义": "Retracer les origines et interpréter le sens des textes anciens de la médecine traditionnelle chinoise",
-  "每一条引文都可逐字核对": "Chaque citation peut être vérifiée mot pour mot",
+  "溯古，知新": "Retrouver l'ancien. Connaître le nouveau.",
   "扫码注册，即得 {0} 次额外提问，永不过期": "Scannez, inscrivez-vous et recevez {0} questions supplémentaires qui n'expirent jamais",
   "分享图片": "Partager l'image",
   "已邀请 {0} 位新朋友。": "Nouveaux amis invités : {0}.",
