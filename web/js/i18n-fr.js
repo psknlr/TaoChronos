@@ -984,7 +984,7 @@ export default {
   "语言": "Langue",
   "语言 · Language": "Langue · Language",
   "中医古籍科学知识发现\nScientific Knowledge Discovery from Ancient TCM Texts": "Découverte de connaissances scientifiques dans les textes anciens de MTC\nScientific Knowledge Discovery from Ancient TCM Texts",
-  "中医药科学研究平台\nScientific Research Platform for Traditional Chinese Medicine": "Plateforme de recherche scientifique en médecine traditionnelle chinoise\nScientific Research Platform for Traditional Chinese Medicine",
+  "面向复杂中医药与生物科学的计算知识发现\nComputational Knowledge Discovery for Complex TCM/Biological Sciences": "Découverte computationnelle de connaissances pour les sciences complexes de la MTC et de la biologie\nComputational Knowledge Discovery for Complex TCM/Biological Sciences",
   "MiniMax（国内站）": "MiniMax (Chine)",
   "MiniMax（国际站）": "MiniMax (international)",
   "通义千问（DashScope）": "Qwen (DashScope)",

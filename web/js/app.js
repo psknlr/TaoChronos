@@ -40,7 +40,7 @@ import * as clinicStore from "./clinic/store.js";
 import { renderClinic } from "./view/clinic.js";
 import { said, showSignIn } from "./view/signin.js";
 import {
-  $, bare, clip, copyText, dateGroup, debounce, download, downloadBlob, fmtMs, h, icon, moveBar, passageLabel, progressBar, replace, returnedText, sleep,
+  $, $$, bare, clip, copyText, dateGroup, debounce, download, downloadBlob, fmtMs, h, icon, moveBar, passageLabel, progressBar, replace, returnedText, sleep,
   storage, throttleFrame, toast, truncate, uid, withFound, yearLabel,
 } from "./util.js";
 import { renderDrawer, reportNode } from "./view/drawer.js";
@@ -2615,6 +2615,15 @@ function wireChrome() {
   });
   el.toBottom.addEventListener("click", () => scrollToBottom(true));
   el.lang.addEventListener("change", () => setLang(el.lang.value));
+  // the site switch, as a toggle: this site's own segment goes nowhere; the other's thumb slides to it while the browser
+  // goes there (a new tab or window leaves it be), and is back on this site when the page comes back from the history
+  const sites = $$(".site-switch a"), here = () => sites.forEach((a) => a.classList.toggle("on", a.hasAttribute("aria-current")));
+  for (const a of sites) a.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.hasAttribute("aria-current")) { e.preventDefault(); return; }
+    sites.forEach((b) => b.classList.toggle("on", b === a));
+  });
+  addEventListener("pageshow", (e) => { if (e.persisted) here(); });
   el.search.addEventListener("input", debounce(() => { S.ui.search = el.search.value; renderSidebar(); }, 120));
 
   // code blocks' copy buttons, anywhere in the thread or a report

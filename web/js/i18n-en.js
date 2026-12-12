@@ -954,6 +954,8 @@ export default {
   "打开或收起对话列表": "Open or close the conversation list",
   "Tao-R1 · 模型设置": "Tao-R1 · Model settings",
   "切换站点 · Switch site": "Switch site · 切换站点",
+  "中医古籍科学知识发现\nScientific Knowledge Discovery from Ancient TCM Texts": "Scientific Knowledge Discovery from Ancient TCM Texts",
+  "面向复杂中医药与生物科学的计算知识发现\nComputational Knowledge Discovery for Complex TCM/Biological Sciences": "Computational Knowledge Discovery for Complex TCM/Biological Sciences",
   "证据 · 研究 · 工具台 (Ctrl+J)": "Evidence · Research · Workbench (Ctrl+J)",
   "证据、研究与工具台": "Evidence, research and workbench",
   "道乃久 · 中医古籍科学知识发现智能体平台": "TaoChronos · Scientific Knowledge Discovery from Ancient TCM Texts",

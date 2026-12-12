@@ -310,7 +310,10 @@ Chinese page and in English to any other.  **Every page in every language, check
 (CI's typecheck job) finds, with TypeScript's parser, every key the chat page's scripts and markup look up, and fails
 when one of the fifteen dictionaries lacks it, a translation invents a placeholder, the console lacks a word in one of
 its languages, or about.html, attribution.html or developers.html lacks a language.  The top bar's **TaoChronos | TCMScience** switch links this site (chat.impf.ai) and TCMScience
-(science.impf.ai), each with its description on hover.
+(science.impf.ai) like a mode toggle: always in the middle of the bar, whatever is open (the conversation's title is at
+the bar's start), its thumb sliding to the site chosen; on hover, each its description — TaoChronos *Scientific Knowledge
+Discovery from Ancient TCM Texts*, TCMScience *Computational Knowledge Discovery for Complex TCM/Biological Sciences* (with
+the Chinese on a Chinese page).  A narrow bar (a phone, or the side bar and the drawer both open) puts it on a row of its own.
 
 ## 别名 — a drug's other names
 

@@ -283,32 +283,49 @@ kbd { white-space: nowrap; font: 11px var(--font-mono); color: var(--ink-3); bor
 
 /* ------------------------------------------------------------------ main */
 .main { display: flex; flex-direction: column; min-width: 0; position: relative; background: var(--paper); }
+/* the top bar: the side bar's button, the model and the conversation's title at the start, the site switch in the middle
+   (always there, wherever the page is), the page's own buttons at the end; on two rows when the bar is narrow — a phone,
+   or the side bar and the drawer both open — which the bar's own width decides, not the window's */
 .topbar {
-  height: 54px; flex: none;
-  display: flex; align-items: center; gap: 6px; padding: 0 12px;
+  flex: none; container: topbar / inline-size;
   border-bottom: 1px solid transparent;
   position: relative; z-index: 3;
 }
 .main.scrolled .topbar { border-bottom-color: var(--line); background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(8px); }
-/* the site switch: TaoChronos (this site) | TCMScience; it gives way to the conversation's title once one is open */
-.topbar-center { flex: 1; min-width: 0; display: flex; justify-content: center; }
-.topbar-center:has(.title:not(:empty)) .site-switch { display: none; }
-.topbar-center .title:empty { display: none; }
-.site-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; }
-.site-switch a {
-  position: relative; padding: 4px 12px; border-radius: 999px;
-  font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--ink-2); text-decoration: none; white-space: nowrap;
+/* the two sides alike, so that the switch is in the middle: the end never narrower than its buttons, the model no wider
+   than its half of the bar leaves it (.model-chip: a long name is cut short, its whole in the chip's tooltip) */
+.topbar-in { min-height: 54px; padding: 0 12px; display: grid; grid-template-columns: 1fr auto minmax(max-content, 1fr); align-items: center; column-gap: 12px; }
+.topbar-start, .topbar-end { display: flex; align-items: center; gap: 6px; }
+.topbar-end { justify-content: flex-end; }
+/* the site switch: TaoChronos (this site) | TCMScience, like a mode toggle — a thumb under the current site slides to the
+   other when it is chosen (app.js moves .on while the browser goes there); each described on hover */
+.site-switch {
+  position: relative; isolation: isolate;
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
 }
-.site-switch a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.site-switch a.on { color: var(--ochre); background: var(--ochre-soft); }
+.site-switch::before {
+  content: ""; position: absolute; z-index: -1; inset-block: 3px; inset-inline-start: 3px; width: calc(50% - 4px);
+  border-radius: 999px; background: var(--ochre-soft); transition: translate .28s var(--ease);
+}
+.site-switch:has(a.on:last-child)::before { translate: calc((100% + 2px) * var(--dir)) 0; }
+.site-switch a {
+  padding: 4px 14px; border-radius: 999px; text-align: center;
+  font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--ink-2); text-decoration: none; white-space: nowrap;
+  transition: color .2s, background .15s;
+}
+.site-switch a:not(.on):hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.site-switch a.on { color: var(--ochre); }
+/* the description, under the switch (not the segment: so it stays on a phone's screen), after a moment's hover */
 .site-switch a::after {
   content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: min(360px, 80vw); white-space: pre-line; text-align: center;
-  padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0; line-height: 1.4;
+  width: max-content; max-width: min(460px, calc(100cqi - 32px)); white-space: pre-line; text-align: center;
+  padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0; line-height: 1.45;
   color: var(--surface); background: var(--ink); box-shadow: 0 4px 14px rgb(0 0 0 / .18);
-  opacity: 0; visibility: hidden; transition: opacity .12s; pointer-events: none; z-index: 10;
+  opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s; pointer-events: none; z-index: 10;
 }
 .site-switch a:hover::after, .site-switch a:focus-visible::after { opacity: 1; visibility: visible; }
+.site-switch a:hover::after { transition-delay: .25s; }
 /* the language menu: a pill showing the page's language, with the browser's own menu (a transparent select) over it */
 .lang-pick {
   position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px 4px 7px;
@@ -336,17 +353,22 @@ kbd { white-space: nowrap; font: 11px var(--font-mono); color: var(--ink-3); bor
 :root[dir="rtl"] { --dir: -1; }
 [dir="rtl"] pre, [dir="rtl"] code, [dir="rtl"] kbd, [dir="rtl"] input[type="url"], [dir="rtl"] input[type="password"] { direction: ltr; }
 [dir="rtl"] pre { text-align: left; }
-.topbar .title { flex: 1; min-width: 0; text-align: center; font-weight: 560; font-size: 14.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
+/* the title takes what the start of the bar has left (no width of its own: a long one never pushes the switch aside) */
+.topbar .title { flex: 1 1 0; min-width: 0; contain: inline-size; text-align: start; font-weight: 560; font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .model-chip {
   display: inline-flex; align-items: center; gap: 8px;
   border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
-  padding: 5px 12px 5px 8px; font-size: 13.5px; font-weight: 560; max-width: 44vw;
+  padding: 5px 12px 5px 8px; font-size: 13.5px; font-weight: 560; min-width: 0; max-width: calc(50cqi - 186px);
 }
 .model-chip:hover { border-color: var(--line-2); }
 .model-chip .seal { width: 20px; height: 20px; border-radius: 6px; flex: none; }
-.model-chip .nm { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-serif); font-weight: 600; letter-spacing: .03em; }
+.model-chip .nm { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-serif); font-weight: 600; letter-spacing: .03em; }
 /* the status tag gives way before the name when a language's word for it is long */
 .model-chip .tag { font-size: 11.5px; font-weight: 600; color: var(--ochre); background: var(--ochre-soft); border-radius: 999px; padding: 1px 7px; white-space: nowrap; flex-shrink: 4; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; }
+/* with the tag (no key yet) the name is always Tao-R1: it stays whole, and the chip may be as wide as that and the tag at
+   its least need, the switch then a little past the middle on a narrow bar */
+.model-chip:has(.tag) { max-width: max(50cqi - 186px, 160px); }
+.model-chip:has(.tag) .nm { flex-shrink: 0; }
 .model-chip .icon { color: var(--ink-3); }
 
 .thread { flex: 1; overflow-y: auto; overflow-x: hidden; scroll-behavior: auto; overscroll-behavior: contain; }
@@ -901,20 +923,20 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
   .app.sidebar-open .scrim, .app.drawer-open .scrim { display: block; position: fixed; inset: 0; z-index: 30; background: var(--scrim); }
   .starters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* the conversation's title only where the bar has room for it beside the model and the switch */
+@container topbar (max-width: 899px) { .topbar .title { display: none; } }
+/* a narrow top bar (a phone; the side bar and the drawer both open): the site switch on a row of its own under the
+   buttons */
+@container topbar (max-width: 639px) {
+  .topbar-in { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 54px auto; padding: 0 8px; }
+  .site-switch { grid-row: 2; grid-column: 1 / -1; justify-self: center; margin-bottom: 8px; }
+  .lang-pick .icon.sm { display: none; }
+  .model-chip, .model-chip:has(.tag) { max-width: none; }
+  .model-chip .icon { display: none; }
+}
 @media (max-width: 640px) {
   body { font-size: 15px; }
   .thread-inner { padding: 12px 16px 200px; }
-  .topbar { padding: 0 8px; }
-  .topbar .title { display: none; }
-  /* the site switch on a row of its own under the buttons, always shown (the title is not) */
-  .topbar { flex-wrap: wrap; height: auto; min-height: 54px; row-gap: 0; }
-  .topbar > :not(.topbar-center) { margin-block: 9px; }
-  .topbar-center { order: 1; flex-basis: 100%; padding-bottom: 8px; }
-  .topbar-center:has(.title:not(:empty)) .site-switch { display: inline-flex; }
-  .lang-pick { margin-inline-start: auto; }
-  .lang-pick .icon.sm { display: none; }
-  .model-chip { min-width: 0; max-width: calc(100vw - 206px); }
-  .model-chip .icon { display: none; }
   .starters { grid-template-columns: minmax(0, 1fr); }
   .starter:nth-child(n+5) { display: none; }
   .msg.assistant { grid-template-columns: minmax(0, 1fr); gap: 6px; }

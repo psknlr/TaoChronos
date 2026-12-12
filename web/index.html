@@ -68,18 +68,22 @@
 
   <main id="main" class="main">
     <header class="topbar">
-      <button id="toggle-sidebar" class="icon-btn" type="button" title="侧栏" aria-label="打开或收起对话列表"></button>
-      <button id="model-chip" class="model-chip" type="button" title="Tao-R1 · 模型设置"><img class="seal" src="assets/logo.svg" alt=""><span class="nm">Tao-R1</span></button>
-      <div class="topbar-center">
+      <div class="topbar-in">
+        <div class="topbar-start">
+          <button id="toggle-sidebar" class="icon-btn" type="button" title="侧栏" aria-label="打开或收起对话列表"></button>
+          <button id="model-chip" class="model-chip" type="button" title="Tao-R1 · 模型设置"><img class="seal" src="assets/logo.svg" alt=""><span class="nm">Tao-R1</span></button>
+          <div id="conv-title" class="title"></div>
+        </div>
         <nav class="site-switch" aria-label="切换站点 · Switch site">
           <a class="on" href="https://chat.impf.ai/" aria-current="page" data-tip="中医古籍科学知识发现&#10;Scientific Knowledge Discovery from Ancient TCM Texts">TaoChronos</a>
-          <a href="https://science.impf.ai/" data-tip="中医药科学研究平台&#10;Scientific Research Platform for Traditional Chinese Medicine">TCMScience</a>
+          <a href="https://science.impf.ai/" data-tip="面向复杂中医药与生物科学的计算知识发现&#10;Computational Knowledge Discovery for Complex TCM/Biological Sciences">TCMScience</a>
         </nav>
-        <div id="conv-title" class="title"></div>
+        <div class="topbar-end">
+          <label class="lang-pick" title="语言 · Language"><span id="lang-short" class="lang-short">简</span><select id="lang-select" aria-label="语言 · Language"></select></label>
+          <button id="toggle-drawer" class="icon-btn" type="button" title="证据 · 研究 · 工具台 (Ctrl+J)" aria-label="证据、研究与工具台"></button>
+          <button id="new-chat-top" class="icon-btn" type="button" title="新对话" aria-label="新对话"></button>
+        </div>
       </div>
-      <label class="lang-pick" title="语言 · Language"><span id="lang-short" class="lang-short">简</span><select id="lang-select" aria-label="语言 · Language"></select></label>
-      <button id="toggle-drawer" class="icon-btn" type="button" title="证据 · 研究 · 工具台 (Ctrl+J)" aria-label="证据、研究与工具台"></button>
-      <button id="new-chat-top" class="icon-btn" type="button" title="新对话" aria-label="新对话"></button>
     </header>
     <div id="thread" class="thread">
       <div id="thread-inner" class="thread-inner" aria-live="polite">

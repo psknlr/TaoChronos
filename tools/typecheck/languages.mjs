@@ -20,7 +20,7 @@ const CODES = ["zh", "zh-Hant", "en", "fr", "es", "ru", "ar", "ms", "ja", "ko", 
 // what stays as written in every language: a book's title in its brackets, the language menu's own name for Chinese,
 // the two bilingual brand lines of a figure; and the Chinese count units, looked up only on a Chinese page
 const AS_WRITTEN = new Set(["《{0}》", "简", "中医古籍科学知识发现\nScientific Knowledge Discovery from Ancient TCM Texts",
-  "中医药科学研究平台\nScientific Research Platform for Traditional Chinese Medicine"]);
+  "面向复杂中医药与生物科学的计算知识发现\nComputational Knowledge Discovery for Complex TCM/Biological Sciences"]);
 const CHINESE_ONLY = new Set(["亿", "万"]);
 const problems = [];
 
