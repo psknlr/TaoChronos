@@ -1169,11 +1169,23 @@ test("every specialty has its pack; every pack's scores exist; every rule names 
 });
 
 test("the scores as their sources define them: points summed, levels and 0–3 items complete only when all answered, the band reached; nothing else accepted", () => {
-  const total = (id, values) => scoreOf(SCORES[id], values);
+  // every item answered: what is not ticked here answered "no", explicitly (a score is complete only so: the review's B01)
+  const no = (id) => Object.fromEntries(SCORES[id].items.filter((i) => !("unit" in i) && !("levels" in i) && SCORES[id].kind !== "likert").map((i) => [i.id, false]));
+  const total = (id, values) => scoreOf(SCORES[id], { ...no(id), ...values });
   // NG250: 0 low, 1 and 2 intermediate (1 may stay in primary care, 2 is referred), 3–4 high
   const crb = (v) => total("crb65", v).band.slice(0, 3);
-  assert.deepEqual([total("crb65", { confusion: false }).total, crb({ confusion: false })], [0, "0 分"]);
-  assert.equal(total("crb65", {}).complete, false); // untouched: no total
+  assert.deepEqual([total("crb65", {}).total, crb({})], [0, "0 分"]);
+  // the review's B01–B02: one item answered is not a score — a subtotal and its range, the unanswered items, no category
+  const one = scoreOf(SCORES.wells_pe, { dvt_signs: true });
+  assert.deepEqual([one.complete, one.total, one.low, one.high, one.band, one.missing.length], [false, 3, 3, 12.5, "", 6]);
+  const two = scoreOf(SCORES.wells_pe, { dvt_signs: true, hr100: true });
+  assert.deepEqual([two.complete, two.total, two.band], [false, 4.5, ""]); // past the threshold, still no category while items are open
+  // the negative item of the DVT Wells score lowers the lower bound
+  assert.deepEqual([scoreOf(SCORES.wells_dvt, {}).low, scoreOf(SCORES.wells_dvt, {}).high], [-2, 9]);
+  for (const id of ["crb65", "wells_pe", "wells_dvt", "chads_vasc", "orbit", "feverpain", "centor", "seven_point"]) {
+    const first = SCORES[id].items[0].id;
+    assert.equal(scoreOf(SCORES[id], { [first]: true }).complete, false, `${id}: complete after its first item`);
+  }
   assert.equal(crb({ age65: true }), "1 分");
   assert.equal(crb({ confusion: true, age65: true }), "2 分");
   assert.equal(crb({ confusion: true, rr30: true, bp: true }), "3–4");
@@ -1201,11 +1213,18 @@ test("the scores as their sources define them: points summed, levels and 0–3 i
   assert.deepEqual(total("phq9", { ...phq, q9: 0 }).ask, []);
   assert.equal(total("gad7", Object.fromEntries(SCORES.gad7.items.map((i) => [i.id, 2]))).band, "10–14 分：中度");
   // Glasgow-Blatchford: measured values in their bands, haemoglobin's by sex (CG141's table 9)
-  const gbs = (values, sex) => scoreOf(SCORES.gbs, values, { sex });
+  const gbs = (values, sex) => scoreOf(SCORES.gbs, { ...no("gbs"), ...values }, { sex });
   assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, "male").band, "0 分：可考虑早期出院（NICE 以 0 分为界）");
   assert.deepEqual([gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "male").total, gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "female").total], [5, 4]);
   assert.equal(gbs({ urea: 30, hb: 90, sbp: 85, pulse: true, syncope: true, hepatic: true, cardiac: true, melaena: true }, "female").total, 23);
   assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, null).complete, false); // the sex unknown: haemoglobin cannot be banded
+  // the review's B03: melaena recorded and a pulse of 105 — taken from the record, never a zero with early discharge
+  const bleed = scoreOf(SCORES.gbs, { urea: 5, hb: 140 }, { sex: "male", st: { melaena: "present" }, vitals: { hr: 105, sbp: 120 } });
+  assert.deepEqual([bleed.derived, bleed.complete, bleed.total, bleed.band], [{ sbp: 120, pulse: true, melaena: true }, false, 2, ""]);
+  const answered = scoreOf(SCORES.gbs, { urea: 5, hb: 140, syncope: false, hepatic: false, cardiac: false }, { sex: "male", st: { melaena: "present" }, vitals: { hr: 105, sbp: 120 } });
+  assert.deepEqual([answered.complete, answered.total, answered.band], [true, 2, "> 0 分：可能需要干预"]);
+  // a box ticked "no" before the record said otherwise: the record's word stands
+  assert.equal(scoreOf(SCORES.gbs, { urea: 5, hb: 140, melaena: false, pulse: false }, { sex: "male", st: { melaena: "present" }, vitals: { hr: 105, sbp: 120 } }).total, 2);
   assert.equal(valuesOk("gbs", { urea: "5" }), false);
   for (const [id, bad] of [["crb65", { confusion: 1 }], ["crb65", { nosuch: true }], ["gcs", { eye: 5 }], ["phq9", { q1: 4 }], ["nosuch", {}]]) assert.equal(valuesOk(id, bad), false, `${id} ${JSON.stringify(bad)}`);
   // recorded with the encounter, refused when out of bounds, validated whole
@@ -1430,16 +1449,17 @@ test("the assistant names a specialty's own findings by id, and a fact it reads 
 test("scores read the recorded age and sex; a points score untouched has no total; one age band at a time; PHQ-9's ninth item asks again", () => {
   const sc = (id, values, who) => scoreOf(SCORES[id], values, who);
   // CHA₂DS₂-VASc of a recorded woman of 70 with hypertension: her sex and age count from the record — 3, not 1
-  const w70 = sc("chads_vasc", { htn: true }, { sex: "female", age: 70 });
+  const w70 = sc("chads_vasc", { htn: true, chf: false, dm: false, stroke: false, vascular: false }, { sex: "female", age: 70 });
   assert.deepEqual([w70.total, w70.complete, w70.derived], [3, true, { age75: false, age65: true, female: true }]);
   assert.ok(w70.band.startsWith("≥ 2 分"));
   // the record's age outranks a box ticked before it was recorded
   assert.equal(sc("chads_vasc", { htn: true, age75: true }, { sex: "male", age: 66 }).total, 2);
   assert.equal(sc("crb65", { rr30: true }, { sex: "male", age: 80 }).total, 2);
   assert.equal(sc("orbit", { bleed: true }, { sex: null, age: 75 }).total, 3);
-  // untouched: no total, no band; one item answered: the rest are absent
+  // untouched: no total, no band; every item answered (the age from the record): complete
   assert.deepEqual([sc("crb65", {}, { sex: "male", age: 80 }).complete, sc("crb65", {}, { sex: "male", age: 80 }).band], [false, ""]);
-  assert.equal(sc("crb65", { confusion: false }, { sex: "male", age: 80 }).total, 1);
+  assert.equal(sc("crb65", { confusion: false }, { sex: "male", age: 80 }).complete, false);
+  assert.deepEqual([sc("crb65", { confusion: false, rr30: false, bp: false }, { sex: "male", age: 80 }).total, sc("crb65", { confusion: false, rr30: false, bp: false }, { sex: "male", age: 80 }).complete], [1, true]);
   // the two age bands exclusive when ticked by hand
   const rec = consultOf("心悸两周", "cardiology");
   setMeasure(rec, "age", null, T0);

@@ -13,7 +13,7 @@ import { actionName, fill, findingName, goalName, medName, message, refsText, ru
 import { FLAG_IDS, UNIVERSAL, UNIVERSAL_REVIEW_BY, UNIVERSAL_VERSION, VITALS } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { specialtyRule } from "./specialty.js";
-import { SCORES, scoreOf } from "./scores.js";
+import { SCORES, scoreOf, whoOf } from "./scores.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -220,8 +220,8 @@ export function consultMarkdown(rec, g, now) {
   if (answered.length) {
     out.push("", `### ${T("评分工具")}`, "");
     for (const [id, e] of answered) {
-      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex, age: rec.age });
-      out.push(`- ${T(SCORES[id].zh)}: ${r.complete ? `${r.total} — ${T(r.band)}` : fill(T("已答 {0}/{1}"), r.answered, SCORES[id].items.length)} (${refsText(SCORES[id].src)})`);
+      const r = scoreOf(SCORES[id], e.values, whoOf(rec, g.st));
+      out.push(`- ${T(SCORES[id].zh)}: ${r.complete ? `${r.total} — ${T(r.band)}` : fill(T("未完成：已答 {0}/{1}，小计 {2}，总分可能为 {3}–{4}"), r.answered, SCORES[id].items.length, r.total, r.low, r.high)} (${refsText(SCORES[id].src)})`);
       if (r.ask.length) out.push(`  - **${T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")}**`);
     }
   }

@@ -14,7 +14,7 @@ import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, UNIVERSAL_REVIEW_BY, VITALS } from "
 import { NEWS2_RULES } from "../clinic/triage.js";
 import { addFollowUp, addNote, addTurn, freeze, frozen, log, removeNote, setFinding, setScore, setVital } from "../clinic/record.js";
 import { SPECIALTY_REVIEW_BY, flagGroups, specialtyRule } from "../clinic/specialty.js";
-import { SCORES, scoreOf } from "../clinic/scores.js";
+import { SCORES, scoreOf, whoOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, signGeneral } from "../clinic/general.js";
 import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf } from "../clinic/consult.js";
 import { identifiers } from "../clinic/privacy.js";
@@ -78,7 +78,7 @@ export function consultView(c, ctx, kit) {
       h("ol.cg-prompts", ...g.pack.history.map((q) => h("li", T(q)))),
       // a list the specialty's rules refer to, as its source gives it (proper nouns, not translated)
       ...g.pack.refs.map((r) => h("details.small.cg-quote", h("summary", T(r.title)), h("p", { lang: "zh-Hant" }, r.items.join("、")), h("p.muted.small", refsText([[r.source, ""]]))))) : null,
-    scores(c, ctx, kit, g.pack),
+    scores(c, ctx, kit, g.pack, g.st),
     bot(h("p.cg-q", T("合并症与背景")), h("div.chips", ...BACKGROUND.map((id) => flagChip(c, ctx, kit, id)))),
     medicines(c, ctx, kit, g),
     notes(c, ctx, kit),
@@ -157,7 +157,7 @@ export function vitals(c, ctx, kit, tri) {
  * The validated scores of the specialty, and any other added here: each item answered (ticked, a level chosen, 0–3),
  * the total and what the source says it means, with the source.  A score decides nothing.
  */
-function scores(c, ctx, kit, pack) {
+function scores(c, ctx, kit, pack, st) {
   const rec = c.rec;
   const recorded = Object.keys(rec.consult.scores || {}).filter((id) => SCORES[id]);
   const ui = (c.cscore ||= {})[rec.id] ||= { extra: [] };
@@ -168,10 +168,11 @@ function scores(c, ctx, kit, pack) {
     ...shown.map((id) => {
       const sc = SCORES[id];
       const values = rec.consult.scores?.[id]?.values || {};
-      const r = scoreOf(sc, values, { sex: rec.sex, age: rec.age });
+      const r = scoreOf(sc, values, whoOf(rec, st));
       const items = sc.kind === "tables"
         ? sc.items.map((it) => ("unit" in it
-          ? kit.field(T(it.zh), h("input", { type: "number", min: 0, step: 0.1, value: typeof values[it.id] === "number" ? values[it.id] : "", "data-k": `sc:${id}:${it.id}`,
+          ? kit.field(T(it.zh), h("input", { type: "number", min: 0, step: 0.1, value: typeof r.derived[it.id] === "number" ? r.derived[it.id] : typeof values[it.id] === "number" ? values[it.id] : "",
+            disabled: typeof r.derived[it.id] === "number", title: typeof r.derived[it.id] === "number" ? T("由记录得出") : null, "data-k": `sc:${id}:${it.id}`,
             on: { change: (e) => set(id, it.id, e.target.value === "" ? null : Number(e.target.value)) } }))
           : h("label.check", h("input", { type: "checkbox", checked: r.derived[it.id] ?? values[it.id] === true, disabled: r.derived[it.id] !== undefined,
             "data-k": `sc:${id}:${it.id}`, on: { change: (e) => set(id, it.id, e.target.checked) } }),
@@ -188,11 +189,13 @@ function scores(c, ctx, kit, pack) {
         h("summary", h("b", T(sc.zh)), r.complete && Object.keys(values).length ? h("span.tag", `${r.total} · ${T(r.band)}`) : r.answered ? h("span.tag", fill(T("已答 {0}/{1}"), r.answered, sc.items.length)) : null),
         ...items,
         // a points score's total once it is answered: the items not ticked recorded as absent, in one click
-        sc.kind === "points" && sc.items.some((it) => r.derived[it.id] === undefined && typeof values[it.id] !== "boolean")
+        (sc.kind === "points" || sc.kind === "tables") && sc.items.some((it) => !("unit" in it) && r.derived[it.id] === undefined && typeof values[it.id] !== "boolean")
           ? h("button.linkish.small", { type: "button", "data-k": `sc-none:${id}`, on: { click: () => kit.change(c, ctx, () => {
-            for (const it of sc.items) if (r.derived[it.id] === undefined && typeof values[it.id] !== "boolean") setScore(rec, id, it.id, false, nowMs());
+            for (const it of sc.items) if (!("unit" in it) && r.derived[it.id] === undefined && typeof values[it.id] !== "boolean") setScore(rec, id, it.id, false, nowMs());
           }) } }, T("其余各项均无")) : null,
-        r.complete ? h("p", h("b", fill(T("总分：{0}"), r.total)), " · ", T(r.band)) : null,
+        // complete: the total and its source's reading; not yet: a subtotal, its range, no category (the review's B01–B03)
+        r.complete ? h("p", h("b", fill(T("总分：{0}"), r.total)), " · ", T(r.band))
+          : r.answered ? h("p.small.muted", fill(T("未完成：已答 {0}/{1}，小计 {2}，总分可能为 {3}–{4}"), r.answered, sc.items.length, r.total, r.low, r.high)) : null,
         r.ask.length ? h("p.warn.small", icon("warn", "sm"), " ", T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")) : null,
         sc.note ? h("p.small", icon("info", "sm"), " ", T(sc.note)) : null,
         h("p.muted.small", refsText(sc.src)),

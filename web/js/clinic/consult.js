@@ -15,7 +15,7 @@ import { FLAG_IDS, RED_FLAGS, UNIVERSAL } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
 import { packFor, specialtyRule } from "./specialty.js";
-import { SCORES, scoreOf } from "./scores.js";
+import { SCORES, scoreOf, whoOf } from "./scores.js";
 import { doses, jsonIn, namesOf } from "./agent.js";
 import { LANGUAGE } from "../i18n.js";
 
@@ -75,9 +75,10 @@ export function consultContext(rec, st, tri, o) {
     // the specialty's own history to take, as prompts, and the scores answered
     specialtyHistory: pack.history,
     scores: Object.entries(c.scores || {}).filter(([id]) => SCORES[id]).map(([id, e]) => {
-      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex, age: rec.age });
-      return { name: SCORES[id].zh, total: r.total, complete: r.complete, reading: r.band, answers: e.values,
-        ...(r.ask.length ? { asksAgain: r.ask.map(flag) } : {}) };
+      const r = scoreOf(SCORES[id], e.values, whoOf(rec, st));
+      // a score not complete is a subtotal and its range, never a reading (the review's B01–B03: no category, no advice)
+      return { name: SCORES[id].zh, complete: r.complete, ...(r.complete ? { total: r.total, reading: r.band } : { subtotal: r.total, range: [r.low, r.high], unanswered: r.missing.length }),
+        answers: e.values, ...(r.ask.length ? { asksAgain: r.ask.map(flag) } : {}) };
     }),
     vitals: c.vitals ? { rr: c.vitals.rr, spo2: c.vitals.spo2, oxygen: c.vitals.o2, sbp: c.vitals.sbp, hr: c.vitals.hr, consciousness: c.vitals.acvpu, temp: c.vitals.temp } : null,
     news2: tri.news2.applicable ? { score: tri.news2.score, level: tri.news2.level, complete: tri.news2.complete } : { notApplicable: tri.news2.why },
