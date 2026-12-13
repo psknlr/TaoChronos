@@ -53,6 +53,8 @@ export function trial(rec, st, product, lapsed = false) {
 export function recommend(rec, s) {
   const st = s.states;
   const urgent = s.urgent.met.length > 0;
+  // routine care closed (gate.js): nothing to select — no medicine, no formula
+  const closed = urgent || !s.gate.routine;
   const lapsed = Boolean(s.knowledge?.expired);
   const live = rec.meds.filter((m) => m.status !== "stopped");
   // selected: clicked from the candidates; entered: the patient's own entry, or the clinician's (current or proposed)
@@ -61,18 +63,20 @@ export function recommend(rec, s) {
   const products = /** @type {Record<string, string[]>} */ (ACTION_PRODUCTS);
 
   // the pathway's medicines (and the injection), each as the engine placed it — none while something urgent is met
-  const drugs = urgent ? [] : s.candidates.filter((c) => c.tier !== "none" && (products[c.id] || ACTION[c.id].tags.includes("injection")))
+  const drugs = closed ? [] : s.candidates.filter((c) => c.tier !== "none" && (products[c.id] || ACTION[c.id].tags.includes("injection")))
     .map((c) => ({ id: c.id, tier: c.tier, reasons: c.reasons, B: c.B, inPlan: c.inPlan, src: ACTION[c.id].src,
       products: (products[c.id] || []).map((id) => ({ id, selected: selected(id), entered: entered(id), ...trial(rec, st, id, lapsed) })) }));
 
   // the formulas of the patterns the observations support, while nothing urgent is met and the reading is resolved
   /** @type {FormulaCandidate[]} */
   const formulas = [];
-  if (!urgent && !s.tcm.unresolved) {
+  if (!closed && !s.tcm.unresolved) {
     for (const p of s.tcm.list.filter((x) => x.status === "supported")) {
       for (const f of FORMULAS.filter((x) => x.patterns.includes(p.id))) {
         if (formulas.some((x) => x.id === f.id)) continue;
         const fit = f.fit.filter((id) => st[id] === "present");
+        // a formula is offered on its own passage's features, not on its pattern alone: none present, none offered
+        if (!fit.length) continue;
         formulas.push({ id: f.id, product: f.product, pattern: p.id, support: p.support, fit, book: f.book, pid: f.pid, place: f.place,
           quote: f.quote, composition: f.composition, dosage: f.dosage, cautions: f.cautions, selected: selected(f.product), entered: entered(f.product),
           score: p.support.length * 2 + fit.length, ...trial(rec, st, f.product, lapsed) });
@@ -91,5 +95,5 @@ export function recommend(rec, s) {
     if (contra) cases.push({ card: contra.card, kind: "compare", ask: contra.ask });
   }
 
-  return { urgent, lapsed, drugs, formulas, cases, unresolved: urgent ? "urgent" : s.tcm.unresolved ? s.tcm.why : "" };
+  return { urgent, lapsed, drugs, formulas, cases, unresolved: urgent ? "urgent" : closed ? s.gate.why : s.tcm.unresolved ? s.tcm.why : "" };
 }

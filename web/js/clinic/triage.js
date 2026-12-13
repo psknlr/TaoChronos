@@ -71,7 +71,7 @@ export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
   const met = [];
   /** @type {{ id: string }[]} */
   const soon = [], blocks = [], cautions = [];
-  /** @type {{ id: string, waits: string[] }[]} */
+  /** @type {{ id: string, level: string, waits: string[] }[]} */
   const pending = [];
   // a finding reported raises a rule's questions; what the measures give (an age threshold, the sex, the BMI) does not
   // by itself: a woman of 65 is not asked every rule that names women or that age
@@ -89,7 +89,7 @@ export function triage(recorded, vitals, who, pack = { flags: [], rules: [] }) {
       // they are entered)
       const all = named(u.when);
       const waits = waitsFor(u.when, st, none, [...new Set([...ids, ...all])]);
-      pending.push({ id: u.id, waits: waits.length ? waits : all.filter((id) => open(st, id)) });
+      pending.push({ id: u.id, level: u.level, waits: waits.length ? waits : all.filter((id) => open(st, id)) });
     }
   }
   const score = news2(vitals, { age: who.age, pregnant: st.pregnancy === "present" });

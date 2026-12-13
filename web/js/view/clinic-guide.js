@@ -17,7 +17,7 @@ import { draftPlan } from "../clinic/plan.js";
 import { explainContext, explainMessages, intakeMessages, offListName, parseExplain, parseIntake } from "../clinic/agent.js";
 import { ClinicModelError, approvable, approve, approvedProvider, askClinicalModel, prepare, revoke } from "../clinic-model.js";
 import { actionName, bookName, fill, findingName, goalName, historicalName, ingredientName, joined, medName, message, num, personName,
-  refsText, when } from "../clinic/labels.js";
+  refsText, ruleOf, when } from "../clinic/labels.js";
 
 const nowMs = () => Date.now();
 export const bot = (...children) => h("div.cg-msg.bot", h("div.cg-bubble", ...children));
@@ -45,7 +45,7 @@ export function guideView(c, s, ctx, kit) {
     s.knowledge.expired ? h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", fill(T("知识表已过复核期（{0}）"), REVIEW_BY)),
       h("p", T("所有建议暂缓，须重新核对来源后再用。")))) : null,
     ...s.urgent.met.map((u) => {
-      const x = URGENT.find((y) => y.id === u.id);
+      const x = ruleOf(u.id);
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(x.zh)), h("p", T(x.act)),
         h("p.muted", T("常规建议已暂停。请在「决策」中记录交接。"))));
     }),
@@ -142,7 +142,7 @@ function quickScreen(c, s, ctx, kit) {
       h("div.cg-sec", h("span.lb", T("正在用或拟用哪些药物（含中成药、外用药、保健品与药膳）？")), ...medsEditor(c, ctx, kit)),
       intake(c, ctx, kit)),
     ...pending.map((u) => {
-      const x = URGENT.find((y) => y.id === u.id);
+      const x = ruleOf(u.id);
       return h("div.cg-msg.bot.pending", h("div.cg-bubble", icon("warn", "sm"), h("b", fill(T("尚未排除：{0}"), T(x.zh))), h("p.muted", T("请先回答：")),
         ...u.waits.map((id) => kit.answer(c, ctx, id))));
     }),
@@ -173,7 +173,7 @@ function planCard(c, s, ctx, kit, draft, rx) {
   if (draft.urgent) return card(h("b", T("推荐方案")), h("p.warn", T("急症：先按急症路径处理，不生成常规方案。")));
   if (draft.waiting.length) {
     return card(h("b", T("推荐方案")), h("p.warn", T("请先回答急症问题。")),
-      h("ul.small", ...draft.waiting.map((id) => h("li", fill(T("尚未排除：{0}"), T(URGENT.find((u) => u.id === id)?.zh || id))))));
+      h("ul.small", ...draft.waiting.map((id) => h("li", fill(T("尚未排除：{0}"), T(ruleOf(id).zh))))));
   }
   const d = kit.decisionModel(c, s).d;
   const locked = Boolean(rec.decision && c.amend !== rec.id); // signed: nothing more is adopted
@@ -428,7 +428,7 @@ function questions(c, s, ctx, kit) {
   const out = [];
   // an urgent rule not yet ruled out asks first
   if (!s.urgent.met.length) for (const u of s.urgent.pending) {
-    const x = URGENT.find((y) => y.id === u.id);
+    const x = ruleOf(u.id);
     out.push(h("div.cg-msg.bot.pending", h("div.cg-bubble", icon("warn", "sm"), h("b", fill(T("尚未排除：{0}"), T(x.zh))), h("p.muted", T("请先回答：")),
       ...u.waits.map((id) => kit.answer(c, ctx, id)))));
   }

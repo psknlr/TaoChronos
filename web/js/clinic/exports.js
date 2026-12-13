@@ -9,7 +9,7 @@ import { T } from "../i18n.js";
 import { ACTION, DONOT, FINDINGS, NOT_CHECKED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
 import { assertDeidentified } from "./privacy.js";
 import { derived, statesOf, validate } from "./record.js";
-import { actionName, fill, findingName, goalName, medName, message, refsText, specialtyName, when } from "./labels.js";
+import { actionName, fill, findingName, goalName, medName, message, refsText, ruleOf, specialtyName, when } from "./labels.js";
 import { FLAG_IDS, UNIVERSAL, UNIVERSAL_REVIEW_BY, UNIVERSAL_VERSION, VITALS } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { specialtyRule } from "./specialty.js";
@@ -139,7 +139,7 @@ export function encounterMarkdown(rec, s, now) {
   if (s) {
     out.push("", `## ${T("决策支持（冻结后显示）")}`, "");
     for (const u of s.urgent.met) {
-      const x = URGENT.find((y) => y.id === u.id);
+      const x = ruleOf(u.id);
       if (x) out.push(`- **${T("急症")}**: ${T(x.zh)} — ${T(x.act)} (${refsText(x.src)})`);
     }
     const TIER = { required: T("必需"), optional: T("可选"), pending: T("暂缓"), prohibited: T("禁用"), suppressed: T("已暂停") };
@@ -271,7 +271,7 @@ export function consultMarkdown(rec, g, now) {
 /** An item shown ("tier:action", "urgent:id", "prompt:action") or decided on (an action).  @param {string} item */
 export function itemName(item) {
   const [kind, id = kind] = item.replace(/^silent:/, "").split(":");
-  if (kind === "urgent") { const u = URGENT.find((x) => x.id === id); return u ? T(u.zh) : id; }
+  if (kind === "urgent") return T(ruleOf(id).zh);
   return ACTION[id] || DONOT[id] ? actionName(id) : id;
 }
 

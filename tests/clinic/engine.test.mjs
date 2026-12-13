@@ -53,7 +53,14 @@ function walkthrough() {
   return rec;
 }
 
-/** A plain adult with knee pain that meets the clinical criteria (60, pain on activity, short morning stiffness). */
+/** The red flags asked, none present: the universal screen and the knee pathway's own urgent findings (gate.js). */
+function screened(rec, now = T0) {
+  const knee = [...new Set(K.URGENT.flatMap((u) => SP.ruleReads(u)))];
+  for (const id of [...U.FLAG_IDS, ...knee]) if (!rec.findings[id]) setFinding(rec, id, "absent", now);
+  return rec;
+}
+
+/** A plain adult with knee pain that meets the clinical criteria (60, pain on activity, short morning stiffness), the red flags asked. */
 function patient(now = T0) {
   const rec = newEncounter({ id: "cl_test00001", now, synthetic: true, patient: "T1" });
   setMeasure(rec, "age", 60, now);
@@ -63,7 +70,7 @@ function patient(now = T0) {
   setFinding(rec, "activity_pain", "present", now);
   setFinding(rec, "morning_stiff_long", "absent", now);
   rec.plan.actions = ["education", "exercise", "review"];
-  return rec;
+  return screened(rec, now);
 }
 const tierOf = (s, id) => s.candidates.find((c) => c.id === id)?.tier;
 const med = (product, id, o = {}) => Object.assign(medFrom(product, id, T0), o);
@@ -410,6 +417,7 @@ test("an item of the plan is always checked, whatever was done before; nothing c
   setMeasure(young, "sex", "female", T0);
   setFinding(young, "allergy_nsaid", "present", T0);
   setFinding(young, "pregnancy", "present", T0);
+  screened(young);
   young.plan.actions = ["oral_nsaid", "topical_nsaid"];
   s = support(young, { now: T0 });
   const oral = s.candidates.find((c) => c.id === "oral_nsaid");
@@ -443,7 +451,14 @@ test("an item of the plan is always checked, whatever was done before; nothing c
   setFinding(urgent, "hot_joint", "present", T0 + 3 * MIN);
   setFinding(urgent, "swelling", "present", T0 + 3 * MIN);
   // (and the demo's cold remedy, proposed and on hold for its unverified strength, needs it too)
-  assert.deepEqual(signProblems(urgent, { final: [], handoff: "" }, T0 + 4 * MIN).map((p) => p.zh), ["最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", "急症：须填写交接"]);
+  assert.deepEqual(signProblems(urgent, { final: [], handoff: "" }, T0 + 4 * MIN).map((p) => p.zh), ["急症优先：常规方案暂停", "急症：须填写交接"]);
+  // the review's A03: a handoff never approves paused care — routine items stay out of the signed plan, kept as paused
+  assert.deepEqual(signProblems(urgent, { final: ["exercise"], handoff: "已交接急诊" }, T0 + 4 * MIN).map((p) => p.zh),
+    ["急症优先：常规方案暂停", "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。"]);
+  sign(urgent, { final: [], verdicts: {}, role: "physician", reviewOn: "", handoff: "已交接急诊" }, T0 + 5 * MIN);
+  assert.deepEqual(urgent.decision.final, []);
+  assert.ok(urgent.decision.paused.includes("a:exercise") && urgent.decision.paused.includes("m:m4"), urgent.decision.paused.join(" "));
+  assert.deepEqual(validate(urgent), []);
   // a rule of either-or parts not yet ruled out asks the findings it reads (septic arthritis, a tumour)
   const fresh = support(newEncounter({ id: "cl_test00003", now: T0, synthetic: true, patient: "T3" }), { now: T0 });
   assert.ok(fresh.urgent.pending.length >= 2);
@@ -541,10 +556,12 @@ test("the candidates to click: the pathway's medicines and their products, the f
   const young = patient();
   setMeasure(young, "age", 40, T0);
   setMeasure(young, "sex", "female", T0);
+  setFinding(young, "pregnancy", "unknown", T0); // asked of a man before; a woman's not yet
   setFinding(young, "oa_established", "present", T0);
   for (const id of ["worse_cold", "fixed_pain", "tongue_pale", "meds_reconciled"]) setFinding(young, id, "present", T0);
   rx = recommend(young, support(young, { now: T0 }));
-  assert.ok(rx.formulas.length && rx.formulas.every((f) => f.standing === "pending" && f.problems.some((p) => p.id === "prerequisites" && p.args[0] === "f:pregnancy")));
+  // pregnancy is on the universal screen: unanswered, the screen is not complete and nothing is offered (gate.js)
+  assert.deepEqual([rx.formulas, rx.drugs, rx.unresolved], [[], [], "screen"]);
   setFinding(young, "pregnancy", "present", T0);
   rx = recommend(young, support(young, { now: T0 }));
   assert.ok(rx.formulas.every((f) => f.problems.some((p) => p.id === "herbal_pregnancy")));
@@ -639,8 +656,14 @@ test("the recommended plan: the pathway's items and the reminder, the first-line
   plan = draftPlan(thin, s, recommend(thin, s));
   assert.ok(plan.waiting.includes("septic") && plan.ask.includes("hot_joint"), plan.waiting.join(" "));
   assert.ok(!plan.urgent && !plan.actions.length && !plan.products.length && !plan.formula && !plan.cases.length);
-  // ruled out: then what the diagnosis waits on is asked in place
+  // ruled out: then the universal screen (gate.js), asked before anything routine
   for (const id of plan.ask) setFinding(thin, id, "absent", T0 + 2 * MIN);
+  s = support(thin, { now: T0 + 3 * MIN });
+  plan = draftPlan(thin, s, recommend(thin, s));
+  assert.deepEqual([plan.waiting, plan.why, plan.actions], [[], "screen", []]);
+  assert.ok(U.FLAG_IDS.every((id) => plan.ask.includes(id) || thin.findings[id]), plan.ask.join(" "));
+  // the screen answered: what the diagnosis waits on is asked in place
+  for (const id of plan.ask) setFinding(thin, id, "absent", T0 + 3 * MIN);
   s = support(thin, { now: T0 + 3 * MIN });
   plan = draftPlan(thin, s, recommend(thin, s));
   assert.deepEqual(plan.waiting, []);
@@ -649,7 +672,7 @@ test("the recommended plan: the pathway's items and the reminder, the first-line
   const urgent = walkthrough();
   setFinding(urgent, "calf_swelling", "present", T0 + 3 * MIN);
   s = support(urgent, { now: T0 + 4 * MIN });
-  assert.deepEqual(draftPlan(urgent, s, recommend(urgent, s)), { urgent: true, waiting: [], actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [] });
+  assert.deepEqual(draftPlan(urgent, s, recommend(urgent, s)), { urgent: true, waiting: [], actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [], why: "urgent" });
 });
 
 test("the recommended plan drafts one NSAID and one formula at most: the one already selected, none beside the patient's or the clinician's own", () => {
@@ -926,7 +949,7 @@ test("the universal screen: a rule met comes first, one partly present asks what
   // pelvic pain, pregnancy unknown: not yet ruled out (NG126), asking what each rule waits on
   setFinding(rec, "pelvic_pain", "present", T0 + MIN);
   g = generalSupport(rec, T0 + MIN);
-  assert.deepEqual(g.tri.pending, [{ id: "u_ectopic", waits: ["pregnancy", "pelvic_tenderness"] }, { id: "u_early_bleed", waits: ["pregnancy", "vaginal_bleeding"] }]);
+  assert.deepEqual(g.tri.pending, [{ id: "u_ectopic", level: "urgent", waits: ["pregnancy", "pelvic_tenderness"] }, { id: "u_early_bleed", level: "urgent", waits: ["pregnancy", "vaginal_bleeding"] }]);
   setFinding(rec, "pregnancy", "present", T0 + MIN);
   setFinding(rec, "pelvic_tenderness", "present", T0 + MIN);
   setFinding(rec, "vaginal_bleeding", "absent", T0 + MIN);
@@ -1082,8 +1105,13 @@ test("a consultation's decision: the screen complete, nothing not ruled out, a h
   freeze(rec, T0 + MIN);
   const now = T0 + 2 * MIN;
   const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
-  assert.deepEqual(zh({}), ["危险信号尚未筛查完：{0}", "请写下诊断，或至少一项计划"]);
+  // the screen not complete: routine care closed (gate.js) — what to answer, or a handoff at once
+  assert.deepEqual(zh({}), ["危险信号尚未筛查完：常规方案暂停", "危险信号尚未筛查完：{0}"]);
+  assert.deepEqual(zh({ handoff: "转急诊，由急诊医师评估" }), []);
+  assert.deepEqual(zh({ handoff: "x", items: [{ id: "d0", kind: "medicine", text: "布洛芬", by: "clinician" }] }),
+    ["危险信号尚未筛查完：常规方案暂停", "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。"]);
   for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  assert.deepEqual(zh({}), ["请写下诊断，或至少一项计划"]);
   assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), []);
   // an NSAID proposed: held until what it needs is known — a handoff
   const m = medFrom("ibuprofen", "sel_t1", now);

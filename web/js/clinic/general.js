@@ -7,10 +7,10 @@
 
 import { reviewMeds } from "./medication.js";
 import { decide, statesOf } from "./record.js";
-import { triage } from "./triage.js";
 import { PRODUCT } from "./knowledge.js";
 import { UNIVERSAL_REVIEW_BY } from "./universal.js";
-import { SPECIALTY_REVIEW_BY, ageStates, packFor } from "./specialty.js";
+import { SPECIALTY_REVIEW_BY } from "./specialty.js";
+import { WHY, gate } from "./gate.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 /** @typedef {import("./record.js").DecisionItem} DecisionItem */
@@ -21,28 +21,55 @@ import { SPECIALTY_REVIEW_BY, ageStates, packFor } from "./specialty.js";
  * @param {Encounter} rec @param {number} now
  */
 export function generalSupport(rec, now) {
-  const pack = packFor(rec.consult?.specialty || "");
-  const tri = triage({ ...statesOf(rec), ...ageStates(rec.age) }, rec.consult?.vitals || null, { age: rec.age }, { flags: pack.flags.map((f) => f.id), rules: pack.rules });
+  // the same gate as every pathway's (gate.js): the universal screen and NEWS2, the specialty's own rules
+  const g = gate(rec, statesOf(rec));
+  const { tri, pack } = g;
   const st = tri.states; // with what the vital signs say
   const meds = reviewMeds(rec.meds, st);
   const unchecked = rec.meds.filter((m) => m.status !== "stopped" && !PRODUCT[m.product] && !m.product.startsWith("food:"));
   const today = new Date(now).toISOString().slice(0, 10);
   const expired = today > UNIVERSAL_REVIEW_BY || today > SPECIALTY_REVIEW_BY;
-  return { st, tri, meds, unchecked, expired, pack };
+  return { st, tri, meds, unchecked, expired, pack, gate: { routine: g.routine, why: g.why } };
 }
+
+/**
+ * What a closed gate asks before a decision is signed without a handoff: the emergency's handoff, the screen's findings
+ * still unanswered, what a rule not yet ruled out waits on.
+ * @param {{ met: unknown[], screened: boolean, unscreened: string[], pending: { waits: string[] }[] }} tri @returns {Reason[]}
+ */
+export function asks(tri) {
+  /** @type {Reason[]} */
+  const out = [];
+  if (tri.met.length) out.push({ zh: "急症：须填写交接", args: [] });
+  if (!tri.screened) out.push({ zh: "危险信号尚未筛查完：{0}", args: tri.unscreened.map((id) => `f:${id}`) });
+  if (tri.pending.length) out.push({ zh: "尚未排除：{0}", args: tri.pending.flatMap((p) => p.waits).map((id) => `f:${id}`) });
+  if (!out.length) out.push({ zh: "须填写交接：由谁、何时按适用的路径评估", args: [] });
+  return out;
+}
+
+/** The kinds of a decision's item that are routine care: paused while the gate is closed (an investigation, a referral, a follow-up or a safety step is not). */
+export const ROUTINE_KINDS = ["medicine", "formula", "nondrug"];
 
 /**
  * What stops a general consultation's decision from being signed.
  * @param {Encounter} rec @param {{ handoff?: string, diagnosis?: string, items?: DecisionItem[] }} d @param {number} now @returns {Reason[]}
  */
 export function generalProblems(rec, d, now) {
-  const { tri, meds } = generalSupport(rec, now);
+  const { tri, meds, gate: g } = generalSupport(rec, now);
   const handoff = Boolean(d.handoff?.trim());
   /** @type {Reason[]} */
   const out = [];
-  if (!tri.screened) out.push({ zh: "危险信号尚未筛查完：{0}", args: tri.unscreened.map((id) => `f:${id}`) });
+  // routine care closed (gate.js): a handoff, at once if need be, and what clarifies — never a routine item, which a
+  // handoff does not approve (the medicines proposed are kept, paused, with the decision)
+  if (!g.routine) {
+    const routine = (d.items || []).filter((i) => ROUTINE_KINDS.includes(i.kind));
+    if (routine.length) out.push({ zh: "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。", args: routine.map((i) => `t:${i.text}`) });
+    if (!handoff) out.push(...asks(tri));
+    if (out.length) out.unshift({ zh: WHY[g.why], args: [] });
+    return out;
+  }
+  // a referral, a contraindication or a caution not yet ruled out: answered before the signature
   if (tri.pending.length) out.push({ zh: "尚未排除：{0}", args: tri.pending.flatMap((p) => p.waits).map((id) => `f:${id}`) });
-  if (tri.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
   if (tri.soon.length && !handoff) out.push({ zh: "须转诊或尽快检查：在交接中写明由谁、何时完成", args: [] });
   if (tri.blocks.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: tri.blocks.map((b) => `r:${b.id}`) });
   const proposed = new Map(rec.meds.filter((m) => m.status === "proposed").map((m) => [m.id, m]));
@@ -63,5 +90,7 @@ export function generalProblems(rec, d, now) {
 export function signGeneral(rec, d, now) {
   const problems = generalProblems(rec, d, now);
   if (problems.length) throw new Error(`not signed: ${problems.map((p) => p.zh).join(" ")}`);
-  decide(rec, { ...d, final: [], verdicts: {} }, now);
+  // signed while routine care is closed: the medicines proposed stay, paused, beside the handoff
+  const paused = generalSupport(rec, now).gate.routine ? [] : rec.meds.filter((m) => m.status === "proposed").map((m) => `m:${m.id}`);
+  decide(rec, { ...d, final: [], verdicts: {}, paused }, now);
 }

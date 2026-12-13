@@ -54,8 +54,10 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 /** @typedef {{ verdict: "accept" | "reject", reason: string }} Verdict */
 /**
  * @typedef {{ at: number, final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff: string,
- *   note: string, added: string[], removed: string[], diagnosis?: string, items?: DecisionItem[], tables?: string }} Decision
- *   `tables`: the versions of the tables a consultation's decision was made under
+ *   note: string, added: string[], removed: string[], diagnosis?: string, items?: DecisionItem[], tables?: string, paused?: string[] }} Decision
+ *   `tables`: the versions of the tables a consultation's decision was made under; `paused`: the routine items a closed gate
+ *   (gate.js) kept out of a decision signed with a handoff — "a:<action>", "m:<medicine id>", "i:<decision item id>" —, kept in
+ *   the record and reviewed again once the risk is settled
  */
 /** @typedef {{ at: number, on: string, outcome: "better" | "same" | "worse" | "adverse", walk: number | null, pain: number | null, used: string[], done: string[], note: string }} FollowUp */
 /** @typedef {{ at: number, items: string[], version: string }} Shown */
@@ -263,7 +265,7 @@ export function statesOf(r) {
   const st = {};
   for (const [id, f] of Object.entries(r.findings)) st[id] = f.state;
   const d = derived(r);
-  for (const id of DERIVED) if (d[id]) st[id] = d[id];
+  for (const id of [...DERIVED, "age_56"]) if (d[id]) st[id] = d[id];
   return st;
 }
 
@@ -272,6 +274,7 @@ export function derived(r) {
   /** @type {Record<string, State>} */
   const out = {};
   if (r.age !== null && r.age !== undefined) out.age_45 = r.age >= 45 ? "present" : "absent";
+  if (r.age !== null && r.age !== undefined) out.age_56 = r.age >= 56 ? "present" : "absent";
   if (r.sex) out.female = r.sex === "female" ? "present" : "absent";
   if (r.bmi !== null && r.bmi !== undefined) out.overweight = r.bmi >= 24 ? "present" : "absent";
   return out;
@@ -318,7 +321,7 @@ export function noteShown(rec, items, now) {
  * changed from the initial plan is kept — the change of mind is the record most worth having.  A consultation's adds its
  * diagnosis and its plan items in words.
  * @param {Encounter} rec
- * @param {{ final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[] }} d
+ * @param {{ final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[], paused?: string[] }} d
  * @param {number} now
  */
 export function decide(rec, d, now) {
@@ -327,6 +330,7 @@ export function decide(rec, d, now) {
   const final = [...new Set(d.final)];
   rec.decision = { at: now, final, verdicts: structuredClone(d.verdicts), role: d.role, reviewOn: d.reviewOn || "", handoff: d.handoff || "",
     note: d.note || "", added: final.filter((a) => !initial.has(a)), removed: [...initial].filter((a) => !final.includes(a)) };
+  if (d.paused?.length) rec.decision.paused = d.paused.slice(0, 60).map((/** @type {string} */ x) => String(x).slice(0, 80));
   if (rec.consult) {
     rec.decision.diagnosis = String(d.diagnosis || "").trim().slice(0, 300);
     rec.decision.items = structuredClone((d.items || []).slice(0, CONSULT_LIMITS.items));
@@ -437,7 +441,7 @@ export function validate(rec) {
   if (d !== null) {
     const verdict = (/** @type {any} */ v) => obj(v) && (v.verdict === "accept" || v.verdict === "reject") && str(v.reason, 40);
     if (!obj(d) || !num(d.at) || !strs(d.final, 100) || !obj(d.verdicts) || !Object.values(d.verdicts).every(verdict) || !str(d.role, 40) || !str(d.reviewOn, 20)
-      || !str(d.handoff, 200) || !str(d.note, 600) || !strs(d.added, 100) || !strs(d.removed, 100)) p.push("decision");
+      || !str(d.handoff, 200) || !str(d.note, 600) || !strs(d.added, 100) || !strs(d.removed, 100) || !(d.paused === undefined || strs(d.paused, 60))) p.push("decision");
     else if (!obj(plan) || !plan.frozen) p.push("decision before freeze");
   }
   const followup = (/** @type {any} */ f) => obj(f) && num(f.at) && str(f.on, 20) && OUTCOMES.has(f.outcome) && numOrNull(f.walk) && numOrNull(f.pain)

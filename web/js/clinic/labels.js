@@ -8,8 +8,9 @@
 
 import { LANG, LOCALE, T } from "../i18n.js";
 import { FOODS } from "../diet/medicinal-data.js";
-import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES } from "./knowledge.js";
-import { RED_FLAGS, UNIVERSAL_SOURCES } from "./universal.js";
+import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES, URGENT } from "./knowledge.js";
+import { RED_FLAGS, UNIVERSAL, UNIVERSAL_SOURCES } from "./universal.js";
+import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
 import { SPECIALTY_SOURCES, specialtyFlag, specialtyRule } from "./specialty.js";
 
@@ -44,6 +45,16 @@ const AGE_ID = /^age_(\d+)$/;
 /** @param {string} id */
 export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : FLAG[id] ? T(FLAG[id]) : specialtyFlag(id) ? T(specialtyFlag(id))
   : AGE_ID.test(id) ? fill(T("年龄 ≥ {0} 岁"), /** @type {RegExpExecArray} */ (AGE_ID.exec(id))[1]) : id);
+/** @type {Record<string, { zh: string, act: string, src: [string, string][], quote?: string }>} */
+const RULES = Object.fromEntries([...URGENT.map((u) => [u.id, u]), ...UNIVERSAL.map((u) => [u.id, u]),
+  ...Object.entries(NEWS2_RULES).map(([id, x]) => [id, { id, ...x }])]);
+/**
+ * An urgent rule, whatever table holds it — the knee pathway's, the universal screen's, NEWS2's or a specialty's (gate.js
+ * reports them together): its name, what to do, its sources and, where kept, the source's words.
+ * @param {string} id @returns {{ zh: string, act: string, src: [string, string][], quote?: string }}
+ */
+export const ruleOf = (id) => RULES[id] || specialtyRule(id) || { zh: id, act: "", src: [] };
+
 /** A specialty by its id.  @param {string} id */
 export const specialtyName = (id) => { const x = SPECIALTIES.find((y) => y.id === id); return x ? T(x.zh) : id; };
 /** An action of the pathway, or one it does not offer.  @param {string} id */

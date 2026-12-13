@@ -9,6 +9,7 @@
 
 import { ACTION, BOOKS, DERIVED, DO_NOT, FINDING, FINDINGS, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, PRODUCTS, SOURCES, URGENT } from "./knowledge.js";
 import { LANGUAGE, T } from "../i18n.js";
+import { ruleOf } from "./labels.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 /** @typedef {import("./knowledge.js").State} State */
@@ -114,7 +115,7 @@ export function explainContext(rec, s, rx, draft = null) {
   return {
     patient: { age: rec.age, sex: rec.sex, bmi: rec.bmi, findings: facts, goals: rec.goals.map((g) => GOALS.find(([id]) => id === g)?.[1] || g) },
     initialPlan: rec.plan.actions.map((id) => ACTION[id]?.zh || DO_NOT.find((d) => d.id === id)?.zh || id),
-    urgent: s.urgent.met.map((/** @type {any} */ u) => URGENT.find((x) => x.id === u.id)?.zh || u.id),
+    urgent: s.urgent.met.map((/** @type {any} */ u) => ruleOf(u.id).zh),
     items: s.candidates.filter((/** @type {any} */ c) => c.tier !== "none").map((/** @type {any} */ c) => ({ id: c.id, name: ACTION[c.id].zh, tier: c.tier,
       inPlan: c.inPlan, reasons: c.reasons.map((/** @type {any} */ r) => zhMessage(r.zh, r.args)), sources: ACTION[c.id].src.map(([id, where]) => cite(id, where)) })),
     reminder: s.prompt.pick ? { id: s.prompt.pick.id, name: ACTION[s.prompt.pick.id].zh, B: s.prompt.pick.B, G: s.prompt.pick.G, D: s.prompt.pick.D,

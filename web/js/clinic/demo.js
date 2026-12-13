@@ -7,6 +7,7 @@
 
 import { addNote, newEncounter, setFinding, setMeasure } from "./record.js";
 import { medFrom } from "./medication.js";
+import { FLAG_IDS } from "./universal.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -26,6 +27,8 @@ export function demoEncounter(id, now, tr = (s) => s) {
     setFinding(rec, id, "absent", now);
   }
   rec.findings.morning_stiff_long.note = tr("约10分钟");
+  // the universal red-flag screen, asked item by item first (gate.js: no routine care before it): nothing present
+  for (const id of FLAG_IDS) if (!rec.findings[id]) setFinding(rec, id, "absent", now);
   const valsartan = medFrom("valsartan", "m1", now);
   Object.assign(valsartan, { status: "current", items: [{ ingredient: "valsartan", mg: 80 }] });
   const hctz = medFrom("hctz", "m2", now);

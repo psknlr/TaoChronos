@@ -237,6 +237,8 @@ export const ACTIONS = [
     why: "所有骨关节炎患者都应提供", withdraw: "开始运动时疼痛可能暂时加重；持续明显加重时调整强度并复评", review: "约定时间复评疼痛、功能与执行情况" },
   { id: "weight", zh: "体重管理（减重10%通常优于5%）", kind: "required", src: [["ng226", "1.3.5"], ["cn_bmi", ""]],
     E: 0.85, A: 0.6, U0: 0.1, F0: 0.8, risk: "low", eligible: (f) => f.oa() && f.is("overweight"), needs: ["overweight"],
+    // its withdrawal condition as a rule, not text alone: unexplained weight loss is clarified before any weight reduction
+    contra: (f) => f.is("weight_loss"),
     goals: { weight: 1, pain: 0.4, walk: 0.3, stairs: 0.3 }, tags: ["weight", "nutrition", "lifestyle"],
     why: "超重或肥胖的骨关节炎患者", withdraw: "体重过低、近期非意愿体重下降或进食障碍时不适用", review: "复诊记录体重、目标与支持需要" },
   { id: "walking_aid", zh: "评估助行器（如手杖）", kind: "optional", src: [["ng226", "1.3.10"]],

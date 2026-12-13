@@ -16,6 +16,8 @@ import { classesOf, reviewMeds } from "./medication.js";
 import { PROMPT_MIN, benefit, clip, distinctness, frequency, goalFit, goalGain, round3, total } from "./rank.js";
 import { readCases } from "./cases.js";
 import { decide, statesOf } from "./record.js";
+import { WHY, gate } from "./gate.js";
+import { asks } from "./general.js";
 
 /** @typedef {import("./knowledge.js").Action} Action */
 /** @typedef {import("./knowledge.js").Ref} Ref */
@@ -140,11 +142,14 @@ export function validateCandidate(c) {
 export function evaluate(rec, st, o) {
   const classes = classesOf(rec.meds);
   const meds = reviewMeds(rec.meds, st);
-  const urgent = urgency(st, classes);
+  // one triage for every pathway (gate.js): the universal screen and NEWS2, the specialty's own rules and the pathway's own
+  // urgent rules, over the same facts; an emergency outranks the pathway, and routine care waits on the gate
+  const g = gate(rec, st, (states) => urgency(states, classes));
+  const urgent = { met: g.met, pending: g.pending };
   const expired = o.now > LAPSES;
   const planIds = o.plan || rec.plan.actions;
   const plan = new Set(planIds);
-  const ctx = { st, classes, plan, done: new Set([...rec.plan.done, ...rec.completed]), goals: rec.goals, urgent: urgent.met.length > 0, expired, meds, full: o.full };
+  const ctx = { st, classes, plan, done: new Set([...rec.plan.done, ...rec.completed]), goals: rec.goals, urgent: urgent.met.length > 0, closed: !g.routine, expired, meds, full: o.full };
   const candidates = ACTIONS.map((a) => candidate(a, ctx));
   for (const c of candidates) { if (c.B !== null) c.B = round3(c.B); }
   const doNot = DO_NOT.map((d) => {
@@ -152,7 +157,8 @@ export function evaluate(rec, st, o) {
     return { id: d.id, inPlan: plan.has(d.id), lifted, src: d.src, except: d.except || "", differs: Boolean(d.differs) };
   });
   const prompt = o.prompt === false ? { pick: null, considered: [], why: "none" } : choosePrompt(rec, candidates, planIds, o, ctx);
-  return { urgent, oa: osteoarthritis(st, classes), diffs: differentials(st), candidates, doNot, prompt, meds, expired };
+  return { urgent, oa: osteoarthritis(st, classes), diffs: differentials(st), candidates, doNot, prompt, meds, expired,
+    gate: { routine: g.routine, why: g.why, population: g.population, tri: g.tri, pack: g.pack } };
 }
 
 /**
@@ -165,6 +171,7 @@ export function evaluate(rec, st, o) {
  */
 function choosePrompt(rec, candidates, planIds, o, ctx) {
   if (ctx.urgent) return { pick: null, considered: [], why: "urgent" };
+  if (ctx.closed) return { pick: null, considered: [], why: "closed" }; // a reminder is routine care
   const planActions = planIds.map((id) => ACTION[id]).filter(Boolean);
   const pool = candidates.filter((c) => c.tier === "optional" && c.kind === "optional" && !c.inPlan && !c.done && c.risk === "low" && c.trigger === "yes");
   const rarityOn = rec.settings.rarity;
@@ -281,6 +288,25 @@ export function signProblems(rec, d, now) {
   const handoff = Boolean(d.handoff?.trim());
   /** @type {Reason[]} */
   const out = [];
+  // routine care closed (gate.js): only a handoff and the clinician's own assessment are signed — never a pathway item or
+  // a proposed medicine, which stay in the record, paused, to be reviewed once the risk is settled (a handoff does not
+  // approve them)
+  if (!e.gate.routine) {
+    if (final.length) out.push({ zh: "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。", args: final.map((id) => `a:${id}`) });
+    if (!handoff) {
+      const t = e.gate.tri;
+      // the pathway's own urgent rules beside the screen's: what each waits on
+      out.push(...asks({ ...t, met: e.urgent.met, pending: e.urgent.pending }));
+    }
+    if (out.length) out.unshift({ zh: WHY[e.gate.why], args: [] });
+    return out;
+  }
+  // a referral, a contraindication or a caution of the specialty not yet ruled out: answered before the signature
+  const asked = e.gate.tri.pending.filter((p) => !["emergency", "urgent"].includes(p.level));
+  if (asked.length) out.push({ zh: "尚未排除：{0}", args: asked.flatMap((p) => p.waits).map((id) => `f:${id}`) });
+  // a referral the specialty's rules call for: who does it, and when
+  if (e.gate.tri.soon.length && !handoff) out.push({ zh: "须转诊或尽快检查：在交接中写明由谁、何时完成", args: [] });
+  if (e.gate.tri.blocks.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: e.gate.tri.blocks.map((b) => `r:${b.id}`) });
   const prohibited = final.filter((id) => tier(id) === "prohibited");
   if (prohibited.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: prohibited.map((id) => `a:${id}`) });
   const pending = final.filter((id) => tier(id) === "pending");
@@ -300,7 +326,18 @@ export function signProblems(rec, d, now) {
 export function sign(rec, d, now) {
   const problems = signProblems(rec, d, now);
   if (problems.length) throw new Error(`not signed: ${problems.map((p) => p.zh).join(" ")}`);
-  decide(rec, d, now);
+  decide(rec, { ...d, paused: pausedBy(rec) }, now);
+}
+
+/**
+ * What a closed gate keeps out of a decision: the initial plan's items and the medicines proposed, paused — in the
+ * record, never approved by the handoff, reviewed again once the risk is settled.  None while routine care is open.
+ * @param {Encounter} rec @returns {string[]}
+ */
+export function pausedBy(rec) {
+  const g = gate(rec, statesOf(rec), (st) => urgency(st, classesOf(rec.meds)));
+  if (g.routine) return [];
+  return [...rec.plan.actions.map((a) => `a:${a}`), ...rec.meds.filter((m) => m.status === "proposed").map((m) => `m:${m.id}`)];
 }
 
 /** The items a support view shows, as recorded with the decision.  @param {ReturnType<typeof support>} s */

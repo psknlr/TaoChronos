@@ -21,7 +21,7 @@ import { identifiers } from "../clinic/privacy.js";
 import { medFrom } from "../clinic/medication.js";
 import { SELECTED } from "../clinic/recommend.js";
 import { approvedProvider } from "../clinic-model.js";
-import { fill, findingName, joined, medName, message, refsText, specialtyName, when } from "../clinic/labels.js";
+import { fill, findingName, joined, medName, message, refsText, ruleOf, specialtyName, when } from "../clinic/labels.js";
 import { assistant, basicsRow, bot, callModel, me, medsEditor, problemList } from "./clinic-guide.js";
 
 const nowMs = () => Date.now();
@@ -30,9 +30,7 @@ const LEVEL = () => ({ high: T("高"), moderate: T("中"), low: T("低") });
 const NEWS_LEVEL = () => ({ low: T("低风险"), "low-medium": T("单项 3 分：须紧急评估"), medium: T("中风险：须紧急评估"), high: T("高风险：紧急或急救处理") });
 const ITEM_KIND = () => ({ investigation: T("检查"), nondrug: T("非药物处理"), medicine: T("药物"), formula: T("方剂"), referral: T("转诊"), followup: T("随访"),
   safety: T("安全提示") });
-const RULE = Object.fromEntries([...UNIVERSAL.map((u) => [u.id, u]), ...Object.entries(NEWS2_RULES).map(([id, x]) => [id, { id, ...x }])]);
-/** A rule met or pending, universal, NEWS2's or the specialty's.  @param {string} id @returns {any} */
-const ruleOf = (id) => RULE[id] || specialtyRule(id) || { zh: id, act: "", src: [] };
+
 /** A rule's basis: its sources, and the source's own words where the table keeps them.  @param {any} u */
 const basis = (u) => [h("p.muted.small", refsText(u.src)), u.quote ? h("details.small.cg-quote", h("summary", T("出处原文")), h("q", { lang: /[㐀-鿿]/.test(u.quote) ? "zh" : "en" }, u.quote)) : null];
 // the background that matters in any specialty: not what age, sex and BMI give (derived), not pregnancy (a red flag

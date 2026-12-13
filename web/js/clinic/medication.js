@@ -130,8 +130,11 @@ export function reviewMeds(meds, st) {
   return { problems, sums: [...sums.values()], held, nsaidInUse, checked: CHECKED, notChecked: NOT_CHECKED, scenarios: all.length, together };
 }
 
-/** Whether a pregnancy may be and is not ruled out: not known to be a man, not known to be 45 or older.  @param {Record<string, State>} st */
-const pregnancyPossible = (st) => st.female !== "absent" && st.age_45 !== "present" && open(st, "pregnancy");
+/**
+ * Whether a pregnancy may be and is not ruled out: not known to be a man, not known to be 56 or older.  An age of 45 does
+ * not rule it out (pregnancies after 44 occur; contraception is advised to 55).  @param {Record<string, State>} st
+ */
+const pregnancyPossible = (st) => st.female !== "absent" && st.age_56 !== "present" && open(st, "pregnancy");
 
 /** @param {Med[]} meds @param {Record<string, State>} st @param {Map<string, Sum>} sums @returns {Omit<Problem, "when">[]} */
 function check(meds, st, sums) {
@@ -178,7 +181,8 @@ function check(meds, st, sums) {
 
   // interactions between classes, and between a class and a finding
   for (const rule of INTERACTIONS) {
-    const pool = rule.a === "nsaid" && rule.id !== "nsaid_allergy" ? systemic : meds; // NSAID interactions: systemic exposure
+    // NSAID interactions: systemic exposure — but an allergy, or a pregnancy (the labels of topical NSAIDs warn in it too), by every route
+    const pool = rule.a === "nsaid" && rule.id !== "nsaid_allergy" && rule.id !== "nsaid_pregnancy" ? systemic : meds;
     const withA = pool.filter((m) => classesOfMed(m).has(rule.a));
     if (!withA.length) continue;
     if (rule.finding) {

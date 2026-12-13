@@ -28,7 +28,7 @@ import { demoEncounter } from "../clinic/demo.js";
 import * as store from "../clinic/store.js";
 import { REASONS, ROLES, consultMarkdown, encounterJSON, encounterMarkdown, fileName, itemName, readEncounter, reasonName, roleName } from "../clinic/exports.js";
 import { HAN, actionName, approachName, bookName, day, eraName, fill, findingName, goalName, historicalName, ingredientName, joined, medName,
-  message, num, personName, refText, refUrl, refsText, when } from "../clinic/labels.js";
+  message, num, personName, refText, refUrl, refsText, ruleOf, when } from "../clinic/labels.js";
 
 const STATE = () => ({ present: T("有"), absent: T("无"), unknown: T("未知"), conflicting: T("记录矛盾") });
 const STEPS = () => [["facts", T("事实")], ["plan", T("初始计划")], ["support", T("决策支持")], ["decision", T("决策")], ["followup", T("随访")]];
@@ -312,7 +312,7 @@ function encounter(c, s, ctx) {
 function banners(c, s, ctx) {
   const out = [];
   for (const u of s.urgent.met) {
-    const x = URGENT.find((y) => y.id === u.id);
+    const x = ruleOf(u.id);
     out.push(h("div.clinic-urgent", { role: "alert" }, icon("warn"),
       h("div", h("b", T(x.zh)), h("p", T(x.act)),
         u.raise.length ? h("p", fill(T("风险更高：{0}"), joined(u.raise.map(findingName)))) : null,
@@ -320,7 +320,7 @@ function banners(c, s, ctx) {
         h("p.muted", T("常规建议已暂停。请在「决策」中记录交接。")))));
   }
   if (!s.urgent.met.length) for (const u of s.urgent.pending) {
-    const x = URGENT.find((y) => y.id === u.id);
+    const x = ruleOf(u.id);
     out.push(h("div.clinic-pending", icon("warn"),
       h("div", h("b", fill(T("尚未排除：{0}"), T(x.zh))), h("p.muted", T("请先回答：")), ...u.waits.map((id) => answer(c, ctx, id)))));
   }
