@@ -397,6 +397,8 @@ test("the quick mode: a new case, symptoms clicked, the urgent questions answere
       await p.waitForTimeout(100);
     }
     await p.click('[data-k="ans:morning_stiff_long:absent"]'); // a key question: what the clinical diagnosis waits on
+    // the universal red-flag screen, as every pathway's (the review's A01): the rest asked and absent, in one click
+    await p.click('[data-k="rf-none"]');
     await p.click('[data-k="q-generate"]');
     await p.waitForSelector(".cg-msg.plan");
     const plan = await p.innerText(".cg-msg.plan");
@@ -404,6 +406,10 @@ test("the quick mode: a new case, symptoms clicked, the urgent questions answere
     // the NSAID allergy, what the first-line medicine waits on, answered in place: the plan redrafts with it
     await p.click('.cg-msg.plan [data-k="ans:allergy_nsaid:absent"]');
     await p.waitForFunction(() => document.querySelector(".cg-msg.plan")?.innerText.includes("双氯芬酸"));
+    // no medicine and no formula is ticked by default (the review's D01): the clinician ticks them
+    assert.deepEqual([await p.$eval('[data-k="pl:p:diclofenac_gel"]', (b) => b.checked), await p.$eval('[data-k="pl:f:juanbi_tang"]', (b) => b.checked)], [false, false]);
+    await p.click('[data-k="pl:p:diclofenac_gel"]');
+    await p.click('[data-k="pl:f:juanbi_tang"]');
     await p.click('[data-k="pl-adopt"]');
     await p.waitForSelector('[data-k="g-sign"]:not([disabled])');
     await p.click('[data-k="g-sign"]');
@@ -454,6 +460,8 @@ test("the recommended plan as decided: a plan written first frozen as it is, the
     await p.click('[data-k="v:weight:reject"]');
     await p.selectOption('[data-k="vr:weight"]', "declined");
     assert.equal(await p.$eval('[data-k="pl:a:weight"]', (b) => b.checked), false);
+    await p.click('[data-k="pl:p:diclofenac_gel"]');
+    await p.click('[data-k="pl:f:juanbi_tang"]');
     await p.click('[data-k="pl-adopt"]');
     await p.waitForFunction(() => !document.querySelector('[data-k="pl-adopt"]'));
     [rec] = await kept(p);

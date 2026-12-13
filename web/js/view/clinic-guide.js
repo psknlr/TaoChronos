@@ -7,6 +7,8 @@
 // be used together, and the decision to sign.  The same record, the same engine and the same checks as the form
 // (view/clinic.js passes its parts as `kit`); the form stays one click away.
 
+import { screenBody, vitals } from "./clinic-consult.js";
+import { WHY } from "../clinic/gate.js";
 import { h, icon, storage } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
@@ -26,7 +28,7 @@ const STANDING = () => ({ optional: T("可选用"), pending: T("暂缓"), prohib
 const TIER = () => ({ required: T("必需"), optional: T("可选"), pending: T("暂缓"), prohibited: T("禁用"), suppressed: T("已暂停") });
 const SEV = () => ({ block: T("禁止"), hold: T("暂缓"), caution: T("注意"), info: T("提示") });
 const UNRESOLVED = () => ({ urgent: T("急症优先：暂不列出方剂与病例。"), few: T("四诊信息太少，暂不判断。"), clash: T("寒热证据并存，暂不判断。"),
-  none: T("没有得到支持的证型。") });
+  none: T("没有得到支持的证型。"), pending: T(WHY.pending), screen: T(WHY.screen), child: T(WHY.child), age: T(WHY.age) });
 const CASE_OUTCOME = () => ({ recovered: T("记载痊愈"), died: T("记载死亡"), unknown: T("结局未记载") });
 const MODEL_ERROR = () => ({ not_approved: T("AI 助手未启用：需要一个已批准的模型。"), relay: T("道乃久默认服务不能用于病例。"),
   insecure: T("模型地址不安全：只接受 HTTPS 或本机上的模型。"), identifiers: T("含有身份信息：未发送。") });
@@ -49,11 +51,13 @@ export function guideView(c, s, ctx, kit) {
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(x.zh)), h("p", T(x.act)),
         h("p.muted", T("常规建议已暂停。请在「决策」中记录交接。"))));
     }),
+    ...kit.gateNotes(s),
   ];
   // the quick mode: the basics and the symptoms on one screen, then a recommended plan
   if (quick && !isFrozen) return wrap([...out, ...quickScreen(c, s, ctx, kit)]);
   out.push(...basics(c, ctx, kit, g));
   if (!g.basics && !isFrozen) return wrap(out);
+  out.push(...screenStep(c, s, ctx, kit));
   out.push(...symptoms(c, s, ctx, kit, g));
   if (!g.symptoms && !isFrozen) return wrap(out);
   if (!isFrozen) out.push(...questions(c, s, ctx, kit));
@@ -141,6 +145,7 @@ function quickScreen(c, s, ctx, kit) {
       ...(q.more ? rest.map(([label, ids]) => h("div.cg-sec", h("span.lb", T(label)), h("div.chips", ...ids.map(chipFor)))) : []),
       h("div.cg-sec", h("span.lb", T("正在用或拟用哪些药物（含中成药、外用药、保健品与药膳）？")), ...medsEditor(c, ctx, kit)),
       intake(c, ctx, kit)),
+    ...screenStep(c, s, ctx, kit),
     ...pending.map((u) => {
       const x = ruleOf(u.id);
       return h("div.cg-msg.bot.pending", h("div.cg-bubble", icon("warn", "sm"), h("b", fill(T("尚未排除：{0}"), T(x.zh))), h("p.muted", T("请先回答：")),
@@ -171,6 +176,7 @@ function planCard(c, s, ctx, kit, draft, rx) {
   const ui = (c.plans ||= {})[rec.id] ||= { tick: {} };
   const card = (...xs) => h("div.cg-msg.bot.plan", h("div.cg-bubble", ...xs));
   if (draft.urgent) return card(h("b", T("推荐方案")), h("p.warn", T("急症：先按急症路径处理，不生成常规方案。")));
+  if (draft.why && !draft.waiting.length) return card(h("b", T("推荐方案")), h("p.warn", T(WHY[draft.why])));
   if (draft.waiting.length) {
     return card(h("b", T("推荐方案")), h("p.warn", T("请先回答急症问题。")),
       h("ul.small", ...draft.waiting.map((id) => h("li", fill(T("尚未排除：{0}"), T(ruleOf(id).zh))))));
@@ -182,7 +188,8 @@ function planCard(c, s, ctx, kit, draft, rx) {
     ...draft.products.map((p) => ({ key: `p:${p.product}`, id: p.action, product: p.product })),
     ...(f ? [{ key: `f:${f.id}`, id: f.id, product: f.product }] : [])];
   const applied = (x) => (x.product ? rec.meds.some((m) => m.product === x.product && m.status !== "stopped") : d.final.has(x.id));
-  const ticked = (x) => ui.tick[x.key] ?? (!x.product && d.verdicts[x.id] ? d.verdicts[x.id].verdict === "accept" : d.adopted ? applied(x) : true);
+  // a medicine or a formula is never ticked by default: the clinician ticks it, or it is not proposed
+  const ticked = (x) => ui.tick[x.key] ?? (!x.product && d.verdicts[x.id] ? d.verdicts[x.id].verdict === "accept" : d.adopted ? applied(x) : !x.product);
   const done = locked || (d.adopted && items.every((x) => ticked(x) === applied(x)));
   const box = (x, label, ...extra) => h("label.check", h("input", { type: "checkbox", checked: ticked(x), disabled: locked, "data-k": `pl:${x.key}`,
     on: { change: (e) => { ui.tick[x.key] = e.target.checked; ctx.redraw(); } } }), h("span", label), ...extra);
@@ -422,6 +429,16 @@ function symptoms(c, s, ctx, kit, g) {
     }),
     intake(c, ctx, kit),
     next(ctx, g, "symptoms"))];
+}
+
+/**
+ * The red-flag screen of every pathway (gate.js: triage first), and the vital signs (NEWS2) where the case is a
+ * consultation: before anything routine.
+ */
+function screenStep(c, s, ctx, kit) {
+  const out = [bot(h("p.cg-q", T("危险信号筛查（所有专科）")), ...screenBody(c, ctx, kit, s.gate.tri, s.gate.pack))];
+  if (c.rec.consult) out.push(vitals(c, ctx, kit, s.gate.tri));
+  return out;
 }
 
 function questions(c, s, ctx, kit) {

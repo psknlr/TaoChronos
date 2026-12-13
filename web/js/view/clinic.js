@@ -18,7 +18,8 @@ import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
 import { SELECTED } from "../clinic/recommend.js";
 import { guideView, prescriptionsPanel } from "./clinic-guide.js";
-import { consultView } from "./clinic-consult.js";
+import { consultView, screenBody, vitals } from "./clinic-consult.js";
+import { WHY } from "../clinic/gate.js";
 import { backupCard, readyCard } from "./clinic-ready.js";
 import { PACKS, SPECIALTIES, isGeneral, suggestPack } from "../clinic/specialties.js";
 import { generalSupport } from "../clinic/general.js";
@@ -45,7 +46,8 @@ const ROUTE = () => ({ oral: T("口服"), topical: T("外用") });
 const OUTCOME = () => ({ better: T("好转"), same: T("无变化"), worse: T("加重"), adverse: T("不良反应") });
 const CASE_OUTCOME = () => ({ recovered: T("记载痊愈"), died: T("记载死亡"), unknown: T("结局未记载") });
 const PATTERN_STATUS = () => ({ supported: T("支持"), possible: T("可能"), against: T("不支持") });
-const UNRESOLVED = () => ({ few: T("四诊信息太少，暂不判断。"), clash: T("寒热证据并存，暂不判断。"), none: T("没有得到支持的证型。") });
+const UNRESOLVED = () => ({ few: T("四诊信息太少，暂不判断。"), clash: T("寒热证据并存，暂不判断。"), none: T("没有得到支持的证型。"),
+  pending: T(WHY.pending), screen: T(WHY.screen), child: T(WHY.child), age: T(WHY.age) });
 const PROMPT_WHY = () => ({ urgent: T("急症优先：不提示其他项目。"), none: T("没有符合条件的候选：须有此患者特有的触发、风险低、计划中没有。"),
   B: T("最接近的候选获益分 B 不足 0.65。"), G: T("最接近的候选对患者目标的增益 G 不足 0.50。"), D: T("最接近的候选与计划太相似（D 不足 0.40）。"),
   T: T("最接近的候选总分 T 不足 0.68。"), sparse: T("记录太少（符合条件的机会不足 50 次），无法判断是否少见：不提示。"),
@@ -327,6 +329,23 @@ function banners(c, s, ctx) {
   if (s.knowledge.expired) {
     out.push(h("div.clinic-urgent", icon("warn"), h("div", h("b", fill(T("知识表已过复核期（{0}）"), REVIEW_BY)), h("p", T("所有建议暂缓，须重新核对来源后再用。")))));
   }
+  out.push(...gateNotes(s));
+  return out;
+}
+
+/**
+ * Why routine care waits, when it is not for an emergency (gate.js): the screen not complete, a patient the pathway is
+ * not for; and the specialty's own contraindications, cautions and referrals.  For the knee pathway's modes alike.
+ * @param {any} s the support (engine.js)
+ */
+export function gateNotes(s) {
+  const out = [];
+  const g = s.gate;
+  if (g.why === "screen") out.push(h("div.clinic-pending", icon("info"), h("div", h("b", T(WHY.screen)), h("p.muted", T("先完成危险信号筛查（所有专科）。")))));
+  if (g.why === "child" || g.why === "age") out.push(h("div.clinic-urgent", icon("warn"), h("div", h("b", T(WHY[g.why])))));
+  for (const b of g.tri.blocks) { const u = ruleOf(b.id); out.push(h("div.clinic-urgent", icon("warn"), h("div", h("b", T(u.zh)), h("p", T(u.act)), h("p", src(u.src))))); }
+  for (const x of g.tri.cautions) { const u = ruleOf(x.id); out.push(h("div.clinic-pending", icon("warn"), h("div", h("b", T(u.zh)), h("p", T(u.act)), h("p", src(u.src))))); }
+  for (const x of g.tri.soon) { const u = ruleOf(x.id); out.push(h("div.clinic-pending", icon("info"), h("div", h("b", T(u.zh)), h("p", T(u.act)), h("p", src(u.src)), h("p.muted.small", T("须转诊或尽快检查：在交接中写明由谁、何时完成"))))); }
   return out;
 }
 
@@ -347,6 +366,9 @@ function facts(c, s, ctx) {
   const d = derived(rec);
   return h("div.clinic-facts",
     frozen(rec) ? h("p.clinic-note", icon("info", "sm"), h("span", fill(T("初始计划已于 {0} 冻结：此后的修改记入变更记录，不改变冻结时的快照。"), when(rec.plan.frozen)))) : null,
+    // the red-flag screen of every pathway first (gate.js), and the vital signs where the case is a consultation
+    h("section.clinic-box.screen", h("h3", T("危险信号筛查（所有专科）")), ...screenBody(c, ctx, kit, s.gate.tri, s.gate.pack)),
+    rec.consult ? vitals(c, ctx, kit, s.gate.tri) : null,
     h("section.clinic-box",
       h("h3", T("患者")),
       h("div.clinic-grid",
@@ -887,9 +909,11 @@ function decisionModel(c, s) {
   const open = [prompt, ...reminders.map((x) => x.id)].filter(Boolean).filter((id) => !d.verdicts[id]);
   // what stops signing: a verdict not given; an item of the final plan contraindicated, or on hold without a handoff; an
   // urgent finding without one (engine.js, signProblems: the same check the signing makes)
-  const problems = [...open.length ? [fill(T("尚未判断：{0}"), joined(open.map(actionName)))] : [],
-    ...signProblems(rec, { final: [...d.final], handoff: d.handoff }, nowMs()).map((p) => message(p.zh, p.args))];
-  return { d, prompt, reminders, others, prohibited, problems };
+  // routine care closed (gate.js): nothing routine to judge or sign — the handoff alone, the plan's items paused
+  const closed = !s.gate.routine;
+  const problems = [...open.length && !closed ? [fill(T("尚未判断：{0}"), joined(open.map(actionName)))] : [],
+    ...signProblems(rec, { final: closed ? [] : [...d.final], handoff: d.handoff }, nowMs()).map((p) => message(p.zh, p.args))];
+  return { d, prompt: closed ? "" : prompt, reminders: closed ? [] : reminders, others: closed ? [] : others, prohibited, problems, closed };
 }
 
 /** Accepted or not, with the reason when not.  */
@@ -913,7 +937,8 @@ function signNow(c, s, ctx) {
   change(c, ctx, () => {
     const now = nowMs();
     recordShown(rec, s, now);
-    sign(rec, { final: [...d.final], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note }, now);
+    // routine care closed (gate.js): the handoff alone — the plan's items stay in the record, paused
+    sign(rec, { final: s.gate.routine ? [...d.final] : [], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note }, now);
     c.amend = null;
     delete c.dds[rec.id];
   });
@@ -976,16 +1001,17 @@ function toForm(c, ctx, tab) {
 function decision(c, s, ctx) {
   const rec = c.rec;
   if (rec.decision && c.amend !== rec.id) return decided(c, s, ctx);
-  const { d, prompt, reminders, others, prohibited, problems } = decisionModel(c, s);
+  const { d, prompt, reminders, others, prohibited, problems, closed } = decisionModel(c, s);
   const redraw = () => ctx.redraw();
   const verdict = (id) => verdictWidget(c, ctx, d, id);
   return h("div.clinic-decision",
     c.amend === rec.id ? h("p.clinic-note", icon("edit", "sm"), h("span", T("修改决策：新的决策会替换旧的，两者都记入变更记录。"))) : null,
+    closed ? h("p.clinic-note.warn", icon("warn", "sm"), h("span", T(WHY[s.gate.why]), " — ", T("只签交接；初始计划中的项目与拟用药物保留在记录中，暂停，风险排除后重新评估。"))) : null,
     h("section.clinic-box",
       h("h3", T("初始计划中的项目")),
       rec.plan.actions.length ? h("ul.clinic-checks", ...rec.plan.actions.map((id) => {
         const cand = s.candidates.find((x) => x.id === id);
-        return h("li", h("label.check", h("input", { type: "checkbox", checked: d.final.has(id), "data-k": `keep:${id}`,
+        return h("li", h("label.check", h("input", { type: "checkbox", checked: !closed && d.final.has(id), disabled: closed, "data-k": `keep:${id}`,
           on: { change: (e) => { if (e.target.checked) d.final.add(id); else d.final.delete(id); redraw(); } } }), h("span", actionName(id))),
           cand && (cand.tier === "pending" || cand.tier === "prohibited") ? h("small.warn", ` ${TIER()[cand.tier]}: ${cand.reasons.map((r) => message(r.zh, r.args)).join(sep())}`) : null,
           DONOT[id] ? h("small.warn", ` ${T("路径不推荐")}`) : null);
@@ -1098,5 +1124,5 @@ async function remove(c, ctx) {
 }
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
-const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan,
+const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan, gateNotes,
   decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm };

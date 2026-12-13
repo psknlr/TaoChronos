@@ -102,9 +102,18 @@ function flagChip(c, ctx, kit, id) {
 
 /** The red flags, by system: clicked present (again: absent, again: unknown); the rest marked absent in one click.  */
 function screen(c, ctx, kit, tri, pack) {
+  return bot(h("p.cg-q", T("危险信号筛查（所有专科）")), ...screenBody(c, ctx, kit, tri, pack));
+}
+
+/**
+ * The screen's body, for every pathway (gate.js: triage first): the universal red flags by system, the specialty's own
+ * findings under the rule that asks for each, what a rule not yet ruled out waits on, and the rest in one click.
+ * @param {any} c @param {any} ctx @param {any} kit @param {any} tri triage.js @param {any} pack specialty.js
+ */
+export function screenBody(c, ctx, kit, tri, pack) {
   const rec = c.rec;
   const left = tri.unscreened;
-  return bot(h("p.cg-q", T("危险信号筛查（所有专科）")),
+  return [
     h("p.small.muted", T("点一次为“有”，再点为“无”，再点为未知。逐项询问后，其余可一次记为“无”。")),
     ...FLAG_GROUPS.map(([group, zh]) => h("div.cg-sec", h("span.lb", T(zh)), h("div.chips", ...RED_FLAGS.filter((f) => f.group === group).map((f) => flagChip(c, ctx, kit, f.id))))),
     // the specialty's own findings, under the rule that asks for each: asked as the rules need them
@@ -119,11 +128,11 @@ function screen(c, ctx, kit, tri, pack) {
         for (const id of left) setFinding(rec, id, "absent", now);
         log(rec, now, "screen", `${left.length} absent`);
       }) } }, fill(T("其余 {0} 项均无（已逐项询问）"), left.length)))
-      : h("p.small", icon("check", "sm"), " ", T("危险信号已筛查完。")));
+      : h("p.small", icon("check", "sm"), " ", T("危险信号已筛查完。"))];
 }
 
-/** The vital signs, and NEWS2 on them.  */
-function vitals(c, ctx, kit, tri) {
+/** The vital signs, and NEWS2 on them (a consultation's; every pathway's that is one).  */
+export function vitals(c, ctx, kit, tri) {
   const rec = c.rec;
   const v = rec.consult.vitals || {};
   const set = (k, val) => kit.change(c, ctx, () => { if (!setVital(rec, k, val, nowMs()) && val !== "" && val !== null) ctx.toast(T("超出合理范围：未记录"), "err", 4000); });
