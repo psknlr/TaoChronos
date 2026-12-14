@@ -13,6 +13,7 @@ import { RED_FLAGS, UNIVERSAL, UNIVERSAL_SOURCES } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
 import { SPECIALTY_SOURCES, specialtyFlag, specialtyRule } from "./specialty.js";
+import { coverage } from "./medication.js";
 
 const FLAG = Object.fromEntries(RED_FLAGS.filter((f) => f.zh).map((f) => [f.id, f.zh]));
 
@@ -67,6 +68,24 @@ export function ingredientName(id) {
   if (!x) return id;
   return x.herb ? proper(x.zh, x.herb) : T(x.zh);
 }
+/**
+ * What the review checked of an entry, in words: its level, and each gap (medication.js coverage).
+ * @param {Med} m @returns {{ level: "full" | "partial" | "none", label: string, gaps: string[] }}
+ */
+export function coverageText(m) {
+  const c = coverage(m);
+  const label = { full: T("核查：完整"), partial: T("核查：部分"), none: T("核查：未覆盖") }[c.level];
+  const gaps = c.gaps.map((g) => {
+    if (g === "product") return T("本表未收此药：成分、相互作用与每日总量均未核对");
+    if (g === "ingredients") return T("成分为手填：是否齐全未核对");
+    if (g === "label") return T("成分以说明书为准：只核对了表中列出的成分");
+    if (g === "herb") return T("中药的用量：本表没有上限，未核对");
+    const [k, ing] = g.split(":");
+    return fill(k === "max" ? T("{0}：本表没有此途径的每日上限，未核对每日总量") : T("{0}：每日量未填，未核对每日总量"), ingredientName(ing));
+  });
+  return { level: c.level, label, gaps };
+}
+
 /** An entry of the medication list: its product, a food of the diet's list, or the name a clinician typed.  @param {{ product: string, name: string }} m */
 export function medName(m) {
   if (m.product.startsWith("food:")) {

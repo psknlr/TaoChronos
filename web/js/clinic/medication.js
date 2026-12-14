@@ -59,6 +59,38 @@ export function medFrom(product, id, now) {
     status: "proposed", source: p?.formula ? "herbal" : "prescription", alt: "", note: "", known: now };
 }
 
+/**
+ * What the review checks of one entry, apart from any prohibition it finds (the review's C02): `none` — the tables do not
+ * hold it and no ingredient of it is known, so nothing of it is checked; `partial` — something of it is not, each gap
+ * named; `full` — a product of the tables, each ingredient's daily total checked against its maximum by the route.  The
+ * gaps: "product" (not in the tables), "ingredients" (entered by hand: whether they are all of it is not checked),
+ * "label" (the product's ingredients vary: only those the tables list are checked), "herb" (no maximum for a Chinese
+ * medicinal's amount), "max:<ingredient>" (no daily maximum by this route), "mg:<ingredient>" (its daily amount not
+ * entered).
+ * @param {Med} m @returns {{ level: "full" | "partial" | "none", gaps: string[] }}
+ */
+export function coverage(m) {
+  const listed = !unlisted(m);
+  if (!listed && !m.items.length) return { level: "none", gaps: ["product"] };
+  /** @type {string[]} */
+  const gaps = listed && m.items.length ? [] : ["ingredients"];
+  if (PRODUCT[m.product]?.verify) gaps.push("label");
+  for (const x of m.items) {
+    const ing = INGREDIENTS[x.ingredient];
+    if (!ing) { if (!gaps.includes("ingredients")) gaps.push("ingredients"); }
+    else if (ing.herb) { if (!gaps.includes("herb")) gaps.push("herb"); }
+    else if (!ing.max?.[m.route]) gaps.push(`max:${x.ingredient}`);
+    else if (x.mg === null) gaps.push(`mg:${x.ingredient}`);
+  }
+  return { level: gaps.length ? "partial" : "full", gaps };
+}
+
+/**
+ * An entry the tables do not hold — by its name, its ingredients added by hand or none —: checked only by someone who
+ * reads its label, and so documented (general.js medicineReferences).  @param {Med} m
+ */
+export const unlisted = (m) => !PRODUCT[m.product] && !m.product.startsWith("food:");
+
 /** The food-and-medicine substances of the diet's list a patient's meals may hold (药食同源, with the year listed). */
 export function foodHerbs() {
   return Object.entries(/** @type {Record<string, { zh: string, homology: string, herb: boolean }>} */ (FOODS))

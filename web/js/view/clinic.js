@@ -17,7 +17,7 @@ import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
 import { SELECTED } from "../clinic/recommend.js";
-import { guideView, prescriptionsPanel } from "./clinic-guide.js";
+import { guideView, medCheck, prescriptionsPanel } from "./clinic-guide.js";
 import { consultView, screenBody, vitals } from "./clinic-consult.js";
 import { WHY } from "../clinic/gate.js";
 import { backupCard, readyCard } from "./clinic-ready.js";
@@ -466,7 +466,7 @@ function medRow(c, ctx, m, isHeld, sevs) {
       ? textInput(c, ctx, m.name, (v) => { m.name = v; log(rec, nowMs(), "medicine", `${m.id} name`); }, `mn:${m.id}`, { max: 60, placeholder: T("产品名称"), label: T("产品名称") })
       : medName(m),
       isHeld ? h("span.tag.held", T("暂缓")) : null,
-      !m.items.length ? h("span.tag", { title: T("成分未知：不核对") }, T("成分未知")) : null),
+      medCheck(c, ctx, kit, m)),
     h("td", sel(Object.entries(MED_STATUS()), m.status, (v) => upd(`status ${v}`, () => { m.status = v; }), `ms:${m.id}`, T("状态"))),
     h("td", sel(Object.entries(MED_SOURCE()), m.source, (v) => upd(`source ${v}`, () => { m.source = v; }), `mo:${m.id}`, T("来源"))),
     h("td", sel(Object.entries(ROUTE()), m.route, (v) => upd(`route ${v}`, () => { m.route = v; }), `mr:${m.id}`, T("途径"))),
@@ -478,7 +478,12 @@ function medRow(c, ctx, m, isHeld, sevs) {
         (v) => { if (v) upd(`ingredient ${v}`, () => { m.items.push({ ingredient: v, mg: null }); }); }, `mi:${m.id}`, T("加成分")) : null),
     h("td", h("input.alt", { type: "text", value: m.alt, maxlength: 8, size: 3, "aria-label": T("备选组"), title: T("互为备选的用药填同一组名（如 A）：每种组合分别核对"),
       "data-k": `ma:${m.id}`, on: { change: (e) => upd("alt", () => { m.alt = e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 8); }) } })),
-    h("td", textInput(c, ctx, m.note, (v) => { m.note = v; log(rec, nowMs(), "medicine", `${m.id} note`); }, `mt:${m.id}`, { max: 120, label: T("备注") })),
+    h("td", textInput(c, ctx, m.note, (v) => { m.note = v; log(rec, nowMs(), "medicine", `${m.id} note`); }, `mt:${m.id}`, { max: 120, label: T("备注") }),
+      // the product's strength, from its package, and when it was actually started and stopped (the review's C02)
+      h("details.small.med-more", { open: Boolean(m.strength || m.start || m.stop) }, h("summary", T("规格与起止")),
+        textInput(c, ctx, m.strength, (v) => { m.strength = v; log(rec, nowMs(), "medicine", `${m.id} strength`); }, `mst:${m.id}`, { max: 40, placeholder: T("规格（按包装）"), label: T("规格（按包装）") }),
+        textInput(c, ctx, m.start, (v) => { m.start = v; log(rec, nowMs(), "medicine", `${m.id} start`); }, `msa:${m.id}`, { max: 20, placeholder: T("开始（如 2026-06-01）"), label: T("实际开始") }),
+        textInput(c, ctx, m.stop, (v) => { m.stop = v; log(rec, nowMs(), "medicine", `${m.id} stop`); }, `mso:${m.id}`, { max: 20, placeholder: T("停止（如 2026-06-10）"), label: T("实际停止") }))),
     h("td", h("button.icon-btn", { type: "button", title: T("删除此条"), "aria-label": T("删除此条"),
       on: { click: () => upd("removed", () => { rec.meds = rec.meds.filter((y) => y.id !== m.id); }) } }, icon("x", "sm"))));
 }

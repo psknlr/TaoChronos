@@ -15,10 +15,10 @@ import * as K from "../../web/js/clinic/knowledge.js";
 import { benefit, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
 import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
-import { addFollowUp, addNote, addTurn, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setScore, setVital, snapshot,
+import { addFollowUp, addNote, addTurn, checkMed, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setScore, setVital, snapshot,
   stage, statesOf, validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
-import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
+import { MAX_SCENARIOS, coverage, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
 import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
 import { message } from "../../web/js/clinic/labels.js";
@@ -27,8 +27,8 @@ import { draftPlan } from "../../web/js/clinic/plan.js";
 import * as U from "../../web/js/clinic/universal.js";
 import { NEWS2_RULES, news2, triage } from "../../web/js/clinic/triage.js";
 import { PACKS, SPECIALTIES, isGeneral, packOf, suggestPack } from "../../web/js/clinic/specialties.js";
-import { agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productOf } from "../../web/js/clinic/consult.js";
-import { generalProblems, generalSupport, signGeneral } from "../../web/js/clinic/general.js";
+import { agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productOf, productsIn } from "../../web/js/clinic/consult.js";
+import { generalProblems, generalSupport, medicineReferences, signGeneral } from "../../web/js/clinic/general.js";
 import { generalDemo } from "../../web/js/clinic/demo.js";
 import { SCORES, scoreOf, valuesOk } from "../../web/js/clinic/scores.js";
 import * as SP from "../../web/js/clinic/specialty.js";
@@ -1132,6 +1132,79 @@ test("a consultation's decision: the screen complete, nothing not ruled out, a h
   const s1 = support(knee, { now: T0 + 3 * MIN, records: [] });
   const s2 = support(knee, { now: T0 + 3 * MIN, records: [rec] });
   assert.deepEqual(shownItems(s1), shownItems(s2));
+});
+
+test("the review's C01, V01 and F02: a medicine a plan item names is a medicine of the record, checked as one; removed, its item is not signed", () => {
+  // F02: every product a text names, clause by clause; what a clause says to avoid or stop is not proposed
+  assert.deepEqual(productsIn("布洛芬和华法林"), { proposed: ["ibuprofen", "warfarin"], avoided: [] });
+  assert.deepEqual(productsIn("ibuprofen and warfarin"), { proposed: ["ibuprofen", "warfarin"], avoided: [] });
+  assert.deepEqual(productsIn("停用华法林，改用布洛芬"), { proposed: ["ibuprofen"], avoided: ["warfarin"] });
+  assert.deepEqual(productsIn("对乙酰氨基酚按需"), { proposed: ["paracetamol"], avoided: [] }); // by its ingredient
+  assert.deepEqual(productsIn("布洛芬缓释胶囊"), { proposed: ["ibuprofen"], avoided: [] }); // a longer name read once
+  const rec = consultOf();
+  const now = T0 + 2 * MIN;
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  freeze(rec, now);
+  const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
+  const own = (text, kind = "medicine") => ({ id: "d9", kind, text, by: "clinician" });
+  // C01: a free-text medicine not entered is not signed — it is entered, and then reviewed with the record's facts
+  const UNLISTED = "计划项目中的药物不在用药列表中（已删除、已停用或未登记）：{0}。请在用药中登记，或修改该项目。";
+  assert.ok(zh({ diagnosis: "x", items: [own("拟用布洛芬")] }).includes(UNLISTED));
+  // whatever its kind says: a "non-drug" item that names a medicine is the medicine's
+  assert.ok(zh({ diagnosis: "x", items: [own("布洛芬止痛", "nondrug")] }).includes(UNLISTED));
+  setFinding(rec, "allergy_nsaid", "present", now);
+  rec.meds.push(medFrom("ibuprofen", "sel_c1", now));
+  const blocked = generalProblems(rec, { diagnosis: "x", handoff: "医师复核", items: [own("拟用布洛芬")] }, now);
+  assert.ok(blocked.some((p) => p.zh.startsWith("禁用、不能在此采纳") && p.args.includes("p:ibuprofen")), JSON.stringify(blocked));
+  assert.throws(() => signGeneral(rec, { role: "physician", reviewOn: "", handoff: "医师复核", diagnosis: "x", items: [own("拟用布洛芬")] }, now), /not signed/);
+  // V01: the medicine removed (or stopped), its item still names it: not signed until the item is changed too
+  rec.meds = rec.meds.filter((m) => m.id !== "sel_c1");
+  assert.deepEqual(medicineReferences(rec, [own("拟用布洛芬")], "").map((p) => [p.zh, p.args]), [[UNLISTED, ["p:ibuprofen"]]]);
+  rec.meds.push(Object.assign(medFrom("ibuprofen", "sel_c2", now), { status: "stopped" }));
+  assert.deepEqual(medicineReferences(rec, [own("拟用布洛芬")], "x").map((p) => p.zh), [UNLISTED]);
+  // an item that only says to avoid one proposes none and needs no entry
+  assert.deepEqual(medicineReferences(rec, [own("避免阿司匹林"), own("停用布洛芬")], ""), []);
+  // a medicine the tables do not hold: entered by its name, and then one the review cannot check — its check recorded, or
+  // a handoff saying who does it (C02)
+  setFinding(rec, "allergy_nsaid", "absent", now);
+  const NEW = own("某种新药");
+  assert.deepEqual(medicineReferences(rec, [NEW], "").map((p) => p.zh), ["未登记的药物：{0}。请在用药中按名称登记（用药核查会注明未覆盖），或修改该项目。"]);
+  rec.meds.push(Object.assign(medFrom("custom", "sel_c3", now), { product: "custom", name: "某种新药", status: "proposed" }));
+  const UNCHECKED = "用药核查未覆盖：{0}。请记录核对（如药师），或在交接中写明由谁核对。";
+  assert.deepEqual(medicineReferences(rec, [NEW], "").map((p) => p.zh), [UNCHECKED]);
+  assert.deepEqual(medicineReferences(rec, [NEW], "药师核对后再用"), []);
+  checkMed(rec, "sel_c3", { role: "pharmacist", note: "成分与相互作用已核对" }, now);
+  assert.deepEqual(medicineReferences(rec, [NEW], ""), []);
+  assert.deepEqual(rec.meds.find((m) => m.id === "sel_c3").review, { role: "pharmacist", at: now, note: "成分与相互作用已核对" });
+  assert.deepEqual(validate(rec), []);
+  checkMed(rec, "sel_c3", { role: "", note: "" }, now);
+  assert.deepEqual(medicineReferences(rec, [NEW], "").map((p) => p.zh), [UNCHECKED]);
+  assert.ok(rec.audit.some((a) => a.detail === "sel_c3 checked (pharmacist)") && rec.audit.some((a) => a.detail === "sel_c3 check withdrawn"));
+  // the patient's own combination the tables do not hold, beside anything proposed: checked too, after reconciliation as before
+  rec.meds = rec.meds.filter((m) => m.id !== "sel_c3");
+  rec.meds.push(Object.assign(medFrom("custom", "m_own", now), { product: "custom", name: "复方感冒片", status: "current", source: "self" }));
+  setFinding(rec, "meds_reconciled", "present", now);
+  assert.deepEqual(medicineReferences(rec, [], ""), []); // nothing proposed: nothing it could meet
+  rec.meds.push(medFrom("paracetamol", "sel_c4", now));
+  assert.deepEqual(medicineReferences(rec, [], "").map((p) => [p.zh, p.args]), [[UNCHECKED, ["t:复方感冒片"]]]);
+  // what the review checks of each entry, apart from any prohibition: full, partial (each gap named) or none
+  assert.deepEqual(coverage(medFrom("paracetamol", "x", now)), { level: "partial", gaps: ["mg:paracetamol"] });
+  assert.deepEqual(coverage(Object.assign(medFrom("paracetamol", "x", now), { items: [{ ingredient: "paracetamol", mg: 2000 }] })), { level: "full", gaps: [] });
+  assert.deepEqual(coverage(medFrom("ibuprofen", "x", now)), { level: "partial", gaps: ["max:ibuprofen"] });
+  assert.deepEqual(coverage(medFrom("diclofenac_gel", "x", now)), { level: "partial", gaps: ["max:diclofenac"] });
+  assert.deepEqual(coverage(medFrom("cold_combo", "x", now)), { level: "partial", gaps: ["label", "mg:paracetamol"] });
+  assert.deepEqual(coverage(medFrom("juanbi_tang", "x", now)), { level: "partial", gaps: ["herb"] });
+  assert.deepEqual(coverage(Object.assign(medFrom("custom", "x", now), { product: "custom", name: "复方感冒片" })), { level: "none", gaps: ["product"] });
+  assert.deepEqual(coverage(Object.assign(medFrom("custom", "x", now), { product: "custom", name: "复方", items: [{ ingredient: "paracetamol", mg: null }] })).gaps, ["ingredients", "mg:paracetamol"]);
+  // the product's strength and the dates it was actually started and stopped: recorded, bounded
+  const withDates = Object.assign(medFrom("ibuprofen", "m_d", now), { strength: "0.3 g/粒", start: "2026-11-20", stop: "" });
+  rec.meds.push(withDates);
+  assert.deepEqual(validate(rec), []);
+  withDates.strength = "x".repeat(41);
+  assert.ok(validate(rec).includes("meds"));
+  withDates.strength = "0.3 g/粒";
+  withDates.review = { role: "", at: now, note: "" };
+  assert.ok(validate(rec).includes("meds"));
 });
 
 // ------------------------------------------------------------------ each specialty's own content, the scores, the backup

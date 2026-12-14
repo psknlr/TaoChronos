@@ -9,7 +9,7 @@ import { T } from "../i18n.js";
 import { ACTION, DONOT, FINDINGS, NOT_CHECKED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
 import { assertDeidentified } from "./privacy.js";
 import { derived, statesOf, validate } from "./record.js";
-import { actionName, fill, findingName, goalName, medName, message, refsText, ruleOf, specialtyName, when } from "./labels.js";
+import { actionName, coverageText, fill, findingName, goalName, medName, message, refsText, ruleOf, specialtyName, when } from "./labels.js";
 import { FLAG_IDS, UNIVERSAL, UNIVERSAL_REVIEW_BY, UNIVERSAL_VERSION, VITALS } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { specialtyRule } from "./specialty.js";
@@ -123,11 +123,7 @@ export function encounterMarkdown(rec, s, now) {
   }
   if (rec.meds.length) {
     out.push("", `### ${T("用药（含自行用药、中成药、保健品与药膳）")}`);
-    const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
-    for (const m of rec.meds) {
-      const items = m.items.map((x) => `${x.ingredient}${x.mg !== null ? ` ${x.mg} mg/d` : ""}`).join(", ");
-      out.push(`- ${medName(m)} — ${STATUS[m.status]}${m.alt ? ` · ${fill(T("备选组 {0}"), m.alt)}` : ""}${items ? ` · ${items}` : ""}${m.note ? ` · ${m.note}` : ""}`);
-    }
+    for (const m of rec.meds) out.push(medLine(m));
   }
 
   out.push("", `## ${T("初始计划")}`, "");
@@ -231,8 +227,7 @@ export function consultMarkdown(rec, g, now) {
   }
   if (rec.meds.length) {
     out.push("", `### ${T("用药（含自行用药、中成药、保健品与药膳）")}`, "");
-    const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
-    for (const m of rec.meds) out.push(`- ${medName(m)} — ${STATUS[m.status]}`);
+    for (const m of rec.meds) out.push(medLine(m));
     if (g.meds.problems.length) out.push(`- **${T("用药核查")}**: ${g.meds.problems.map((x) => message(x.zh, x.args)).join("; ")}`);
     if (g.unchecked.length) out.push(`- ${fill(T("不在药物表中，用药核查未覆盖：{0}"), g.unchecked.map(medName).join("; "))}`);
   }
@@ -276,6 +271,21 @@ export function itemName(item) {
 }
 
 /** Who signs a decision: a role, never a name.  */
+/**
+ * An entry of the medication list in the summary: its status, alternative group, ingredients and daily amounts, strength,
+ * the dates it was started and stopped, what the review checked of it (and what not), and its check by a role.
+ * @param {import("./record.js").Med} m
+ */
+function medLine(m) {
+  const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
+  const items = m.items.map((x) => `${x.ingredient}${x.mg !== null ? ` ${x.mg} mg/d` : ""}`).join(", ");
+  const cov = coverageText(m);
+  return `- ${medName(m)} — ${[STATUS[m.status], m.alt && fill(T("备选组 {0}"), m.alt), items, m.strength && fill(T("规格：{0}"), m.strength),
+    (m.start || m.stop) && fill(T("{0} 至 {1}"), m.start || "?", m.stop || "…"), m.note,
+    `${cov.label}${cov.gaps.length ? `（${cov.gaps.join("；")}）` : ""}`,
+    m.review && `${fill(T("{0}已核对：{1}"), roleName(m.review.role), when(m.review.at))}${m.review.note ? `（${m.review.note}）` : ""}`].filter(Boolean).join(" · ")}`;
+}
+
 export const ROLES = () => ({ physician: T("医师"), pharmacist: T("药师"), therapist: T("康复治疗师"), nurse: T("护士"), other: T("其他") });
 /** @param {string} r */
 export const roleName = (r) => /** @type {Record<string, string>} */ (ROLES())[r] || r;

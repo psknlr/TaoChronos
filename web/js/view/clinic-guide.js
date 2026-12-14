@@ -12,13 +12,14 @@ import { WHY } from "../clinic/gate.js";
 import { h, icon, storage } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
-import { freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
+import { checkMed, freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
+import { ROLES, roleName } from "../clinic/exports.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { recommend } from "../clinic/recommend.js";
 import { draftPlan } from "../clinic/plan.js";
 import { explainContext, explainMessages, intakeMessages, offListName, parseExplain, parseIntake } from "../clinic/agent.js";
 import { ClinicModelError, approvable, approve, approvedProvider, askClinicalModel, prepare, revoke } from "../clinic-model.js";
-import { actionName, bookName, fill, findingName, goalName, historicalName, ingredientName, joined, medName, message, num, personName,
+import { actionName, bookName, coverageText, fill, findingName, goalName, historicalName, ingredientName, joined, medName, message, num, personName,
   refsText, ruleOf, when } from "../clinic/labels.js";
 
 const nowMs = () => Date.now();
@@ -476,14 +477,43 @@ function medicines(c, ctx, kit, g) {
   return [bot(h("p.cg-q", q), ...medsEditor(c, ctx, kit), h("p.small.muted", T("用法、用量、备选组在完整表单中填写。")), next(ctx, g, "meds"))];
 }
 
+/**
+ * What the review checked of an entry (its coverage: complete, partial with each gap, or none), apart from any
+ * prohibition; and its check by a role — a pharmacist's, say — recorded, shown and withdrawable (the review's C02).
+ */
+export function medCheck(c, ctx, kit, m) {
+  const cov = coverageText(m);
+  const ui = ((c.mcheck ||= {})[m.id] ||= { role: "pharmacist", note: "" });
+  const tag = h("span.tag", { class: { full: "ok", partial: "", none: "warn" }[cov.level] }, cov.label);
+  return h("span.med-check",
+    cov.gaps.length ? h("details.small.med-gaps", h("summary", tag), h("ul", ...cov.gaps.map((g) => h("li", g)))) : tag,
+    m.review
+      ? h("small.med-checked", icon("check", "sm"), " ", fill(T("{0}已核对：{1}"), roleName(m.review.role), when(m.review.at)), m.review.note ? ` · ${m.review.note}` : "", " ",
+        h("button.linkish.small", { type: "button", "data-k": `mc-x:${m.id}`, on: { click: () => kit.change(c, ctx, () => checkMed(c.rec, m.id, { role: "", note: "" }, nowMs())) } }, T("撤销")))
+      : cov.level === "full" ? null
+        : h("details.small.med-check-add", h("summary", T("记录核对")),
+          kit.sel(Object.entries(ROLES()), ui.role, (v) => { ui.role = v; }, `mc-r:${m.id}`, T("核对人角色（不填姓名）")),
+          h("input", { type: "text", maxlength: 200, value: ui.note, placeholder: T("核对了什么（如：成分、相互作用）"), "aria-label": T("核对了什么"), "data-k": `mc-n:${m.id}`,
+            on: { input: (e) => { ui.note = e.target.value; } } }),
+          h("button.btn.secondary.small", { type: "button", "data-k": `mc-ok:${m.id}`, on: { click: () => {
+            const note = ui.note.trim();
+            if (note && !kit.admit(ctx, note)) return;
+            ui.note = "";
+            kit.change(c, ctx, () => checkMed(c.rec, m.id, { role: ui.role, note }, nowMs()));
+          } } }, T("记录"))));
+}
+
 /** The medicines taken or proposed, each current or proposed, and one more added from the tables.  */
 export function medsEditor(c, ctx, kit) {
   const live = c.rec.meds.filter((m) => m.status !== "stopped");
-  return [live.length ? h("div.cg-meds", ...live.map((m) => h("div.cg-row", h("span", medName(m)),
+  return [live.length ? h("div.cg-meds", ...live.map((m) => h("div.cg-row", h("span", medName(m)), medCheck(c, ctx, kit, m),
       kit.seg([["current", T("正在用")], ["proposed", T("拟用")]], m.status, (v) => kit.setMedStatus(c, ctx, m, v), `g-ms:${m.id}`, T("状态")),
       // a proposal a click or an adoption made (sel_…) can be taken back; the patient's or the clinician's own entry is stopped in the form
       m.status === "proposed" && m.id.startsWith("sel_") ? h("button.linkish.small", { type: "button", "data-k": `g-mx:${m.id}`, on: { click: () => kit.change(c, ctx, () => {
         c.rec.meds = c.rec.meds.filter((x) => x !== m);
+        // what named it in the consultation's plan goes with it: never a plan item whose medicine is gone
+        const gd = c.gdraft?.[c.rec.id];
+        if (gd) gd.items = gd.items.filter((/** @type {any} */ i) => !(i.med === m.id || (i.meds || []).includes(m.id)));
         log(c.rec, nowMs(), frozen(c.rec) ? "medicine after freeze" : "medicine", `-${m.id}`);
       }) } }, T("删除")) : null))) : h("p.muted", T("尚无记录。")),
     h("select", { "aria-label": T("添加用药"), "data-k": "g-add-med", on: { change: (e) => { if (e.target.value) kit.addMed(c, ctx, e.target.value, "current"); } } },

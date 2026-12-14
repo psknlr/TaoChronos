@@ -23,8 +23,11 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 /**
  * @typedef {{ id: string, product: string, name: string, items: Dose[], route: "oral" | "topical",
  *   status: "current" | "stopped" | "proposed", source: "prescription" | "self" | "herbal" | "food" | "supplement",
- *   alt: string, note: string, known: number }} Med
+ *   alt: string, note: string, known: number, strength?: string, start?: string, stop?: string, review?: MedCheck }} Med
+ *   `strength`: the product's, from its package; `start`, `stop`: when it was actually started and stopped, as known;
+ *   `review`: its check recorded (checkMed)
  */
+/** @typedef {{ role: string, at: number, note: string }} MedCheck  a medicine's check: by a role (never a name), when, what was checked */
 /** @typedef {import("./triage.js").Vitals} Vitals */
 /** @typedef {{ id: string, text: string, state: "present" | "absent", known: number, by: "clinician" | "assistant" }} Note  a fact in words */
 /** @typedef {{ text: string, finding: string, flag: string }} Ask  a question the assistant suggests (`flag`: the red flag it settles) */
@@ -376,6 +379,19 @@ export function nextVisit(prev, id, now) {
   return rec;
 }
 
+/**
+ * A medicine's check recorded (the review's C02): by a role — a pharmacist's, say; never a name —, when, and what was
+ * checked; with no role, the record of it withdrawn (the audit keeps both).
+ * @param {Encounter} rec @param {string} id @param {{ role: string, note: string }} r @param {number} now
+ */
+export function checkMed(rec, id, r, now) {
+  const m = rec.meds.find((x) => x.id === id);
+  if (!m) return;
+  if (r.role) m.review = { role: r.role.slice(0, 20), at: now, note: r.note.trim().slice(0, 200) };
+  else delete m.review;
+  log(rec, now, frozen(rec) ? "medicine after freeze" : "medicine", `${id} ${r.role ? `checked (${m.review?.role})` : "check withdrawn"}`);
+}
+
 /** Where the encounter is.  @param {Encounter} rec @returns {"facts" | "support" | "decided" | "followed"} */
 export function stage(rec) {
   if (rec.followups.length) return "followed";
@@ -424,7 +440,9 @@ export function validate(rec) {
   const meds = (/** @type {any} */ ms, /** @type {string} */ at) => {
     const item = (/** @type {any} */ d) => obj(d) && str(d.ingredient, 60) && (d.mg === null || (num(d.mg) && d.mg >= 0));
     const med = (/** @type {any} */ m) => obj(m) && str(m.id, 40) && str(m.product, 60) && str(m.name, 60) && ROUTES.has(m.route) && MED_STATUS.has(m.status)
-      && MED_SOURCE.has(m.source) && str(m.alt, 8) && str(m.note, 200) && num(m.known) && Array.isArray(m.items) && m.items.length <= 50 && m.items.every(item);
+      && MED_SOURCE.has(m.source) && str(m.alt, 8) && str(m.note, 200) && num(m.known) && Array.isArray(m.items) && m.items.length <= 50 && m.items.every(item)
+      && ["strength", "start", "stop"].every((k) => m[k] === undefined || str(m[k], k === "strength" ? 40 : 20))
+      && (m.review === undefined || (obj(m.review) && str(m.review.role, 20) && Boolean(m.review.role) && num(m.review.at) && str(m.review.note, 200)));
     if (!Array.isArray(ms) || ms.length > 100 || !ms.every(med)) p.push(at);
   };
   findings(rec.findings, "finding");

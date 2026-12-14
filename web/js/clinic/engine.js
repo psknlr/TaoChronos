@@ -17,7 +17,7 @@ import { PROMPT_MIN, benefit, clip, distinctness, frequency, goalFit, goalGain, 
 import { readCases } from "./cases.js";
 import { decide, statesOf } from "./record.js";
 import { WHY, gate } from "./gate.js";
-import { asks } from "./general.js";
+import { asks, medicineReferences } from "./general.js";
 
 /** @typedef {import("./knowledge.js").Action} Action */
 /** @typedef {import("./knowledge.js").Ref} Ref */
@@ -319,6 +319,8 @@ export function signProblems(rec, d, now) {
   const held = e.meds.held.filter((id) => proposed.has(id) && !blocked.includes(id));
   if (held.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: named(held) });
   if (e.urgent.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
+  // a proposed medicine the tables cannot check: verified by someone the handoff names (the review's C02)
+  out.push(...medicineReferences(rec, [], handoff));
   return out;
 }
 

@@ -9,14 +9,14 @@
 
 import { h, icon, uid } from "../util.js";
 import { T } from "../i18n.js";
-import { DERIVED, FINDINGS } from "../clinic/knowledge.js";
+import { DERIVED, FINDINGS, PRODUCT } from "../clinic/knowledge.js";
 import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, UNIVERSAL_REVIEW_BY, VITALS } from "../clinic/universal.js";
 import { NEWS2_RULES } from "../clinic/triage.js";
 import { addFollowUp, addNote, addTurn, freeze, frozen, log, removeNote, setFinding, setScore, setVital } from "../clinic/record.js";
 import { SPECIALTY_REVIEW_BY, flagGroups, specialtyRule } from "../clinic/specialty.js";
 import { SCORES, scoreOf, whoOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, signGeneral } from "../clinic/general.js";
-import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf } from "../clinic/consult.js";
+import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productsIn } from "../clinic/consult.js";
 import { identifiers } from "../clinic/privacy.js";
 import { medFrom } from "../clinic/medication.js";
 import { SELECTED } from "../clinic/recommend.js";
@@ -491,25 +491,41 @@ function adopt(c, ctx, kit, t, ui) {
     const taken = [];
     for (const it of t.items) {
       if (it.dosed || !(ui[it.id] ?? true) || d.items.some((x) => x.text === it.text)) continue;
-      const item = { id: uid("di"), kind: it.kind, text: it.text, by: "assistant", med: "" };
+      const item = { id: uid("di"), kind: it.kind, text: it.text, by: "assistant", med: "", meds: /** @type {string[]} */ ([]) };
       d.items.push(item);
       taken.push(it.kind);
-      if ((it.kind !== "medicine" && it.kind !== "formula") || avoids(it.text)) continue;
-      if (it.product) {
-        if (!rec.meds.some((m) => m.product === it.product && m.status !== "stopped")) {
-          const m = medFrom(it.product, uid(SELECTED), now);
-          rec.meds.push(m);
-          item.med = m.id;
-        }
-      } else if (!rec.meds.some((m) => m.product === "custom" && m.name === it.text.slice(0, 60) && m.status !== "stopped")) {
-        const m = medFrom("custom", uid(SELECTED), now);
-        Object.assign(m, { product: "custom", name: it.text.slice(0, 60), status: "proposed", source: it.kind === "formula" ? "herbal" : "prescription" });
-        rec.meds.push(m);
-        item.med = m.id;
-      }
+      linkMedicines(rec, item, now);
     }
     log(rec, now, "adopted items", taken.join(","));
   });
+}
+
+/**
+ * The medicines a plan item names, entered as proposed and linked to it (the review's C01, F02, V01): each product of the
+ * tables it names (all of them, clause by clause), or — a medicine or a formula the tables do not hold — one entry by
+ * its words, which the review says it cannot check.  A medicine already in the list is linked, not entered twice.
+ * Nothing for what it says to avoid or stop.
+ * @param {any} rec @param {{ kind: string, text: string, med: string, meds: string[] }} item @param {number} now
+ */
+function linkMedicines(rec, item, now) {
+  const live = rec.meds.filter((/** @type {any} */ m) => m.status !== "stopped");
+  const { proposed, avoided } = productsIn(item.text);
+  for (const p of proposed) {
+    let m = live.find((/** @type {any} */ x) => x.product === p);
+    if (!m) { m = medFrom(p, uid(SELECTED), now); rec.meds.push(m); log(rec, now, frozen(rec) ? "medicine after freeze" : "medicine", `+${p} (named in a plan item)`); }
+    item.meds.push(m.id);
+  }
+  if (!proposed.length && !avoided.length && !avoids(item.text) && (item.kind === "medicine" || item.kind === "formula")) {
+    let m = live.find((/** @type {any} */ x) => x.product === "custom" && x.name === item.text.slice(0, 60));
+    if (!m) {
+      m = medFrom("custom", uid(SELECTED), now);
+      Object.assign(m, { product: "custom", name: item.text.slice(0, 60), status: "proposed", source: item.kind === "formula" ? "herbal" : "prescription" });
+      rec.meds.push(m);
+      log(rec, now, frozen(rec) ? "medicine after freeze" : "medicine", "+custom (named in a plan item)");
+    }
+    item.meds.push(m.id);
+  }
+  item.med = item.meds[0] || "";
 }
 
 /** The decision's draft of a consultation, kept while the page is open.  */
@@ -538,17 +554,29 @@ function decision(c, ctx, kit, g) {
         d.items = d.items.filter((y) => y !== i);
         // the medicine its adoption proposed goes with it, while it is still that proposal
         const n = rec.meds.length;
-        if (i.med) rec.meds = rec.meds.filter((m) => !(m.id === i.med && m.status === "proposed"));
-        if (rec.meds.length < n) log(rec, nowMs(), frozen(rec) ? "medicine after freeze" : "medicine", `-${i.med} (adopted item removed)`);
+        const linked = [...new Set([i.med, ...(i.meds || [])].filter(Boolean))];
+        rec.meds = rec.meds.filter((m) => !(linked.includes(m.id) && m.status === "proposed"));
+        if (rec.meds.length < n) log(rec, nowMs(), frozen(rec) ? "medicine after freeze" : "medicine", `-${linked.join(",")} (its item removed)`);
       }) } }, T("删除"))))) : null,
     h("div.row", h("input", { type: "text", maxlength: 200, value: d.own, placeholder: T("加一项你自己的计划"), "aria-label": T("加一项你自己的计划"), "data-k": "cd-own",
       on: { input: (e) => { d.own = e.target.value; } } }),
+      // its kind, chosen (the review's C01: a medicine typed here is a medicine, checked as one)
+      h("select", { "aria-label": T("类型"), "data-k": "cd-own-kind", on: { change: (e) => { d.ownKind = e.target.value; } } },
+        h("option", { value: "", selected: !d.ownKind }, T("类型…")), ...Object.entries(ITEM_KIND()).map(([k, zh]) => h("option", { value: k, selected: d.ownKind === k }, zh))),
       h("button.btn.secondary", { type: "button", "data-k": "cd-own-add", on: { click: () => {
         const v = d.own.trim();
         if (!v || !kit.admit(ctx, v)) return;
-        d.items.push({ id: uid("di"), kind: "nondrug", text: v.slice(0, 200), by: "clinician" });
-        d.own = "";
-        ctx.redraw();
+        // a medicine it names makes it a medicine, whatever kind was chosen; otherwise a kind must be chosen
+        const named = productsIn(v).proposed;
+        const kind = named.length ? (named.every((p) => PRODUCT[p]?.formula) ? "formula" : "medicine") : d.ownKind;
+        if (!kind) { ctx.toast(T("请先选择类型"), "err", 4000); return; }
+        kit.change(c, ctx, () => {
+          const item = { id: uid("di"), kind, text: v.slice(0, 200), by: "clinician", med: "", meds: /** @type {string[]} */ ([]) };
+          d.items.push(item);
+          linkMedicines(rec, item, nowMs());
+          d.own = "";
+          d.ownKind = "";
+        });
       } } }, T("添加"))),
     h("div.cg-row", kit.roleSelect(d), kit.field(T("复评日期"), h("input", { type: "date", value: d.reviewOn, "data-k": "cd-review", on: { change: (e) => { d.reviewOn = e.target.value; } } }))),
     field("handoff", T("交接（急症、转诊或暂缓项目由谁、何时解决）"), 200, 2),

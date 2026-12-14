@@ -118,23 +118,43 @@ export function consultMessages(ctx) {
 export const avoids = (text) => /避免|停用|停服|停药|暂停|暫停|不用|勿用|禁用|忌用|慎用|减停|減停|不宜|不要|\b(?:avoid|stop|discontinu|withh?old|hold|do not|don't|no longer|cease)/i.test(String(text || ""));
 
 /**
- * The product of the tables a plan item names, if one: by its name on the page or in the tables (the longest first),
- * or by an ingredient that only one single-ingredient product has.  None for an item that says to avoid or stop it.
+ * The product of the tables a plan item names, if one: the first it proposes (productsIn).  None for an item that says
+ * only to avoid or stop.
  * @param {string} text
  */
-export function productOf(text) {
-  if (avoids(text)) return "";
-  const t = String(text || "").toLowerCase();
+export const productOf = (text) => productsIn(text).proposed[0] || "";
+
+/**
+ * Every product of the tables a text names, clause by clause (the review's F02: "ibuprofen and warfarin" names both):
+ * those a clause proposes, and those a clause says to avoid or stop ("停用 A，改用 B": A avoided, B proposed).  By its
+ * name on the page or in the tables, the longest first, each span read once; or by an ingredient only one
+ * single-ingredient product has.
+ * @param {string} text @returns {{ proposed: string[], avoided: string[] }}
+ */
+export function productsIn(text) {
   const pairs = namesOf().flatMap(([id, names]) => names.map((n) => /** @type {[string, string]} */ ([id, n.toLowerCase()]))).sort((a, b) => b[1].length - a[1].length);
-  for (const [id, n] of pairs) {
-    if (!t.includes(n)) continue;
-    if (id.startsWith("p:")) return id.slice(2);
-    if (id.startsWith("i:")) {
-      const only = PRODUCTS.filter((p) => p.items.length === 1 && p.items[0] === id.slice(2));
-      if (only.length === 1) return only[0].id;
+  /** @type {string[]} */
+  const proposed = [];
+  /** @type {string[]} */
+  const avoided = [];
+  for (const clause of String(text || "").split(/[，,；;。\n]|改用|换用|改为|换成|switch(?:ed)? to|instead/i)) {
+    let t = clause.toLowerCase();
+    const into = avoids(clause) ? avoided : proposed;
+    for (const [id, n] of pairs) {
+      if (!t.includes(n)) continue;
+      t = t.split(n).join(" ".repeat(n.length)); // read once: a shorter name inside it is not a second medicine
+      let product = "";
+      if (id.startsWith("p:")) product = id.slice(2);
+      else if (id.startsWith("i:")) {
+        // a medicine named by its ingredient: the product of that ingredient alone (the one that bears its name first)
+        const ing = id.slice(2);
+        const only = PRODUCTS.filter((p) => p.items.length === 1 && p.items[0] === ing);
+        product = (only.find((p) => p.id === ing) || only[0])?.id || "";
+      }
+      if (product && !into.includes(product)) into.push(product);
     }
   }
-  return "";
+  return { proposed, avoided };
 }
 
 /**
