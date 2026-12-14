@@ -51,6 +51,12 @@ function tx(db, mode, fn) {
   });
 }
 
+/**
+ * Whether the encounters kept here last — in this browser's database — or live in the page alone, gone when it closes
+ * (some private windows): a signature is made only where it lasts (the review's G02).  @returns {Promise<boolean>}
+ */
+export const durable = () => open().then(Boolean);
+
 /** Every encounter kept here, newest first.  @returns {Promise<Encounter[]>} */
 export async function listEncounters() {
   const db = await open();

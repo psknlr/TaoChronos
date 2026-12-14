@@ -6,11 +6,9 @@
 // plan item.  A medicine the tables do not hold is said to be unchecked, not passed.
 
 import { reviewMeds, unlisted } from "./medication.js";
-import { decide, statesOf } from "./record.js";
+import { conflicts, decide, statesOf } from "./record.js";
 import { PRODUCT } from "./knowledge.js";
-import { UNIVERSAL_REVIEW_BY } from "./universal.js";
-import { SPECIALTY_REVIEW_BY } from "./specialty.js";
-import { WHY, gate } from "./gate.js";
+import { MANUAL, WHY, gate, lapsed } from "./gate.js";
 import { avoids, productsIn } from "./consult.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
@@ -28,9 +26,9 @@ export function generalSupport(rec, now) {
   const st = tri.states; // with what the vital signs say
   const meds = reviewMeds(rec.meds, st);
   const unchecked = rec.meds.filter((m) => m.status !== "stopped" && unlisted(m));
-  const today = new Date(now).toISOString().slice(0, 10);
-  const expired = today > UNIVERSAL_REVIEW_BY || today > SPECIALTY_REVIEW_BY;
-  return { st, tri, meds, unchecked, expired, pack, gate: { routine: g.routine, why: g.why } };
+  // any of the tables past its review date (gate.js lapsed): the screen's, the specialties', the medicines'
+  const lapses = lapsed(now);
+  return { st, tri, meds, unchecked, expired: lapses.length > 0, lapsed: lapses, pack, gate: { routine: g.routine, why: g.why } };
 }
 
 /**
@@ -76,23 +74,28 @@ export const ROUTINE_KINDS = ["medicine", "formula", "nondrug"];
 
 /**
  * What stops a general consultation's decision from being signed.
- * @param {Encounter} rec @param {{ handoff?: string, diagnosis?: string, items?: DecisionItem[] }} d @param {number} now @returns {Reason[]}
+ * @param {Encounter} rec @param {{ handoff?: string, diagnosis?: string, items?: DecisionItem[], manual?: string }} d @param {number} now @returns {Reason[]}
  */
 export function generalProblems(rec, d, now) {
-  const { tri, meds, gate: g } = generalSupport(rec, now);
+  const { tri, meds, gate: g, lapsed: lapses } = generalSupport(rec, now);
   const handoff = Boolean(d.handoff?.trim());
   /** @type {Reason[]} */
   const out = [];
+  // what the assistant read that the record says otherwise: resolved by the clinician first (the review's V02) — but
+  // never in the way of a handoff while routine care is closed
+  const cx = conflicts(rec);
+  const conflict = cx.length ? { zh: "与记录不一致，须先核对：{0}", args: cx.map((x) => (x.flag ? `f:${x.flag}` : `t:${x.text}`)) } : null;
   // routine care closed (gate.js): a handoff, at once if need be, and what clarifies — never a routine item, which a
   // handoff does not approve (the medicines proposed are kept, paused, with the decision)
   if (!g.routine) {
     // routine: by its kind, or by a medicine it names whatever its kind says
     const routine = (d.items || []).filter((i) => ROUTINE_KINDS.includes(i.kind) || productsIn(i.text).proposed.length);
     if (routine.length) out.push({ zh: "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。", args: routine.map((i) => `t:${i.text}`) });
-    if (!handoff) out.push(...asks(tri));
+    if (!handoff) out.push(...asks(tri), ...(conflict ? [conflict] : []));
     if (out.length) out.unshift({ zh: WHY[g.why], args: [] });
     return out;
   }
+  if (conflict) out.push(conflict);
   // a referral, a contraindication or a caution not yet ruled out: answered before the signature
   if (tri.pending.length) out.push({ zh: "尚未排除：{0}", args: tri.pending.flatMap((p) => p.waits).map((id) => `f:${id}`) });
   if (tri.soon.length && !handoff) out.push({ zh: "须转诊或尽快检查：在交接中写明由谁、何时完成", args: [] });
@@ -105,13 +108,15 @@ export function generalProblems(rec, d, now) {
   if (held.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: named(held) });
   out.push(...medicineReferences(rec, d.items || [], handoff));
   if (!d.diagnosis?.trim() && !(d.items || []).length) out.push({ zh: "请写下诊断，或至少一项计划", args: [] });
+  // the tables past their review date (the review's F01): a manual review recorded
+  if (lapses.length && !d.manual?.trim()) out.push({ zh: MANUAL, args: [`t:${lapses[0].by}`] });
   return out;
 }
 
 /**
  * The decision of a general consultation signed, unless something stops it.
  * @param {Encounter} rec
- * @param {{ role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[] }} d @param {number} now
+ * @param {{ role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[], manual?: string }} d @param {number} now
  */
 export function signGeneral(rec, d, now) {
   const problems = generalProblems(rec, d, now);

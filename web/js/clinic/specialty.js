@@ -82,6 +82,14 @@ export const packFor = (specialty) => (Object.prototype.hasOwnProperty.call(SPEC
 /** Every specialty's own red-flag findings: the ids a record may hold (those the knee pack defines it holds already). */
 export const SPECIALTY_FLAG_IDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.flags.filter((f) => f.zh).map((f) => f.id)))];
 /** Every finding a pack asks, its own and those it shares with the knee tables (asked again at each visit). */
+/**
+ * The specialty findings that describe a lasting condition or a history: carried to the next visit when present, like
+ * the knee tables' (knowledge.js LASTING; the review's E01).  Every other finding of a pack is asked again.
+ */
+export const LASTING_FLAG_IDS = ["card_fh_scd", "resp_copd_on_ltot", "resp_copd_comorbidity", "endo_type1_diabetes", "endo_diabetes", "neph_renal_transplant",
+  "neph_ckd_stage_4_5", "neph_rare_genetic_ckd", "surg_known_aaa", "surg_smoker", "urol_gu_abnormality", "urol_diabetes", "psyc_cognitive_impairment",
+  "psyc_fdr_psychosis", "psyc_ed_known", "rehb_brain_surgery", "rehb_bleeding_disorder", "paed_known_diabetes"];
+
 export const PACK_FLAG_IDS = [...new Set(Object.values(SPECIALTY_PACKS).flatMap((p) => p.flags.map((f) => f.id)))];
 /**
  * Findings once released and since renamed or removed from the content: a record holding one stays valid (its finding

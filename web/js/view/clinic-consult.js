@@ -10,10 +10,10 @@
 import { h, icon, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { DERIVED, FINDINGS, PRODUCT } from "../clinic/knowledge.js";
-import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, UNIVERSAL_REVIEW_BY, VITALS } from "../clinic/universal.js";
+import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, VITALS } from "../clinic/universal.js";
 import { NEWS2_RULES } from "../clinic/triage.js";
-import { addFollowUp, addNote, addTurn, freeze, frozen, log, removeNote, setFinding, setScore, setVital } from "../clinic/record.js";
-import { SPECIALTY_REVIEW_BY, flagGroups, specialtyRule } from "../clinic/specialty.js";
+import { addFollowUp, addNote, addTurn, conflicts, freeze, frozen, log, removeNote, resolveConflict, setFinding, setScore, setVital } from "../clinic/record.js";
+import { flagGroups, specialtyRule } from "../clinic/specialty.js";
 import { SCORES, scoreOf, whoOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, signGeneral } from "../clinic/general.js";
 import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productsIn } from "../clinic/consult.js";
@@ -22,7 +22,8 @@ import { medFrom } from "../clinic/medication.js";
 import { SELECTED } from "../clinic/recommend.js";
 import { approvedProvider } from "../clinic-model.js";
 import { fill, findingName, joined, medName, message, refsText, ruleOf, specialtyName, when } from "../clinic/labels.js";
-import { assistant, basicsRow, bot, callModel, me, medsEditor, problemList } from "./clinic-guide.js";
+import { assistant, basicsRow, bot, callModel, changesSince, manualField, me, medsEditor, problemList, revisionsList } from "./clinic-guide.js";
+import { WHY } from "../clinic/gate.js";
 
 const nowMs = () => Date.now();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -49,7 +50,7 @@ export function consultView(c, ctx, kit) {
     h("div.cg-msg.bot", h("div.cg-bubble", h("b", specialtyName(cs.specialty), " · ", cs.complaint || T("（未填写主诉）")),
       h("p.small.muted", T("通用问诊：没有该病的规则路径；危险信号与 NEWS2、用药核查对所有专科适用，诊断与方案由医师判断。")))),
     tri.child ? h("p.warn", icon("warn", "sm"), " ", T("儿童：这里的危险信号与 NEWS2 针对成人；请按儿科标准评估。")) : null,
-    g.expired ? h("p.warn", icon("warn", "sm"), " ", fill(T("危险信号表已过复核期（{0}）：须重新核对来源后再用。"), [UNIVERSAL_REVIEW_BY, SPECIALTY_REVIEW_BY].sort()[0])) : null,
+    g.expired ? h("p.warn", icon("warn", "sm"), " ", fill(T("规则表已过复核期（{0}）：助手的方案与常规建议暂停；签署前须记录人工复核（由谁、依据哪些现行来源），交接不受影响。"), g.lapsed[0].by)) : null,
     ...tri.met.map((m) => {
       const u = ruleOf(m.id);
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(u.zh)), h("p", T(u.act)),
@@ -70,6 +71,7 @@ export function consultView(c, ctx, kit) {
       return h("div.cg-msg.bot.refer", h("div.cg-bubble", icon("info"), " ", h("b", T(u.zh)), h("p", T(u.act)), ...basis(u),
         h("p.muted.small", T("须转诊或尽快检查：在交接中写明由谁、何时完成"))));
     }),
+    conflictCard(c, ctx, kit),
     assistant(c, ctx, kit),
     bot(h("p.cg-q", T("患者的年龄与性别？")), basicsRow(c, ctx, kit)),
     screen(c, ctx, kit, tri, g.pack),
@@ -82,11 +84,32 @@ export function consultView(c, ctx, kit) {
     bot(h("p.cg-q", T("合并症与背景")), h("div.chips", ...BACKGROUND.map((id) => flagChip(c, ctx, kit, id)))),
     medicines(c, ctx, kit, g),
     notes(c, ctx, kit),
-    ...conversation(c, ctx, kit, tri),
+    ...conversation(c, ctx, kit, g),
     impression(c, ctx, kit, tri),
-    isFrozen ? plan(c, ctx, kit, tri) : null,
+    isFrozen ? plan(c, ctx, kit, g) : null,
     isFrozen ? decision(c, ctx, kit, g) : null,
     signed ? followUp(c, ctx, kit) : null);
+}
+
+/**
+ * What the assistant read that the record says otherwise (the review's V02): both statements with their times, and the
+ * clinician's choice — the record kept, or the reading taken; until then the signing waits (general.js).
+ */
+function conflictCard(c, ctx, kit) {
+  const rec = c.rec;
+  const cx = conflicts(rec);
+  if (!cx.length) return null;
+  const said = (s) => (s === "present" ? T("有") : T("无"));
+  return h("div.cg-msg.bot.pending", h("div.cg-bubble", { role: "alert" }, icon("warn", "sm"), " ", h("b", T("与记录不一致：请核对")),
+    h("ul.small", ...cx.map((x, i) => h("li",
+      h("b", x.flag ? findingName(x.flag) : x.text), " — ",
+      fill(T("记录为「{0}」（{1}）；助手读出「{2}」（{3}）"), said(x.was), when(x.known), said(x.state), when(x.read)), " ",
+      h("button.btn.secondary.small", { type: "button", "data-k": `cx-take:${i}`, on: { click: () => kit.change(c, ctx, () => resolveConflict(rec, x, true, nowMs())) } },
+        fill(T("改为「{0}」"), said(x.state))),
+      " ",
+      h("button.btn.secondary.small", { type: "button", "data-k": `cx-keep:${i}`, on: { click: () => kit.change(c, ctx, () => resolveConflict(rec, x, false, nowMs())) } },
+        fill(T("保持「{0}」"), said(x.was)))))),
+    h("p.muted.small", T("助手不修改记录：两种说法与时间都保留在记录中，由你决定。核对之前不能签署。"))));
 }
 
 // ------------------------------------------------------------------ the screen
@@ -259,7 +282,7 @@ function notes(c, ctx, kit) {
 
 // ------------------------------------------------------------------ the conversation with the assistant
 
-function conversation(c, ctx, kit, tri) {
+function conversation(c, ctx, kit, g) {
   const rec = c.rec;
   const settings = ctx.settings?.();
   const on = Boolean(settings && approvedProvider(settings, ctx.user?.() ?? null));
@@ -273,7 +296,9 @@ function conversation(c, ctx, kit, tri) {
   const st = (c.csay ||= {})[rec.id] ||= { text: "" };
   const busy = c.busy?.[rec.id];
   const isFrozen = frozen(rec);
-  const ready = tri.screened && !tri.pending.length && !tri.met.length;
+  // a draft only while routine care is open and the tables current (gate.js; the review's A02, F01)
+  const ready = g.gate.routine && !g.expired;
+  const tri = g.tri;
   out.push(h("div.cg-msg.bot.composer", h("div.cg-bubble",
     h("p.small", icon("sparkle", "sm"), " ", T("告诉助手患者所述、查体或检查结果；它提出下一步该问什么，并把你的话读成事实，由你确认。请勿写姓名、电话、证件号。")),
     h("textarea", { rows: 3, maxlength: 2000, value: st.text, "data-k": "c-say", on: { input: (e) => { st.text = e.target.value; } } }, st.text),
@@ -288,7 +313,7 @@ function conversation(c, ctx, kit, tri) {
       isFrozen && !rec.decision ? [
         h("button.btn.secondary", { type: "button", "data-k": "c-assess", disabled: Boolean(busy) || tri.met.length > 0, on: { click: () => step(c, ctx, kit, "assess") } }, T("请助手评估")),
         h("button.btn.secondary", { type: "button", "data-k": "c-plan", disabled: Boolean(busy) || !ready,
-          title: ready ? null : T("先完成危险信号筛查；急症时不起草常规方案"), on: { click: () => step(c, ctx, kit, "plan") } }, T("请助手起草方案")),
+          title: ready ? null : g.expired ? T("规则表已过复核期：助手的方案暂停") : T("先完成危险信号筛查；急症时不起草常规方案"), on: { click: () => step(c, ctx, kit, "plan") } }, T("请助手起草方案")),
       ] : null),
     isFrozen ? null : h("p.small.muted", T("写下并冻结你的初步判断之后，助手才评估并起草方案。")))));
   return out;
@@ -309,8 +334,11 @@ function agentBubble(c, ctx, kit, t, latest) {
         kit.seg([["present", T("有")], ["absent", T("无")]], n?.state || "", (v) => kit.change(c, ctx, () => addNote(rec, a.finding, v, "clinician", nowMs())), `qa:${t.at}:${a.finding}`, a.finding))));
     }
   }
-  // the facts it read in the clinician's words: recorded only as confirmed, and only what is not recorded yet
+  // the facts it read in the clinician's words: recorded only as confirmed, and only what is not recorded yet; what the
+  // record says otherwise is a conflict, resolved above (conflictCard), never replaced here
   const open = t.facts.filter((f) => (f.flag ? (rec.findings[f.flag]?.state || "unknown") === "unknown" : !rec.consult.notes.some((n) => n.text === f.text)));
+  const differs = conflicts(rec).filter((x) => x.read === t.at);
+  if (differs.length) parts.push(h("p.small.warn", icon("warn", "sm"), " ", fill(T("与记录不一致：{0}（请在上方核对）"), joined(differs.map((x) => (x.flag ? findingName(x.flag) : x.text))))));
   if (latest && open.length) {
     const pick = (c.cpick ||= {})[`${rec.id}:${t.at}`] ||= {};
     const key = (f) => `${f.flag}|${f.text}|${f.state}`;
@@ -456,12 +484,14 @@ function impression(c, ctx, kit, tri) {
 }
 
 /** The assistant's latest plan: each item ticked to adopt into the decision (a medicine proposed, checked by the review).  */
-function plan(c, ctx, kit, tri) {
+function plan(c, ctx, kit, g) {
   const rec = c.rec;
   const t = [...rec.consult.turns].reverse().find((x) => x.role === "agent" && x.kind === "plan" && x.items.length);
   if (!t) return null;
-  if (tri.met.length) return bot(h("b", T("助手的方案")), h("p.warn", T("急症：先按急症路径处理，不生成常规方案。")));
-  if (!tri.screened || tri.pending.length) return bot(h("b", T("助手的方案")), h("p.warn", T("先完成危险信号筛查；急症时不起草常规方案")));
+  // the same gate as every pathway's (gate.js): nothing routine while it is closed, nor while the tables have lapsed
+  if (g.tri.met.length) return bot(h("b", T("助手的方案")), h("p.warn", T("急症：先按急症路径处理，不生成常规方案。")));
+  if (!g.gate.routine) return bot(h("b", T("助手的方案")), h("p.warn", T(WHY[g.gate.why])));
+  if (g.expired) return bot(h("b", T("助手的方案")), h("p.warn", fill(T("规则表已过复核期（{0}）：助手的方案暂停，请人工记录计划。"), g.lapsed[0].by)));
   const d = draft(c);
   const ui = (c.cplan ||= {})[`${rec.id}:${t.at}`] ||= {};
   const locked = Boolean(rec.decision);
@@ -471,14 +501,17 @@ function plan(c, ctx, kit, tri) {
     h("b", icon("sparkle", "sm"), " ", T("助手的方案（草案，由你审阅、修改与签署）")),
     h("p.small.muted", fill(T("{0}；不是处方，不含剂量。药物采用后由用药核查复核。"), t.model)),
     ...t.items.map((it) => h("label.check",
-      h("input", { type: "checkbox", checked: it.dosed ? false : adopted.has(it.text) || (ui[it.id] ?? true), disabled: locked || it.dosed || adopted.has(it.text), "data-k": `cp:${it.id}`,
+      h("input", { type: "checkbox", checked: it.dosed || it.unverified ? false : adopted.has(it.text) || (ui[it.id] ?? true),
+        disabled: locked || it.dosed || it.unverified || adopted.has(it.text), "data-k": `cp:${it.id}`,
         on: { change: (e) => { ui[it.id] = e.target.checked; ctx.redraw(); } } }),
       h("span", h("span.tag", ITEM_KIND()[it.kind]), " ", it.dosed ? h("i.muted", T("含剂量，未显示")) : it.text,
+        it.unverified ? h("span.tag.warn", { title: T("引用了未提供给助手的出处：仅供讨论，不能采用") }, T("出处未核实")) : null,
         it.why ? h("small.muted", ` — ${it.why}`) : null,
         ...it.cites.map((id) => [" ", h("button.linkish.small", { type: "button", on: { click: () => ctx.openPassage(id, null) } }, ev.get(id)?.title || id)]),
         adopted.has(it.text) ? h("span.tag.ok", T("已采用")) : null,
         (it.kind === "medicine" || it.kind === "formula") && !it.dosed ? h("small.muted", it.product ? ` · ${T("采用后由用药核查复核")}` : ` · ${T("不在药物表中：用药核查未覆盖")}`) : null))),
-    locked ? null : h("button.btn", { type: "button", "data-k": "cp-adopt", disabled: !t.items.some((it) => !it.dosed && !adopted.has(it.text) && (ui[it.id] ?? true)),
+    t.items.some((it) => it.unverified) ? h("p.small.warn", icon("warn", "sm"), " ", T("引用了未提供给助手的出处的项目仅供讨论，不能采用。")) : null,
+    locked ? null : h("button.btn", { type: "button", "data-k": "cp-adopt", disabled: !t.items.some((it) => !it.dosed && !it.unverified && !adopted.has(it.text) && (ui[it.id] ?? true)),
       on: { click: () => adopt(c, ctx, kit, t, ui) } }, T("采用所选"))));
 }
 
@@ -490,7 +523,7 @@ function adopt(c, ctx, kit, t, ui) {
     const now = nowMs();
     const taken = [];
     for (const it of t.items) {
-      if (it.dosed || !(ui[it.id] ?? true) || d.items.some((x) => x.text === it.text)) continue;
+      if (it.dosed || it.unverified || !(ui[it.id] ?? true) || d.items.some((x) => x.text === it.text)) continue;
       const item = { id: uid("di"), kind: it.kind, text: it.text, by: "assistant", med: "", meds: /** @type {string[]} */ ([]) };
       d.items.push(item);
       taken.push(it.kind);
@@ -531,16 +564,27 @@ function linkMedicines(rec, item, now) {
 /** The decision's draft of a consultation, kept while the page is open.  */
 function draft(c) {
   const rec = c.rec;
-  return (c.gdraft ||= {})[rec.id] ||= { diagnosis: "", items: [], role: "physician", reviewOn: "", handoff: "", note: "", own: "" };
+  return (c.gdraft ||= {})[rec.id] ||= { diagnosis: "", items: [], role: "physician", reviewOn: "", handoff: "", note: "", manual: "", own: "" };
 }
 
 function decision(c, ctx, kit, g) {
   const rec = c.rec;
-  if (rec.decision) {
+  const revise = () => {
+    // a revision (the review's F04): the decision's draft from the one signed, which stays whole in the history
+    const x = /** @type {any} */ (rec.decision);
+    c.camend = rec.id;
+    (c.gdraft ||= {})[rec.id] = { diagnosis: x.diagnosis || "", items: (x.items || []).map((/** @type {any} */ i) => ({ ...i, med: "", meds: [] })), role: x.role, reviewOn: x.reviewOn,
+      handoff: x.handoff, note: x.note, manual: x.manual || "", own: "", ownKind: "" };
+    ctx.redraw();
+  };
+  if (rec.decision && c.camend !== rec.id) {
     const x = rec.decision;
-    return me(h("b", T("已签署")), " · ", when(x.at), h("p", h("span.lb", T("诊断：")), x.diagnosis || "—"),
+    return [me(h("b", T("已签署")), " · ", when(x.at), h("p", h("span.lb", T("诊断：")), x.diagnosis || "—"),
       h("ul", ...(x.items || []).map((i) => h("li", h("span.tag", ITEM_KIND()[i.kind] || i.kind), " ", i.text, i.by === "assistant" ? h("small.muted", ` · ${T("来自助手")}`) : null))),
-      x.handoff ? h("p", h("span.lb", T("交接：")), x.handoff) : null);
+      x.handoff ? h("p", h("span.lb", T("交接：")), x.handoff) : null,
+      x.manual ? h("p", h("span.lb", T("人工复核：")), x.manual) : null),
+      bot(changesSince(c, ctx, revise), revisionsList(rec, (r) => `${r.diagnosis || "—"} · ${fill(T("{0} 项计划"), (r.items || []).length)}`),
+        h("button.btn.secondary.small", { type: "button", "data-k": "cd-revise", on: { click: revise } }, icon("edit", "sm"), T("修订决策")))];
   }
   const d = draft(c);
   const problems = generalProblems(rec, d, nowMs()).map((p) => message(p.zh, p.args));
@@ -581,12 +625,14 @@ function decision(c, ctx, kit, g) {
     h("div.cg-row", kit.roleSelect(d), kit.field(T("复评日期"), h("input", { type: "date", value: d.reviewOn, "data-k": "cd-review", on: { change: (e) => { d.reviewOn = e.target.value; } } }))),
     field("handoff", T("交接（急症、转诊或暂缓项目由谁、何时解决）"), 200, 2),
     field("note", T("说明"), 600, 2),
+    manualField(ctx, kit, d, g.lapsed, "cd-manual"),
+    c.camend === rec.id ? h("p.small.muted", icon("edit", "sm"), " ", T("修订决策：新签署的决策成为当前决策；原决策完整保留在修订历史中。"), " ",
+      h("button.linkish.small", { type: "button", "data-k": "cd-revise-cancel", on: { click: () => { c.camend = null; delete c.gdraft[rec.id]; ctx.redraw(); } } }, T("取消"))) : null,
     problems.length ? h("ul.clinic-blockers", ...problems.map((p) => h("li", p))) : null,
     h("button.btn", { type: "button", "data-k": "cd-sign", disabled: problems.length > 0, on: { click: () => {
-      try {
-        kit.change(c, ctx, () => signGeneral(rec, { role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note, diagnosis: d.diagnosis,
-          items: d.items.map(({ id, kind, text, by }) => ({ id: id.slice(0, 24), kind, text, by })) }, nowMs()));
-      } catch (err) { ctx.toast(String(err?.message || err), "err", 5000); }
+      kit.archive(c, ctx, () => signGeneral(rec, { role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note, diagnosis: d.diagnosis, manual: d.manual,
+        items: d.items.map(({ id, kind, text, by }) => ({ id: id.slice(0, 24), kind, text, by })) }, nowMs()))
+        .then((ok) => { if (ok && c.camend === rec.id) { c.camend = null; ctx.redraw(); } });
     } } }, icon("check", "sm"), T("签署决策")));
 }
 

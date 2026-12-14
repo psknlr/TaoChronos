@@ -188,7 +188,7 @@ export function parseExplain(answer, ctx, rec, rx) {
     if (!shown.has(id) && !recorded.toLowerCase().includes(n)) named.push(id);
     rest = rest.split(n).join("\u0000");
   }
-  return { text, cites, offList: [...new Set(named)], doses: doses(text, ctx) };
+  return { text, cites, offList: [...new Set(named)], doses: [...doses(text, ctx), ...regimen(text, ctx)] };
 }
 
 /**
@@ -224,6 +224,39 @@ const DOSE_WORDS = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half(?
 const DOSE_ZH = /[零〇一二两兩三四五六七八九十百千半]+\s*(?:毫克|微克|克(?![服制])|毫升|[钱錢片粒丸贴貼]|[两兩](?![个個周週天日次年月种種项項位名样樣边邊回遍]))/g;
 const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...t.matchAll(DOSE_OTHER), ...t.matchAll(DOSE_WORDS),
   ...[...t.matchAll(DOSE_ZH)].filter((m) => !m[0].endsWith("千克"))].map((m) => m[0].replace(/\s+/g, "").toLowerCase());
+
+/**
+ * How often and how long a medicine is taken, as advice writes it (the review's F03): 每日三次, 3次/日, 每8小时, 每日一剂,
+ * 分两次服, 饭后服, 连用7天, 疗程两周, 7剂; bid, tid, three times a day, every 8 hours, for 7 days.  Read only in the
+ * assistant's advice about a medicine — never in a fact (腹泻每日三次 is a symptom).
+ */
+const ZH_N = "[0-9０-９零〇一二两兩三四五六七八九十半]+";
+const REGIMEN = [
+  new RegExp(`(?:每|一)\\s*(?:日|天|晚|早|晨)\\s*${ZH_N}\\s*(?:次|回|剂|劑|帖|付|服)`, "g"),
+  new RegExp(`${ZH_N}\\s*(?:次|回)\\s*[\\/／每]\\s*(?:日|天)`, "g"),
+  new RegExp(`每\\s*${ZH_N}\\s*(?:个|個)?\\s*(?:小时|小時)`, "g"),
+  new RegExp(`分\\s*${ZH_N}\\s*次\\s*(?:温|溫)?\\s*服`, "g"),
+  /(?:顿服|頓服|(?:饭|飯|餐)(?:前|后|後)\s*(?:温|溫)?\s*(?:服|口服)|睡前\s*(?:服|口服))/g,
+  new RegExp(`(?:连用|連用|连服|連服|服用|服药|服藥|用药|用藥|疗程|療程|共服|共用)\\s*${ZH_N}\\s*(?:天|日|周|週|星期|个月|個月|月|剂|劑|帖|付)`, "g"),
+  new RegExp(`${ZH_N}\\s*(?:天|日|周|週)\\s*(?:为|為)\\s*(?:一|1)?\\s*(?:个|個)?\\s*(?:疗程|療程)`, "g"),
+  new RegExp(`${ZH_N}\\s*(?:剂|劑|帖)`, "g"),
+  /\b(?:once|twice|thrice|(?:one|two|three|four|five|six|\d+)\s*(?:times?|x))\s*(?:a|per|each|every|\/)\s*(?:day|daily|night|week)\b/gi,
+  /\b(?:once|twice|thrice)\s+(?:daily|nightly|weekly)\b/gi,
+  /\b(?:b\.?i\.?d|t\.?i\.?d|q\.?i\.?d|q\.?d|qds|tds|qhs|q\s*\d+\s*h)\b\.?/gi,
+  /\bevery\s+\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:hours?|hrs?|h)\b/gi,
+  /\bfor\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|a)\s*(?:days?|weeks?|months?)\b/gi,
+  /(?:\bx|×)\s*\d+\s*(?:days?|d)\b/gi,
+];
+const regimens = (/** @type {string} */ t) => REGIMEN.flatMap((re) => [...t.matchAll(re)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()));
+
+/**
+ * The regimens advice gives that the support did not (a passage it was given may record one: the corpus's own words).
+ * @param {string} text @param {object} ctx what the model was given
+ */
+export function regimen(text, ctx) {
+  const given = new Set(regimens(JSON.stringify(ctx)));
+  return [...new Set(regimens(String(text)))].filter((d) => !given.has(d));
+}
 
 /**
  * The doses an answer gives that the support did not (a review's own message may quote a label's maximum): the page

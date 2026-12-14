@@ -8,8 +8,10 @@
 // settled.  Each pathway reads the gate the same way: its suggestions, its selections, its drafts and its signature.
 
 import { triage } from "./triage.js";
-import { ageStates, packFor } from "./specialty.js";
+import { SPECIALTY_REVIEW_BY, ageStates, packFor } from "./specialty.js";
 import { packOf } from "./specialties.js";
+import { REVIEW_BY } from "./knowledge.js";
+import { UNIVERSAL_REVIEW_BY } from "./universal.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 /** @typedef {Record<string, import("./knowledge.js").State>} States */
@@ -57,6 +59,22 @@ export function gate(rec, st, own) {
   const why = met.length ? "urgent" : urgentPending.length ? "pending" : !tri.screened ? "screen" : /** @type {Why} */ (population);
   return { tri, pack, met, pending, population, routine: !why, why, states: tri.states };
 }
+
+/**
+ * The tables past their review date at `now` (the review's F01), the earliest first: the knee pathway's and the
+ * medicines' (knowledge.js), the universal screen's, the specialties'.  The routine advice they support waits; a decision
+ * is signed only with a manual review recorded — who reviewed it, against which current sources —, and a handoff always.
+ * A date lapses at its end, in China (UTC+8).
+ * @param {number} now @returns {{ tables: "knee" | "universal" | "specialty", by: string }[]}
+ */
+export function lapsed(now) {
+  /** @type {["knee" | "universal" | "specialty", string][]} */
+  const all = [["knee", REVIEW_BY], ["universal", UNIVERSAL_REVIEW_BY], ["specialty", SPECIALTY_REVIEW_BY]];
+  return all.filter(([, by]) => now > Date.parse(`${by}T23:59:59+08:00`)).map(([tables, by]) => ({ tables, by })).sort((a, b) => a.by.localeCompare(b.by));
+}
+
+/** What a decision needs while the tables have lapsed (F01): a manual review recorded.  */
+export const MANUAL = "规则已过复核期（{0}）：签署前须记录人工复核——由谁、依据哪些现行来源";
 
 /** What a closed gate says: why routine care waits (a message of its own, in the page's language).  @type {Record<Why, string>} */
 export const WHY = {

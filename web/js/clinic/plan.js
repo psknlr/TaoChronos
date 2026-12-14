@@ -16,10 +16,13 @@
  * @param {Encounter} rec @param {any} s the support (engine.js) @param {Candidates} rx the candidates (recommend.js)
  * @returns {{ urgent: boolean, waiting: string[], actions: string[], prompt: string, products: { product: string, action: string }[],
  *   formula: Candidates["formulas"][number] | null, verify: { id: string, reasons: { zh: string, args: string[] }[], missing: string[] }[],
- *   ask: string[], cases: Candidates["cases"], why: string }}  `why`: why routine care is closed (gate.js), or ""
+ *   ask: string[], cases: Candidates["cases"], why: string, outcomes: { n: number, recovered: number, other: number, unknown: number } }}
+ *   `why`: why routine care is closed (gate.js), or ""; `outcomes`: how the similar cases ended — every one of them, the
+ *   failures and the unknown beside the recoveries the references are drawn from (the review: the denominator, against a
+ *   selection that favours recovery)
  */
 export function draftPlan(rec, s, rx) {
-  const none = { actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [], why: "" };
+  const none = { actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [], why: "", outcomes: { n: 0, recovered: 0, other: 0, unknown: 0 } };
   if (s.urgent.met.length || rx.urgent) return { urgent: true, waiting: [], ...none, why: "urgent" };
   // routine care closed (gate.js): an urgent rule not yet ruled out, the red-flag screen not complete, or a patient the
   // pathway is not for — no routine plan, only what clarifies
@@ -63,5 +66,8 @@ export function draftPlan(rec, s, rx) {
   // others stay in the cases panel, for what they teach)
   const cases = rx.cases.filter((x) => x.kind === "similar" && x.card.outcome === "recovered" && !x.card.flags.some((/** @type {string} */ f) => ["harm", "toxic", "banned"].includes(f)))
     .slice(0, 2);
-  return { urgent: false, waiting: [], actions, prompt, products, formula, verify, ask, cases, why: "" };
+  const similar = rx.cases.filter((x) => x.kind === "similar");
+  const outcomes = { n: similar.length, recovered: similar.filter((x) => x.card.outcome === "recovered").length,
+    other: similar.filter((x) => x.card.outcome !== "recovered" && x.card.outcome !== "unknown").length, unknown: similar.filter((x) => x.card.outcome === "unknown").length };
+  return { urgent: false, waiting: [], actions, prompt, products, formula, verify, ask, cases, why: "", outcomes };
 }

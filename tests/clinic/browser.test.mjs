@@ -76,8 +76,9 @@ function consultReply(c) {
       { kind: "nondrug", text: "规律作息，放松训练", why: "紧张型头痛的非药物处理", cites: [] },
       { kind: "medicine", text: "布洛芬，按需", why: "急性期止痛", cites: [] },
       { kind: "medicine", text: "对乙酰氨基酚 500mg 每日三次", why: "", cites: [] },
-      { kind: "formula", text: "川芎茶调散", why: "风邪头痛", cites: ["made_up"] },
-      { kind: "safety", text: "突发剧烈头痛、发热颈强或肢体无力，立即就诊", why: "", cites: [] }] };
+      { kind: "formula", text: "川芎茶调散", why: "风邪头痛", cites: [] },
+      { kind: "safety", text: "突发剧烈头痛、发热颈强或肢体无力，立即就诊", why: "", cites: [] },
+      { kind: "investigation", text: "头颅 MRI", why: "排除继发性头痛", cites: ["made_up"] }] };
   }
   if (c.mode === "assess") {
     return { action: "assess", say: "以下供参考。", differential: [
@@ -612,6 +613,9 @@ test("a consultation in any specialty: the red flags and NEWS2 first, the assist
     const card = await p.innerText(".cg-msg.plan");
     assert.ok(card.includes("含剂量，未显示") && !card.includes("500mg"), card);
     assert.equal(await p.$eval('[data-k="cp:i3"]', (b) => b.disabled), true);
+    // an item citing a passage the assistant was not given: shown for the discussion, never adopted (the review's F03)
+    assert.ok(card.includes("出处未核实"), card);
+    assert.deepEqual(await p.$eval('[data-k="cp:i6"]', (b) => [b.disabled, b.checked]), [true, false]);
     await p.click('[data-k="cp-adopt"]');
     if (process.env.TAOCLIN_SHOTS) { // for a person to look at, not asserted
       const ai = await p.$$(".cg-msg.ai");
@@ -642,6 +646,7 @@ test("a consultation in any specialty: the red flags and NEWS2 first, the assist
     assert.ok(!rec.consult.notes.some((n) => n.text === "胡编")); // left unconfirmed: not recorded
     assert.equal(rec.decision.diagnosis, "紧张型头痛");
     assert.deepEqual(rec.decision.items.map((i) => i.by), ["assistant", "assistant", "assistant", "assistant"]);
+    assert.ok(!rec.decision.items.some((i) => i.text === "头颅 MRI"));
     assert.ok(rec.meds.some((m) => m.product === "ibuprofen" && m.status === "proposed" && m.id.startsWith("sel_")));
     assert.ok(rec.meds.some((m) => m.product === "custom" && m.name === "川芎茶调散" && m.status === "proposed"));
     assert.ok(!JSON.stringify(rec).includes("500mg")); // no dose the assistant gave is kept

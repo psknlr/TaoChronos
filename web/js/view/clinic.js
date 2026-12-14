@@ -5,7 +5,8 @@
 // attention now, what might have been missed, whose cases are worth reading, whether the plan can be used together —
 // with every action of the pathway in its tier and, apart, the traditional reading; the decision, each suggestion taken
 // or not and why, signed by a role, with a review date and a hand-off; and what happened next.  Everything runs in this
-// page (web/js/clinic): no model, no request, nothing of a case leaves it.
+// page (web/js/clinic); nothing of a case leaves it but what the clinician sends the assistant, and only to a model their
+// institution approved (web/js/clinic-model.js) — the page's notice says which, or that none is.
 
 import { download, h, icon, storage, uid } from "../util.js";
 import { T } from "../i18n.js";
@@ -17,7 +18,7 @@ import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
 import { SELECTED } from "../clinic/recommend.js";
-import { guideView, medCheck, prescriptionsPanel } from "./clinic-guide.js";
+import { changesSince, guideView, manualField, medCheck, prescriptionsPanel, revisionsList } from "./clinic-guide.js";
 import { consultView, screenBody, vitals } from "./clinic-consult.js";
 import { WHY } from "../clinic/gate.js";
 import { backupCard, readyCard } from "./clinic-ready.js";
@@ -25,6 +26,7 @@ import { PACKS, SPECIALTIES, isGeneral, suggestPack } from "../clinic/specialtie
 import { generalSupport } from "../clinic/general.js";
 import { generalDemo } from "../clinic/demo.js";
 import { identifiers } from "../clinic/privacy.js";
+import { approvedProvider } from "../clinic-model.js";
 import { demoEncounter } from "../clinic/demo.js";
 import * as store from "../clinic/store.js";
 import { REASONS, ROLES, consultMarkdown, encounterJSON, encounterMarkdown, fileName, itemName, readEncounter, reasonName, roleName } from "../clinic/exports.js";
@@ -111,7 +113,7 @@ export function renderClinic(root, S, ctx) {
       h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除")));
   }
   root.replaceChildren(h("section.clinic-ws", { "aria-label": T("TaoClin · 临床决策支持") },
-    header(), limits(),
+    header(), limits(ctx),
     h("div.clinic-body", list(c, ctx), h("div.clinic-main", main))));
   if (focus) root.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   if (c.jump) { root.querySelector(".clinic-steps")?.scrollIntoView({ block: "start" }); c.jump = false; } // a step changed: from its top
@@ -125,9 +127,17 @@ function header() {
       icon("shield", "sm"), h("span", fill(T("知识 {0} · 复核期至 {1}"), VERSION.replace(/^taoclin-/, ""), REVIEW_BY))));
 }
 
-function limits() {
+/**
+ * The page's limits — and what it does with models, as it is (the review's G01): with the assistant off, nothing goes to
+ * any model; on, only what the clinician sends, to the model their institution approved, named with its address.
+ */
+function limits(ctx) {
+  const settings = ctx.settings?.();
+  const p = settings ? approvedProvider(settings, ctx.user?.() ?? null) : null;
   return h("p.clinic-limits", icon("info", "sm"),
-    h("span", T("供医师使用的决策支持：不是处方，也不替代医师本人诊疗（互联网诊疗监管细则（试行）第十三条、第二十一条）。只用于合成或已去标识的病例；病例只保存在本浏览器，不经过任何模型，不上传，不同步。")));
+    h("span", T("供医师使用的决策支持：不是处方，也不替代医师本人诊疗（互联网诊疗监管细则（试行）第十三条、第二十一条）。只用于合成或已去标识的病例；病例只保存在本浏览器，不上传，不同步。"), " ",
+      p ? h("span.clinic-model-on", { "data-k": "model-on" }, fill(T("AI 助手已启用：只有你点击发送时，去标识的内容才发送到机构批准的模型 {0}（{1}）。"), `${p.label} · ${p.model}`, p.baseUrl))
+        : h("span.clinic-model-off", { "data-k": "model-off" }, T("AI 助手未启用：没有任何内容发送给模型。"))));
 }
 
 function list(c, ctx) {
@@ -327,7 +337,8 @@ function banners(c, s, ctx) {
       h("div", h("b", fill(T("尚未排除：{0}"), T(x.zh))), h("p.muted", T("请先回答：")), ...u.waits.map((id) => answer(c, ctx, id)))));
   }
   if (s.knowledge.expired) {
-    out.push(h("div.clinic-urgent", icon("warn"), h("div", h("b", fill(T("知识表已过复核期（{0}）"), REVIEW_BY)), h("p", T("所有建议暂缓，须重新核对来源后再用。")))));
+    out.push(h("div.clinic-urgent", icon("warn"), h("div", h("b", fill(T("知识表已过复核期（{0}）"), s.knowledge.lapsed?.[0]?.by || REVIEW_BY)), h("p", T("所有建议暂缓，须重新核对来源后再用。")),
+      h("p", T("签署前须记录人工复核（由谁、依据哪些现行来源）；交接不受影响。")))));
   }
   out.push(...gateNotes(s));
   return out;
@@ -894,7 +905,7 @@ function tcm(s, ctx) {
 function draftFrom(rec) {
   const x = rec.decision;
   return { id: rec.id, final: new Set(x ? x.final : rec.plan.actions), verdicts: structuredClone(x?.verdicts || {}), role: x?.role || "physician",
-    reviewOn: x?.reviewOn || "", handoff: x?.handoff || "", note: x?.note || "" };
+    reviewOn: x?.reviewOn || "", handoff: x?.handoff || "", note: x?.note || "", manual: x?.manual || "" };
 }
 
 /**
@@ -917,7 +928,7 @@ function decisionModel(c, s) {
   // routine care closed (gate.js): nothing routine to judge or sign — the handoff alone, the plan's items paused
   const closed = !s.gate.routine;
   const problems = [...open.length && !closed ? [fill(T("尚未判断：{0}"), joined(open.map(actionName)))] : [],
-    ...signProblems(rec, { final: closed ? [] : [...d.final], handoff: d.handoff }, nowMs()).map((p) => message(p.zh, p.args))];
+    ...signProblems(rec, { final: closed ? [] : [...d.final], handoff: d.handoff, manual: d.manual }, nowMs()).map((p) => message(p.zh, p.args))];
   return { d, prompt: closed ? "" : prompt, reminders: closed ? [] : reminders, others: closed ? [] : others, prohibited, problems, closed };
 }
 
@@ -939,14 +950,46 @@ const roleSelect = (d) => sel(Object.entries(ROLES()), d.role, (v) => { d.role =
 function signNow(c, s, ctx) {
   const rec = c.rec;
   const d = decisionModel(c, s).d;
-  change(c, ctx, () => {
+  archive(c, ctx, () => {
     const now = nowMs();
     recordShown(rec, s, now);
     // routine care closed (gate.js): the handoff alone — the plan's items stay in the record, paused
-    sign(rec, { final: s.gate.routine ? [...d.final] : [], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note }, now);
+    sign(rec, { final: s.gate.routine ? [...d.final] : [], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note,
+      manual: d.manual }, now);
+  }).then((ok) => {
+    if (!ok) return;
     c.amend = null;
     delete c.dds[rec.id];
+    ctx.redraw();
   });
+}
+
+/**
+ * A signature — the formal record — made only where it lasts (the review's G02): refused while this browser keeps the
+ * cases in the page alone (a private window: gone when it closes), and taken back if it could not be written.
+ * @param {() => void} fn the signature @returns {Promise<boolean>} whether it was signed and kept
+ */
+async function archive(c, ctx, fn) {
+  if (!(await store.durable())) {
+    ctx.toast(T("本浏览器只能把病例暂存在页面中（如隐私窗口），关闭即丢失：不能正式签署。请在能保存病例的浏览器窗口中签署，或先导出备份。"), "err", 9000);
+    return false;
+  }
+  const rec = c.rec;
+  const before = structuredClone(rec);
+  try { fn(); } catch (err) { ctx.toast(String(/** @type {any} */ (err)?.message || err), "err", 5000); return false; }
+  try {
+    await store.saveEncounter(rec);
+  } catch (err) {
+    // not written: the signature taken back, the record as it was
+    c.rec = before;
+    const i = c.list.findIndex((r) => r.id === before.id);
+    if (i >= 0) c.list[i] = before;
+    ctx.toast(/** @type {any} */ (err)?.name === "IdentifierError" ? T("含有身份信息：未保存，未签署") : T("未能保存到本浏览器：未签署"), "err", 9000);
+    ctx.redraw();
+    return false;
+  }
+  persist(c, ctx);
+  return true;
 }
 
 /**
@@ -1010,7 +1053,7 @@ function decision(c, s, ctx) {
   const redraw = () => ctx.redraw();
   const verdict = (id) => verdictWidget(c, ctx, d, id);
   return h("div.clinic-decision",
-    c.amend === rec.id ? h("p.clinic-note", icon("edit", "sm"), h("span", T("修改决策：新的决策会替换旧的，两者都记入变更记录。"))) : null,
+    c.amend === rec.id ? h("p.clinic-note", icon("edit", "sm"), h("span", T("修订决策：新签署的决策成为当前决策；原决策完整保留在修订历史中。"))) : null,
     closed ? h("p.clinic-note.warn", icon("warn", "sm"), h("span", T(WHY[s.gate.why]), " — ", T("只签交接；初始计划中的项目与拟用药物保留在记录中，暂停，风险排除后重新评估。"))) : null,
     h("section.clinic-box",
       h("h3", T("初始计划中的项目")),
@@ -1036,7 +1079,8 @@ function decision(c, s, ctx) {
         field(T("复核日期"), h("input", { type: "date", value: d.reviewOn, "data-k": "reviewOn", on: { change: (e) => { d.reviewOn = e.target.value; } } }))),
       field(T("交接：交给哪个角色、什么事项"), h("input", { type: "text", value: d.handoff, maxlength: 200, placeholder: T("如：药师——核对感冒药的成分与含量"), "data-k": "handoff",
         on: { change: (e) => { if (admit(ctx, e.target.value)) { d.handoff = e.target.value.trim(); redraw(); } } } })),
-      field(T("说明"), h("textarea", { rows: 2, maxlength: 600, "data-k": "dnote", on: { change: (e) => { if (admit(ctx, e.target.value)) d.note = e.target.value.trim(); } } }, d.note))),
+      field(T("说明"), h("textarea", { rows: 2, maxlength: 600, "data-k": "dnote", on: { change: (e) => { if (admit(ctx, e.target.value)) d.note = e.target.value.trim(); } } }, d.note)),
+      manualField(ctx, kit, d, s.knowledge.lapsed || [], "manual")),
     problems.length ? h("ul.clinic-blockers", ...problems.map((p) => h("li", p))) : null,
     h("div.clinic-go",
       h("button.btn.big", { type: "button", disabled: problems.length > 0, "data-k": "decide", on: { click: () => signNow(c, s, ctx) } }, icon("check", "sm"), T("签署决策")),
@@ -1058,9 +1102,12 @@ function decided(c, s, ctx) {
         v.reason ? ` — ${reasonName(v.reason)}` : "")))) : null,
     d.handoff ? h("p", h("span.lb", T("交接：")), d.handoff) : null,
     d.note ? h("p", d.note) : null,
+    d.manual ? h("p", h("span.lb", T("人工复核：")), d.manual) : null,
+    changesSince(c, ctx, () => { c.amend = rec.id; if (c.dds) delete c.dds[rec.id]; ctx.redraw(); }),
+    revisionsList(rec, (x) => joined(x.final.map(actionName)) || T("（空）")),
     h("div.clinic-go",
       h("button.btn", { type: "button", on: { click: () => { c.tab = "followup"; c.jump = true; ctx.redraw(); } } }, T("记录随访")),
-      h("button.btn.secondary", { type: "button", on: { click: () => { c.amend = rec.id; if (c.dds) delete c.dds[rec.id]; ctx.redraw(); } } }, icon("edit", "sm"), T("修改决策")),
+      h("button.btn.secondary", { type: "button", "data-k": "amend", on: { click: () => { c.amend = rec.id; if (c.dds) delete c.dds[rec.id]; ctx.redraw(); } } }, icon("edit", "sm"), T("修订决策")),
       h("button.btn.secondary", { type: "button", on: { click: () => openNew(c, ctx, nextVisit(rec, uid("cl_"), nowMs())) } }, icon("plus", "sm"), T("下一次就诊"))));
 }
 
@@ -1129,5 +1176,5 @@ async function remove(c, ctx) {
 }
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
-const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan, gateNotes,
+const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan, gateNotes, archive,
   decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm };

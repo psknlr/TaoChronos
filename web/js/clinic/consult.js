@@ -16,7 +16,7 @@ import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
 import { packFor, specialtyRule } from "./specialty.js";
 import { SCORES, scoreOf, whoOf } from "./scores.js";
-import { doses, jsonIn, namesOf } from "./agent.js";
+import { doses, jsonIn, namesOf, regimen } from "./agent.js";
 import { LANGUAGE } from "../i18n.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
@@ -208,15 +208,21 @@ export function parseConsult(answer, ctx) {
     const text = s(x?.text, 200);
     if (!kind || !text) return null;
     const why = s(x?.why, 300);
-    // an item that gives a dose is kept only as the fact that one was given: its words are not — a dose the clinician
-    // mentioned included (the plan is the assistant's words)
-    const hasDose = doses(`${text} ${why}`, strict).length > 0;
+    // an item that gives a dose — an amount, or how often and how long a medicine is taken (the review's F03) — is kept
+    // only as the fact that one was given: its words are not, a dose the clinician mentioned included (the plan is the
+    // assistant's words)
+    const drug = kind === "medicine" || kind === "formula" || productsIn(text).proposed.length > 0;
+    const hasDose = doses(`${text} ${why}`, strict).length > 0 || (drug && regimen(`${text} ${why}`, strict).length > 0);
     if (hasDose) dosed++;
+    // a citation it was not given: the item is not verified — shown in the discussion, never adopted (F03)
+    const unverified = (Array.isArray(x.cites) ? x.cites : []).some((/** @type {any} */ c) => c && !(typeof c === "string" && known.has(c)));
     return { id: `i${++n}`, kind, text: hasDose ? "" : text, why: hasDose ? "" : why, cites: cites(x.cites),
-      product: !hasDose && (kind === "medicine" || kind === "formula") ? productOf(text) : "", dosed: hasDose };
+      product: !hasDose && (kind === "medicine" || kind === "formula") ? productOf(text) : "", dosed: hasDose, ...(unverified ? { unverified: true } : {}) };
   });
   const action = /** @type {"ask" | "search" | "assess" | "plan"} */ (j.action);
-  const say = (action === "assess" || action === "plan" ? keepStrict : keep)(s(j.say, 600)) || "";
+  let say = (action === "assess" || action === "plan" ? keepStrict : keep)(s(j.say, 600)) || "";
+  // what a plan says around its items: no regimen either
+  if (action === "plan" && say && regimen(say, strict).length) { dosed++; say = ""; }
   // before the impression is frozen, an assessment or a plan is not kept — not even its words
   if (ctx.stage === "history" && (action === "assess" || action === "plan")) {
     return { action: /** @type {const} */ ("ask"), say: "", asks, facts, queries: [], diff: [], tcm: null, items: [], dropped, dosed, early: true };

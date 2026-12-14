@@ -144,6 +144,17 @@ export const FINDING = Object.fromEntries(FINDINGS.map((x) => [x.id, x]));
 /** Findings the form derives (from age, sex, BMI): shown, not chosen, while their measure is given. */
 export const DERIVED = ["age_45", "female", "overweight"];
 
+/**
+ * What a next visit carries of these findings when present (record.js nextVisit, the review's E01): a lasting condition,
+ * a history, a diagnosis made — a history does not go away.  Every negative, every symptom, sign, red flag and finding
+ * of the examination, the pregnancy and the medicines' reconciliation are asked again at each visit: a negative is only
+ * as current as the visit that asked it.  The known prior responses (RESPONSES) are carried as answered.
+ */
+export const LASTING = ["oa_established", "chronic", "recurrent",
+  ...FINDINGS.filter((f) => f.section === "background" && !DERIVED.includes(f.id) && f.id !== "pregnancy" && f.id !== "meds_reconciled").map((f) => f.id)];
+/** How the patient responded before: carried to the next visit as answered.  */
+export const RESPONSES = FINDINGS.filter((f) => f.section === "response").map((f) => f.id);
+
 /** The patient's goals, which the plan is measured against (rank.js: P and G). */
 export const GOALS = [
   ["walk", "能独立走到想去的地方（如附近市场）"], ["pain", "减轻疼痛"], ["stairs", "上下楼"], ["sleep", "睡得好"],

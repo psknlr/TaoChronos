@@ -12,7 +12,7 @@ import { WHY } from "../clinic/gate.js";
 import { h, icon, storage } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
-import { checkMed, freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
+import { changedSince, checkMed, freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
 import { ROLES, roleName } from "../clinic/exports.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { recommend } from "../clinic/recommend.js";
@@ -45,8 +45,8 @@ export function guideView(c, s, ctx, kit) {
     h("div.cg-modes", kit.seg([["step", T("逐步")], ["quick", T("快速")]], c.gmode, (v) => { c.gmode = v; storage.set(GMODE_KEY, v); ctx.redraw(); }, "gm", T("视图"))),
     isFrozen || !quick ? bot(T("我按顺序问几件事；你写下自己的计划并冻结之后，再列出可以点选的候选处方与病例。随时可以切换到完整表单。")) : null,
     assistant(c, ctx, kit),
-    s.knowledge.expired ? h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", fill(T("知识表已过复核期（{0}）"), REVIEW_BY)),
-      h("p", T("所有建议暂缓，须重新核对来源后再用。")))) : null,
+    s.knowledge.expired ? h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", fill(T("知识表已过复核期（{0}）"), s.knowledge.lapsed?.[0]?.by || REVIEW_BY)),
+      h("p", T("所有建议暂缓，须重新核对来源后再用。")), h("p", T("签署前须记录人工复核（由谁、依据哪些现行来源）；交接不受影响。")))) : null,
     ...s.urgent.met.map((u) => {
       const x = ruleOf(u.id);
       return h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", T(x.zh)), h("p", T(x.act)),
@@ -210,6 +210,8 @@ function planCard(c, s, ctx, kit, draft, rx) {
     draft.cases.length ? [h("h5", T("参考病例")), ...draft.cases.map((x) => h("div.cg-ref", h("p.small", h("b", personName(x.card.who)), " · ", bookName(x.card.book), " · ",
       h("button.linkish", { type: "button", on: { click: () => ctx.openPassage(x.card.pid, x.card.quote) } }, quote(x.card.quote))), regimen(x.card),
       ...x.card.flags.map((fl) => h("p.warn.small", icon("warn", "sm"), " ", T(FLAGS[fl])))))] : null,
+    draft.outcomes?.n ? h("p.small.muted", fill(T("相似病例 {0} 例：痊愈或好转 {1}，死亡或未愈 {2}，结局不明 {3}。参考病例只取痊愈且无伤害、无毒剧药者；其余（含失败与不良结局）见病例面板。"),
+      draft.outcomes.n, draft.outcomes.recovered, draft.outcomes.other, draft.outcomes.unknown)) : null,
     f || draft.cases.length ? h("p.small.muted", T("以上为古籍原文所载，仅供学术参考；现代用量须依药典与医师判断。")) : null,
     done ? h("p.small", icon("check", "sm"), " ", T("已采用推荐方案：可在下方修改后签署。"))
       : h("button.btn", { type: "button", "data-k": "pl-adopt", on: { click: () => {
@@ -290,15 +292,15 @@ function intake(c, ctx, kit) {
   const rec = c.rec;
   const settings = ctx.settings?.();
   if (!settings || !approvedProvider(settings, ctx.user?.() ?? null)) return null;
-  const st = (c.intake ||= {})[rec.id] ||= { text: "", got: null, keep: {} };
+  const st = (c.intake ||= {})[rec.id] ||= { text: "", got: null, keep: {}, resolve: {}, at: 0 };
   const busy = c.busy?.[rec.id];
-  // only what is not yet recorded is offered: a fact the clinician recorded is never replaced (a red flag never cleared);
-  // what the assistant says differently is named, and left
-  const known = (id) => Boolean(rec.findings[id]) && rec.findings[id].state !== "unknown"; // conflicting too: the clinician's to resolve
-  const differs = st.got ? [
-    ...st.got.findings.filter((f) => known(f.id) && rec.findings[f.id].state !== f.state).map((f) => findingName(f.id)),
-    ...["age", "sex", "bmi"].filter((k) => st.got[k] !== null && rec[k] !== null && rec[k] !== st.got[k]).map((k) => ({ age: T("年龄"), sex: T("性别"), bmi: "BMI" })[k]),
-  ] : [];
+  // only what is not yet recorded is offered as new; a fact the clinician recorded is never replaced unasked: what the
+  // assistant says differently is shown beside the record, both statements with their times, and the clinician chooses
+  // (the review's V02) — the record kept unless they take the reading
+  const known = (id) => Boolean(rec.findings[id]) && rec.findings[id].state !== "unknown";
+  const said = (s) => (s === "present" ? T("有") : T("无"));
+  const conflicting = st.got ? st.got.findings.filter((f) => known(f.id) && rec.findings[f.id].state !== f.state) : [];
+  const differs = st.got ? ["age", "sex", "bmi"].filter((k) => st.got[k] !== null && rec[k] !== null && rec[k] !== st.got[k]).map((k) => ({ age: T("年龄"), sex: T("性别"), bmi: "BMI" })[k]) : [];
   const items = st.got ? [
     ...st.got.findings.filter((f) => !known(f.id)).map((f) => [`f:${f.id}`, `${findingName(f.id)}：${f.state === "present" ? T("有") : T("无")}`]),
     ...(st.got.age !== null && rec.age === null ? [["age", fill(T("年龄 {0}"), st.got.age)]] : []),
@@ -318,19 +320,34 @@ function intake(c, ctx, kit) {
       st.got = parseIntake(r.text);
       if (!st.got) { ctx.toast(T("AI 助手的回答无法读取，未记录任何内容。"), "err", 5000); return; }
       st.keep = {};
+      st.resolve = {};
+      st.at = nowMs();
       ctx.redraw();
     } } }, busy === "intake" ? T("助手正在处理…") : T("让助手提取")),
     st.got ? h("div.cg-confirm",
       h("p.small", h("b", T("助手提取的事实（未记录）：")), " ", T("请核对，取消不对的项目。")),
       items.length ? h("div.chips", ...items.map(([k, label]) => h("button.chip", { type: "button", class: st.keep[k] ? "on" : "", "aria-pressed": String(Boolean(st.keep[k])),
         "data-k": `ai-keep:${k}`, on: { click: () => { st.keep[k] = !st.keep[k]; ctx.redraw(); } } }, label))) : h("p.muted.small", T("没有提取到表单中的事实。")),
+      conflicting.length ? h("div.cg-conflicts", h("p.small.warn", icon("warn", "sm"), " ", h("b", T("与记录不一致：请核对"))),
+        ...conflicting.map((f) => h("div.cg-row.small", h("span", h("b", findingName(f.id)), " — ",
+          fill(T("记录为「{0}」（{1}）；助手读出「{2}」（{3}）"), said(rec.findings[f.id].state), when(rec.findings[f.id].known), said(f.state), when(st.at || 0))),
+          kit.seg([["keep", fill(T("保持「{0}」"), said(rec.findings[f.id].state))], ["take", fill(T("改为「{0}」"), said(f.state))]], st.resolve?.[f.id] || "",
+            (v) => { (st.resolve ||= {})[f.id] = v; ctx.redraw(); }, `ai-cx:${f.id}`, findingName(f.id))))) : null,
       differs.length ? h("p.small.warn", fill(T("与已记录的不同，未采用：{0}"), joined(differs))) : null,
       st.got.unmatched.length ? h("p.small.muted", fill(T("没有对应项目的内容：{0}"), joined(st.got.unmatched))) : null,
       h("div.row",
-        h("button.btn", { type: "button", "data-k": "ai-confirm", disabled: !items.some(([k]) => st.keep[k]), on: { click: () => kit.change(c, ctx, () => {
-          // only what the clinician clicked, and only what is not yet recorded
+        h("button.btn", { type: "button", "data-k": "ai-confirm",
+          disabled: !(items.some(([k]) => st.keep[k]) || conflicting.length) || conflicting.some((f) => !st.resolve?.[f.id]),
+          title: conflicting.some((f) => !st.resolve?.[f.id]) ? T("先核对与记录不一致的事实") : null, on: { click: () => kit.change(c, ctx, () => {
+          // only what the clinician clicked, and only what is not yet recorded; each conflict as the clinician resolved it
           const now = nowMs(), got = st.got, keep = (k) => st.keep[k] === true && items.some(([x]) => x === k);
           let n = 0;
+          for (const f of conflicting) {
+            const take = st.resolve?.[f.id] === "take";
+            log(rec, now, frozen(rec) ? "conflict after freeze" : "conflict",
+              `${f.id}: recorded ${rec.findings[f.id].state}, the assistant read ${f.state} — ${take ? "the reading confirmed" : "the record kept"}`);
+            if (take && setFinding(rec, f.id, f.state, now)) n++;
+          }
           for (const f of got.findings) if (keep(`f:${f.id}`) && setFinding(rec, f.id, f.state, now)) n++;
           for (const k of ["age", "sex", "bmi"]) if (got[k] !== null && keep(k) && setMeasure(rec, k, got[k], now)) n++;
           for (const id of got.goals) if (keep(`g:${id}`) && !rec.goals.includes(id)) { rec.goals = [...rec.goals, id]; n++; }
@@ -341,7 +358,7 @@ function intake(c, ctx, kit) {
             n++;
           }
           log(rec, now, "assistant intake", String(n));
-          c.intake[rec.id] = { text: "", got: null, keep: {} };
+          c.intake[rec.id] = { text: "", got: null, keep: {}, resolve: {}, at: 0 };
         }) } }, T("记录所选")),
         h("button.btn.secondary", { type: "button", on: { click: () => { st.got = null; ctx.redraw(); } } }, T("放弃")))) : null);
 }
@@ -503,6 +520,40 @@ export function medCheck(c, ctx, kit, m) {
           } } }, T("记录"))));
 }
 
+/**
+ * What has changed since the decision was signed (record.js changedSince; the review's F04): each finding, medicine and
+ * fact in words not as it was, the vital signs, the scores — and the way to revise it, the signed decision kept whole.
+ * @param {() => void} revise
+ */
+export function changesSince(c, ctx, revise) {
+  const x = changedSince(c.rec);
+  const items = [...x.findings.map(findingName), ...x.meds.map((a) => message("{0}", [a])), ...x.notes, ...(x.vitals ? [T("生命体征")] : []), ...(x.scores ? [T("评分工具")] : [])];
+  if (!items.length) return null;
+  return h("div.clinic-note.warn", { role: "alert", "data-k": "changed" }, icon("warn", "sm"),
+    h("span", fill(T("签署后记录有变化：{0}。请核对决策是否仍然适用；需要时修订（原决策完整保留在记录中）。"), joined(items)), " ",
+      h("button.btn.secondary.small", { type: "button", "data-k": "revise", on: { click: revise } }, icon("edit", "sm"), T("修订决策"))));
+}
+
+/** The decisions signed before the current one (the review's F04): each kept whole, listed.  @param {(x: any) => string} what */
+export function revisionsList(rec, what) {
+  const all = rec.revisions || [];
+  if (!all.length) return null;
+  return h("details.small.clinic-revisions", h("summary", fill(T("修订历史：此前签署的决策 {0} 份"), all.length)),
+    h("ol", ...all.map((x) => h("li", fill(T("{0} 于 {1} 签署"), roleName(x.role), when(x.at)), " — ", what(x)))));
+}
+
+/**
+ * The manual review a decision needs while the tables have lapsed (gate.js lapsed; the review's F01): who reviewed it,
+ * against which current sources.  None while they are current.
+ * @param {{ manual?: string }} d @param {{ tables: string, by: string }[]} lapses @param {string} key
+ */
+export function manualField(ctx, kit, d, lapses, key) {
+  if (!lapses.length) return null;
+  return kit.field(fill(T("人工复核记录（规则已过复核期 {0}）：由谁、依据哪些现行来源"), lapses[0].by),
+    h("textarea", { rows: 2, maxlength: 300, "data-k": key, placeholder: T("如：药师按现行版说明书与指南核对了禁忌与相互作用（写明来源与版本）"),
+      on: { change: (e) => { const v = e.target.value.trim(); if (!v || kit.admit(ctx, v)) { d.manual = v; ctx.redraw(); } } } }, d.manual || ""));
+}
+
 /** The medicines taken or proposed, each current or proposed, and one more added from the tables.  */
 export function medsEditor(c, ctx, kit) {
   const live = c.rec.meds.filter((m) => m.status !== "stopped");
@@ -652,7 +703,8 @@ function decisionStep(c, s, ctx, kit) {
     return [me(h("span.lb", T("最终计划：")), joined(d.final.map(actionName)) || T("（空）"),
       proposed.length ? h("span", h("br"), h("span.lb", T("拟用药物：")), joined(proposed)) : null),
     bot(icon("check", "sm"), " ", fill(T("已签署（{0}）。随访时回来记录结局。"), when(d.at)), " ",
-      h("button.linkish", { type: "button", "data-k": "g-followup", on: { click: () => kit.toForm(c, ctx, "followup") } }, T("记录随访")))];
+      h("button.linkish", { type: "button", "data-k": "g-followup", on: { click: () => kit.toForm(c, ctx, "followup") } }, T("记录随访")),
+      changesSince(c, ctx, () => { c.amend = rec.id; if (c.dds) delete c.dds[rec.id]; kit.toForm(c, ctx, "decision"); }))];
   }
   const m = kit.decisionModel(c, s);
   const d = m.d;
@@ -665,6 +717,7 @@ function decisionStep(c, s, ctx, kit) {
       kit.field(T("签署人角色（不填姓名）"), kit.roleSelect(d)),
       kit.field(T("交接：交给哪个角色、什么事项"), h("input", { type: "text", value: d.handoff, maxlength: 200, placeholder: T("如：药师——核对感冒药的成分与含量"), "data-k": "g-handoff",
         on: { change: (e) => { if (kit.admit(ctx, e.target.value)) { d.handoff = e.target.value.trim(); ctx.redraw(); } } } }))),
+    manualField(ctx, kit, d, s.knowledge.lapsed || [], "g-manual"),
     m.problems.length ? h("ul.clinic-blockers", ...m.problems.map((p) => h("li", p))) : null,
     h("button.btn", { type: "button", "data-k": "g-sign", disabled: m.problems.length > 0, on: { click: () => kit.signNow(c, s, ctx) } }, icon("check", "sm"), T("签署决策")),
     h("small.muted", T("签署的是你的决策；本工作区不开具处方。")))];
