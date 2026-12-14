@@ -583,8 +583,12 @@ function decision(c, ctx, kit, g) {
       h("ul", ...(x.items || []).map((i) => h("li", h("span.tag", ITEM_KIND()[i.kind] || i.kind), " ", i.text, i.by === "assistant" ? h("small.muted", ` · ${T("来自助手")}`) : null))),
       x.handoff ? h("p", h("span.lb", T("交接：")), x.handoff) : null,
       x.manual ? h("p", h("span.lb", T("人工复核：")), x.manual) : null),
-      bot(changesSince(c, ctx, revise), revisionsList(rec, (r) => `${r.diagnosis || "—"} · ${fill(T("{0} 项计划"), (r.items || []).length)}`),
-        h("button.btn.secondary.small", { type: "button", "data-k": "cd-revise", on: { click: revise } }, icon("edit", "sm"), T("修订决策")))];
+      bot(...(() => {
+        // what changed since the signature, with its own way to revise; else the way to revise alone
+        const changed = changesSince(c, ctx, revise);
+        return [changed, revisionsList(rec, (r) => `${r.diagnosis || "—"} · ${fill(T("{0} 项计划"), (r.items || []).length)}`),
+          changed ? null : h("button.btn.secondary.small", { type: "button", "data-k": "cd-revise", on: { click: revise } }, icon("edit", "sm"), T("修订决策"))];
+      })())];
   }
   const d = draft(c);
   const problems = generalProblems(rec, d, nowMs()).map((p) => message(p.zh, p.args));
