@@ -15,7 +15,9 @@ import { differentials, osteoarthritis, patterns, urgency } from "./assess.js";
 import { classesOf, reviewMeds } from "./medication.js";
 import { PROMPT_MIN, benefit, clip, distinctness, frequency, goalFit, goalGain, round3, total } from "./rank.js";
 import { readCases } from "./cases.js";
-import { decide, statesOf } from "./record.js";
+import { decide, reactivated, statesOf } from "./record.js";
+import { MANUAL, WHY, gate, lapsed } from "./gate.js";
+import { asks, medicineReferences, pausedArg } from "./general.js";
 
 /** @typedef {import("./knowledge.js").Action} Action */
 /** @typedef {import("./knowledge.js").Ref} Ref */
@@ -60,7 +62,7 @@ function because(rule, st, classes) {
  * only when it is not done, may be eligible and, where it has one, is triggered (a check: once indicated).  A
  * contraindication outranks everything, an urgent finding too: the item is shown contraindicated, with why.
  * @param {Action} a @param {{ st: Record<string, State>, classes: Set<string>, plan: Set<string>, done: Set<string>, goals: string[],
- *   urgent: boolean, expired: boolean, meds: MedReview, full: boolean }} x @returns {Candidate}
+ *   urgent: boolean, closed?: boolean, why?: string, expired: boolean, expiredBy?: string, meds: MedReview, full: boolean }} x @returns {Candidate}
  */
 function candidate(a, x) {
   const { st, classes } = x;
@@ -82,6 +84,10 @@ function candidate(a, x) {
     if (x.urgent) reasons.push({ zh: "急症优先：常规方案暂停", args: [] });
   }
   else if (x.urgent) { tier = "suppressed"; reasons.push({ zh: "急症优先：常规方案暂停", args: [] }); }
+  // routine care closed for another reason (gate.js: an urgent rule not yet ruled out, the screen not complete, a patient
+  // the pathway is not for): every routine item paused, saying why — in the form's tiers, the export and the assistant's
+  // context alike
+  else if (x.closed && offered) { tier = "suppressed"; reasons.push({ zh: WHY[/** @type {keyof typeof WHY} */ (x.why || "screen")], args: [] }); }
   else if (!offered) tier = "none";
   else {
     // in the plan, though the pathway's conditions for it are not met here: the physician's to weigh
@@ -100,7 +106,7 @@ function candidate(a, x) {
     if (a.with && !x.plan.has(a.with)) { tier = "pending"; reasons.push({ zh: "仅能与{0}合用", args: [`a:${a.with}`] }); }
     if (a.tags.includes("nsaid") && x.meds.nsaidInUse && !inPlan) { tier = "pending"; reasons.push({ zh: "已在使用含 NSAID 的产品：避免重复", args: [] }); }
     if (a.drug && x.meds.problems.some((p) => p.sev === "block")) { tier = "pending"; reasons.push({ zh: "药物核查有须先解决的问题", args: [] }); }
-    if (x.expired) { tier = "pending"; reasons.push({ zh: "规则已过复核期（{0}），须重新核对来源", args: [`t:${REVIEW_BY}`] }); }
+    if (x.expired) { tier = "pending"; reasons.push({ zh: "规则已过复核期（{0}），须重新核对来源", args: [`t:${x.expiredBy || REVIEW_BY}`] }); }
     if (missing.size) reasons.unshift({ zh: "缺少事实：{0}", args: [...missing].map((id) => `f:${id}`) });
   }
   /** @type {Candidate["parts"]} */
@@ -140,11 +146,17 @@ export function validateCandidate(c) {
 export function evaluate(rec, st, o) {
   const classes = classesOf(rec.meds);
   const meds = reviewMeds(rec.meds, st);
-  const urgent = urgency(st, classes);
-  const expired = o.now > LAPSES;
+  // one triage for every pathway (gate.js): the universal screen and NEWS2, the specialty's own rules and the pathway's own
+  // urgent rules, over the same facts; an emergency outranks the pathway, and routine care waits on the gate
+  const g = gate(rec, st, (states) => urgency(states, classes));
+  const urgent = { met: g.met, pending: g.pending };
+  // any of the tables past its review date (gate.js lapsed): the knee pathway's, the screen's, the specialties'
+  const lapses = lapsed(o.now);
+  const expired = lapses.length > 0;
   const planIds = o.plan || rec.plan.actions;
   const plan = new Set(planIds);
-  const ctx = { st, classes, plan, done: new Set([...rec.plan.done, ...rec.completed]), goals: rec.goals, urgent: urgent.met.length > 0, expired, meds, full: o.full };
+  const ctx = { st, classes, plan, done: new Set([...rec.plan.done, ...rec.completed]), goals: rec.goals, urgent: urgent.met.length > 0, closed: !g.routine, why: g.why, expired,
+    expiredBy: lapses[0]?.by || "", meds, full: o.full };
   const candidates = ACTIONS.map((a) => candidate(a, ctx));
   for (const c of candidates) { if (c.B !== null) c.B = round3(c.B); }
   const doNot = DO_NOT.map((d) => {
@@ -152,7 +164,8 @@ export function evaluate(rec, st, o) {
     return { id: d.id, inPlan: plan.has(d.id), lifted, src: d.src, except: d.except || "", differs: Boolean(d.differs) };
   });
   const prompt = o.prompt === false ? { pick: null, considered: [], why: "none" } : choosePrompt(rec, candidates, planIds, o, ctx);
-  return { urgent, oa: osteoarthritis(st, classes), diffs: differentials(st), candidates, doNot, prompt, meds, expired };
+  return { urgent, oa: osteoarthritis(st, classes), diffs: differentials(st), candidates, doNot, prompt, meds, expired, lapsed: lapses,
+    gate: { routine: g.routine, why: g.why, population: g.population, tri: g.tri, pack: g.pack } };
 }
 
 /**
@@ -165,6 +178,7 @@ export function evaluate(rec, st, o) {
  */
 function choosePrompt(rec, candidates, planIds, o, ctx) {
   if (ctx.urgent) return { pick: null, considered: [], why: "urgent" };
+  if (ctx.closed) return { pick: null, considered: [], why: "closed" }; // a reminder is routine care
   const planActions = planIds.map((id) => ACTION[id]).filter(Boolean);
   const pool = candidates.filter((c) => c.tier === "optional" && c.kind === "optional" && !c.inPlan && !c.done && c.risk === "low" && c.trigger === "yes");
   const rarityOn = rec.settings.rarity;
@@ -262,17 +276,18 @@ export function support(rec, { records: all = [], now }) {
   const o = { now, freq, full: true };
   const base = evaluate(rec, st, o);
   const urgent = base.urgent.met.length > 0;
-  const cases = urgent ? null : readCases(st, rec, records, { prefer: rec.settings.prefer, preferOn: rec.settings.preferOn });
+  // the cases are routine reading: not while routine care is closed (gate.js), and only what was known at `now`
+  const cases = urgent || !base.gate.routine ? null : readCases(st, rec, records, { prefer: rec.settings.prefer, preferOn: rec.settings.preferOn, now });
   const scholarly = cases ? [...new Map([...cases.similar, ...cases.compare.map((x) => x.card)].flatMap((c) => c.options.map((opt) => [opt, { id: opt, from: c.id, flags: HISTORICAL[opt]?.flags || [] }]))).values()] : [];
   const invalid = base.candidates.filter((c) => c.tier !== "none" && validateCandidate(c).length).map((c) => c.id);
   return { ...base, states: st, questions: nextQuestions(rec, st, base, o), cases, tcm: patterns(st), scholarly, invalid,
-    knowledge: { version: VERSION, reviewBy: REVIEW_BY, expired: base.expired } };
+    knowledge: { version: VERSION, reviewBy: REVIEW_BY, expired: base.expired, lapsed: base.lapsed } };
 }
 
 /**
  * What stops a decision being signed (docs/clinic.md, the decision): an item of the final plan contraindicated here; one
  * on hold, or an urgent finding, without a handoff.  The final plan is checked as a plan: what it holds sets the tiers.
- * @param {Encounter} rec @param {{ final: string[], handoff?: string }} d @param {number} now @returns {Reason[]}
+ * @param {Encounter} rec @param {{ final: string[], handoff?: string, manual?: string, resume?: boolean }} d @param {number} now @returns {Reason[]}
  */
 export function signProblems(rec, d, now) {
   const final = [...new Set(d.final)];
@@ -281,6 +296,25 @@ export function signProblems(rec, d, now) {
   const handoff = Boolean(d.handoff?.trim());
   /** @type {Reason[]} */
   const out = [];
+  // routine care closed (gate.js): only a handoff and the clinician's own assessment are signed — never a pathway item or
+  // a proposed medicine, which stay in the record, paused, to be reviewed once the risk is settled (a handoff does not
+  // approve them)
+  if (!e.gate.routine) {
+    if (final.length) out.push({ zh: "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。", args: final.map((id) => `a:${id}`) });
+    if (!handoff) {
+      const t = e.gate.tri;
+      // the pathway's own urgent rules beside the screen's: what each waits on
+      out.push(...asks({ ...t, met: e.urgent.met, pending: e.urgent.pending }));
+    }
+    if (out.length) out.unshift({ zh: WHY[e.gate.why], args: [] });
+    return out;
+  }
+  // a referral, a contraindication or a caution of the specialty not yet ruled out: answered before the signature
+  const asked = e.gate.tri.pending.filter((p) => !["emergency", "urgent"].includes(p.level));
+  if (asked.length) out.push({ zh: "尚未排除：{0}", args: asked.flatMap((p) => p.waits).map((id) => `f:${id}`) });
+  // a referral the specialty's rules call for: who does it, and when
+  if (e.gate.tri.soon.length && !handoff) out.push({ zh: "须转诊或尽快检查：在交接中写明由谁、何时完成", args: [] });
+  if (e.gate.tri.blocks.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: e.gate.tri.blocks.map((b) => `r:${b.id}`) });
   const prohibited = final.filter((id) => tier(id) === "prohibited");
   if (prohibited.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: prohibited.map((id) => `a:${id}`) });
   const pending = final.filter((id) => tier(id) === "pending");
@@ -292,15 +326,42 @@ export function signProblems(rec, d, now) {
   if (blocked.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: named(blocked) });
   const held = e.meds.held.filter((id) => proposed.has(id) && !blocked.includes(id));
   if (held.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: named(held) });
+  // a medicine taken now that the review contraindicates (a status changed does not lift a block): who resolves it
+  const live = new Map(rec.meds.filter((m) => m.status !== "stopped").map((m) => [m.id, m]));
+  const inUse = [...new Set(e.meds.problems.filter((p) => p.sev === "block").flatMap((p) => p.meds))].filter((id) => !blocked.includes(id) && live.get(id)?.status === "current");
+  if (inUse.length && !handoff) {
+    out.push({ zh: "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。", args: inUse.map((id) => { const m = /** @type {any} */ (live.get(id)); return PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`; }) });
+  }
+  // what the decision before this one paused, signed again: only once reviewed (the review's A03)
+  const back = reactivated(rec, { final });
+  if (back.length && !d.resume) out.push({ zh: "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。", args: back.map((x) => pausedArg(rec, x)) });
   if (e.urgent.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
+  // a proposed medicine the tables cannot check: verified by someone the handoff names (the review's C02)
+  out.push(...medicineReferences(rec, [], handoff));
+  // the tables past their review date (the review's F01): the decision is the clinician's own, reviewed by hand against
+  // current sources — and recorded so
+  if (e.lapsed.length && !d.manual?.trim()) out.push({ zh: MANUAL, args: [`t:${e.lapsed[0].by}`] });
   return out;
 }
 
-/** The decision signed (record.js), unless something stops it (signProblems).  @param {Encounter} rec @param {Parameters<typeof decide>[1]} d @param {number} now */
+/** The decision signed (record.js), unless something stops it (signProblems).  @param {Encounter} rec @param {Parameters<typeof decide>[1] & { resume?: boolean }} d @param {number} now */
 export function sign(rec, d, now) {
   const problems = signProblems(rec, d, now);
   if (problems.length) throw new Error(`not signed: ${problems.map((p) => p.zh).join(" ")}`);
-  decide(rec, d, now);
+  const paused = pausedBy(rec);
+  const back = paused.length ? [] : reactivated(rec, d);
+  decide(rec, { ...d, paused, ...(back.length ? { resumed: back } : {}) }, now);
+}
+
+/**
+ * What a closed gate keeps out of a decision: the initial plan's items and the medicines proposed, paused — in the
+ * record, never approved by the handoff, reviewed again once the risk is settled.  None while routine care is open.
+ * @param {Encounter} rec @returns {string[]}
+ */
+export function pausedBy(rec) {
+  const g = gate(rec, statesOf(rec), (st) => urgency(st, classesOf(rec.meds)));
+  if (g.routine) return [];
+  return [...rec.plan.actions.map((a) => `a:${a}`), ...rec.meds.filter((m) => m.status === "proposed").map((m) => `m:${m.id}`)];
 }
 
 /** The items a support view shows, as recorded with the decision.  @param {ReturnType<typeof support>} s */

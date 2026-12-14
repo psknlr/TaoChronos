@@ -30,7 +30,7 @@
  */
 /** @typedef {{ id: string, zh: string, src: Ref[], unless?: (f: Facts) => boolean, except?: string, differs?: boolean }} DoNot */
 
-export const VERSION = "taoclin-knee/2026-12-10";
+export const VERSION = "taoclin-knee/2026-12-14";
 /** The day the tables were last checked against their sources, and the day (six months on) they lapse. */
 export const REVIEWED = "2026-12-04";
 export const REVIEW_BY = "2027-06-04";
@@ -144,6 +144,17 @@ export const FINDING = Object.fromEntries(FINDINGS.map((x) => [x.id, x]));
 /** Findings the form derives (from age, sex, BMI): shown, not chosen, while their measure is given. */
 export const DERIVED = ["age_45", "female", "overweight"];
 
+/**
+ * What a next visit carries of these findings when present (record.js nextVisit, the review's E01): a lasting condition,
+ * a history, a diagnosis made — a history does not go away.  Every negative, every symptom, sign, red flag and finding
+ * of the examination, the pregnancy and the medicines' reconciliation are asked again at each visit: a negative is only
+ * as current as the visit that asked it.  The known prior responses (RESPONSES) are carried as answered.
+ */
+export const LASTING = ["oa_established", "chronic", "recurrent",
+  ...FINDINGS.filter((f) => f.section === "background" && !DERIVED.includes(f.id) && f.id !== "pregnancy" && f.id !== "meds_reconciled").map((f) => f.id)];
+/** How the patient responded before: carried to the next visit as answered.  */
+export const RESPONSES = FINDINGS.filter((f) => f.section === "response").map((f) => f.id);
+
 /** The patient's goals, which the plan is measured against (rank.js: P and G). */
 export const GOALS = [
   ["walk", "能独立走到想去的地方（如附近市场）"], ["pain", "减轻疼痛"], ["stairs", "上下楼"], ["sleep", "睡得好"],
@@ -237,6 +248,8 @@ export const ACTIONS = [
     why: "所有骨关节炎患者都应提供", withdraw: "开始运动时疼痛可能暂时加重；持续明显加重时调整强度并复评", review: "约定时间复评疼痛、功能与执行情况" },
   { id: "weight", zh: "体重管理（减重10%通常优于5%）", kind: "required", src: [["ng226", "1.3.5"], ["cn_bmi", ""]],
     E: 0.85, A: 0.6, U0: 0.1, F0: 0.8, risk: "low", eligible: (f) => f.oa() && f.is("overweight"), needs: ["overweight"],
+    // its withdrawal condition as a rule, not text alone: unexplained weight loss is clarified before any weight reduction
+    contra: (f) => f.is("weight_loss"),
     goals: { weight: 1, pain: 0.4, walk: 0.3, stairs: 0.3 }, tags: ["weight", "nutrition", "lifestyle"],
     why: "超重或肥胖的骨关节炎患者", withdraw: "体重过低、近期非意愿体重下降或进食障碍时不适用", review: "复诊记录体重、目标与支持需要" },
   { id: "walking_aid", zh: "评估助行器（如手杖）", kind: "optional", src: [["ng226", "1.3.10"]],
@@ -652,6 +665,7 @@ export const INTERACTIONS = [
   { id: "nsaid_gi", zh: "消化性溃疡或出血史者使用 NSAID：需权衡胃肠风险", sev: "hold", a: "nsaid", finding: "gi_bleed_history", src: [["ng226", "1.4.4"]] },
   { id: "nsaid_cv", zh: "心血管病患者使用 NSAID：需权衡心血管风险", sev: "caution", a: "nsaid", finding: "cv_disease", src: [["ng226", "1.4.4"]] },
   { id: "nsaid_allergy", zh: "NSAID 或阿司匹林过敏：不能使用 NSAID", sev: "block", a: "nsaid", finding: "allergy_nsaid", src: [["nsaid_label", ""]] },
+  { id: "aspirin_allergy", zh: "NSAID 或阿司匹林过敏：不能使用阿司匹林（含小剂量）", sev: "block", a: "i:aspirin_low", finding: "allergy_nsaid", src: [["nsaid_label", ""]] },
   { id: "nsaid_pregnancy", zh: "妊娠或可能妊娠：NSAID 须按说明书与专科意见", sev: "hold", a: "nsaid", finding: "pregnancy", src: [["nsaid_label", ""]] },
   { id: "warfarin_danshen", zh: "华法林与丹参合用：抗凝作用增强（INR 升高）", sev: "hold", a: "vka", b: "i:danshen", src: [["chan2001", ""]] },
   { id: "warfarin_danggui", zh: "华法林与当归合用：抗凝作用增强（INR 升高）", sev: "hold", a: "vka", b: "i:danggui", src: [["page1999", ""]] },

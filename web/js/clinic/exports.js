@@ -8,12 +8,14 @@
 import { T } from "../i18n.js";
 import { ACTION, DONOT, FINDINGS, NOT_CHECKED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
 import { assertDeidentified } from "./privacy.js";
-import { derived, statesOf, validate } from "./record.js";
-import { actionName, fill, findingName, goalName, medName, message, refsText, specialtyName, when } from "./labels.js";
+import { changedSince, conflicts, derived, statesOf, validate } from "./record.js";
+import { actionName, coverageText, fill, findingName, goalName, medName, message, refsText, ruleOf, specialtyName, when } from "./labels.js";
 import { FLAG_IDS, UNIVERSAL, UNIVERSAL_REVIEW_BY, UNIVERSAL_VERSION, VITALS } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { specialtyRule } from "./specialty.js";
-import { SCORES, scoreOf } from "./scores.js";
+import { SCORES, scoreOf, whoOf } from "./scores.js";
+import { WHY } from "./gate.js";
+import { pausedArg } from "./general.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -123,11 +125,7 @@ export function encounterMarkdown(rec, s, now) {
   }
   if (rec.meds.length) {
     out.push("", `### ${T("用药（含自行用药、中成药、保健品与药膳）")}`);
-    const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
-    for (const m of rec.meds) {
-      const items = m.items.map((x) => `${x.ingredient}${x.mg !== null ? ` ${x.mg} mg/d` : ""}`).join(", ");
-      out.push(`- ${medName(m)} — ${STATUS[m.status]}${m.alt ? ` · ${fill(T("备选组 {0}"), m.alt)}` : ""}${items ? ` · ${items}` : ""}${m.note ? ` · ${m.note}` : ""}`);
-    }
+    for (const m of rec.meds) out.push(medLine(m));
   }
 
   out.push("", `## ${T("初始计划")}`, "");
@@ -139,7 +137,7 @@ export function encounterMarkdown(rec, s, now) {
   if (s) {
     out.push("", `## ${T("决策支持（冻结后显示）")}`, "");
     for (const u of s.urgent.met) {
-      const x = URGENT.find((y) => y.id === u.id);
+      const x = ruleOf(u.id);
       if (x) out.push(`- **${T("急症")}**: ${T(x.zh)} — ${T(x.act)} (${refsText(x.src)})`);
     }
     const TIER = { required: T("必需"), optional: T("可选"), pending: T("暂缓"), prohibited: T("禁用"), suppressed: T("已暂停") };
@@ -167,6 +165,7 @@ export function encounterMarkdown(rec, s, now) {
     }
     if (dcs.handoff) out.push("", `${T("交接")}: ${dcs.handoff}`);
     if (dcs.note) out.push("", dcs.note);
+    out.push(...afterSigning(rec, s ? !s.gate.routine && dcs.final.length > 0 : false, s?.gate.why || ""));
   }
   if (rec.followups.length) {
     out.push("", `## ${T("随访")}`, "");
@@ -220,8 +219,8 @@ export function consultMarkdown(rec, g, now) {
   if (answered.length) {
     out.push("", `### ${T("评分工具")}`, "");
     for (const [id, e] of answered) {
-      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex, age: rec.age });
-      out.push(`- ${T(SCORES[id].zh)}: ${r.complete ? `${r.total} — ${T(r.band)}` : fill(T("已答 {0}/{1}"), r.answered, SCORES[id].items.length)} (${refsText(SCORES[id].src)})`);
+      const r = scoreOf(SCORES[id], e.values, whoOf(rec, g.st));
+      out.push(`- ${T(SCORES[id].zh)}: ${r.complete ? `${r.total} — ${T(r.band)}` : fill(T("未完成：已答 {0}/{1}，小计 {2}，总分可能为 {3}–{4}"), r.answered, SCORES[id].items.length, r.total, r.low, r.high)} (${refsText(SCORES[id].src)})`);
       if (r.ask.length) out.push(`  - **${T("第9题不是“完全不会”：请即询问自伤与自杀（危险信号）。")}**`);
     }
   }
@@ -229,10 +228,18 @@ export function consultMarkdown(rec, g, now) {
     out.push("", `### ${T("病史与查体要点")}`, "");
     for (const n of cs.notes) out.push(`- ${n.text}: **${STATE[n.state]}**${n.by === "assistant" ? ` (${T("助手读出，已确认")})` : ""}`);
   }
+  // what the assistant read that the record says otherwise, not yet resolved: both statements, with their times (V02)
+  const cx = conflicts(rec);
+  if (cx.length) {
+    out.push("", `### ${T("与记录不一致：请核对")}`, "");
+    for (const x of cx) {
+      out.push(`- ${x.flag ? findingName(x.flag) : x.text}: ${fill(T("记录为「{0}」（{1}）；助手读出「{2}」（{3}）"),
+        STATE[/** @type {"present" | "absent"} */ (x.was)], when(x.known), STATE[x.state], when(x.read))}`);
+    }
+  }
   if (rec.meds.length) {
     out.push("", `### ${T("用药（含自行用药、中成药、保健品与药膳）")}`, "");
-    const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
-    for (const m of rec.meds) out.push(`- ${medName(m)} — ${STATUS[m.status]}`);
+    for (const m of rec.meds) out.push(medLine(m));
     if (g.meds.problems.length) out.push(`- **${T("用药核查")}**: ${g.meds.problems.map((x) => message(x.zh, x.args)).join("; ")}`);
     if (g.unchecked.length) out.push(`- ${fill(T("不在药物表中，用药核查未覆盖：{0}"), g.unchecked.map(medName).join("; "))}`);
   }
@@ -245,10 +252,17 @@ export function consultMarkdown(rec, g, now) {
     for (const d of assess.diff) out.push(`- ${d.name} (${d.likelihood})${d.for.length ? ` — ${d.for.join("; ")}` : ""}${d.against.length ? ` / ${d.against.join("; ")}` : ""}`);
     if (assess.tcm) out.push(`- ${T("中医辨证（AI，单独判断）：")} ${assess.tcm.pattern}${assess.tcm.cites.length ? ` (${assess.tcm.cites.join(", ")})` : ""}`);
   }
+  // the assistant's draft, only while it can still be adopted (the review's F05): nothing signed yet, routine care open,
+  // the tables current — otherwise it is history, kept in the record, not exported as a plan
   const plan = [...agent].reverse().find((t) => t.kind === "plan" && t.items.length);
-  if (plan) {
+  if (plan && !rec.decision && g.gate.routine && !g.expired) {
     out.push("", `## ${T("助手的方案（草案，由你审阅、修改与签署）")}`, "");
-    for (const i of plan.items) out.push(`- ${i.dosed ? T("含剂量，未显示") : i.text}${i.why ? ` — ${i.why}` : ""}${i.cites.length ? ` (${i.cites.join(", ")})` : ""}`);
+    for (const i of plan.items) {
+      out.push(`- ${i.dosed ? T("含剂量，未显示") : i.text}${i.why ? ` — ${i.why}` : ""}${i.cites.length ? ` (${i.cites.join(", ")})` : ""}${i.unverified ? ` — ${T("出处未核实：仅供讨论，不能采用")}` : ""}`);
+    }
+  } else if (plan) {
+    out.push("", `## ${T("助手的方案")}`, "", rec.decision ? T("已签署：助手的草案不再是待采用的方案，保留在记录中，未列出。")
+      : !g.gate.routine ? `${T(WHY[g.gate.why])}：${T("助手的草案保留在记录中，未列出。")}` : T("规则表已过复核期：助手的草案保留在记录中，未列出。"));
   }
   if (rec.decision) {
     const dcs = rec.decision;
@@ -258,6 +272,8 @@ export function consultMarkdown(rec, g, now) {
     for (const i of dcs.items || []) out.push(`- ${i.text}${i.by === "assistant" ? ` (${T("来自助手")})` : ""}`);
     if (dcs.handoff) out.push("", `${T("交接")}: ${dcs.handoff}`);
     if (dcs.note) out.push("", dcs.note);
+    const routineItems = (dcs.items || []).some((i) => ["medicine", "formula", "nondrug"].includes(i.kind));
+    out.push(...afterSigning(rec, !g.gate.routine && routineItems, g.gate.why));
   }
   if (rec.followups.length) {
     out.push("", `## ${T("随访")}`, "");
@@ -268,11 +284,53 @@ export function consultMarkdown(rec, g, now) {
   return out.join("\n") + "\n";
 }
 
+/**
+ * What a summary says after a decision (the reviews' F01, F04, F05): its manual review while the tables had lapsed; what
+ * has changed since it was signed; that its routine items no longer hold once routine care has closed (an emergency
+ * since, say) — they are not current, the decision waits on a revision —; and the decisions signed before it.
+ * @param {Encounter} rec @param {boolean} stale routine care closed now, the decision holding routine items @param {string} why
+ */
+function afterSigning(rec, stale, why) {
+  const dcs = /** @type {NonNullable<Encounter["decision"]>} */ (rec.decision);
+  const out = [];
+  if (dcs.manual) out.push("", `${T("人工复核：")} ${dcs.manual}`);
+  if (dcs.paused?.length) out.push("", `${T("暂停的项目（风险排除后重新评估）：")} ${dcs.paused.map((x) => message("{0}", [pausedArg(rec, x)])).join("; ")}`);
+  if (dcs.resumed?.length) out.push("", `${T("已恢复（复核后）：")} ${dcs.resumed.map((x) => message("{0}", [pausedArg(rec, x)])).join("; ")}`);
+  const x = changedSince(rec);
+  const changed = [...x.findings.map(findingName), ...x.meds.map((a) => message("{0}", [a])), ...x.notes, ...(x.vitals ? [T("生命体征")] : []), ...(x.scores ? [T("评分工具")] : [])];
+  if (changed.length) out.push("", `> **${fill(T("签署后记录有变化：{0}。请核对决策是否仍然适用；需要时修订（原决策完整保留在记录中）。"), changed.join("; "))}**`);
+  if (stale) out.push("", `> **${T(WHY[/** @type {keyof typeof WHY} */ (why)] || "")}：${T("决策中的常规项目暂停，不再是当前有效的计划，须修订。")}**`);
+  const revisions = rec.revisions || [];
+  if (revisions.length) {
+    out.push("", `### ${fill(T("修订历史：此前签署的决策 {0} 份"), revisions.length)}`, "");
+    for (const r of revisions) {
+      const what = r.items ? `${r.diagnosis || "—"} · ${fill(T("{0} 项计划"), r.items.length)}` : r.final.map(actionName).join("; ") || T("（空）");
+      out.push(`- ${fill(T("{0} 于 {1} 签署"), roleName(r.role), when(r.at))} — ${what}${r.handoff ? ` · ${T("交接")}: ${r.handoff}` : ""}`);
+    }
+  }
+  return out;
+}
+
 /** An item shown ("tier:action", "urgent:id", "prompt:action") or decided on (an action).  @param {string} item */
 export function itemName(item) {
   const [kind, id = kind] = item.replace(/^silent:/, "").split(":");
-  if (kind === "urgent") { const u = URGENT.find((x) => x.id === id); return u ? T(u.zh) : id; }
+  if (kind === "urgent") return T(ruleOf(id).zh);
   return ACTION[id] || DONOT[id] ? actionName(id) : id;
+}
+
+/**
+ * An entry of the medication list in the summary: its status, alternative group, ingredients and daily amounts, strength,
+ * the dates it was started and stopped, what the review checked of it (and what not), and its check by a role.
+ * @param {import("./record.js").Med} m
+ */
+function medLine(m) {
+  const STATUS = { current: T("正在用"), stopped: T("已停用"), proposed: T("拟用") };
+  const items = m.items.map((x) => `${x.ingredient}${x.mg !== null ? ` ${x.mg} mg/d` : ""}`).join(", ");
+  const cov = coverageText(m);
+  return `- ${medName(m)} — ${[STATUS[m.status], m.alt && fill(T("备选组 {0}"), m.alt), items, m.strength && fill(T("规格：{0}"), m.strength),
+    (m.start || m.stop) && fill(T("{0} 至 {1}"), m.start || "?", m.stop || "…"), m.note,
+    `${cov.label}${cov.gaps.length ? `（${cov.gaps.join("；")}）` : ""}`,
+    m.review && `${fill(T("{0}已核对：{1}"), roleName(m.review.role), when(m.review.at))}${m.review.note ? `（${m.review.note}）` : ""}`].filter(Boolean).join(" · ")}`;
 }
 
 /** Who signs a decision: a role, never a name.  */

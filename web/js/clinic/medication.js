@@ -59,6 +59,38 @@ export function medFrom(product, id, now) {
     status: "proposed", source: p?.formula ? "herbal" : "prescription", alt: "", note: "", known: now };
 }
 
+/**
+ * What the review checks of one entry, apart from any prohibition it finds (the review's C02): `none` — the tables do not
+ * hold it and no ingredient of it is known, so nothing of it is checked; `partial` — something of it is not, each gap
+ * named; `full` — a product of the tables, each ingredient's daily total checked against its maximum by the route.  The
+ * gaps: "product" (not in the tables), "ingredients" (entered by hand: whether they are all of it is not checked),
+ * "label" (the product's ingredients vary: only those the tables list are checked), "herb" (no maximum for a Chinese
+ * medicinal's amount), "max:<ingredient>" (no daily maximum by this route), "mg:<ingredient>" (its daily amount not
+ * entered).
+ * @param {Med} m @returns {{ level: "full" | "partial" | "none", gaps: string[] }}
+ */
+export function coverage(m) {
+  const listed = !unlisted(m);
+  if (!listed && !m.items.length) return { level: "none", gaps: ["product"] };
+  /** @type {string[]} */
+  const gaps = listed && m.items.length ? [] : ["ingredients"];
+  if (PRODUCT[m.product]?.verify) gaps.push("label");
+  for (const x of m.items) {
+    const ing = INGREDIENTS[x.ingredient];
+    if (!ing) { if (!gaps.includes("ingredients")) gaps.push("ingredients"); }
+    else if (ing.herb) { if (!gaps.includes("herb")) gaps.push("herb"); }
+    else if (!ing.max?.[m.route]) gaps.push(`max:${x.ingredient}`);
+    else if (x.mg === null) gaps.push(`mg:${x.ingredient}`);
+  }
+  return { level: gaps.length ? "partial" : "full", gaps };
+}
+
+/**
+ * An entry the tables do not hold — by its name, its ingredients added by hand or none —: checked only by someone who
+ * reads its label, and so documented (general.js medicineReferences).  @param {Med} m
+ */
+export const unlisted = (m) => !PRODUCT[m.product] && !m.product.startsWith("food:");
+
 /** The food-and-medicine substances of the diet's list a patient's meals may hold (药食同源, with the year listed). */
 export function foodHerbs() {
   return Object.entries(/** @type {Record<string, { zh: string, homology: string, herb: boolean }>} */ (FOODS))
@@ -130,8 +162,11 @@ export function reviewMeds(meds, st) {
   return { problems, sums: [...sums.values()], held, nsaidInUse, checked: CHECKED, notChecked: NOT_CHECKED, scenarios: all.length, together };
 }
 
-/** Whether a pregnancy may be and is not ruled out: not known to be a man, not known to be 45 or older.  @param {Record<string, State>} st */
-const pregnancyPossible = (st) => st.female !== "absent" && st.age_45 !== "present" && open(st, "pregnancy");
+/**
+ * Whether a pregnancy may be and is not ruled out: not known to be a man, not known to be 56 or older.  An age of 45 does
+ * not rule it out (pregnancies after 44 occur; contraception is advised to 55).  @param {Record<string, State>} st
+ */
+const pregnancyPossible = (st) => st.female !== "absent" && st.age_56 !== "present" && open(st, "pregnancy");
 
 /** @param {Med[]} meds @param {Record<string, State>} st @param {Map<string, Sum>} sums @returns {Omit<Problem, "when">[]} */
 function check(meds, st, sums) {
@@ -178,7 +213,8 @@ function check(meds, st, sums) {
 
   // interactions between classes, and between a class and a finding
   for (const rule of INTERACTIONS) {
-    const pool = rule.a === "nsaid" && rule.id !== "nsaid_allergy" ? systemic : meds; // NSAID interactions: systemic exposure
+    // NSAID interactions: systemic exposure — but an allergy, or a pregnancy (the labels of topical NSAIDs warn in it too), by every route
+    const pool = rule.a === "nsaid" && rule.id !== "nsaid_allergy" && rule.id !== "nsaid_pregnancy" ? systemic : meds;
     const withA = pool.filter((m) => classesOfMed(m).has(rule.a));
     if (!withA.length) continue;
     if (rule.finding) {
@@ -225,9 +261,11 @@ function check(meds, st, sums) {
     if (pregnancyPossible(st)) missing.push("pregnancy");
     if (missing.length) out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: missing.map((id) => `f:${id}`), meds: proposedNsaids.map((m) => m.id), src: [["ng226", "1.4.4"]] });
   }
+  // on the skin: the allergy, and a pregnancy that may be — its label warns in pregnancy too (the review's C03)
   const proposedTopical = meds.filter((m) => m.route !== "oral" && m.status === "proposed" && classesOfMed(m).has("nsaid"));
-  if (proposedTopical.length && open(st, "allergy_nsaid")) {
-    out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: ["f:allergy_nsaid"], meds: proposedTopical.map((m) => m.id), src: [["ng226", "1.4.4"]] });
+  const topicalMissing = [...(open(st, "allergy_nsaid") ? ["allergy_nsaid"] : []), ...(pregnancyPossible(st) ? ["pregnancy"] : [])];
+  if (proposedTopical.length && topicalMissing.length) {
+    out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: topicalMissing.map((id) => `f:${id}`), meds: proposedTopical.map((m) => m.id), src: [["ng226", "1.4.4"], ["nsaid_label", ""]] });
   }
   // a formula or Chinese medicinal proposed in pregnancy, or while a pregnancy may be: held for the pharmacopoeia's
   // cautions and a specialist's view, as an NSAID is — known by what it is (a formula, or a medicinal in it), whatever

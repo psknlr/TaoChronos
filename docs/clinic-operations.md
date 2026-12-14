@@ -2,7 +2,8 @@
 
 For the clinical lead, IT and information governance of an institution that uses TaoClin (临床决策支持) with real,
 de-identified consultations.  What the workspace does is in [clinic.md](clinic.md); why, in ADRs
-[0046](adr/0046-taoclin-clinical-decision-support.md)–[0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md).
+[0046](adr/0046-taoclin-clinical-decision-support.md)–[0051](adr/0051-taoclin-clinical-safety-review.md) (0051: what a
+clinical safety review found, and what changed).
 
 **A pilot, not validated for clinical use, and not a medical device.**  It supports a physician's decision and records
 it; it never prescribes, never gives a dose, and never stands in for the physician (互联网诊疗监管细则（试行）, Articles
@@ -14,6 +15,8 @@ NHS England): a deployment checks them against the guidance its own institution 
 1. **The browser.**  A current Chromium, Edge, Firefox or Safari, the site opened over HTTPS.  Cases are kept in the
    browser's own database (IndexedDB), per person signed in (`taoclin-u-<user>`), on that device only: there is no
    server copy.  Allow the site persistent storage when the browser asks (the workspace asks when a case is first made).
+   A browser that cannot keep the database (some private windows) holds cases in the page only: the workspace refuses
+   to sign a decision there, and takes back a signature it could not write.
 2. **The model (optional).**  The AI assistant runs only on an endpoint your institution approved for de-identified
    clinical data — hosted on your network, or a vendor's under a data-processing agreement — over HTTPS or on the same
    machine.  Add it in 设置 (a custom provider: address, model, key), then approve it in TaoClin: the approval is one click
@@ -45,8 +48,20 @@ NHS England): a deployment checks them against the guidance its own institution 
 
 * De-identified cases only: a pseudonym, never a name, telephone, identity or record number in free text (the workspace
   refuses most identifiers, but cannot recognise a name).
-* The red-flag screen and NEWS2 first, every time; a rule met stops the routine plan, and the decision needs a handoff
-  saying who acts.  No alert is not reassurance: the rules cover the conditions they list.
+* The red-flag screen and NEWS2 first, every time, on every pathway (the knee pathway included).  A rule met, an urgent
+  rule not yet ruled out, an incomplete screen or a patient the pathway is not for (a child on the adult knee pathway)
+  pauses routine care.  The decision is then a handoff saying who acts, and the plan's items and proposed medicines
+  stay in the record, paused, never approved by it.  No alert is not reassurance: the rules cover the conditions they
+  list.
+* **Conflicts.**  When the assistant reads a fact that contradicts what is recorded, the page shows both statements with
+  their times.  The clinician resolves it before signing; the assistant never changes the record.
+* **Medicines.**  Every medicine a plan names is on the medication list and checked; removing it removes its items.  Each
+  entry says what the check covered (complete, partial, not covered).  An entry the tables do not hold needs a
+  check recorded by a role (a pharmacist, for example; never a name), or a handoff naming who checks it.
+* **Scores** show a total and a category only when every item is answered; until then, the subtotal and the range.
+* **After signing.**  A fact recorded after the signature is shown as a change; revise the decision (修订决策), and the
+  earlier decision is kept whole in the record.  A next visit asks again every negative, symptom, sign and red flag,
+  the pregnancy and the medicines' reconciliation; it carries lasting conditions known to be present.
 * Children: the universal red flags and NEWS2 are adults'; paediatrics has its own (its pack), and the page says so.
 * Each specialty's own findings are asked as its rules need them, once a finding is reported (the age and sex alone ask
   nothing).  A *soon* item — a referral or a prompt test — needs the handoff to say who does it and when; a
@@ -61,8 +76,19 @@ NHS England): a deployment checks them against the guidance its own institution 
 
 * **Versions.**  Each decision of a consultation records the versions of the tables it was made under
   (`decision.tables`); every export carries them.  The tables' review dates: knee pain 2027-06-04, the universal red flags
-  2027-06-05, the specialties 2027-06-10.  Past one, the page says so and the readiness check fails: the sources are
-  checked again before further use.
+  2027-06-05, the specialties 2027-06-10.  Past one, the page says so and the readiness check fails, and routine advice
+  waits.  A decision is then signed only with a manual review recorded (who reviewed it, against which current
+  sources); a handoff can always be signed.  The knowledge stewards check the sources again before further use.
+* **What is sent.**  The page's notice says it as it is: with no model approved, nothing goes to any model; with one,
+  only what the clinician sends, to that model at its address (named in the notice).  The institution assesses the legal
+  basis, the minimum necessary data and the re-identification risk of free text; the page refuses most identifiers but
+  cannot recognise a name.
+* **Identity.**  The signer is a role chosen from a list, not an institutional identity, and the audit is the record's
+  own.  A hospital that needs verified identity and an auditable record system keeps the signed summary in its own
+  records.
+* **A pilot in stages** (the review's suggestion): offline review of synthetic and past cases; silent evaluation (the
+  suggestions recorded, not shown: the silent mode); then a limited display.  Measure beneficial and harmful
+  decisions per 100 visits, missed emergencies and missed medication risks, and set stopping rules in advance.
 * **Sources.**  Every rule names its source and the place in it, and the specialties' rules keep the source's own words.
   NICE's pages refused automated reading when the rules were written; their words were read from copies of NICE's own
   PDFs, and should be checked once more on nice.org.uk before go-live.  A rule whose source could not be read is not in

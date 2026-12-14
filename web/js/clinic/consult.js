@@ -10,13 +10,13 @@
 // review checks them once adopted.  It decides nothing: a fact is the clinician's once confirmed, a plan item once
 // adopted, the decision once signed.  This module sends nothing: ../clinic-model.js does.
 
-import { DERIVED, FINDING, FINDINGS, PRODUCT, PRODUCTS } from "./knowledge.js";
+import { DERIVED, FINDING, FINDINGS, INGREDIENTS, PRODUCT, PRODUCTS } from "./knowledge.js";
 import { FLAG_IDS, RED_FLAGS, UNIVERSAL } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
 import { packFor, specialtyRule } from "./specialty.js";
-import { SCORES, scoreOf } from "./scores.js";
-import { doses, jsonIn, namesOf } from "./agent.js";
+import { SCORES, scoreOf, whoOf } from "./scores.js";
+import { doses, jsonIn, namesOf, regimen } from "./agent.js";
 import { LANGUAGE } from "../i18n.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
@@ -75,9 +75,10 @@ export function consultContext(rec, st, tri, o) {
     // the specialty's own history to take, as prompts, and the scores answered
     specialtyHistory: pack.history,
     scores: Object.entries(c.scores || {}).filter(([id]) => SCORES[id]).map(([id, e]) => {
-      const r = scoreOf(SCORES[id], e.values, { sex: rec.sex, age: rec.age });
-      return { name: SCORES[id].zh, total: r.total, complete: r.complete, reading: r.band, answers: e.values,
-        ...(r.ask.length ? { asksAgain: r.ask.map(flag) } : {}) };
+      const r = scoreOf(SCORES[id], e.values, whoOf(rec, st));
+      // a score not complete is a subtotal and its range, never a reading (the review's B01–B03: no category, no advice)
+      return { name: SCORES[id].zh, complete: r.complete, ...(r.complete ? { total: r.total, reading: r.band } : { subtotal: r.total, range: [r.low, r.high], unanswered: r.missing.length }),
+        answers: e.values, ...(r.ask.length ? { asksAgain: r.ask.map(flag) } : {}) };
     }),
     vitals: c.vitals ? { rr: c.vitals.rr, spo2: c.vitals.spo2, oxygen: c.vitals.o2, sbp: c.vitals.sbp, hr: c.vitals.hr, consciousness: c.vitals.acvpu, temp: c.vitals.temp } : null,
     news2: tri.news2.applicable ? { score: tri.news2.score, level: tri.news2.level, complete: tri.news2.complete } : { notApplicable: tri.news2.why },
@@ -113,27 +114,69 @@ export function consultMessages(ctx) {
   return { system, text: `The case and what the physician asks for:\n${JSON.stringify(ctx)}` };
 }
 
-/** An item that says to avoid, stop or hold a medicine (it proposes none).  @param {string} text */
-export const avoids = (text) => /避免|停用|停服|停药|暂停|暫停|不用|勿用|禁用|忌用|慎用|减停|減停|不宜|不要|\b(?:avoid|stop|discontinu|withh?old|hold|do not|don't|no longer|cease)/i.test(String(text || ""));
+/**
+ * Whether an instruction begins by saying to avoid, stop or hold (避免阿司匹林, 停用华法林, avoid ibuprofen): what it names is
+ * not proposed.  Only at its start — after a joining word —: an avoidance said of something else (布洛芬（避免空腹服用）,
+ * ibuprofen with food to avoid stomach upset) leaves the medicine proposed and checked; 慎用 (with caution) is no
+ * avoidance either (the review: an avoid word anywhere hid a medicine from the check).
+ */
+const AVOID = /^(?:[\s,，、;；:：.。]|但是?|并且?|且|同时|另外|请|应当?|宜|需要?|必须|须|and\b|but\b|also\b|then\b|please\b)*(?:避免|停用|停服|停药|暂停|暫停|不用|勿用|禁用|忌用|减停|減停|不宜|不要|不再|别用|avoid|stop|discontinu|withh?old|hold\b|do not|don't|no longer|cease)/i;
+/** @param {string} text */
+export const avoids = (text) => AVOID.test(String(text || "").trim());
 
 /**
- * The product of the tables a plan item names, if one: by its name on the page or in the tables (the longest first),
- * or by an ingredient that only one single-ingredient product has.  None for an item that says to avoid or stop it.
+ * The product of the tables a plan item names, if one: the first it proposes (productsIn).  None for an item that says
+ * only to avoid or stop.
  * @param {string} text
  */
-export function productOf(text) {
-  if (avoids(text)) return "";
-  const t = String(text || "").toLowerCase();
+export const productOf = (text) => productsIn(text).proposed[0] || "";
+
+/**
+ * Every product of the tables a text names, clause by clause (the review's F02: "ibuprofen and warfarin" names both):
+ * those a clause proposes, and those a clause says to avoid or stop ("停用 A，改用 B": A avoided, B proposed; a
+ * parenthesis is a clause of its own).  By its name on the page or in the tables, the longest first, each span read once;
+ * or by an ingredient only one single-ingredient product has.  A drug the tables know as an ingredient with no product
+ * of its own (萘普生, naproxen) is named as that ingredient (`ingredients`), so its entry carries the ingredient and the
+ * review its class (an NSAID allergy, say) — never left as words the review cannot read.
+ * @param {string} text @returns {{ proposed: string[], avoided: string[], ingredients: string[] }}
+ */
+export function productsIn(text) {
   const pairs = namesOf().flatMap(([id, names]) => names.map((n) => /** @type {[string, string]} */ ([id, n.toLowerCase()]))).sort((a, b) => b[1].length - a[1].length);
-  for (const [id, n] of pairs) {
-    if (!t.includes(n)) continue;
-    if (id.startsWith("p:")) return id.slice(2);
-    if (id.startsWith("i:")) {
-      const only = PRODUCTS.filter((p) => p.items.length === 1 && p.items[0] === id.slice(2));
-      if (only.length === 1) return only[0].id;
+  /** @type {string[]} */
+  const proposed = [];
+  /** @type {string[]} */
+  const avoided = [];
+  /** @type {string[]} */
+  const ingredients = [];
+  for (const clause of String(text || "").split(/[，,；;。\n（）()]|改用|换用|改为|换成|switch(?:ed)? to|instead/i)) {
+    let t = clause.toLowerCase();
+    const avoid = avoids(clause);
+    const into = avoid ? avoided : proposed;
+    /** @type {[string, string][]} a drug ingredient with no product of its own: named as itself, unless a product's name covers it */
+    const bare = [];
+    for (const [id, n] of pairs) {
+      if (!t.includes(n)) continue;
+      let product = "";
+      if (id.startsWith("p:")) product = id.slice(2);
+      else if (id.startsWith("i:")) {
+        // a medicine named by its ingredient: the product of that ingredient alone (the one that bears its name first)
+        const ing = id.slice(2);
+        const only = PRODUCTS.filter((p) => p.items.length === 1 && p.items[0] === ing);
+        product = (only.find((p) => p.id === ing) || only[0])?.id || "";
+        // none: a drug waits for a product's name that may cover it (阿司匹林 → 小剂量阿司匹林); a medicinal's name in a
+        // formula's (川芎 in 川芎茶调散) is no medicine of its own
+        if (!product && !INGREDIENTS[ing]?.herb) { bare.push([ing, n]); continue; }
+      }
+      t = t.split(n).join(" ".repeat(n.length)); // read once: a shorter name inside it is not a second medicine
+      if (product && !into.includes(product)) into.push(product);
+    }
+    for (const [ing, n] of bare) {
+      if (!t.includes(n)) continue;
+      t = t.split(n).join(" ".repeat(n.length));
+      if (!avoid && !ingredients.includes(ing)) ingredients.push(ing);
     }
   }
-  return "";
+  return { proposed, avoided, ingredients };
 }
 
 /**
@@ -187,15 +230,21 @@ export function parseConsult(answer, ctx) {
     const text = s(x?.text, 200);
     if (!kind || !text) return null;
     const why = s(x?.why, 300);
-    // an item that gives a dose is kept only as the fact that one was given: its words are not — a dose the clinician
-    // mentioned included (the plan is the assistant's words)
-    const hasDose = doses(`${text} ${why}`, strict).length > 0;
+    // an item that gives a dose — an amount, or how often and how long a medicine is taken (the review's F03) — is kept
+    // only as the fact that one was given: its words are not, a dose the clinician mentioned included (the plan is the
+    // assistant's words)
+    const drug = kind === "medicine" || kind === "formula" || productsIn(text).proposed.length > 0;
+    const hasDose = doses(`${text} ${why}`, strict).length > 0 || (drug && regimen(`${text} ${why}`, strict).length > 0);
     if (hasDose) dosed++;
+    // a citation it was not given: the item is not verified — shown in the discussion, never adopted (F03)
+    const unverified = (Array.isArray(x.cites) ? x.cites : []).some((/** @type {any} */ c) => c && !(typeof c === "string" && known.has(c)));
     return { id: `i${++n}`, kind, text: hasDose ? "" : text, why: hasDose ? "" : why, cites: cites(x.cites),
-      product: !hasDose && (kind === "medicine" || kind === "formula") ? productOf(text) : "", dosed: hasDose };
+      product: !hasDose && (kind === "medicine" || kind === "formula") ? productOf(text) : "", dosed: hasDose, ...(unverified ? { unverified: true } : {}) };
   });
   const action = /** @type {"ask" | "search" | "assess" | "plan"} */ (j.action);
-  const say = (action === "assess" || action === "plan" ? keepStrict : keep)(s(j.say, 600)) || "";
+  let say = (action === "assess" || action === "plan" ? keepStrict : keep)(s(j.say, 600)) || "";
+  // what a plan says around its items: no regimen either
+  if (action === "plan" && say && regimen(say, strict).length) { dosed++; say = ""; }
   // before the impression is frozen, an assessment or a plan is not kept — not even its words
   if (ctx.stage === "history" && (action === "assess" || action === "plan")) {
     return { action: /** @type {const} */ ("ask"), say: "", asks, facts, queries: [], diff: [], tcm: null, items: [], dropped, dosed, early: true };

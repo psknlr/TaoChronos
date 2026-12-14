@@ -9,6 +9,7 @@
 
 import { ACTION, BOOKS, DERIVED, DO_NOT, FINDING, FINDINGS, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, PRODUCTS, SOURCES, URGENT } from "./knowledge.js";
 import { LANGUAGE, T } from "../i18n.js";
+import { ruleOf } from "./labels.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 /** @typedef {import("./knowledge.js").State} State */
@@ -114,7 +115,7 @@ export function explainContext(rec, s, rx, draft = null) {
   return {
     patient: { age: rec.age, sex: rec.sex, bmi: rec.bmi, findings: facts, goals: rec.goals.map((g) => GOALS.find(([id]) => id === g)?.[1] || g) },
     initialPlan: rec.plan.actions.map((id) => ACTION[id]?.zh || DO_NOT.find((d) => d.id === id)?.zh || id),
-    urgent: s.urgent.met.map((/** @type {any} */ u) => URGENT.find((x) => x.id === u.id)?.zh || u.id),
+    urgent: s.urgent.met.map((/** @type {any} */ u) => ruleOf(u.id).zh),
     items: s.candidates.filter((/** @type {any} */ c) => c.tier !== "none").map((/** @type {any} */ c) => ({ id: c.id, name: ACTION[c.id].zh, tier: c.tier,
       inPlan: c.inPlan, reasons: c.reasons.map((/** @type {any} */ r) => zhMessage(r.zh, r.args)), sources: ACTION[c.id].src.map(([id, where]) => cite(id, where)) })),
     reminder: s.prompt.pick ? { id: s.prompt.pick.id, name: ACTION[s.prompt.pick.id].zh, B: s.prompt.pick.B, G: s.prompt.pick.G, D: s.prompt.pick.D,
@@ -187,7 +188,7 @@ export function parseExplain(answer, ctx, rec, rx) {
     if (!shown.has(id) && !recorded.toLowerCase().includes(n)) named.push(id);
     rest = rest.split(n).join("\u0000");
   }
-  return { text, cites, offList: [...new Set(named)], doses: doses(text, ctx) };
+  return { text, cites, offList: [...new Set(named)], doses: [...doses(text, ctx), ...regimen(text, ctx)] };
 }
 
 /**
@@ -223,6 +224,42 @@ const DOSE_WORDS = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half(?
 const DOSE_ZH = /[零〇一二两兩三四五六七八九十百千半]+\s*(?:毫克|微克|克(?![服制])|毫升|[钱錢片粒丸贴貼]|[两兩](?![个個周週天日次年月种種项項位名样樣边邊回遍]))/g;
 const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...t.matchAll(DOSE_OTHER), ...t.matchAll(DOSE_WORDS),
   ...[...t.matchAll(DOSE_ZH)].filter((m) => !m[0].endsWith("千克"))].map((m) => m[0].replace(/\s+/g, "").toLowerCase());
+
+/**
+ * How often and how long a medicine is taken, as advice writes it (the review's F03): 每日三次, 3次/日, 每8小时, 每日一剂,
+ * 分两次服, 饭后服, 连用7天, 疗程两周, 7剂; bid, tid, three times a day, every 8 hours, for 7 days.  Read only in the
+ * assistant's advice about a medicine — never in a fact (腹泻每日三次 is a symptom).
+ */
+const ZH_N = "[0-9０-９零〇一二两兩三四五六七八九十半]+";
+const REGIMEN = [
+  new RegExp(`(?:每|一)?\\s*(?:日|天|晚|早|晨)\\s*(?:服用?|用|口服|外用|涂抹?|贴)?\\s*${ZH_N}\\s*(?:次|回|剂|劑|帖|付|服)`, "g"),
+  /(?:早晚|早中晚)\s*(?:各|服|用)/g,
+  new RegExp(`(?:服|用|吃)\\s*${ZH_N}\\s*(?:天|日|周|週|星期|个月|個月|月)`, "g"),
+  new RegExp(`(?:疗程|療程)\\s*(?:为|為|是)?\\s*${ZH_N}\\s*(?:天|日|周|週|星期|个月|個月|月)`, "g"),
+  new RegExp(`${ZH_N}\\s*(?:次|回)\\s*[\\/／每]\\s*(?:日|天)`, "g"),
+  new RegExp(`每\\s*${ZH_N}\\s*(?:个|個)?\\s*(?:小时|小時)`, "g"),
+  new RegExp(`分\\s*${ZH_N}\\s*次\\s*(?:温|溫)?\\s*服`, "g"),
+  /(?:顿服|頓服|(?:饭|飯|餐)(?:前|后|後)\s*(?:温|溫)?\s*(?:服|口服)|睡前\s*(?:服|口服))/g,
+  new RegExp(`(?:连用|連用|连服|連服|服用|服药|服藥|用药|用藥|疗程|療程|共服|共用)\\s*${ZH_N}\\s*(?:天|日|周|週|星期|个月|個月|月|剂|劑|帖|付)`, "g"),
+  new RegExp(`${ZH_N}\\s*(?:天|日|周|週)\\s*(?:为|為)\\s*(?:一|1)?\\s*(?:个|個)?\\s*(?:疗程|療程)`, "g"),
+  new RegExp(`${ZH_N}\\s*(?:剂|劑|帖)`, "g"),
+  /\b(?:once|twice|thrice|(?:one|two|three|four|five|six|\d+)\s*(?:times?|x))\s*(?:(?:a|per|each|every|\/)\s*)?(?:day|daily|night|nightly|week|weekly)\b/gi,
+  /\b(?:once|twice|thrice)\s+(?:daily|nightly|weekly)\b/gi,
+  /\b(?:b\.?i\.?d|t\.?i\.?d|q\.?i\.?d|q\.?d|qds|tds|qhs|bd|od|nocte|mane|q\s*\d+\s*h)\b\.?/gi,
+  /\bevery\s+\d+(?:\s*(?:-|–|to)\s*\d+)?\s*(?:hours?|hrs?|h)\b/gi,
+  /\bfor\s+(?:up\s+to\s+|at\s+least\s+|about\s+|no\s+(?:more|longer)\s+than\s+)?(?:\d+(?:\s*(?:-|–|to)\s*\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|a)\s*(?:days?|weeks?|months?)\b/gi,
+  /(?:\bx|×)\s*\d+\s*(?:days?|d)\b/gi,
+];
+const regimens = (/** @type {string} */ t) => REGIMEN.flatMap((re) => [...t.matchAll(re)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()));
+
+/**
+ * The regimens advice gives that the support did not (a passage it was given may record one: the corpus's own words).
+ * @param {string} text @param {object} ctx what the model was given
+ */
+export function regimen(text, ctx) {
+  const given = new Set(regimens(JSON.stringify(ctx)));
+  return [...new Set(regimens(String(text)))].filter((d) => !given.has(d));
+}
 
 /**
  * The doses an answer gives that the support did not (a review's own message may quote a label's maximum): the page

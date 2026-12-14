@@ -6,12 +6,22 @@
 // nothing, and a score of a drug treatment is the source's words, never a dose.
 
 /**
- * @typedef {{ id: string, zh: string, points: number, from?: { sex?: "female" | "male", age?: [number, number] }, excl?: string }} PointItem
- *   `from`: what the record gives it (the sex, an age range [from, below)) — taken from there when it is recorded;
- *   `excl`: items of one group, only one of which can hold (CHA₂DS₂-VASc's two age bands)
+ * @typedef {{ sex?: "female" | "male", age?: [number, number], finding?: string, alert?: boolean, vital?: [string, number, (">=" | ">" | "<")?], only?: boolean }} From
+ *   what the record gives an item: the sex, an age range [from, below), a finding of the screen (present: yes, absent: no) — or, with
+ *   `alert`, a level of consciousness below Alert on ACVPU —, a vital sign against a value (at or above it unless the comparison says
+ *   otherwise); `only`: it gives a yes, never a no (CRB65's low blood pressure: the diastolic pressure is not recorded)
  */
+/**
+ * @typedef {{ id: string, zh: string, points: number, from?: From, excl?: string }} PointItem
+ *   `from`: taken from the record when it is recorded there (shown so, not ticked); `excl`: items of one group, only one
+ *   of which can hold (CHA₂DS₂-VASc's two age bands)
+ */
+/** @typedef {{ sex?: string | null, age?: number | null, st?: Record<string, string>, vitals?: Record<string, any> | null }} Who  the record's facts a score reads */
 /** @typedef {{ id: string, zh: string, levels: [number, string][] }} LevelItem  a component and its levels, as [points, label] */
-/** @typedef {{ id: string, zh: string, unit: string, bands: { sex?: "female" | "male", upTo: number, points: number }[] }} TableItem  a value in bands: upTo exclusive, the last Infinity */
+/**
+ * @typedef {{ id: string, zh: string, unit: string, bands: { sex?: "female" | "male", upTo: number, points: number }[], vital?: string }} TableItem
+ *   a value in bands: upTo exclusive, the last Infinity; `vital`: the vital sign it is, taken from the record when recorded
+ */
 /**
  * @typedef {{ id: string, zh: string, kind: "points" | "levels" | "likert" | "tables", items: (PointItem | LevelItem | TableItem)[],
  *   bands: [number, string][], src: [string, string][], quote: string, scale?: [number, string][], note?: string }} Score  `bands`: [from, reading], the highest
@@ -24,8 +34,9 @@ const OFTEN = /** @type {[number, string][]} */ ([[0, "完全不会"], [1, "有�
 /** @type {Record<string, Score>} */
 export const SCORES = Object.assign(Object.create(null), {
   crb65: { id: "crb65", zh: "CRB65（社区获得性肺炎，基层评估）", kind: "points",
-    items: [{ id: "confusion", zh: "意识模糊（简易智力测试评分 ≤ 8 分，或新出现的对人、地点或时间定向障碍）", points: 1 }, { id: "rr30", zh: "呼吸频率 ≥ 30 次/分", points: 1 },
-      { id: "bp", zh: "收缩压 < 90 mmHg 或舒张压 ≤ 60 mmHg", points: 1 }, { id: "age65", zh: "年龄 ≥ 65 岁", points: 1, from: { age: [65, Infinity] } }],
+    items: [{ id: "confusion", zh: "意识模糊（简易智力测试评分 ≤ 8 分，或新出现的对人、地点或时间定向障碍）", points: 1, from: { finding: "reduced_consciousness", alert: true } },
+      { id: "rr30", zh: "呼吸频率 ≥ 30 次/分", points: 1, from: { vital: ["rr", 30] } },
+      { id: "bp", zh: "收缩压 < 90 mmHg 或舒张压 ≤ 60 mmHg", points: 1, from: { vital: ["sbp", 90, "<"], only: true } }, { id: "age65", zh: "年龄 ≥ 65 岁", points: 1, from: { age: [65, Infinity] } }],
     bands: [[0, "0 分：低风险（30天死亡率 < 1%）；考虑基层诊疗，并告知何时复诊"],
       [1, "1 分：中风险（1%–10%）；考虑基层诊疗并告知何时复诊，或转至虚拟病房、当日急诊（SDEC）、居家医院或医院"],
       [2, "2 分：中风险（1%–10%）；考虑转诊至医院"], [3, "3–4 分：高风险（> 10%）；考虑转诊至医院"]],
@@ -33,7 +44,7 @@ export const SCORES = Object.assign(Object.create(null), {
     src: [["ng250", "1.2.1, box 1, 1.2.3, 1.2.4"]], quote: "CRB65 score is calculated by giving 1 point for each of the following prognostic features: confusion (abbreviated Mental Test score 8 or less, or new disorientation in person, place or time) … raised respiratory rate (30 breaths per minute or more); low blood pressure (diastolic 60 mmHg or less, or systolic less than 90 mmHg); age 65 years or more. Adults are stratified for risk of death (within 30 days) as follows: 0: low risk (less than 1% mortality risk); 1 or 2: intermediate risk (1% to 10% mortality risk); 3 or 4: high risk (more than 10% mortality risk). … Consider: referral to hospital for adults with a CRB65 score of 2 or more; one of the following options for adults with a CRB65 score of 1: primary care-led services with safety netting advice or referral to: a virtual ward or same-day emergency care (SDEC) unit or hospital at home service or hospital; primary care-led services with safety netting advice for adults with a CRB65 score of 0." },
   wells_pe: { id: "wells_pe", zh: "两级 Wells 评分（肺栓塞）", kind: "points",
     items: [{ id: "dvt_signs", zh: "深静脉血栓的临床体征和症状（至少有腿肿与沿深静脉触痛）", points: 3 },
-      { id: "alt_less", zh: "其他诊断的可能性小于肺栓塞", points: 3 }, { id: "hr100", zh: "心率 > 100 次/分", points: 1.5 },
+      { id: "alt_less", zh: "其他诊断的可能性小于肺栓塞", points: 3 }, { id: "hr100", zh: "心率 > 100 次/分", points: 1.5, from: { vital: ["hr", 100, ">"] } },
       { id: "immobile", zh: "制动超过3天，或4周内做过手术", points: 1.5 }, { id: "prior", zh: "既往深静脉血栓或肺栓塞", points: 1.5 },
       { id: "haemoptysis", zh: "咯血", points: 1 }, { id: "cancer", zh: "恶性肿瘤（正在治疗、6个月内治疗过或姑息治疗）", points: 1 }],
     bands: [[0, "≤ 4 分：肺栓塞可能性小——查 D-二聚体（尽量4小时内出结果）；阳性按“可能”处理，阴性则考虑其他诊断"],
@@ -102,53 +113,105 @@ SCORES.gbs = { id: "gbs", zh: "Glasgow-Blatchford 评分（急性上消化道出
   items: [{ id: "urea", zh: "血尿素（mmol/L）", unit: "mmol/L", bands: [{ upTo: 6.5, points: 0 }, { upTo: 8, points: 2 }, { upTo: 10, points: 3 }, { upTo: 25, points: 4 }, { upTo: Infinity, points: 6 }] },
     { id: "hb", zh: "血红蛋白（g/L）", unit: "g/L", bands: [{ sex: "male", upTo: 100, points: 6 }, { sex: "male", upTo: 120, points: 3 }, { sex: "male", upTo: 130, points: 1 },
       { sex: "male", upTo: Infinity, points: 0 }, { sex: "female", upTo: 100, points: 6 }, { sex: "female", upTo: 120, points: 1 }, { sex: "female", upTo: Infinity, points: 0 }] },
-    { id: "sbp", zh: "收缩压（mmHg）", unit: "mmHg", bands: [{ upTo: 90, points: 3 }, { upTo: 100, points: 2 }, { upTo: 110, points: 1 }, { upTo: Infinity, points: 0 }] },
-    { id: "pulse", zh: "脉搏 ≥ 100 次/分", points: 1 }, { id: "melaena", zh: "以黑便就诊", points: 1 }, { id: "syncope", zh: "以晕厥就诊", points: 2 },
+    { id: "sbp", zh: "收缩压（mmHg）", unit: "mmHg", vital: "sbp", bands: [{ upTo: 90, points: 3 }, { upTo: 100, points: 2 }, { upTo: 110, points: 1 }, { upTo: Infinity, points: 0 }] },
+    { id: "pulse", zh: "脉搏 ≥ 100 次/分", points: 1, from: { vital: ["hr", 100] } }, { id: "melaena", zh: "以黑便就诊", points: 1, from: { finding: "melaena" } }, { id: "syncope", zh: "以晕厥就诊", points: 2 },
     { id: "hepatic", zh: "肝病", points: 2 }, { id: "cardiac", zh: "心力衰竭", points: 2 }],
   bands: [[0, "0 分：可考虑早期出院（NICE 以 0 分为界）"], [1, "> 0 分：可能需要干预"]], src: [["cg141", "1.1.1–1.1.2; full guideline 5.2.1.2, table 9"]], quote: "" };
 export const SCORE_IDS = Object.keys(SCORES);
 
 /**
- * A score on the values recorded: its total, the band it reaches, how many items are answered.  Points and levels:
- * an item not ticked counts 0 (a level not chosen leaves the total incomplete); likert: each item 0–3.
- * @param {Score} sc @param {Record<string, number | boolean>} values
+ * A score on the values recorded.  Complete only when every item is answered — ticked yes or no, a level or a 0–3 chosen,
+ * a value measured — or given by the record (the review's B01–B03: one tick is not a score); until then its subtotal,
+ * the range the unanswered items leave (lower and upper bounds) and which they are, and no category: the source's
+ * reading of a total is said only of a whole one.
+ * @param {Score} sc @param {Record<string, number | boolean>} values @param {Who} [who]
+ * @returns {{ total: number, complete: boolean, answered: number, band: string, ask: string[], derived: Record<string, boolean | number>,
+ *   low: number, high: number, missing: string[] }}
  */
-export function scoreOf(sc, values, who = { sex: /** @type {"female" | "male" | null} */ (null), age: /** @type {number | null} */ (null) }) {
-  let total = 0, answered = 0, measured = 0, measures = 0;
-  /** @type {Record<string, boolean>} what the record gives, item by item */
+export function scoreOf(sc, values, who = {}) {
+  let total = 0, answered = 0, low = 0, high = 0;
+  /** @type {Record<string, boolean | number>} what the record gives, item by item */
   const derived = {};
+  /** @type {string[]} */
+  const missing = [];
   for (const it of sc.items) {
-    const d = derivedOf(/** @type {PointItem} */ (it), who);
+    const d = "unit" in it ? tableFromRecord(it, who) : derivedOf(/** @type {PointItem} */ (it), who);
     if (d !== null) derived[it.id] = d;
     const v = d ?? values[it.id];
     if ("unit" in it) {
-      // a measured value in its bands — by sex where the bands are, so unknown while the sex is
-      measures++;
-      const bands = it.bands.filter((b) => !b.sex || b.sex === who.sex);
-      const band = typeof v === "number" ? bands.find((b) => v < b.upTo) : undefined;
-      if (band) { total += band.points; answered++; measured++; }
-    } else if (sc.kind === "points") { if (v === true) total += /** @type {PointItem} */ (it).points; if (typeof values[it.id] === "boolean") answered++; }
-    else if (sc.kind === "tables") { if (v === true) total += /** @type {PointItem} */ (it).points; answered++; }
-    else if (sc.kind === "levels" || sc.kind === "likert") { if (typeof v === "number") { total += v; answered++; } }
+      // a measured value in its bands — by sex where the bands are: with the sex unknown, each sex's reading of it, one
+      // answer when they agree (Hb 85 g/L scores 6 for either), else a range and the item still open (the review: an
+      // unknown sex must not count as 0)
+      const sexed = it.bands.some((b) => b.sex);
+      /** @type {(string | undefined)[]} */
+      const sexes = !sexed ? [undefined] : who.sex === "female" || who.sex === "male" ? [who.sex] : ["female", "male"];
+      const readings = sexes.map((s) => (typeof v === "number" ? it.bands.filter((b) => !b.sex || b.sex === s).find((b) => v < b.upTo)?.points : undefined));
+      const known = readings.every((x) => typeof x === "number");
+      if (known && new Set(readings).size === 1) { total += /** @type {number} */ (readings[0]); answered++; }
+      else {
+        missing.push(it.id);
+        const pts = known ? /** @type {number[]} */ (readings) : it.bands.filter((b) => !b.sex || sexes.includes(b.sex)).map((b) => b.points);
+        low += known ? Math.min(...pts) : Math.min(0, ...pts);
+        high += known ? Math.max(...pts) : Math.max(0, ...pts);
+      }
+    } else if (sc.kind === "points" || sc.kind === "tables") {
+      const pts = /** @type {PointItem} */ (it).points;
+      if (typeof v === "boolean") { answered++; if (v) total += pts; }
+      else { missing.push(it.id); if (pts < 0) low += pts; else high += pts; }
+    } else if (sc.kind === "levels" || sc.kind === "likert") {
+      if (typeof v === "number") { total += v; answered++; }
+      else {
+        missing.push(it.id);
+        const pts = sc.kind === "likert" ? (sc.scale || []).map(([p]) => p) : /** @type {LevelItem} */ (it).levels.map(([p]) => p);
+        low += Math.min(...pts); high += Math.max(...pts);
+      }
+    }
   }
-  // a points score is answered once an item is (then an item not ticked is absent): untouched, it has no total
-  const complete = sc.kind === "points" ? answered > 0 : sc.kind === "tables" ? measured === measures : answered === sc.items.length;
+  const complete = !missing.length;
   const band = complete ? [...sc.bands].reverse().find(([from]) => total >= from)?.[1] || "" : "";
   // PHQ-9's ninth item: any answer above "not at all" asks for the self-harm questions now (the universal screen)
   const ask = sc.id === "phq9" && typeof values.q9 === "number" && values.q9 > 0 ? ["suicidal_intent", "self_harm"] : [];
-  return { total, complete, answered, band, ask, derived };
+  return { total, complete, answered, band, ask, derived, low: total + low, high: total + high, missing };
+}
+
+/** A measured item the record gives: a vital sign recorded.  @param {TableItem} it @param {Who} who @returns {number | null} */
+function tableFromRecord(it, who) {
+  const v = it.vital ? who.vitals?.[it.vital] : undefined;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 /**
- * What the record gives an item: its sex, or whether the age is in its range; null while that is not recorded.
- * @param {PointItem} it @param {{ sex?: string | null, age?: number | null }} who @returns {boolean | null}
+ * What the record gives an item: its sex, whether the age is in its range, a finding of the screen as answered, a vital
+ * sign at or above its value; null while that is not recorded (then the item is answered here).
+ * @param {PointItem} it @param {Who} who @returns {boolean | null}
  */
 export function derivedOf(it, who) {
   if (!it.from) return null;
   if (it.from.sex) return who.sex === "female" || who.sex === "male" ? who.sex === it.from.sex : null;
   if (it.from.age) return typeof who.age === "number" ? who.age >= it.from.age[0] && who.age < it.from.age[1] : null;
+  if (it.from.finding) {
+    const s = who.st?.[it.from.finding];
+    // ACVPU below Alert (new confusion, or less): the item holds whatever the screen says
+    const acvpu = who.vitals?.acvpu;
+    if (it.from.alert && typeof acvpu === "string" && acvpu !== "A") return true;
+    return s === "present" ? true : s === "absent" ? false : null;
+  }
+  if (it.from.vital) {
+    const [name, at, op = ">="] = it.from.vital;
+    const v = who.vitals?.[name];
+    if (typeof v !== "number" || !Number.isFinite(v)) return null;
+    const holds = op === ">" ? v > at : op === "<" ? v < at : v >= at;
+    return holds ? true : it.from.only ? null : false;
+  }
   return null;
 }
+
+/**
+ * The record's facts a score reads: the sex and age, the findings as answered, the vital signs.
+ * @param {{ sex: string | null, age: number | null, consult?: { vitals?: any } }} rec @param {Record<string, string>} st the findings' states
+ * @returns {Who}
+ */
+export const whoOf = (rec, st) => ({ sex: rec.sex, age: rec.age, st, vitals: rec.consult?.vitals || null });
 
 /** Whether recorded values fit a score's items (for an import validated whole).  @param {string} id @param {any} values */
 export function valuesOk(id, values) {

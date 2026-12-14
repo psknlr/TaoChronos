@@ -11,10 +11,10 @@
 // stated it), the conversation with the assistant, and the passages it was given; its decision has a diagnosis and plan
 // items in words.  An encounter made before has none, and follows the knee pack.
 
-import { DERIVED, FINDINGS, VERSION } from "./knowledge.js";
+import { DERIVED, FINDINGS, LASTING, RESPONSES, VERSION } from "./knowledge.js";
 import { FLAG_IDS, NEW_FLAG_IDS, UNIVERSAL_VERSION } from "./universal.js";
 import { PACK_IDS, SPECIALTY_IDS } from "./specialties.js";
-import { PACK_FLAG_IDS, RETIRED_FLAG_IDS, SPECIALTY_FLAG_IDS, SPECIALTY_VERSION } from "./specialty.js";
+import { LASTING_FLAG_IDS, PACK_FLAG_IDS, RETIRED_FLAG_IDS, SPECIALTY_FLAG_IDS, SPECIALTY_VERSION } from "./specialty.js";
 import { SCORES, scoreOf, valuesOk } from "./scores.js";
 
 /** @typedef {import("./knowledge.js").State} State */
@@ -23,7 +23,16 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 /**
  * @typedef {{ id: string, product: string, name: string, items: Dose[], route: "oral" | "topical",
  *   status: "current" | "stopped" | "proposed", source: "prescription" | "self" | "herbal" | "food" | "supplement",
- *   alt: string, note: string, known: number }} Med
+ *   alt: string, note: string, known: number, strength?: string, start?: string, stop?: string, review?: MedCheck }} Med
+ *   `strength`: the product's, from its package; `start`, `stop`: when it was actually started and stopped, as known;
+ *   `review`: its check recorded (checkMed)
+ */
+/** @typedef {{ role: string, at: number, note: string }} MedCheck  a medicine's check: by a role (never a name), when, what was checked */
+/**
+ * @typedef {{ findings: Record<string, State>, meds: { id: string, product: string, name: string, status: string }[], vitals: Vitals | null,
+ *   scores: Record<string, ScoreEntry>, notes: { text: string, state: "present" | "absent" }[] }} Basis
+ *   what a decision was signed on (the review's F04): the findings known then, the medicines, the vital signs, the scores' answers and the
+ *   facts in words — the second of an encounter's two snapshots (the first is the initial plan's, at the freeze)
  */
 /** @typedef {import("./triage.js").Vitals} Vitals */
 /** @typedef {{ id: string, text: string, state: "present" | "absent", known: number, by: "clinician" | "assistant" }} Note  a fact in words */
@@ -33,7 +42,8 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 /** @typedef {{ pattern: string, basis: string[], cites: string[] }} Tcm */
 /**
  * @typedef {{ id: string, kind: "investigation" | "nondrug" | "medicine" | "formula" | "referral" | "followup" | "safety",
- *   text: string, why: string, cites: string[], product: string, dosed: boolean }} PlanItem  `product`: the tables' product it names, or ""
+ *   text: string, why: string, cites: string[], product: string, dosed: boolean, unverified?: boolean }} PlanItem  `product`: the tables' product it names, or "";
+ *   `unverified`: it cited a passage the assistant was not given — shown, never adopted
  */
 /**
  * @typedef {{ at: number, role: "agent" | "clinician", kind: "ask" | "assess" | "plan" | "said", text: string, asks: Ask[], facts: Proposed[],
@@ -54,8 +64,14 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 /** @typedef {{ verdict: "accept" | "reject", reason: string }} Verdict */
 /**
  * @typedef {{ at: number, final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff: string,
- *   note: string, added: string[], removed: string[], diagnosis?: string, items?: DecisionItem[], tables?: string }} Decision
- *   `tables`: the versions of the tables a consultation's decision was made under
+ *   note: string, added: string[], removed: string[], diagnosis?: string, items?: DecisionItem[], tables?: string, paused?: string[], manual?: string,
+ *   basis?: Basis, resumed?: string[] }} Decision
+ *   `manual`: the manual review recorded while the tables had lapsed (gate.js lapsed: who reviewed, against which sources);
+ *   `resumed`: what the decision before it had paused and this one signs again, once reviewed (reactivated);
+ *   `basis`: what it was signed on (basisOf);
+ *   `tables`: the versions of the tables a consultation's decision was made under; `paused`: the routine items a closed gate
+ *   (gate.js) kept out of a decision signed with a handoff — "a:<action>", "m:<medicine id>", "i:<decision item id>" —, kept in
+ *   the record and reviewed again once the risk is settled
  */
 /** @typedef {{ at: number, on: string, outcome: "better" | "same" | "worse" | "adverse", walk: number | null, pain: number | null, used: string[], done: string[], note: string }} FollowUp */
 /** @typedef {{ at: number, items: string[], version: string }} Shown */
@@ -66,7 +82,8 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
  * @typedef {{ schema: 1, id: string, created: number, updated: number, synthetic: boolean, patient: string, episode: string,
  *   visit: number, age: number | null, sex: "female" | "male" | null, bmi: number | null, goals: string[], goalNote: string,
  *   findings: Record<string, Fact>, meds: Med[], plan: Plan, shown: Shown[], decision: Decision | null, followups: FollowUp[],
- *   completed: string[], settings: Settings, audit: AuditEntry[], knowledge: string, consult?: Consult }} Encounter
+ *   completed: string[], settings: Settings, audit: AuditEntry[], knowledge: string, consult?: Consult, revisions?: Decision[] }} Encounter
+ *   `revisions`: the decisions signed before the current one, each whole, oldest first (decide)
  */
 
 export const SCHEMA = 1;
@@ -229,6 +246,47 @@ export function addNote(rec, text, state, by, now) {
   return note;
 }
 
+/**
+ * What the assistant read that the record says otherwise (the review's V02): each fact of its turns — a red flag, or a
+ * fact in words — whose recorded state differs and was stated before the assistant read it.  Both statements are kept,
+ * with their times, until the clinician resolves the conflict (resolveConflict); the assistant never changes the record.
+ * @param {Encounter} rec
+ * @returns {{ flag: string, text: string, state: "present" | "absent", read: number, was: State, known: number }[]}
+ */
+export function conflicts(rec) {
+  if (!rec.consult) return [];
+  /** @type {Map<string, { flag: string, text: string, state: "present" | "absent", read: number, was: State, known: number }>} */
+  const out = new Map();
+  for (const t of rec.consult.turns) {
+    if (t.role !== "agent") continue;
+    for (const f of t.facts) {
+      const was = f.flag ? rec.findings[f.flag] : rec.consult.notes.find((n) => n.text === f.text);
+      if (!was || was.state === "unknown" || was.state === f.state || was.known >= t.at) continue;
+      out.set(f.flag || `t:${f.text}`, { flag: f.flag, text: f.text, state: f.state, read: t.at, was: was.state, known: was.known });
+    }
+  }
+  return [...out.values()];
+}
+
+/**
+ * A conflict resolved by the clinician: the record's statement kept, or the assistant's reading taken — stated again
+ * now either way (so the reading is older than it), and written to the audit with both statements.
+ * @param {Encounter} rec @param {{ flag: string, text: string, state: "present" | "absent" }} x @param {boolean} take @param {number} now
+ */
+export function resolveConflict(rec, x, take, now) {
+  const fact = x.flag ? rec.findings[x.flag] : null;
+  const note = x.flag ? null : rec.consult?.notes.find((n) => n.text === x.text);
+  const was = fact || note;
+  if (!was) return false;
+  const from = was.state;
+  if (take) was.state = x.state;
+  was.known = now;
+  if (take && note) note.by = "assistant";
+  log(rec, now, frozen(rec) ? "conflict after freeze" : "conflict",
+    `${x.flag || note?.id}: recorded ${from}, the assistant read ${x.state} — ${take ? "the reading confirmed" : "the record kept"}`);
+  return true;
+}
+
 /** A fact in words withdrawn.  @param {Encounter} rec @param {string} id @param {number} now */
 export function removeNote(rec, id, now) {
   if (!rec.consult) return false;
@@ -263,7 +321,7 @@ export function statesOf(r) {
   const st = {};
   for (const [id, f] of Object.entries(r.findings)) st[id] = f.state;
   const d = derived(r);
-  for (const id of DERIVED) if (d[id]) st[id] = d[id];
+  for (const id of [...DERIVED, "age_56"]) if (d[id]) st[id] = d[id];
   return st;
 }
 
@@ -272,6 +330,7 @@ export function derived(r) {
   /** @type {Record<string, State>} */
   const out = {};
   if (r.age !== null && r.age !== undefined) out.age_45 = r.age >= 45 ? "present" : "absent";
+  if (r.age !== null && r.age !== undefined) out.age_56 = r.age >= 56 ? "present" : "absent";
   if (r.sex) out.female = r.sex === "female" ? "present" : "absent";
   if (r.bmi !== null && r.bmi !== undefined) out.overweight = r.bmi >= 24 ? "present" : "absent";
   return out;
@@ -318,23 +377,81 @@ export function noteShown(rec, items, now) {
  * changed from the initial plan is kept — the change of mind is the record most worth having.  A consultation's adds its
  * diagnosis and its plan items in words.
  * @param {Encounter} rec
- * @param {{ final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[] }} d
+ * @param {{ final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[], paused?: string[],
+ *   manual?: string, resumed?: string[] }} d
  * @param {number} now
  */
 export function decide(rec, d, now) {
   if (!frozen(rec)) throw new Error("plan not frozen");
   const initial = new Set(rec.plan.actions);
   const final = [...new Set(d.final)];
+  // signed again — a revision (the review's F04): the decision before it kept whole, never overwritten
+  const revising = Boolean(rec.decision);
+  if (rec.decision) rec.revisions = [...(rec.revisions || []), structuredClone(rec.decision)].slice(-20);
   rec.decision = { at: now, final, verdicts: structuredClone(d.verdicts), role: d.role, reviewOn: d.reviewOn || "", handoff: d.handoff || "",
     note: d.note || "", added: final.filter((a) => !initial.has(a)), removed: [...initial].filter((a) => !final.includes(a)) };
+  if (d.paused?.length) rec.decision.paused = d.paused.slice(0, 60).map((/** @type {string} */ x) => String(x).slice(0, 80));
+  if (d.manual?.trim()) rec.decision.manual = d.manual.trim().slice(0, 300);
+  if (d.resumed?.length) rec.decision.resumed = d.resumed.slice(0, 60).map((/** @type {string} */ x) => String(x).slice(0, 80));
+  rec.decision.basis = basisOf(rec);
   if (rec.consult) {
     rec.decision.diagnosis = String(d.diagnosis || "").trim().slice(0, 300);
     rec.decision.items = structuredClone((d.items || []).slice(0, CONSULT_LIMITS.items));
     rec.decision.tables = `${UNIVERSAL_VERSION} · ${SPECIALTY_VERSION}`;
   }
-  log(rec, now, "decision", rec.consult && !rec.consult.pack
+  log(rec, now, revising ? "decision revised" : "decision", rec.consult && !rec.consult.pack
     ? `${rec.decision.items?.length || 0} items (${rec.decision.items?.filter((i) => i.by === "assistant").length || 0} from the assistant) · ${d.role}`
     : `+${rec.decision.added.join(",") || "∅"} −${rec.decision.removed.join(",") || "∅"} · ${d.role}`);
+}
+
+/**
+ * What the current decision paused — while routine care was closed — that a decision about to be signed takes up again:
+ * an action of its final plan, a medicine still proposed, an item of its words (the review's A03: reviewed before it is
+ * reactivated).  @param {Encounter} rec @param {{ final?: string[], items?: { kind: string, text: string }[] }} d @returns {string[]}
+ */
+export function reactivated(rec, d) {
+  const paused = rec.decision?.paused || [];
+  const proposed = new Set(rec.meds.filter((m) => m.status === "proposed").map((m) => m.id));
+  const items = new Set((d.items || []).map((i) => `i:${i.kind}:${i.text}`.slice(0, 80)));
+  return paused.filter((x) => (x.startsWith("a:") ? (d.final || []).includes(x.slice(2)) : x.startsWith("m:") ? proposed.has(x.slice(2)) : items.has(x)));
+}
+
+/**
+ * What a decision is signed on (its basis, the review's F04): the findings known, the medicines current or proposed, the
+ * vital signs, the scores' answers and the facts in words, as they are now.
+ * @param {Encounter} rec @returns {Basis}
+ */
+export function basisOf(rec) {
+  /** @type {Record<string, State>} */
+  const findings = {};
+  for (const [id, f] of Object.entries(rec.findings)) if (f.state !== "unknown") findings[id] = f.state;
+  return { findings, meds: rec.meds.filter((m) => m.status !== "stopped").map((m) => ({ id: m.id, product: m.product, name: m.name, status: m.status })),
+    vitals: rec.consult?.vitals ? structuredClone(rec.consult.vitals) : null, scores: structuredClone(rec.consult?.scores || {}),
+    notes: (rec.consult?.notes || []).map((n) => ({ text: n.text, state: n.state })) };
+}
+
+/**
+ * What has changed since the decision was signed (the review's F04): each finding, medicine and fact in words that is not
+ * as it was, and whether the vital signs or the scores' answers are — so the clinician can revise it.  Nothing for a
+ * decision signed before its basis was kept.
+ * @param {Encounter} rec @returns {{ findings: string[], meds: string[], notes: string[], vitals: boolean, scores: boolean }}
+ */
+export function changedSince(rec) {
+  const none = { findings: [], meds: [], notes: [], vitals: false, scores: false };
+  const b = rec.decision?.basis;
+  if (!b) return none;
+  const n = basisOf(rec);
+  const findings = [...new Set([...Object.keys(b.findings), ...Object.keys(n.findings)])].filter((id) => b.findings[id] !== n.findings[id]).sort();
+  const key = (/** @type {Basis["meds"][number]} */ m) => `${m.product}|${m.name}|${m.status}`;
+  const was = new Map(b.meds.map((m) => [m.id, key(m)]));
+  const is = new Map(n.meds.map((m) => [m.id, key(m)]));
+  const meds = [...new Set([...was.keys(), ...is.keys()])].filter((id) => was.get(id) !== is.get(id))
+    .map((id) => /** @type {Basis["meds"][number]} */ (n.meds.find((m) => m.id === id) || b.meds.find((m) => m.id === id)))
+    .map((m) => (m.product === "custom" ? `t:${m.name || "—"}` : m.product.startsWith("food:") ? `t:${m.name || m.product.slice(5)}` : `p:${m.product}`));
+  const noteOf = (/** @type {Basis["notes"]} */ ns) => new Map(ns.map((x) => [x.text, x.state]));
+  const wn = noteOf(b.notes), nn = noteOf(n.notes);
+  const notes = [...new Set([...wn.keys(), ...nn.keys()])].filter((t) => wn.get(t) !== nn.get(t));
+  return { findings, meds: [...new Set(meds)], notes, vitals: JSON.stringify(b.vitals) !== JSON.stringify(n.vitals), scores: JSON.stringify(b.scores) !== JSON.stringify(n.scores) };
 }
 
 /** A follow-up; what it reports done is no longer suggested.  @param {Encounter} rec @param {Omit<FollowUp, "at">} fu @param {number} now */
@@ -345,9 +462,11 @@ export function addFollowUp(rec, fu, now) {
 }
 
 /**
- * The next visit of the same patient: the facts and the medicines carried over (with the times they were known; one
- * proposed stays proposed until someone confirms it was started), the plan new, and what has been done not suggested
- * again.
+ * The next visit of the same patient: what lasts carried over — a lasting condition known to be present, the known prior
+ * responses, the medicines (one proposed stays proposed until someone confirms it was started), each with the time it was
+ * known —; everything else asked again (the review's E01: every negative, symptom, sign and red flag, the screen of every
+ * pathway, the pregnancy, the medicines' reconciliation and any check of a medicine); the plan new, and what has been
+ * done not suggested again.
  * @param {Encounter} prev @param {string} id @param {number} now @returns {Encounter}
  */
 export function nextVisit(prev, id, now) {
@@ -356,20 +475,37 @@ export function nextVisit(prev, id, now) {
   rec.visit = prev.visit + 1;
   rec.age = prev.age; rec.sex = prev.sex; rec.bmi = prev.bmi;
   rec.goals = [...prev.goals]; rec.goalNote = prev.goalNote;
-  rec.findings = structuredClone(prev.findings);
+  const lasting = new Set([...LASTING, ...LASTING_FLAG_IDS]);
+  for (const [id, f] of Object.entries(prev.findings)) {
+    if (RESPONSES.includes(id) ? f.state !== "unknown" : lasting.has(id) && f.state === "present") rec.findings[id] = structuredClone(f);
+  }
   // the medicines current then, still current; those proposed, still proposed with their alternatives — nobody has yet
-  // said which were started —; those stopped, not carried
-  rec.meds = structuredClone(prev.meds.filter((m) => m.status === "current" || m.status === "proposed"));
+  // said which were started —; those stopped, not carried; a check of one was for that visit's combination: done again
+  // a medicine the last decision paused (routine care was closed) was never approved: not carried as a proposal
+  const paused = new Set((prev.decision?.paused || []).filter((x) => x.startsWith("m:")).map((x) => x.slice(2)));
+  rec.meds = structuredClone(prev.meds.filter((m) => (m.status === "current" || m.status === "proposed") && !paused.has(m.id)));
+  for (const m of rec.meds) delete m.review;
   rec.plan.done = [...new Set([...prev.plan.done, ...prev.completed])];
   rec.settings = structuredClone(prev.settings);
-  // a consultation's specialty, complaint, pack and facts in words go on; its vital signs, conversation and red flags do
-  // not (they are asked again at every visit)
-  if (prev.consult) {
-    rec.consult = { ...structuredClone(prev.consult), vitals: null, turns: [], evidence: [], scores: {} };
-    for (const id of [...FLAG_IDS, ...PACK_FLAG_IDS]) delete rec.findings[id];
-  }
+  // a consultation's specialty, complaint and pack go on; its facts in words, vital signs, conversation and scores do
+  // not — asked again at every visit, like the red flags above (a fact in words cannot say whether it lasts: "no fever"
+  // is only as current as the visit that asked it)
+  if (prev.consult) rec.consult = { ...structuredClone(prev.consult), notes: [], vitals: null, turns: [], evidence: [], scores: {} };
   log(rec, now, "next visit", `${prev.id} → visit ${rec.visit}`);
   return rec;
+}
+
+/**
+ * A medicine's check recorded (the review's C02): by a role — a pharmacist's, say; never a name —, when, and what was
+ * checked; with no role, the record of it withdrawn (the audit keeps both).
+ * @param {Encounter} rec @param {string} id @param {{ role: string, note: string }} r @param {number} now
+ */
+export function checkMed(rec, id, r, now) {
+  const m = rec.meds.find((x) => x.id === id);
+  if (!m) return;
+  if (r.role) m.review = { role: r.role.slice(0, 20), at: now, note: r.note.trim().slice(0, 200) };
+  else delete m.review;
+  log(rec, now, frozen(rec) ? "medicine after freeze" : "medicine", `${id} ${r.role ? `checked (${m.review?.role})` : "check withdrawn"}`);
 }
 
 /** Where the encounter is.  @param {Encounter} rec @returns {"facts" | "support" | "decided" | "followed"} */
@@ -420,7 +556,9 @@ export function validate(rec) {
   const meds = (/** @type {any} */ ms, /** @type {string} */ at) => {
     const item = (/** @type {any} */ d) => obj(d) && str(d.ingredient, 60) && (d.mg === null || (num(d.mg) && d.mg >= 0));
     const med = (/** @type {any} */ m) => obj(m) && str(m.id, 40) && str(m.product, 60) && str(m.name, 60) && ROUTES.has(m.route) && MED_STATUS.has(m.status)
-      && MED_SOURCE.has(m.source) && str(m.alt, 8) && str(m.note, 200) && num(m.known) && Array.isArray(m.items) && m.items.length <= 50 && m.items.every(item);
+      && MED_SOURCE.has(m.source) && str(m.alt, 8) && str(m.note, 200) && num(m.known) && Array.isArray(m.items) && m.items.length <= 50 && m.items.every(item)
+      && ["strength", "start", "stop"].every((k) => m[k] === undefined || str(m[k], k === "strength" ? 40 : 20))
+      && (m.review === undefined || (obj(m.review) && str(m.review.role, 20) && Boolean(m.review.role) && num(m.review.at) && str(m.review.note, 200)));
     if (!Array.isArray(ms) || ms.length > 100 || !ms.every(med)) p.push(at);
   };
   findings(rec.findings, "finding");
@@ -433,13 +571,34 @@ export function validate(rec) {
     else { findings(sn.findings, "snapshot finding"); meds(sn.meds, "snapshot meds"); }
   } else if (plan.snapshot !== null) p.push("snapshot before freeze");
   if (!Array.isArray(rec.shown) || rec.shown.length > 5000 || !rec.shown.every((/** @type {any} */ x) => obj(x) && num(x.at) && strs(x.items) && str(x.version, 60))) p.push("shown");
+  /** What is wrong with a decision's own shape: its fields, a consultation's diagnosis and items, its basis.  */
+  const decisionShape = (/** @type {any} */ x) => {
+    const verdict = (/** @type {any} */ v) => obj(v) && (v.verdict === "accept" || v.verdict === "reject") && str(v.reason, 40);
+    if (!obj(x) || !num(x.at) || !strs(x.final, 100) || !obj(x.verdicts) || !Object.values(x.verdicts).every(verdict) || !str(x.role, 40) || !str(x.reviewOn, 20)
+      || !str(x.handoff, 200) || !str(x.note, 600) || !strs(x.added, 100) || !strs(x.removed, 100) || !(x.paused === undefined || strs(x.paused, 60))
+      || !(x.manual === undefined || str(x.manual, 300)) || !(x.resumed === undefined || strs(x.resumed, 60))) return ["decision"];
+    /** @type {string[]} */
+    const q = [];
+    if (x.diagnosis !== undefined || x.items !== undefined || x.tables !== undefined) {
+      const item = (/** @type {any} */ i) => obj(i) && str(i.id, 24) && str(i.kind, 24) && str(i.text, 200) && (i.by === "clinician" || i.by === "assistant");
+      if (!str(x.diagnosis ?? "", 300) || !Array.isArray(x.items ?? []) || (x.items ?? []).length > CONSULT_LIMITS.items || !(x.items ?? []).every(item)
+        || !str(x.tables ?? "", 200)) q.push("decision items");
+    }
+    const b = x.basis;
+    if (b !== undefined && !(obj(b) && obj(b.findings) && Object.entries(b.findings).every(([id, s]) => KNOWN_IDS.has(id) && STATES.has(s))
+      && Array.isArray(b.meds) && b.meds.length <= 100 && b.meds.every((/** @type {any} */ m) => obj(m) && str(m.id, 40) && str(m.product, 60) && str(m.name, 60) && MED_STATUS.has(m.status))
+      && vitalsOk(b.vitals) && obj(b.scores) && Object.values(b.scores).every((/** @type {any} */ e) => obj(e) && obj(e.values) && num(e.known))
+      && Array.isArray(b.notes) && b.notes.length <= CONSULT_LIMITS.notes && b.notes.every((/** @type {any} */ n) => obj(n) && str(n.text, 200) && (n.state === "present" || n.state === "absent")))) q.push("decision basis");
+    return q;
+  };
   const d = rec.decision;
   if (d !== null) {
-    const verdict = (/** @type {any} */ v) => obj(v) && (v.verdict === "accept" || v.verdict === "reject") && str(v.reason, 40);
-    if (!obj(d) || !num(d.at) || !strs(d.final, 100) || !obj(d.verdicts) || !Object.values(d.verdicts).every(verdict) || !str(d.role, 40) || !str(d.reviewOn, 20)
-      || !str(d.handoff, 200) || !str(d.note, 600) || !strs(d.added, 100) || !strs(d.removed, 100)) p.push("decision");
-    else if (!obj(plan) || !plan.frozen) p.push("decision before freeze");
+    const q = decisionShape(d);
+    p.push(...q);
+    if (!q.includes("decision") && (!obj(plan) || !plan.frozen)) p.push("decision before freeze");
   }
+  // the decisions signed before the current one: each whole, and only beside a current one
+  if (rec.revisions !== undefined && (!Array.isArray(rec.revisions) || rec.revisions.length > 20 || !d || rec.revisions.some((/** @type {any} */ x) => decisionShape(x).length))) p.push("revisions");
   const followup = (/** @type {any} */ f) => obj(f) && num(f.at) && str(f.on, 20) && OUTCOMES.has(f.outcome) && numOrNull(f.walk) && numOrNull(f.pain)
     && strs(f.used, 100) && strs(f.done, 100) && str(f.note, 200);
   if (!Array.isArray(rec.followups) || rec.followups.length > 200 || !rec.followups.every(followup)) p.push("followups");
@@ -449,11 +608,6 @@ export function validate(rec) {
   if (!Array.isArray(rec.audit) || rec.audit.length > 20000 || !rec.audit.every((/** @type {any} */ a) => obj(a) && num(a.at) && str(a.what, 60) && str(a.detail, 300))) p.push("audit");
   if (!str(rec.knowledge, 60)) p.push("knowledge");
   if (rec.consult !== undefined) consultProblems(rec.consult, p);
-  if (d && obj(d) && (d.diagnosis !== undefined || d.items !== undefined || d.tables !== undefined)) {
-    const item = (/** @type {any} */ x) => obj(x) && str(x.id, 24) && str(x.kind, 24) && str(x.text, 200) && (x.by === "clinician" || x.by === "assistant");
-    if (!str(d.diagnosis ?? "", 300) || !Array.isArray(d.items ?? []) || (d.items ?? []).length > CONSULT_LIMITS.items || !(d.items ?? []).every(item)
-      || !str(d.tables ?? "", 200)) p.push("decision items");
-  }
   if (plan?.snapshot && (plan.snapshot.notes !== undefined || plan.snapshot.vitals !== undefined)) {
     if (!Array.isArray(plan.snapshot.notes ?? []) || !(plan.snapshot.notes ?? []).every(noteOk) || !vitalsOk(plan.snapshot.vitals ?? null)) p.push("snapshot consult");
   }
@@ -484,7 +638,7 @@ function turnOk(t) {
   const diff = (/** @type {any} */ x) => ok.obj(x) && ok.str(x.name, 80) && ["high", "moderate", "low"].includes(x.likelihood) && ok.strs(x.for, 6, 120) && ok.strs(x.against, 6, 120) && ok.str(x.next, 160);
   const tcm = (/** @type {any} */ x) => x === null || (ok.obj(x) && ok.str(x.pattern, 40) && ok.strs(x.basis, 6, 120) && ok.strs(x.cites, 6, 80));
   const item = (/** @type {any} */ x) => ok.obj(x) && ok.str(x.id, 24) && KINDS.has(x.kind) && ok.str(x.text, 200) && ok.str(x.why, 300) && ok.strs(x.cites, 6, 80)
-    && ok.str(x.product, 60) && typeof x.dosed === "boolean";
+    && ok.str(x.product, 60) && typeof x.dosed === "boolean" && (x.unverified === undefined || typeof x.unverified === "boolean");
   return ok.obj(t) && ok.num(t.at) && (t.role === "agent" || t.role === "clinician") && ["ask", "assess", "plan", "said"].includes(t.kind) && ok.str(t.text, CONSULT_LIMITS.text)
     && Array.isArray(t.asks) && t.asks.length <= 3 && t.asks.every(ask) && Array.isArray(t.facts) && t.facts.length <= 12 && t.facts.every(fact)
     && Array.isArray(t.diff) && t.diff.length <= 6 && t.diff.every(diff) && tcm(t.tcm) && Array.isArray(t.items) && t.items.length <= 15 && t.items.every(item)

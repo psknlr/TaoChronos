@@ -16,15 +16,20 @@
  * @param {Encounter} rec @param {any} s the support (engine.js) @param {Candidates} rx the candidates (recommend.js)
  * @returns {{ urgent: boolean, waiting: string[], actions: string[], prompt: string, products: { product: string, action: string }[],
  *   formula: Candidates["formulas"][number] | null, verify: { id: string, reasons: { zh: string, args: string[] }[], missing: string[] }[],
- *   ask: string[], cases: Candidates["cases"] }}
+ *   ask: string[], cases: Candidates["cases"], why: string, outcomes: { n: number, recovered: number, other: number, unknown: number } }}
+ *   `why`: why routine care is closed (gate.js), or ""; `outcomes`: how the similar cases ended — every one of them, the
+ *   failures and the unknown beside the recoveries the references are drawn from (the review: the denominator, against a
+ *   selection that favours recovery)
  */
 export function draftPlan(rec, s, rx) {
-  const none = { actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [] };
-  if (s.urgent.met.length || rx.urgent) return { urgent: true, waiting: [], ...none };
-  // an urgent rule not yet ruled out: no routine plan until it is, only what it waits on
-  if (s.urgent.pending.length) {
-    return { urgent: false, waiting: s.urgent.pending.map((/** @type {any} */ u) => u.id), ...none,
-      ask: [...new Set(s.urgent.pending.flatMap((/** @type {any} */ u) => u.waits))] };
+  const none = { actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [], why: "", outcomes: { n: 0, recovered: 0, other: 0, unknown: 0 } };
+  if (s.urgent.met.length || rx.urgent) return { urgent: true, waiting: [], ...none, why: "urgent" };
+  // routine care closed (gate.js): an urgent rule not yet ruled out, the red-flag screen not complete, or a patient the
+  // pathway is not for — no routine plan, only what clarifies
+  if (!s.gate.routine) {
+    const urgentPending = s.urgent.pending.filter((/** @type {any} */ u) => !u.level || u.level === "emergency" || u.level === "urgent");
+    return { urgent: false, waiting: urgentPending.map((/** @type {any} */ u) => u.id), ...none, why: s.gate.why,
+      ask: [...new Set([...urgentPending.flatMap((/** @type {any} */ u) => u.waits), ...(s.gate.why === "screen" ? s.gate.tri.unscreened : [])])] };
   }
   const st = s.states;
   // the pathway: what is required here (a check only once indicated), and the one reminder
@@ -61,5 +66,8 @@ export function draftPlan(rec, s, rx) {
   // others stay in the cases panel, for what they teach)
   const cases = rx.cases.filter((x) => x.kind === "similar" && x.card.outcome === "recovered" && !x.card.flags.some((/** @type {string} */ f) => ["harm", "toxic", "banned"].includes(f)))
     .slice(0, 2);
-  return { urgent: false, waiting: [], actions, prompt, products, formula, verify, ask, cases };
+  const similar = rx.cases.filter((x) => x.kind === "similar");
+  const outcomes = { n: similar.length, recovered: similar.filter((x) => x.card.outcome === "recovered").length,
+    other: similar.filter((x) => x.card.outcome !== "recovered" && x.card.outcome !== "unknown").length, unknown: similar.filter((x) => x.card.outcome === "unknown").length };
+  return { urgent: false, waiting: [], actions, prompt, products, formula, verify, ask, cases, why: "", outcomes };
 }

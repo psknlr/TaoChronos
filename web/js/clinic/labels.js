@@ -8,10 +8,12 @@
 
 import { LANG, LOCALE, T } from "../i18n.js";
 import { FOODS } from "../diet/medicinal-data.js";
-import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES } from "./knowledge.js";
-import { RED_FLAGS, UNIVERSAL_SOURCES } from "./universal.js";
+import { ACTION, APPROACHES, BOOKS, DONOT, FINDING, GOALS, HISTORICAL, INGREDIENTS, PEOPLE, PRODUCT, SOURCES, URGENT } from "./knowledge.js";
+import { RED_FLAGS, UNIVERSAL, UNIVERSAL_SOURCES } from "./universal.js";
+import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
 import { SPECIALTY_SOURCES, specialtyFlag, specialtyRule } from "./specialty.js";
+import { coverage } from "./medication.js";
 
 const FLAG = Object.fromEntries(RED_FLAGS.filter((f) => f.zh).map((f) => [f.id, f.zh]));
 
@@ -44,6 +46,16 @@ const AGE_ID = /^age_(\d+)$/;
 /** @param {string} id */
 export const findingName = (id) => (FINDING[id] ? T(FINDING[id].zh) : FLAG[id] ? T(FLAG[id]) : specialtyFlag(id) ? T(specialtyFlag(id))
   : AGE_ID.test(id) ? fill(T("年龄 ≥ {0} 岁"), /** @type {RegExpExecArray} */ (AGE_ID.exec(id))[1]) : id);
+/** @type {Record<string, { zh: string, act: string, src: [string, string][], quote?: string }>} */
+const RULES = Object.fromEntries([...URGENT.map((u) => [u.id, u]), ...UNIVERSAL.map((u) => [u.id, u]),
+  ...Object.entries(NEWS2_RULES).map(([id, x]) => [id, { id, ...x }])]);
+/**
+ * An urgent rule, whatever table holds it — the knee pathway's, the universal screen's, NEWS2's or a specialty's (gate.js
+ * reports them together): its name, what to do, its sources and, where kept, the source's words.
+ * @param {string} id @returns {{ zh: string, act: string, src: [string, string][], quote?: string }}
+ */
+export const ruleOf = (id) => RULES[id] || specialtyRule(id) || { zh: id, act: "", src: [] };
+
 /** A specialty by its id.  @param {string} id */
 export const specialtyName = (id) => { const x = SPECIALTIES.find((y) => y.id === id); return x ? T(x.zh) : id; };
 /** An action of the pathway, or one it does not offer.  @param {string} id */
@@ -56,6 +68,24 @@ export function ingredientName(id) {
   if (!x) return id;
   return x.herb ? proper(x.zh, x.herb) : T(x.zh);
 }
+/**
+ * What the review checked of an entry, in words: its level, and each gap (medication.js coverage).
+ * @param {Med} m @returns {{ level: "full" | "partial" | "none", label: string, gaps: string[] }}
+ */
+export function coverageText(m) {
+  const c = coverage(m);
+  const label = { full: T("核查：完整"), partial: T("核查：部分"), none: T("核查：未覆盖") }[c.level];
+  const gaps = c.gaps.map((g) => {
+    if (g === "product") return T("本表未收此药：成分、相互作用与每日总量均未核对");
+    if (g === "ingredients") return T("成分为手填：是否齐全未核对");
+    if (g === "label") return T("成分以说明书为准：只核对了表中列出的成分");
+    if (g === "herb") return T("中药的用量：本表没有上限，未核对");
+    const [k, ing] = g.split(":");
+    return fill(k === "max" ? T("{0}：本表没有此途径的每日上限，未核对每日总量") : T("{0}：每日量未填，未核对每日总量"), ingredientName(ing));
+  });
+  return { level: c.level, label, gaps };
+}
+
 /** An entry of the medication list: its product, a food of the diet's list, or the name a clinician typed.  @param {{ product: string, name: string }} m */
 export function medName(m) {
   if (m.product.startsWith("food:")) {

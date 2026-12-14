@@ -65,6 +65,8 @@ function serve() {
 
 /** The stand-in model's turns in a consultation: by what the physician asked for (the case's `mode`).  */
 function consultReply(c) {
+  // a case of black stools: the assistant reads melaena in the clinician's words — present, not yet confirmed
+  if (c.complaint.includes("黑便") && c.mode === "next") return { action: "ask", say: "", questions: [], facts: [{ text: "黑便", state: "present", flag: "melaena" }] };
   const odd = c.complaint.includes("慢");
   if (c.mode === "plan" && odd) {
     return { action: "plan", say: "", items: [{ kind: "medicine", text: "布洛芬，按需", why: "止痛", cites: [] },
@@ -76,8 +78,9 @@ function consultReply(c) {
       { kind: "nondrug", text: "规律作息，放松训练", why: "紧张型头痛的非药物处理", cites: [] },
       { kind: "medicine", text: "布洛芬，按需", why: "急性期止痛", cites: [] },
       { kind: "medicine", text: "对乙酰氨基酚 500mg 每日三次", why: "", cites: [] },
-      { kind: "formula", text: "川芎茶调散", why: "风邪头痛", cites: ["made_up"] },
-      { kind: "safety", text: "突发剧烈头痛、发热颈强或肢体无力，立即就诊", why: "", cites: [] }] };
+      { kind: "formula", text: "川芎茶调散", why: "风邪头痛", cites: [] },
+      { kind: "safety", text: "突发剧烈头痛、发热颈强或肢体无力，立即就诊", why: "", cites: [] },
+      { kind: "investigation", text: "头颅 MRI", why: "排除继发性头痛", cites: ["made_up"] }] };
   }
   if (c.mode === "assess") {
     return { action: "assess", say: "以下供参考。", differential: [
@@ -215,7 +218,9 @@ test("silent mode records what it does not show; the medicines' review waits for
     }));
     assert.equal(rec.patient, "DEMO-62");
     assert.ok(rec.shown.length >= 1 && rec.shown.every((x) => x.items.length && x.items.every((i) => i.startsWith("silent:"))), JSON.stringify(rec.shown));
-    assert.ok(rec.shown[0].items.some((i) => i.startsWith("silent:pending:")));
+    // frozen with the urgent question (a hot joint) not yet answered: routine care closed — every routine item recorded
+    // as paused (the independent review: a closed gate pauses every tier)
+    assert.ok(rec.shown[0].items.some((i) => i.startsWith("silent:suppressed:")), JSON.stringify(rec.shown[0].items));
     assert.ok(!JSON.stringify(rec).includes("13800138000"));
     assert.deepEqual(errors, []);
   } finally {
@@ -397,6 +402,8 @@ test("the quick mode: a new case, symptoms clicked, the urgent questions answere
       await p.waitForTimeout(100);
     }
     await p.click('[data-k="ans:morning_stiff_long:absent"]'); // a key question: what the clinical diagnosis waits on
+    // the universal red-flag screen, as every pathway's (the review's A01): the rest asked and absent, in one click
+    await p.click('[data-k="rf-none"]');
     await p.click('[data-k="q-generate"]');
     await p.waitForSelector(".cg-msg.plan");
     const plan = await p.innerText(".cg-msg.plan");
@@ -404,6 +411,10 @@ test("the quick mode: a new case, symptoms clicked, the urgent questions answere
     // the NSAID allergy, what the first-line medicine waits on, answered in place: the plan redrafts with it
     await p.click('.cg-msg.plan [data-k="ans:allergy_nsaid:absent"]');
     await p.waitForFunction(() => document.querySelector(".cg-msg.plan")?.innerText.includes("双氯芬酸"));
+    // no medicine and no formula is ticked by default (the review's D01): the clinician ticks them
+    assert.deepEqual([await p.$eval('[data-k="pl:p:diclofenac_gel"]', (b) => b.checked), await p.$eval('[data-k="pl:f:juanbi_tang"]', (b) => b.checked)], [false, false]);
+    await p.click('[data-k="pl:p:diclofenac_gel"]');
+    await p.click('[data-k="pl:f:juanbi_tang"]');
     await p.click('[data-k="pl-adopt"]');
     await p.waitForSelector('[data-k="g-sign"]:not([disabled])');
     await p.click('[data-k="g-sign"]');
@@ -454,6 +465,8 @@ test("the recommended plan as decided: a plan written first frozen as it is, the
     await p.click('[data-k="v:weight:reject"]');
     await p.selectOption('[data-k="vr:weight"]', "declined");
     assert.equal(await p.$eval('[data-k="pl:a:weight"]', (b) => b.checked), false);
+    await p.click('[data-k="pl:p:diclofenac_gel"]');
+    await p.click('[data-k="pl:f:juanbi_tang"]');
     await p.click('[data-k="pl-adopt"]');
     await p.waitForFunction(() => !document.querySelector('[data-k="pl-adopt"]'));
     [rec] = await kept(p);
@@ -531,6 +544,7 @@ test("nothing routine before the urgent questions; the folded grounds stay open;
       await b.click();
       await p.waitForTimeout(100);
     }
+    await p.click('[data-k="rf-none"]'); // the red-flag screen, every pathway's: routine care waits on it
     await p.click('[data-k="q-generate"]');
     await p.waitForSelector("details.cg-details");
     await p.click("details.cg-details > summary");
@@ -604,6 +618,13 @@ test("a consultation in any specialty: the red flags and NEWS2 first, the assist
     const card = await p.innerText(".cg-msg.plan");
     assert.ok(card.includes("含剂量，未显示") && !card.includes("500mg"), card);
     assert.equal(await p.$eval('[data-k="cp:i3"]', (b) => b.disabled), true);
+    // an item citing a passage the assistant was not given: shown for the discussion, never adopted (the review's F03)
+    assert.ok(card.includes("出处未核实"), card);
+    assert.deepEqual(await p.$eval('[data-k="cp:i6"]', (b) => [b.disabled, b.checked]), [true, false]);
+    // a medicine and a formula: never ticked by default (the review's D01); the clinician ticks them
+    assert.deepEqual([await p.$eval('[data-k="cp:i2"]', (b) => b.checked), await p.$eval('[data-k="cp:i4"]', (b) => b.checked), await p.$eval('[data-k="cp:i1"]', (b) => b.checked)], [false, false, true]);
+    await p.click('[data-k="cp:i2"]');
+    await p.click('[data-k="cp:i4"]');
     await p.click('[data-k="cp-adopt"]');
     if (process.env.TAOCLIN_SHOTS) { // for a person to look at, not asserted
       const ai = await p.$$(".cg-msg.ai");
@@ -634,6 +655,7 @@ test("a consultation in any specialty: the red flags and NEWS2 first, the assist
     assert.ok(!rec.consult.notes.some((n) => n.text === "胡编")); // left unconfirmed: not recorded
     assert.equal(rec.decision.diagnosis, "紧张型头痛");
     assert.deepEqual(rec.decision.items.map((i) => i.by), ["assistant", "assistant", "assistant", "assistant"]);
+    assert.ok(!rec.decision.items.some((i) => i.text === "头颅 MRI"));
     assert.ok(rec.meds.some((m) => m.product === "ibuprofen" && m.status === "proposed" && m.id.startsWith("sel_")));
     assert.ok(rec.meds.some((m) => m.product === "custom" && m.name === "川芎茶调散" && m.status === "proposed"));
     assert.ok(!JSON.stringify(rec).includes("500mg")); // no dose the assistant gave is kept
@@ -711,6 +733,8 @@ test("a consultation's step stays with its own case; facts picked by what they s
     // a plan: "avoid aspirin" proposes no aspirin; ibuprofen proposed, then withdrawn with its item
     await p.click('[data-k="c-plan"]');
     await p.waitForSelector('[data-k="cp-adopt"]');
+    await p.click('[data-k="cp:i1"]');
+    await p.click('[data-k="cp:i2"]');
     await p.click('[data-k="cp-adopt"]');
     all = await kept(p);
     let rec = all.find((r) => r.patient === "SLOW-1");
@@ -875,6 +899,230 @@ test("each specialty's own content: a contraindication stops the signing until t
     assert.deepEqual(rec.consult.scores.crb65.values, { confusion: false, rr30: false, bp: false });
     assert.equal(rec.decision.handoff, "全科医师——本周按疑似癌症路径转诊");
     for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the safety review on the knee pathway: chest pain is an emergency here too; a child is not the pathway's; nothing preselected; each medicine's check shown; a signature only where it lasts", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    await p.addInitScript(() => localStorage.setItem("tc.clinic.gmode", JSON.stringify("quick")));
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    // G01: no model approved — the page says nothing goes to any model
+    assert.ok((await p.innerText(".clinic-limits")).includes("AI 助手未启用：没有任何内容发送给模型。"));
+    const newKnee = async (age) => {
+      await p.click(".clinic-list .new");
+      await p.fill('[data-k="new-complaint"]', "右膝痛半年");
+      await p.click('[data-k="new-confirmed"]');
+      await p.click('[data-k="new-go"]');
+      await p.waitForSelector(".clinic-guide");
+      await p.fill('[data-k="g-age"]', String(age));
+      await p.locator('[data-k="g-age"]').blur();
+      await p.click('[data-k="g-sex:female"]');
+      for (const id of ["activity_pain", "chronic"]) await p.click(`[data-k="sym:${id}"]`);
+    };
+    const answerPending = async () => {
+      for (let i = 0; i < 10; i++) {
+        const b = await p.$('.cg-msg.pending [data-k$=":absent"]');
+        if (!b) break;
+        await b.click();
+        await p.waitForTimeout(100);
+      }
+    };
+    // A01: knee pain and persistent chest pain — the universal screen speaks on the knee pathway too: an emergency
+    await newKnee(64);
+    await p.click('[data-k="rf:chest_pain_long"]');
+    await p.waitForFunction(() => [...document.querySelectorAll(".cg-msg.urgent")].some((x) => x.innerText.includes("疑似急性冠脉综合征")));
+    await p.click('[data-k="rf-none"]');
+    await answerPending();
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector(".cg-msg.plan");
+    let plan = await p.innerText(".cg-msg.plan");
+    assert.ok(plan.includes("急症：先按急症路径处理，不生成常规方案。") && !plan.includes("个体化治疗性运动"), plan);
+    assert.equal(await p.$('[data-k="pl-adopt"]'), null);
+    // A04, D01: a child of 12 on the adult knee pathway — not the pathway's patient: no routine plan, no formula
+    await newKnee(12);
+    await p.click('[data-k="rf-none"]');
+    await answerPending();
+    for (const id of ["tongue_red_yellow", "pulse_rapid"]) {
+      const chip = await p.$(`[data-k="sym:${id}"]`);
+      if (chip) await chip.click();
+    }
+    assert.ok((await p.innerText(".clinic-guide")).includes("本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估"));
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector(".cg-msg.plan");
+    plan = await p.innerText(".cg-msg.plan");
+    assert.ok(plan.includes("本路径仅适用于16岁及以上") && !plan.includes("白虎加桂枝汤"), plan);
+    assert.equal(await p.$('[data-k^="pl:f:"]'), null);
+    assert.equal(await p.$('[data-k^="pl:p:"]'), null);
+    // C02: in the form, each medicine says what the check covered — apart from any prohibition — and a check by a
+    // role is recorded on it (the demo's cold remedy: its ingredients as on the label)
+    await p.click(".clinic-list .new");
+    await p.click('[data-k="demo"]');
+    await p.waitForSelector(".clinic-guide");
+    await p.click('[data-k="mode:form"]');
+    await p.click('[data-k="tab:facts"]');
+    await p.waitForSelector(".clinic-meds");
+    const meds = await p.innerText(".clinic-meds");
+    assert.ok(meds.includes("核查：部分"), meds);
+    await p.click('details.med-check-add:has([data-k="mc-n:m4"]) > summary');
+    await p.fill('[data-k="mc-n:m4"]', "药师核对说明书成分");
+    await p.click('[data-k="mc-ok:m4"]');
+    await p.waitForFunction(() => document.querySelector(".clinic-meds")?.innerText.includes("药师已核对"));
+    const [demo] = (await kept(p)).filter((r) => r.meds.some((m) => m.id === "m4"));
+    assert.deepEqual([demo.meds.find((m) => m.id === "m4").review.role, demo.meds.find((m) => m.id === "m4").review.note], ["pharmacist", "药师核对说明书成分"]);
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+    // G02: a browser that keeps the cases in the page alone (no database): the decision is not formally signed
+    const memory = await page(browser, base, "zh-CN");
+    await memory.ctx.addInitScript(() => { Object.defineProperty(window, "indexedDB", { configurable: true, get: () => undefined }); });
+    const q = memory.p;
+    await q.goto(`${base}/#/clinic`);
+    await q.waitForSelector(".clinic-ws");
+    await q.click('[data-k="demo"]');
+    await q.waitForSelector(".clinic-enc");
+    await q.click('[data-k="tab:plan"]');
+    await q.click('[data-k="freeze"]');
+    await q.click('[data-k="ans:hot_joint:absent"]');
+    await q.click('[data-k="ans:walk_difficulty:present"]');
+    await q.click('[data-k="tab:decision"]');
+    await q.click('[data-k="v:walking_aid:accept"]');
+    await q.click('[data-k="v:weight:reject"]');
+    await q.fill('[data-k="handoff"]', "药师——核对感冒药的成分与含量");
+    await q.locator('[data-k="handoff"]').blur();
+    await q.waitForFunction(() => !document.querySelector('[data-k="decide"]').disabled);
+    await q.click('[data-k="decide"]');
+    await q.waitForFunction(() => document.querySelector(".toasts")?.innerText.includes("不能正式签署"));
+    assert.ok(await q.$('[data-k="decide"]'), "the decision form stays: nothing was signed");
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the safety review in a consultation: the assistant's reading against the record resolved by the clinician; a signed decision revised, the first kept", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.selectOption('[data-k="new-specialty"]', "neurology");
+    await p.fill('[data-k="new-complaint"]', "反复头痛三天");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    await p.fill('[data-k="g-age"]', "35");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:female"]');
+    // fever recorded present; then the assistant reads "no fever" in the clinician's words
+    await p.click('[data-k="rf:fever"]');
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    // G01: the notice now names the approved model and its address
+    const notice = await p.innerText(".clinic-limits");
+    assert.ok(notice.includes("AI 助手已启用") && notice.includes("clin-1") && notice.includes("/mock/v1"), notice);
+    await p.fill('[data-k="c-say"]', "头痛三天，无发热");
+    await p.click('[data-k="c-send"]');
+    await p.waitForSelector(".cg-msg.ai");
+    // V02: never silently replaced, never silently dropped — both statements shown, the clinician chooses
+    await p.waitForSelector('[data-k="cx-take:0"]');
+    const card = await p.innerText('.cg-msg:has([data-k="cx-take:0"])');
+    assert.ok(card.includes("与记录不一致：请核对") && card.includes("记录为「有」") && card.includes("助手读出「无」"), card);
+    let [rec] = await kept(p);
+    assert.equal(rec.findings.fever.state, "present");
+    await p.click('[data-k="cx-take:0"]');
+    await p.waitForFunction(() => !document.querySelector('[data-k="cx-take:0"]'));
+    [rec] = await kept(p);
+    assert.equal(rec.findings.fever.state, "absent");
+    assert.ok(rec.audit.some((a) => a.what === "conflict" && a.detail.startsWith("fever: recorded present, the assistant read absent")));
+    // the rest of the screen; the impression frozen; a decision of the clinician's own, signed
+    await p.click('[data-k="rf-none"]');
+    await p.fill('[data-k="c-impression"]', "紧张型头痛可能");
+    await p.click('[data-k="c-freeze"]');
+    await p.fill('[data-k="cd-diagnosis"]', "紧张型头痛");
+    await p.locator('[data-k="cd-diagnosis"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cd-revise"]');
+    // F04: a fact recorded after the signature: the change shown, and the decision revised in place
+    await p.fill('[data-k="c-note"]', "睡眠差");
+    await p.click('[data-k="c-note-yes"]');
+    await p.waitForSelector('[data-k="changed"]');
+    assert.ok((await p.innerText('[data-k="changed"]')).includes("睡眠差"));
+    await p.click('[data-k="revise"]');
+    await p.waitForSelector('[data-k="cd-sign"]');
+    await p.fill('[data-k="cd-diagnosis"]', "紧张型头痛（睡眠差）");
+    await p.locator('[data-k="cd-diagnosis"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cd-revise"]');
+    assert.equal(await p.$('[data-k="changed"]'), null);
+    [rec] = await kept(p);
+    assert.deepEqual([rec.decision.diagnosis, rec.revisions.length, rec.revisions[0].diagnosis], ["紧张型头痛（睡眠差）", 1, "紧张型头痛"]);
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("修订历史：此前签署的决策 1 份"));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the independent review in a consultation: the one click for the rest never records absent what the assistant read as present; a medicine by name given its ingredients", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.selectOption('[data-k="new-specialty"]', "gastroenterology");
+    await p.fill('[data-k="new-complaint"]', "黑便两天");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    await p.fill('[data-k="g-age"]', "52");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    await p.fill('[data-k="c-say"]', "大便发黑两天");
+    await p.click('[data-k="c-send"]');
+    await p.waitForSelector('[data-k="cf:0"]');
+    // the reading not yet confirmed: the one click for the rest leaves it, and says so
+    const screen = await p.innerText(".clinic-guide.consult");
+    assert.ok(screen.includes("助手读出“有”、尚未确认"), screen);
+    await p.click('[data-k="rf-none"]');
+    let [rec] = await kept(p);
+    assert.equal(rec.findings.melaena, undefined);
+    assert.equal(rec.findings.thunderclap.state, "absent");
+    // confirmed: melaena present, an emergency
+    await p.click('[data-k="cf:0"]');
+    await p.click('[data-k="cf-keep"]');
+    await p.waitForFunction(() => document.querySelector(".cg-msg.urgent"));
+    [rec] = await kept(p);
+    assert.equal(rec.findings.melaena.state, "present");
+    // a medicine by its name: not covered until its ingredients are given, here, in the consultation's own list
+    await p.fill('[data-k="c-med-name"]', "某复方胃药");
+    await p.click('[data-k="c-med-add"]');
+    await p.waitForFunction(() => document.querySelector(".cg-meds")?.innerText.includes("核查：未覆盖"));
+    await p.click(".cg-meds details.med-more > summary");
+    await p.selectOption('[data-k^="g-mi:"]', "omeprazole");
+    await p.waitForFunction(() => document.querySelector(".cg-meds")?.innerText.includes("核查：部分"));
+    await p.fill('[data-k^="g-mst:"]', "20 mg/粒");
+    await p.locator('[data-k^="g-mst:"]').blur();
+    await p.waitForTimeout(200);
+    [rec] = await kept(p);
+    const own = rec.meds.find((m) => m.name === "某复方胃药");
+    assert.deepEqual([own.items.map((i) => i.ingredient), own.strength], [["omeprazole"], "20 mg/粒"]);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -102,10 +102,14 @@ export function frequency(actionId, rec, records, o) {
   let undecided = 0;
   for (const r of [...pool].sort((a, b) => a.plan.frozen - b.plan.frozen)) {
     if (!o.eligibleIn(r)) continue;
-    if (r.plan.done.includes(actionId) || r.completed.includes(actionId)) continue;
-    const v = r.decision?.verdicts[actionId];
+    // the opportunity as it stood when it was decided (the review's E03): what was done before the visit leaves it, never
+    // what a follow-up reported done later (that is implementation, measured apart); a decision signed after `now` is
+    // not yet one
+    if (r.plan.done.includes(actionId)) continue;
+    const decided = r.decision && r.decision.at <= o.now ? r.decision : null;
+    const v = decided?.verdicts[actionId];
     if (v && v.verdict === "reject" && (v.reason === "declined" || v.reason === "not_applicable" || v.reason === "done")) continue;
-    if (!r.decision) { undecided++; continue; }
+    if (!decided) { undecided++; continue; }
     if (!firstByPatient.has(r.patient)) firstByPatient.set(r.patient, r);
   }
   const chosen = [...firstByPatient.values()];

@@ -12,28 +12,28 @@ import test from "node:test";
 import zlib from "node:zlib";
 
 import * as K from "../../web/js/clinic/knowledge.js";
-import { benefit, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
+import { benefit, frequency, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
 import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
-import { addFollowUp, addNote, addTurn, decide, freeze, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setScore, setVital, snapshot,
+import { addFollowUp, addNote, addTurn, changedSince, checkMed, conflicts, decide, freeze, resolveConflict, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setScore, setVital, snapshot,
   stage, statesOf, validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
-import { MAX_SCENARIOS, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
+import { MAX_SCENARIOS, coverage, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
-import { encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
+import { consultMarkdown, encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
 import { message } from "../../web/js/clinic/labels.js";
 import { SELECTED, recommend } from "../../web/js/clinic/recommend.js";
 import { draftPlan } from "../../web/js/clinic/plan.js";
 import * as U from "../../web/js/clinic/universal.js";
 import { NEWS2_RULES, news2, triage } from "../../web/js/clinic/triage.js";
 import { PACKS, SPECIALTIES, isGeneral, packOf, suggestPack } from "../../web/js/clinic/specialties.js";
-import { agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productOf } from "../../web/js/clinic/consult.js";
-import { generalProblems, generalSupport, signGeneral } from "../../web/js/clinic/general.js";
+import { agentTurn, clinicianTurn, consultContext, consultMessages, parseConsult, passagesOf, productOf, productsIn } from "../../web/js/clinic/consult.js";
+import { generalProblems, generalSupport, medicineReferences, signGeneral } from "../../web/js/clinic/general.js";
 import { generalDemo } from "../../web/js/clinic/demo.js";
 import { SCORES, scoreOf, valuesOk } from "../../web/js/clinic/scores.js";
 import * as SP from "../../web/js/clinic/specialty.js";
 import { backupJSON, readBackup } from "../../web/js/clinic/exports.js";
-import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
+import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake, regimen } from "../../web/js/clinic/agent.js";
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
@@ -53,7 +53,14 @@ function walkthrough() {
   return rec;
 }
 
-/** A plain adult with knee pain that meets the clinical criteria (60, pain on activity, short morning stiffness). */
+/** The red flags asked, none present: the universal screen and the knee pathway's own urgent findings (gate.js). */
+function screened(rec, now = T0) {
+  const knee = [...new Set(K.URGENT.flatMap((u) => SP.ruleReads(u)))];
+  for (const id of [...U.FLAG_IDS, ...knee]) if (!rec.findings[id]) setFinding(rec, id, "absent", now);
+  return rec;
+}
+
+/** A plain adult with knee pain that meets the clinical criteria (60, pain on activity, short morning stiffness), the red flags asked. */
 function patient(now = T0) {
   const rec = newEncounter({ id: "cl_test00001", now, synthetic: true, patient: "T1" });
   setMeasure(rec, "age", 60, now);
@@ -63,7 +70,7 @@ function patient(now = T0) {
   setFinding(rec, "activity_pain", "present", now);
   setFinding(rec, "morning_stiff_long", "absent", now);
   rec.plan.actions = ["education", "exercise", "review"];
-  return rec;
+  return screened(rec, now);
 }
 const tierOf = (s, id) => s.candidates.find((c) => c.id === id)?.tier;
 const med = (product, id, o = {}) => Object.assign(medFrom(product, id, T0), o);
@@ -345,7 +352,8 @@ test("the decision, the follow-up and the next visit: what changed from the init
   const next = nextVisit(w, "cl_demo00003", T0 + 32 * DAY);
   assert.equal(next.visit, 2);
   assert.ok(next.plan.done.includes("walking_aid"));
-  assert.equal(next.findings.walk_difficulty.known, T0 + 2 * MIN); // carried with the time it was known
+  // a symptom of the last visit is asked again (the review's E01); a lasting condition would be carried (below)
+  assert.equal(next.findings.walk_difficulty, undefined);
   // the medicines current then, still current; the one proposed (the cold remedy), still proposed with its alternatives:
   // nobody has said it was started
   assert.deepEqual(next.meds.map((m) => [m.id, m.status, m.alt]), w.meds.filter((m) => m.status !== "stopped").map((m) => [m.id, m.status, m.alt]));
@@ -410,6 +418,7 @@ test("an item of the plan is always checked, whatever was done before; nothing c
   setMeasure(young, "sex", "female", T0);
   setFinding(young, "allergy_nsaid", "present", T0);
   setFinding(young, "pregnancy", "present", T0);
+  screened(young);
   young.plan.actions = ["oral_nsaid", "topical_nsaid"];
   s = support(young, { now: T0 });
   const oral = s.candidates.find((c) => c.id === "oral_nsaid");
@@ -443,7 +452,14 @@ test("an item of the plan is always checked, whatever was done before; nothing c
   setFinding(urgent, "hot_joint", "present", T0 + 3 * MIN);
   setFinding(urgent, "swelling", "present", T0 + 3 * MIN);
   // (and the demo's cold remedy, proposed and on hold for its unverified strength, needs it too)
-  assert.deepEqual(signProblems(urgent, { final: [], handoff: "" }, T0 + 4 * MIN).map((p) => p.zh), ["最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", "急症：须填写交接"]);
+  assert.deepEqual(signProblems(urgent, { final: [], handoff: "" }, T0 + 4 * MIN).map((p) => p.zh), ["急症优先：常规方案暂停", "急症：须填写交接"]);
+  // the review's A03: a handoff never approves paused care — routine items stay out of the signed plan, kept as paused
+  assert.deepEqual(signProblems(urgent, { final: ["exercise"], handoff: "已交接急诊" }, T0 + 4 * MIN).map((p) => p.zh),
+    ["急症优先：常规方案暂停", "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。"]);
+  sign(urgent, { final: [], verdicts: {}, role: "physician", reviewOn: "", handoff: "已交接急诊" }, T0 + 5 * MIN);
+  assert.deepEqual(urgent.decision.final, []);
+  assert.ok(urgent.decision.paused.includes("a:exercise") && urgent.decision.paused.includes("m:m4"), urgent.decision.paused.join(" "));
+  assert.deepEqual(validate(urgent), []);
   // a rule of either-or parts not yet ruled out asks the findings it reads (septic arthritis, a tumour)
   const fresh = support(newEncounter({ id: "cl_test00003", now: T0, synthetic: true, patient: "T3" }), { now: T0 });
   assert.ok(fresh.urgent.pending.length >= 2);
@@ -470,12 +486,18 @@ test("the medicines: every combination of the alternatives, one entry's repeated
   r = reviewMeds([med("custom", "x", { name: "自配", source: "self", items: [{ ingredient: "paracetamol", mg: 500 }, { ingredient: "paracetamol", mg: 3800 }] })], {});
   assert.deepEqual(r.problems.find((p) => p.id === "over_max")?.args, ["i:paracetamol", "n:4300", "n:4000"]);
   assert.equal(r.problems.some((p) => p.id === "duplicate" || p.id === "possible_duplicate"), false);
-  // an NSAID proposed for the skin while the allergy is not known: held until it is
+  // an NSAID proposed for the skin while the allergy is not known: held until it is (a man here: no pregnancy to ask)
   for (const state of [null, "unknown", "conflicting"]) {
-    r = reviewMeds([med("diclofenac_gel", "g")], state ? { allergy_nsaid: state } : {});
+    r = reviewMeds([med("diclofenac_gel", "g")], state ? { allergy_nsaid: state, female: "absent" } : { female: "absent" });
     assert.deepEqual(r.problems.find((p) => p.id === "prerequisites")?.args, ["f:allergy_nsaid"], String(state));
   }
-  assert.equal(reviewMeds([med("diclofenac_gel", "g")], { allergy_nsaid: "absent" }).problems.some((p) => p.id === "prerequisites"), false);
+  assert.equal(reviewMeds([med("diclofenac_gel", "g")], { allergy_nsaid: "absent", female: "absent" }).problems.some((p) => p.id === "prerequisites"), false);
+  // a woman of 32 with a pregnancy not known: the gel and the patch held too, as an NSAID by mouth is (the review's C03)
+  for (const product of ["diclofenac_gel", "flurbiprofen_patch"]) {
+    r = reviewMeds([med(product, "g")], { allergy_nsaid: "absent", female: "present", age_56: "absent" });
+    assert.deepEqual(r.problems.find((p) => p.id === "prerequisites")?.args, ["f:pregnancy"], product);
+  }
+  assert.equal(reviewMeds([med("diclofenac_gel", "g")], { allergy_nsaid: "absent", female: "present", age_56: "absent", pregnancy: "absent" }).problems.some((p) => p.id === "prerequisites"), false);
 });
 
 test("nothing identifying anywhere in a record: every string and key of it, and an import refused whole when it is not sound", () => {
@@ -541,10 +563,12 @@ test("the candidates to click: the pathway's medicines and their products, the f
   const young = patient();
   setMeasure(young, "age", 40, T0);
   setMeasure(young, "sex", "female", T0);
+  setFinding(young, "pregnancy", "unknown", T0); // asked of a man before; a woman's not yet
   setFinding(young, "oa_established", "present", T0);
   for (const id of ["worse_cold", "fixed_pain", "tongue_pale", "meds_reconciled"]) setFinding(young, id, "present", T0);
   rx = recommend(young, support(young, { now: T0 }));
-  assert.ok(rx.formulas.length && rx.formulas.every((f) => f.standing === "pending" && f.problems.some((p) => p.id === "prerequisites" && p.args[0] === "f:pregnancy")));
+  // pregnancy is on the universal screen: unanswered, the screen is not complete and nothing is offered (gate.js)
+  assert.deepEqual([rx.formulas, rx.drugs, rx.unresolved], [[], [], "screen"]);
   setFinding(young, "pregnancy", "present", T0);
   rx = recommend(young, support(young, { now: T0 }));
   assert.ok(rx.formulas.every((f) => f.problems.some((p) => p.id === "herbal_pregnancy")));
@@ -630,6 +654,10 @@ test("the recommended plan: the pathway's items and the reminder, the first-line
   assert.equal(plan.formula?.id, "juanbi_tang");
   assert.ok(plan.formula.dosage.length && plan.formula.dosage.some(([, t]) => t.includes("一錢半")));
   assert.ok(plan.cases.length && plan.cases.every((x) => x.card.outcome === "recovered" && !x.card.flags.length));
+  // the references are recoveries; the similar cases' outcomes, every one, are counted beside them (the denominator)
+  const similar = recommend(q, s).cases.filter((x) => x.kind === "similar");
+  assert.deepEqual(plan.outcomes, { n: similar.length, recovered: similar.filter((x) => x.card.outcome === "recovered").length,
+    other: similar.filter((x) => x.card.outcome === "died").length, unknown: 0 });
   // little known yet: an urgent rule not yet ruled out first — no routine plan, nothing to adopt, only its questions
   const thin = newEncounter({ id: "cl_test00010", now: T0, synthetic: true, patient: "T10" });
   setMeasure(thin, "age", 64, T0);
@@ -639,8 +667,14 @@ test("the recommended plan: the pathway's items and the reminder, the first-line
   plan = draftPlan(thin, s, recommend(thin, s));
   assert.ok(plan.waiting.includes("septic") && plan.ask.includes("hot_joint"), plan.waiting.join(" "));
   assert.ok(!plan.urgent && !plan.actions.length && !plan.products.length && !plan.formula && !plan.cases.length);
-  // ruled out: then what the diagnosis waits on is asked in place
+  // ruled out: then the universal screen (gate.js), asked before anything routine
   for (const id of plan.ask) setFinding(thin, id, "absent", T0 + 2 * MIN);
+  s = support(thin, { now: T0 + 3 * MIN });
+  plan = draftPlan(thin, s, recommend(thin, s));
+  assert.deepEqual([plan.waiting, plan.why, plan.actions], [[], "screen", []]);
+  assert.ok(U.FLAG_IDS.every((id) => plan.ask.includes(id) || thin.findings[id]), plan.ask.join(" "));
+  // the screen answered: what the diagnosis waits on is asked in place
+  for (const id of plan.ask) setFinding(thin, id, "absent", T0 + 3 * MIN);
   s = support(thin, { now: T0 + 3 * MIN });
   plan = draftPlan(thin, s, recommend(thin, s));
   assert.deepEqual(plan.waiting, []);
@@ -649,7 +683,8 @@ test("the recommended plan: the pathway's items and the reminder, the first-line
   const urgent = walkthrough();
   setFinding(urgent, "calf_swelling", "present", T0 + 3 * MIN);
   s = support(urgent, { now: T0 + 4 * MIN });
-  assert.deepEqual(draftPlan(urgent, s, recommend(urgent, s)), { urgent: true, waiting: [], actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [] });
+  assert.deepEqual(draftPlan(urgent, s, recommend(urgent, s)), { urgent: true, waiting: [], actions: [], prompt: "", products: [], formula: null, verify: [], ask: [], cases: [], why: "urgent",
+    outcomes: { n: 0, recovered: 0, other: 0, unknown: 0 } });
 });
 
 test("the recommended plan drafts one NSAID and one formula at most: the one already selected, none beside the patient's or the clinician's own", () => {
@@ -768,7 +803,8 @@ test("the assistant's part: an intake kept only where it is the form's, an expla
   // the longest name first (大防风汤 is not also 防风汤); letters in any case; a dose the support did not give is caught
   assert.deepEqual(parseExplain(JSON.stringify({ answer: "薛己用大防风汤。" }), ctx, w, rx).offList, ["p:dafangfeng_tang"]);
   assert.ok(parseExplain(JSON.stringify({ answer: "Some would add TRAMADOL." }), ctx, w, rx).offList.includes("i:tramadol"));
-  assert.deepEqual(parseExplain(JSON.stringify({ answer: "制川乌 6 g，布洛芬 400 mg 每日三次；疼痛 3分；eGFR<60 mL/min" }), ctx, w, rx).doses, ["6g", "400mg"]);
+  // the amounts, and how often (the review's F03); not a score, nor a laboratory value
+  assert.deepEqual(parseExplain(JSON.stringify({ answer: "制川乌 6 g，布洛芬 400 mg 每日三次；疼痛 3分；eGFR<60 mL/min" }), ctx, w, rx).doses, ["6g", "400mg", "每日三次"]);
 });
 
 test("the gate: never the relay, only an endpoint approved as it is now, over HTTPS, and never text with an identifier", async () => {
@@ -926,7 +962,7 @@ test("the universal screen: a rule met comes first, one partly present asks what
   // pelvic pain, pregnancy unknown: not yet ruled out (NG126), asking what each rule waits on
   setFinding(rec, "pelvic_pain", "present", T0 + MIN);
   g = generalSupport(rec, T0 + MIN);
-  assert.deepEqual(g.tri.pending, [{ id: "u_ectopic", waits: ["pregnancy", "pelvic_tenderness"] }, { id: "u_early_bleed", waits: ["pregnancy", "vaginal_bleeding"] }]);
+  assert.deepEqual(g.tri.pending, [{ id: "u_ectopic", level: "urgent", waits: ["pregnancy", "pelvic_tenderness"] }, { id: "u_early_bleed", level: "urgent", waits: ["pregnancy", "vaginal_bleeding"] }]);
   setFinding(rec, "pregnancy", "present", T0 + MIN);
   setFinding(rec, "pelvic_tenderness", "present", T0 + MIN);
   setFinding(rec, "vaginal_bleeding", "absent", T0 + MIN);
@@ -1006,11 +1042,12 @@ test("a consultation's record: its specialty, complaint and pack; vitals within 
   const twice = structuredClone(rec);
   twice.consult.notes = [{ id: "n9", text: "x", state: "present", known: T0, by: "clinician" }, { id: "n9", text: "y", state: "present", known: T0, by: "clinician" }];
   assert.ok(validate(twice).includes("consult notes"));
-  // the next visit: the specialty, complaint and facts go on; the vitals and the conversation do not
+  // the next visit: the specialty and complaint go on; the facts in words, the vitals and the conversation are asked again
   addNote(rec, "睡眠差", "present", "clinician", T0 + 3 * MIN);
+  addNote(rec, "发热", "absent", "clinician", T0 + 3 * MIN);
   for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + 3 * MIN);
   const next = nextVisit(rec, "cl_cons0002", T0 + 4 * MIN);
-  assert.deepEqual([next.consult.specialty, next.consult.complaint, next.consult.notes.length, next.consult.vitals, next.consult.turns.length], ["neurology", "反复头痛三天", 1, null, 0]);
+  assert.deepEqual([next.consult.specialty, next.consult.complaint, next.consult.notes.length, next.consult.vitals, next.consult.turns.length], ["neurology", "反复头痛三天", 0, null, 0]);
   assert.ok(!U.FLAG_IDS.some((id) => next.findings[id])); // the red flags are asked again at every visit
   assert.ok(!generalSupport(next, T0 + 4 * MIN).tri.screened);
   assert.deepEqual(validate(generalDemo("cl_cons0003", T0)), []);
@@ -1082,8 +1119,13 @@ test("a consultation's decision: the screen complete, nothing not ruled out, a h
   freeze(rec, T0 + MIN);
   const now = T0 + 2 * MIN;
   const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
-  assert.deepEqual(zh({}), ["危险信号尚未筛查完：{0}", "请写下诊断，或至少一项计划"]);
+  // the screen not complete: routine care closed (gate.js) — what to answer, or a handoff at once
+  assert.deepEqual(zh({}), ["危险信号尚未筛查完：常规方案暂停", "危险信号尚未筛查完：{0}"]);
+  assert.deepEqual(zh({ handoff: "转急诊，由急诊医师评估" }), []);
+  // a routine item while routine care is closed: not refused, and not signed — kept with the decision, paused (A03)
+  assert.deepEqual(zh({ handoff: "x", items: [{ id: "d0", kind: "medicine", text: "布洛芬", by: "clinician" }] }), []);
   for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  assert.deepEqual(zh({}), ["请写下诊断，或至少一项计划"]);
   assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), []);
   // an NSAID proposed: held until what it needs is known — a handoff
   const m = medFrom("ibuprofen", "sel_t1", now);
@@ -1104,6 +1146,428 @@ test("a consultation's decision: the screen complete, nothing not ruled out, a h
   const s1 = support(knee, { now: T0 + 3 * MIN, records: [] });
   const s2 = support(knee, { now: T0 + 3 * MIN, records: [rec] });
   assert.deepEqual(shownItems(s1), shownItems(s2));
+});
+
+test("the review's C01, V01 and F02: a medicine a plan item names is a medicine of the record, checked as one; removed, its item is not signed", () => {
+  // F02: every product a text names, clause by clause; what a clause says to avoid or stop is not proposed
+  assert.deepEqual(productsIn("布洛芬和华法林"), { proposed: ["ibuprofen", "warfarin"], avoided: [], ingredients: [] });
+  assert.deepEqual(productsIn("ibuprofen and warfarin"), { proposed: ["ibuprofen", "warfarin"], avoided: [], ingredients: [] });
+  assert.deepEqual(productsIn("停用华法林，改用布洛芬"), { proposed: ["ibuprofen"], avoided: ["warfarin"], ingredients: [] });
+  assert.deepEqual(productsIn("对乙酰氨基酚按需"), { proposed: ["paracetamol"], avoided: [], ingredients: [] }); // by its ingredient
+  assert.deepEqual(productsIn("布洛芬缓释胶囊"), { proposed: ["ibuprofen"], avoided: [], ingredients: [] }); // a longer name read once
+  // an avoidance said of something else leaves the medicine proposed and checked (the independent review); one that
+  // begins the instruction avoids what follows
+  for (const text of ["布洛芬缓释胶囊（避免空腹服用）", "Ibuprofen for no longer than 5 days", "ibuprofen with food to avoid stomach upset", "布洛芬，慎用于胃病患者"]) {
+    assert.deepEqual(productsIn(text).proposed, ["ibuprofen"], text);
+  }
+  for (const text of ["避免布洛芬", "应避免布洛芬", "停用布洛芬", "Avoid ibuprofen", "Do not use ibuprofen", "但不要用布洛芬"]) assert.deepEqual(productsIn(text).avoided, ["ibuprofen"], text);
+  // a name an ingredient with no product of its own shares with a product: the product (阿司匹林 → low-dose aspirin, as
+  // before); a drug the tables know only as an ingredient: named as it, so its class is checked; a medicinal inside a
+  // formula's name is no medicine of its own
+  assert.deepEqual(productsIn("阿司匹林").proposed, ["aspirin_low"]);
+  assert.deepEqual(productsIn("aspirin").proposed, ["aspirin_low"]);
+  assert.deepEqual(productsIn("萘普生"), { proposed: [], avoided: [], ingredients: ["naproxen"] });
+  assert.deepEqual(productsIn("naproxen 250"), { proposed: [], avoided: [], ingredients: ["naproxen"] });
+  assert.deepEqual(productsIn("川芎茶调散"), { proposed: [], avoided: [], ingredients: [] });
+  const rec = consultOf();
+  const now = T0 + 2 * MIN;
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  freeze(rec, now);
+  const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
+  const own = (text, kind = "medicine") => ({ id: "d9", kind, text, by: "clinician" });
+  // C01: a free-text medicine not entered is not signed — it is entered, and then reviewed with the record's facts
+  const UNLISTED = "计划项目中的药物不在用药列表中（已删除、已停用或未登记）：{0}。请在用药中登记，或修改该项目。";
+  assert.ok(zh({ diagnosis: "x", items: [own("拟用布洛芬")] }).includes(UNLISTED));
+  // whatever its kind says: a "non-drug" item that names a medicine is the medicine's
+  assert.ok(zh({ diagnosis: "x", items: [own("布洛芬止痛", "nondrug")] }).includes(UNLISTED));
+  setFinding(rec, "allergy_nsaid", "present", now);
+  rec.meds.push(medFrom("ibuprofen", "sel_c1", now));
+  const blocked = generalProblems(rec, { diagnosis: "x", handoff: "医师复核", items: [own("拟用布洛芬")] }, now);
+  assert.ok(blocked.some((p) => p.zh.startsWith("禁用、不能在此采纳") && p.args.includes("p:ibuprofen")), JSON.stringify(blocked));
+  assert.throws(() => signGeneral(rec, { role: "physician", reviewOn: "", handoff: "医师复核", diagnosis: "x", items: [own("拟用布洛芬")] }, now), /not signed/);
+  // V01: the medicine removed (or stopped), its item still names it: not signed until the item is changed too
+  rec.meds = rec.meds.filter((m) => m.id !== "sel_c1");
+  assert.deepEqual(medicineReferences(rec, [own("拟用布洛芬")], "").map((p) => [p.zh, p.args]), [[UNLISTED, ["p:ibuprofen"]]]);
+  rec.meds.push(Object.assign(medFrom("ibuprofen", "sel_c2", now), { status: "stopped" }));
+  assert.deepEqual(medicineReferences(rec, [own("拟用布洛芬")], "x").map((p) => p.zh), [UNLISTED]);
+  // an item that only says to avoid one proposes none and needs no entry
+  assert.deepEqual(medicineReferences(rec, [own("避免阿司匹林"), own("停用布洛芬")], ""), []);
+  // a medicine the tables do not hold: entered by its name, and then one the review cannot check — its check recorded, or
+  // a handoff saying who does it (C02)
+  setFinding(rec, "allergy_nsaid", "absent", now);
+  const NEW = own("某种新药");
+  assert.deepEqual(medicineReferences(rec, [NEW], "").map((p) => p.zh), ["未登记的药物：{0}。请在用药中按名称登记（用药核查会注明未覆盖），或修改该项目。"]);
+  rec.meds.push(Object.assign(medFrom("custom", "sel_c3", now), { product: "custom", name: "某种新药", status: "proposed" }));
+  const UNCHECKED = "用药核查未覆盖：{0}。请记录核对（如药师），或在交接中写明由谁核对。";
+  assert.deepEqual(medicineReferences(rec, [NEW], "").map((p) => p.zh), [UNCHECKED]);
+  assert.deepEqual(medicineReferences(rec, [NEW], "药师核对后再用"), []);
+  checkMed(rec, "sel_c3", { role: "pharmacist", note: "成分与相互作用已核对" }, now);
+  assert.deepEqual(medicineReferences(rec, [NEW], ""), []);
+  assert.deepEqual(rec.meds.find((m) => m.id === "sel_c3").review, { role: "pharmacist", at: now, note: "成分与相互作用已核对" });
+  assert.deepEqual(validate(rec), []);
+  checkMed(rec, "sel_c3", { role: "", note: "" }, now);
+  assert.deepEqual(medicineReferences(rec, [NEW], "").map((p) => p.zh), [UNCHECKED]);
+  assert.ok(rec.audit.some((a) => a.detail === "sel_c3 checked (pharmacist)") && rec.audit.some((a) => a.detail === "sel_c3 check withdrawn"));
+  // the patient's own combination the tables do not hold, beside anything proposed: checked too, after reconciliation as before
+  rec.meds = rec.meds.filter((m) => m.id !== "sel_c3");
+  rec.meds.push(Object.assign(medFrom("custom", "m_own", now), { product: "custom", name: "复方感冒片", status: "current", source: "self" }));
+  setFinding(rec, "meds_reconciled", "present", now);
+  assert.deepEqual(medicineReferences(rec, [], ""), []); // nothing proposed: nothing it could meet
+  rec.meds.push(medFrom("paracetamol", "sel_c4", now));
+  assert.deepEqual(medicineReferences(rec, [], "").map((p) => [p.zh, p.args]), [[UNCHECKED, ["t:复方感冒片"]]]);
+  // what the review checks of each entry, apart from any prohibition: full, partial (each gap named) or none
+  assert.deepEqual(coverage(medFrom("paracetamol", "x", now)), { level: "partial", gaps: ["mg:paracetamol"] });
+  assert.deepEqual(coverage(Object.assign(medFrom("paracetamol", "x", now), { items: [{ ingredient: "paracetamol", mg: 2000 }] })), { level: "full", gaps: [] });
+  assert.deepEqual(coverage(medFrom("ibuprofen", "x", now)), { level: "partial", gaps: ["max:ibuprofen"] });
+  assert.deepEqual(coverage(medFrom("diclofenac_gel", "x", now)), { level: "partial", gaps: ["max:diclofenac"] });
+  assert.deepEqual(coverage(medFrom("cold_combo", "x", now)), { level: "partial", gaps: ["label", "mg:paracetamol"] });
+  assert.deepEqual(coverage(medFrom("juanbi_tang", "x", now)), { level: "partial", gaps: ["herb"] });
+  assert.deepEqual(coverage(Object.assign(medFrom("custom", "x", now), { product: "custom", name: "复方感冒片" })), { level: "none", gaps: ["product"] });
+  assert.deepEqual(coverage(Object.assign(medFrom("custom", "x", now), { product: "custom", name: "复方", items: [{ ingredient: "paracetamol", mg: null }] })).gaps, ["ingredients", "mg:paracetamol"]);
+  // the product's strength and the dates it was actually started and stopped: recorded, bounded
+  const withDates = Object.assign(medFrom("ibuprofen", "m_d", now), { strength: "0.3 g/粒", start: "2026-11-20", stop: "" });
+  rec.meds.push(withDates);
+  assert.deepEqual(validate(rec), []);
+  withDates.strength = "x".repeat(41);
+  assert.ok(validate(rec).includes("meds"));
+  withDates.strength = "0.3 g/粒";
+  withDates.review = { role: "", at: now, note: "" };
+  assert.ok(validate(rec).includes("meds"));
+});
+
+test("the review's V02: what the assistant reads that the record says otherwise is a conflict — both statements kept, the clinician resolves it, the signing waits", () => {
+  const rec = consultOf("上腹痛两天", "gastroenterology");
+  const t0 = T0 + MIN;
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", t0);
+  addNote(rec, "夜间痛醒", "absent", "clinician", t0);
+  freeze(rec, t0);
+  // later, the assistant reads melaena — and the night pain — in the clinician's words
+  const read = t0 + 5 * MIN;
+  const got = { action: "ask", say: "", asks: [], diff: [], tcm: null, items: [],
+    facts: [{ text: "黑便", state: "present", flag: "melaena" }, { text: "夜间痛醒", state: "present", flag: "" }, { text: "反酸", state: "present", flag: "" }] };
+  addTurn(rec, agentTurn(got, "Hospital · m"), read);
+  // nothing changed silently: the record still says absent; both statements are there, with their times
+  assert.equal(rec.findings.melaena.state, "absent");
+  assert.deepEqual(conflicts(rec), [
+    { flag: "melaena", text: "黑便", state: "present", read, was: "absent", known: t0 },
+    { flag: "", text: "夜间痛醒", state: "present", read, was: "absent", known: t0 },
+  ]); // a fact not recorded at all ("反酸") is no conflict: it is offered to confirm
+  const now = read + MIN;
+  const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
+  assert.ok(zh({ diagnosis: "x" }).includes("与记录不一致，须先核对：{0}"));
+  assert.throws(() => signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "x" }, now), /not signed/);
+  const md = consultMarkdown(rec, generalSupport(rec, now), now);
+  assert.ok(md.includes("与记录不一致：请核对") && md.includes("夜间痛醒"), md);
+  // the clinician resolves each: the reading taken, or the record kept — stated again now, both in the audit
+  const [melaena, night] = conflicts(rec);
+  assert.equal(resolveConflict(rec, night, false, now), true);
+  assert.equal(rec.consult.notes.find((n) => n.text === "夜间痛醒").state, "absent");
+  assert.equal(resolveConflict(rec, melaena, true, now), true);
+  assert.equal(rec.findings.melaena.state, "present");
+  assert.deepEqual(conflicts(rec), []);
+  assert.ok(rec.audit.some((a) => a.what === "conflict after freeze" && a.detail === "melaena: recorded absent, the assistant read present — the reading confirmed"));
+  assert.ok(rec.audit.some((a) => a.detail.endsWith("recorded absent, the assistant read present — the record kept")));
+  // melaena now recorded: the emergency closes routine care; a handoff is signed, nothing routine
+  assert.equal(generalSupport(rec, now).gate.routine, false);
+  assert.ok(!zh({ diagnosis: "x" }).includes("与记录不一致，须先核对：{0}"));
+  assert.deepEqual(zh({ handoff: "转急诊" }), []);
+  // a later reading that agrees, or one older than the record's statement, is no conflict
+  addTurn(rec, agentTurn({ ...got, facts: [{ text: "黑便", state: "present", flag: "melaena" }] }, "Hospital · m"), now + MIN);
+  assert.deepEqual(conflicts(rec), []);
+  assert.deepEqual(validate(rec), []);
+});
+
+test("the review's E01: a next visit carries what lasts — a condition known to be present —; every negative, symptom, sign and red flag, the pregnancy and the reconciliation are asked again", () => {
+  const w = patient();
+  setFinding(w, "ckd", "present", T0);
+  setFinding(w, "gi_bleed_history", "absent", T0);
+  setFinding(w, "swelling", "absent", T0);
+  setFinding(w, "meds_reconciled", "present", T0);
+  setFinding(w, "pregnancy", "absent", T0);
+  setFinding(w, "responded_exercise", "absent", T0);
+  w.meds.push(Object.assign(medFrom("paracetamol", "m_pcm", T0), { status: "current", review: { role: "pharmacist", at: T0, note: "" } }));
+  assert.equal(w.findings.hot_joint.state, "absent"); // the screen answered at the first visit
+  const next = nextVisit(w, "cl_next00001", T0 + 30 * DAY);
+  // CKD carried, with the time it was known; a known prior response as answered; nothing else
+  assert.deepEqual(Object.keys(next.findings).sort(), ["ckd", "responded_exercise"]);
+  assert.equal(next.findings.ckd.known, T0);
+  assert.equal(next.meds.find((m) => m.id === "m_pcm").review, undefined); // a check was for that visit's combination
+  // the screen of every pathway asked again: routine care waits on it
+  assert.equal(support(next, { now: T0 + 30 * DAY }).gate.routine, false);
+  assert.deepEqual(validate(next), []);
+  // a consultation: the specialty's lasting conditions too — CKD, though the nephrology pack lists it —, the rest asked again
+  const cons = consultOf("乏力两周", "nephrology");
+  for (const id of U.FLAG_IDS) setFinding(cons, id, "absent", T0);
+  setFinding(cons, "ckd", "present", T0);
+  setFinding(cons, "neph_ckd_stage_4_5", "present", T0);
+  setFinding(cons, "neph_aki", "absent", T0);
+  const n2 = nextVisit(cons, "cl_next00002", T0 + 30 * DAY);
+  assert.deepEqual(Object.keys(n2.findings).sort(), ["ckd", "neph_ckd_stage_4_5"]);
+  assert.deepEqual(validate(n2), []);
+});
+
+test("the review's E02 and E03: a replay reads only what was known then; a frequency's opportunities are fixed when they are decided", () => {
+  // E02: the first visit replayed at its own time — the next visit of its episode and outcomes reported later unseen
+  const v1 = patient(T0);
+  freeze(v1, T0 + MIN);
+  decide(v1, { final: v1.plan.actions, verdicts: {}, role: "physician", reviewOn: "" }, T0 + 2 * MIN);
+  const v2 = screened(nextVisit(v1, "cl_test00002", T0 + DAY), T0 + DAY);
+  setFinding(v2, "activity_pain", "present", T0 + DAY);
+  setFinding(v2, "morning_stiff_long", "absent", T0 + DAY);
+  freeze(v2, T0 + DAY + MIN);
+  decide(v2, { final: ["exercise"], verdicts: {}, role: "physician", reviewOn: "" }, T0 + DAY + 2 * MIN);
+  addFollowUp(v2, { on: "", outcome: "better", walk: null, pain: null, used: [], done: ["exercise"], note: "" }, T0 + 30 * DAY);
+  const other = patient(T0 - 2 * DAY);
+  other.id = "cl_test00003";
+  other.patient = "T2";
+  freeze(other, T0 - DAY);
+  decide(other, { final: other.plan.actions, verdicts: {}, role: "physician", reviewOn: "" }, T0 - DAY + MIN);
+  addFollowUp(other, { on: "", outcome: "better", walk: null, pain: null, used: [], done: [], note: "" }, T0 + 10 * DAY);
+  const then = support(v1, { now: T0 + 3 * MIN, records: [v1, v2, other] });
+  assert.deepEqual(then.cases.mine.map((x) => [x.id, x.followed]), [["cl_test00003", ""]]);
+  // read later, the other patient's outcome is known; this patient's next visit is still never a similar case of the first
+  const later = support(v1, { now: T0 + 40 * DAY, records: [v1, v2, other] });
+  assert.deepEqual(later.cases.mine.map((x) => [x.id, x.followed]), [["cl_test00003", "better"]]);
+  // E03: one eligible opportunity, documented: 1/1 — and still 1/1 once a follow-up reports the action done
+  const rec = walkthrough();
+  rec.synthetic = false;
+  const r1 = walkthrough();
+  r1.id = "cl_rank00001";
+  r1.patient = "P1";
+  r1.synthetic = false;
+  r1.plan.actions = [...r1.plan.actions, "walking_aid"];
+  decide(r1, { final: r1.plan.actions, verdicts: {}, role: "physician", reviewOn: "" }, T0 + 5 * MIN);
+  const o = { now: T0 + 10 * MIN, eligibleIn: () => true, synthetic: {}, sparse: {} };
+  const count = (x) => [x.k, x.n, x.undecided];
+  assert.deepEqual(count(frequency("walking_aid", rec, [r1], o)), [1, 1, 0]);
+  addFollowUp(r1, { on: "", outcome: "better", walk: null, pain: null, used: [], done: ["walking_aid"], note: "" }, T0 + 20 * MIN);
+  assert.deepEqual(count(frequency("walking_aid", rec, [r1], { ...o, now: T0 + 30 * MIN })), [1, 1, 0]);
+  // replayed before it was decided: not yet a decision
+  assert.deepEqual(count(frequency("walking_aid", rec, [r1], { ...o, now: T0 + 4 * MIN })), [0, 0, 1]);
+});
+
+test("the review's F01: past the tables' review date, routine advice waits and a decision is signed only with a manual review recorded — a handoff always", () => {
+  const late = Date.parse("2027-06-12T10:00:00+08:00");
+  const MANUAL = "规则已过复核期（{0}）：签署前须记录人工复核——由谁、依据哪些现行来源";
+  const rec = consultOf();
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  freeze(rec, T0 + MIN);
+  const g = generalSupport(rec, late);
+  assert.deepEqual([g.expired, g.lapsed.map((x) => x.by)], [true, ["2027-06-04", "2027-06-05", "2027-06-10"]]);
+  assert.equal(generalSupport(rec, Date.parse("2027-06-04T23:00:00+08:00")).expired, false); // a date lapses at its end, in China
+  const zh = (d) => generalProblems(rec, d, late).map((p) => p.zh);
+  // a diagnosis alone no longer signs (the review's finding): the manual review, recorded
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), [MANUAL]);
+  assert.deepEqual(generalProblems(rec, { diagnosis: "紧张型头痛" }, late)[0].args, ["t:2027-06-04"]);
+  assert.deepEqual(zh({ diagnosis: "紧张型头痛", manual: "医师按现行指南（2027 版）人工核对" }), []);
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "紧张型头痛", manual: "医师按现行指南（2027 版）人工核对" }, late);
+  assert.equal(rec.decision.manual, "医师按现行指南（2027 版）人工核对");
+  assert.deepEqual(validate(rec), []);
+  // an emergency: the handoff alone, at once — no manual review asked of it
+  const urgent = consultOf();
+  for (const id of U.FLAG_IDS) setFinding(urgent, id, "absent", T0);
+  setFinding(urgent, "thunderclap", "present", T0);
+  freeze(urgent, T0 + MIN);
+  assert.deepEqual(generalProblems(urgent, { handoff: "转急诊" }, late).map((p) => p.zh), []);
+  // the knee pathway: its candidates wait, with the earliest date lapsed; its signature asks the same
+  const w = patient();
+  freeze(w, T0 + MIN);
+  const s = support(w, { now: Date.parse("2027-06-06T10:00:00+08:00") });
+  assert.deepEqual(s.knowledge.lapsed.map((x) => x.tables), ["knee", "universal"]);
+  assert.ok(s.candidates.some((c) => c.reasons.some((r) => r.zh.startsWith("规则已过复核期") && r.args[0] === "t:2027-06-04")));
+  assert.ok(signProblems(w, { final: [] }, late).some((p) => p.zh === MANUAL));
+  assert.ok(!signProblems(w, { final: [], manual: "医师人工核对" }, late).some((p) => p.zh === MANUAL));
+  assert.ok(!signProblems(w, { final: [] }, T0 + 2 * MIN).some((p) => p.zh === MANUAL));
+});
+
+test("the review's F03: an item citing a passage the assistant was not given is shown, never adopted; how often and how long a medicine is taken is a dose too", () => {
+  const rec = consultOf();
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  freeze(rec, T0 + MIN);
+  const g = generalSupport(rec, T0 + MIN);
+  const ctx = consultContext(rec, g.st, g.tri, { mode: "plan", search: true, fresh: [{ id: "jc_x.001", book: "jc_x", title: "某书", text: "頭痛，川芎茶調散主之，每服二錢" }] });
+  const got = parseConsult(JSON.stringify({ action: "plan", say: "布洛芬每日三次，连用7天", items: [
+    { kind: "medicine", text: "布洛芬", why: "止痛", cites: ["jc_x.001", "made_up"] },
+    { kind: "medicine", text: "布洛芬，每日三次", why: "" },
+    { kind: "medicine", text: "对乙酰氨基酚，连用7天", why: "" },
+    { kind: "medicine", text: "ibuprofen bid for 7 days", why: "" },
+    { kind: "formula", text: "川芎茶调散", why: "每日一剂，分两次温服", cites: ["jc_x.001"] },
+    { kind: "nondrug", text: "有氧运动，每周三次", why: "" },
+    { kind: "nondrug", text: "布洛芬 每日三次", why: "" }] }), ctx);
+  assert.equal(got.say, "");
+  assert.deepEqual(got.items.map((i) => [i.text, i.dosed, Boolean(i.unverified)]), [
+    ["布洛芬", false, true], // a citation it was not given: not verified, its recommendation with it
+    ["", true, false], ["", true, false], ["", true, false], ["", true, false],
+    ["有氧运动，每周三次", false, false], // how often to exercise is no dose
+    ["", true, false]]); // a medicine named in a non-drug item: its regimen is a dose
+  // kept with the turn, for the discussion; never adopted (the view)
+  addTurn(rec, agentTurn(got, "Hospital · m"), T0 + 2 * MIN);
+  assert.equal(rec.consult.turns.at(-1).items[0].unverified, true);
+  assert.deepEqual(validate(rec), []);
+});
+
+test("the review's F04 and F05: what a decision was signed on is kept; what changed since is shown; a revision keeps the one before; the summary exports only what is current", () => {
+  const rec = consultOf();
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  freeze(rec, T0 + MIN);
+  const g0 = generalSupport(rec, T0 + MIN);
+  const ctx = consultContext(rec, g0.st, g0.tri, { mode: "plan", search: false });
+  addTurn(rec, agentTurn(parseConsult(JSON.stringify({ action: "plan", say: "", items: [{ kind: "nondrug", text: "放松训练", why: "" }] }), ctx), "Hospital · m"), T0 + 2 * MIN);
+  const md0 = consultMarkdown(rec, generalSupport(rec, T0 + 3 * MIN), T0 + 3 * MIN);
+  assert.ok(md0.includes("助手的方案（草案") && md0.includes("放松训练"));
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "紧张型头痛", items: [{ id: "d1", kind: "nondrug", text: "放松训练", by: "assistant" }] }, T0 + 3 * MIN);
+  // signed: its basis kept, nothing changed yet; the draft no longer exported as a plan to adopt
+  assert.equal(rec.decision.basis.findings.melaena, "absent");
+  assert.deepEqual(changedSince(rec), { findings: [], meds: [], notes: [], vitals: false, scores: false });
+  let md = consultMarkdown(rec, generalSupport(rec, T0 + 4 * MIN), T0 + 4 * MIN);
+  assert.ok(md.includes("已签署：助手的草案不再是待采用的方案") && !md.includes("助手的方案（草案"), md);
+  // melaena recorded after the signature: the change shown; the routine item no longer current; a revision asked
+  setFinding(rec, "melaena", "present", T0 + 5 * MIN);
+  assert.deepEqual(changedSince(rec).findings, ["melaena"]);
+  md = consultMarkdown(rec, generalSupport(rec, T0 + 6 * MIN), T0 + 6 * MIN);
+  assert.ok(md.includes("签署后记录有变化") && md.includes("决策中的常规项目暂停"), md);
+  // the revision: the handoff now; the decision before it kept whole
+  signGeneral(rec, { role: "physician", reviewOn: "", handoff: "转急诊：疑似上消化道出血" }, T0 + 7 * MIN);
+  assert.equal(rec.revisions.length, 1);
+  assert.equal(rec.revisions[0].diagnosis, "紧张型头痛");
+  assert.deepEqual(rec.revisions[0].items.map((i) => i.text), ["放松训练"]);
+  assert.equal(rec.decision.handoff, "转急诊：疑似上消化道出血");
+  assert.deepEqual(changedSince(rec).findings, []);
+  assert.ok(rec.audit.some((a) => a.what === "decision revised"));
+  assert.deepEqual(validate(rec), []);
+  md = consultMarkdown(rec, generalSupport(rec, T0 + 8 * MIN), T0 + 8 * MIN);
+  assert.ok(md.includes("修订历史") && md.includes("紧张型头痛"), md);
+  // a damaged basis, or revisions without a current decision, refused
+  const broken = structuredClone(rec);
+  broken.decision.basis.findings.melaena = "maybe";
+  assert.ok(validate(broken).includes("decision basis"));
+  const orphan = structuredClone(rec);
+  orphan.decision = null;
+  assert.ok(validate(orphan).includes("revisions"));
+  // the knee pathway alike: what changed since, the routine plan no longer current, a re-signature keeping the one before
+  const w = patient();
+  freeze(w, T0 + MIN);
+  sign(w, { final: w.plan.actions, verdicts: {}, role: "physician", reviewOn: "" }, T0 + 2 * MIN);
+  setFinding(w, "hot_joint", "present", T0 + 3 * MIN);
+  setFinding(w, "swelling", "present", T0 + 3 * MIN); // a hot, swollen joint: suspected septic arthritis
+  assert.deepEqual(changedSince(w).findings, ["hot_joint", "swelling"]);
+  const kmd = encounterMarkdown(w, support(w, { now: T0 + 4 * MIN }), T0 + 4 * MIN);
+  assert.ok(kmd.includes("签署后记录有变化") && kmd.includes("决策中的常规项目暂停"), kmd);
+  sign(w, { final: [], verdicts: {}, role: "physician", reviewOn: "", handoff: "转急诊：疑似化脓性关节炎" }, T0 + 5 * MIN);
+  assert.deepEqual([w.revisions.length, w.revisions[0].final], [1, ["education", "exercise", "review"]]);
+  assert.deepEqual(validate(w), []);
+});
+
+test("the independent review: an avoidance said of something else, a block whatever the status, a drug named by its ingredient", () => {
+  const rec = consultOf();
+  const now = T0 + 2 * MIN;
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  setFinding(rec, "allergy_nsaid", "present", now);
+  setFinding(rec, "meds_reconciled", "present", now);
+  freeze(rec, now);
+  const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
+  const BLOCK = "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。";
+  const own = (text) => ({ id: "d1", kind: "medicine", text, by: "clinician" });
+  // "(avoid an empty stomach)" is said of how it is taken: the ibuprofen is proposed, entered and blocked
+  assert.ok(zh({ diagnosis: "x", items: [own("布洛芬缓释胶囊（避免空腹服用）")] }).includes("计划项目中的药物不在用药列表中（已删除、已停用或未登记）：{0}。请在用药中登记，或修改该项目。"));
+  rec.meds.push(medFrom("ibuprofen", "sel_i1", now));
+  assert.ok(zh({ diagnosis: "x", handoff: "医师", items: [own("布洛芬缓释胶囊（避免空腹服用）")] }).includes(BLOCK));
+  // the entry switched to "taken now", the item still naming it: still blocked
+  rec.meds.find((m) => m.id === "sel_i1").status = "current";
+  assert.ok(zh({ diagnosis: "x", handoff: "医师", items: [own("布洛芬")] }).includes(BLOCK));
+  // taken now, contraindicated, and not in the plan: who resolves it
+  assert.deepEqual(zh({ diagnosis: "x" }), ["正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。"]);
+  assert.deepEqual(zh({ diagnosis: "x", handoff: "医师——今日停用布洛芬" }), []);
+  rec.meds = [];
+  // a drug the tables know only as an ingredient: an entry holding it, and its class read — the allergy blocks it
+  assert.deepEqual(medicineReferences(rec, [own("萘普生")], "x").map((p) => p.args), [["i:naproxen"]]);
+  rec.meds.push(Object.assign(medFrom("custom", "sel_n1", now), { product: "custom", name: "萘普生", status: "proposed", items: [{ ingredient: "naproxen", mg: null }] }));
+  assert.deepEqual(medicineReferences(rec, [own("萘普生")], "x"), []);
+  assert.ok(zh({ diagnosis: "x", handoff: "药师核对", items: [own("萘普生")] }).includes(BLOCK));
+  // an aspirin allergy contraindicates low-dose aspirin too
+  rec.meds = [medFrom("aspirin_low", "sel_a1", now)];
+  assert.ok(reviewMeds(rec.meds, { allergy_nsaid: "present" }).problems.some((p) => p.id === "aspirin_allergy" && p.sev === "block"));
+  assert.ok(zh({ diagnosis: "x", handoff: "医师", items: [own("阿司匹林")] }).includes(BLOCK));
+});
+
+test("the independent review: scores read the recorded vital signs and the screen; a regimen in more of its forms; a signature's basis as long as its notes", () => {
+  // the PE Wells score with a heart rate of 105 recorded: its item from the record — "the rest none" cannot undo it
+  const vitals = { rr: 16, spo2: 98, o2: false, sbp: 120, hr: 105, acvpu: "A", temp: 36.8, known: T0 };
+  const who = { sex: "female", age: 50, st: {}, vitals };
+  const rest = (id, values) => Object.fromEntries(SCORES[id].items.filter((i) => !(i.id in values)).map((i) => [i.id, false]));
+  const pe = scoreOf(SCORES.wells_pe, { ...rest("wells_pe", { dvt_signs: true }), dvt_signs: true }, who);
+  assert.deepEqual([pe.derived.hr100, pe.complete, pe.total, pe.band.startsWith("> 4 分")], [true, true, 4.5, true]);
+  assert.equal(scoreOf(SCORES.wells_pe, {}, { ...who, vitals: { ...vitals, hr: 100 } }).derived.hr100, false); // more than 100
+  // CRB65 with a respiratory rate of 32 and a systolic of 85: 2 from the record, never "0, low risk"
+  const crb = scoreOf(SCORES.crb65, { confusion: false }, { sex: "male", age: 40, st: {}, vitals: { ...vitals, rr: 32, sbp: 85 } });
+  assert.deepEqual([crb.derived.rr30, crb.derived.bp, crb.total, crb.complete], [true, true, 2, true]);
+  // a systolic of 120 says nothing of the diastolic: the item stays the clinician's
+  assert.equal(scoreOf(SCORES.crb65, {}, { sex: "male", age: 40, st: {}, vitals }).derived.bp, undefined);
+  // confusion: from the screen, or from ACVPU below Alert
+  assert.equal(scoreOf(SCORES.crb65, {}, { st: { reduced_consciousness: "present" } }).derived.confusion, true);
+  assert.equal(scoreOf(SCORES.crb65, {}, { st: {}, vitals: { ...vitals, acvpu: "C" } }).derived.confusion, true);
+  // how often and how long, in more of the ways advice writes them
+  for (const t of ["three times daily", "3 times daily", "3x daily", "bd", "od", "nocte", "for up to 7 days", "for 1-2 weeks", "日三次", "每日服两次", "早晚各一次", "服一周", "疗程为两周"]) {
+    assert.ok(regimen(t, {}).length, t);
+  }
+  for (const t of ["疼痛3个月", "加强锻炼，每周三次", "腹痛两天"]) assert.deepEqual(regimen(t, {}), [], t);
+  // a signature's basis keeps every fact in words the record may hold, and the record stays valid
+  const rec = consultOf();
+  for (let i = 0; i < 260; i++) addNote(rec, `要点${i}`, "present", "clinician", T0);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  freeze(rec, T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "x" }, T0 + 2 * MIN);
+  assert.equal(rec.decision.basis.notes.length, 260);
+  assert.deepEqual(validate(rec), []);
+});
+
+test("the independent review: what a closed gate paused is kept, shown, not carried, and taken up again only once reviewed; a closed gate pauses every tier", () => {
+  // the knee: a hot, swollen joint — the handoff signed, the gel and the plan's items paused
+  const w = patient();
+  setFinding(w, "allergy_nsaid", "absent", T0);
+  setFinding(w, "meds_reconciled", "present", T0);
+  w.meds.push(medFrom("diclofenac_gel", "sel_g1", T0));
+  freeze(w, T0 + MIN);
+  setFinding(w, "hot_joint", "present", T0 + 2 * MIN);
+  setFinding(w, "swelling", "present", T0 + 2 * MIN);
+  sign(w, { final: [], verdicts: {}, role: "physician", reviewOn: "", handoff: "转急诊：疑似化脓性关节炎" }, T0 + 3 * MIN);
+  assert.ok(w.decision.paused.includes("m:sel_g1") && w.decision.paused.includes("a:exercise"), w.decision.paused.join(","));
+  assert.ok(encounterMarkdown(w, support(w, { now: T0 + 4 * MIN }), T0 + 4 * MIN).includes("暂停的项目（风险排除后重新评估）"));
+  // never carried to the next visit as a proposal: it was never approved
+  assert.ok(!nextVisit(w, "cl_next00009", T0 + DAY).meds.some((m) => m.id === "sel_g1"));
+  // the joint cleared: a revision taking the gel and the plan up again — only once reviewed
+  setFinding(w, "hot_joint", "absent", T0 + 5 * MIN);
+  setFinding(w, "swelling", "absent", T0 + 5 * MIN);
+  const RESUME = "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。";
+  assert.ok(signProblems(w, { final: ["education", "exercise", "review"] }, T0 + 6 * MIN).some((p) => p.zh === RESUME));
+  assert.ok(!signProblems(w, { final: ["education", "exercise", "review"], resume: true }, T0 + 6 * MIN).some((p) => p.zh === RESUME));
+  sign(w, { final: ["education", "exercise", "review"], verdicts: {}, role: "physician", reviewOn: "", resume: true }, T0 + 6 * MIN);
+  assert.ok(w.decision.resumed.includes("m:sel_g1") && w.decision.resumed.includes("a:exercise"));
+  assert.deepEqual(validate(w), []);
+  // a consultation: the routine items of a handoff kept with the decision, paused — not signed, not lost
+  const rec = consultOf();
+  freeze(rec, T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "", handoff: "转急诊", items: [{ id: "d1", kind: "nondrug", text: "放松训练", by: "clinician" },
+    { id: "d2", kind: "referral", text: "神经内科急会诊", by: "clinician" }] }, T0 + 2 * MIN);
+  assert.deepEqual(rec.decision.items.map((i) => i.text), ["神经内科急会诊"]);
+  assert.deepEqual(rec.decision.paused, ["i:nondrug:放松训练"]);
+  // the screen completed: the item taken up again only once reviewed
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + 3 * MIN);
+  const items = [{ id: "d1", kind: "nondrug", text: "放松训练", by: "clinician" }];
+  assert.ok(generalProblems(rec, { diagnosis: "x", items }, T0 + 4 * MIN).some((p) => p.zh === RESUME));
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "紧张型头痛", items, resume: true }, T0 + 4 * MIN);
+  assert.deepEqual(rec.decision.resumed, ["i:nondrug:放松训练"]);
+  assert.deepEqual(validate(rec), []);
+  // a child of 12 on the adult knee pathway: every routine tier paused, saying why — in the support and the export
+  const child = screened(demoEncounter("cl_demo00012", T0)); // the urgent questions answered: the age is what closes it
+  setMeasure(child, "age", 12, T0);
+  freeze(child, T0 + MIN);
+  const s = support(child, { now: T0 + 2 * MIN });
+  assert.equal(s.gate.why, "child");
+  assert.ok(!s.candidates.some((c) => c.tier === "required" || c.tier === "optional" || c.tier === "pending"), s.candidates.map((c) => `${c.id}:${c.tier}`).join(" "));
+  assert.ok(s.candidates.some((c) => c.tier === "suppressed" && c.reasons.some((r) => r.zh === "本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估")));
+  const md = encounterMarkdown(child, s, T0 + 2 * MIN);
+  assert.ok(!md.includes("**必需**") && !md.includes("**可选**"), md);
 });
 
 // ------------------------------------------------------------------ each specialty's own content, the scores, the backup
@@ -1141,11 +1605,23 @@ test("every specialty has its pack; every pack's scores exist; every rule names 
 });
 
 test("the scores as their sources define them: points summed, levels and 0–3 items complete only when all answered, the band reached; nothing else accepted", () => {
-  const total = (id, values) => scoreOf(SCORES[id], values);
+  // every item answered: what is not ticked here answered "no", explicitly (a score is complete only so: the review's B01)
+  const no = (id) => Object.fromEntries(SCORES[id].items.filter((i) => !("unit" in i) && !("levels" in i) && SCORES[id].kind !== "likert").map((i) => [i.id, false]));
+  const total = (id, values) => scoreOf(SCORES[id], { ...no(id), ...values });
   // NG250: 0 low, 1 and 2 intermediate (1 may stay in primary care, 2 is referred), 3–4 high
   const crb = (v) => total("crb65", v).band.slice(0, 3);
-  assert.deepEqual([total("crb65", { confusion: false }).total, crb({ confusion: false })], [0, "0 分"]);
-  assert.equal(total("crb65", {}).complete, false); // untouched: no total
+  assert.deepEqual([total("crb65", {}).total, crb({})], [0, "0 分"]);
+  // the review's B01–B02: one item answered is not a score — a subtotal and its range, the unanswered items, no category
+  const one = scoreOf(SCORES.wells_pe, { dvt_signs: true });
+  assert.deepEqual([one.complete, one.total, one.low, one.high, one.band, one.missing.length], [false, 3, 3, 12.5, "", 6]);
+  const two = scoreOf(SCORES.wells_pe, { dvt_signs: true, hr100: true });
+  assert.deepEqual([two.complete, two.total, two.band], [false, 4.5, ""]); // past the threshold, still no category while items are open
+  // the negative item of the DVT Wells score lowers the lower bound
+  assert.deepEqual([scoreOf(SCORES.wells_dvt, {}).low, scoreOf(SCORES.wells_dvt, {}).high], [-2, 9]);
+  for (const id of ["crb65", "wells_pe", "wells_dvt", "chads_vasc", "orbit", "feverpain", "centor", "seven_point"]) {
+    const first = SCORES[id].items[0].id;
+    assert.equal(scoreOf(SCORES[id], { [first]: true }).complete, false, `${id}: complete after its first item`);
+  }
   assert.equal(crb({ age65: true }), "1 分");
   assert.equal(crb({ confusion: true, age65: true }), "2 分");
   assert.equal(crb({ confusion: true, rr30: true, bp: true }), "3–4");
@@ -1173,11 +1649,25 @@ test("the scores as their sources define them: points summed, levels and 0–3 i
   assert.deepEqual(total("phq9", { ...phq, q9: 0 }).ask, []);
   assert.equal(total("gad7", Object.fromEntries(SCORES.gad7.items.map((i) => [i.id, 2]))).band, "10–14 分：中度");
   // Glasgow-Blatchford: measured values in their bands, haemoglobin's by sex (CG141's table 9)
-  const gbs = (values, sex) => scoreOf(SCORES.gbs, values, { sex });
+  const gbs = (values, sex) => scoreOf(SCORES.gbs, { ...no("gbs"), ...values }, { sex });
   assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, "male").band, "0 分：可考虑早期出院（NICE 以 0 分为界）");
   assert.deepEqual([gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "male").total, gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "female").total], [5, 4]);
   assert.equal(gbs({ urea: 30, hb: 90, sbp: 85, pulse: true, syncope: true, hepatic: true, cardiac: true, melaena: true }, "female").total, 23);
-  assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, null).complete, false); // the sex unknown: haemoglobin cannot be banded
+  // the sex unknown: haemoglobin banded where both sexes' bands agree; otherwise open, its range both sexes' readings —
+  // never a zero (the independent review: urea 5 and Hb 85 showed "0–0")
+  assert.deepEqual([gbs({ urea: 5, hb: 140, sbp: 120 }, null).complete, gbs({ urea: 5, hb: 140, sbp: 120 }, null).total], [true, 0]);
+  assert.deepEqual([gbs({ urea: 5, hb: 85, sbp: 120 }, null).complete, gbs({ urea: 5, hb: 85, sbp: 120 }, null).total], [true, 6]);
+  const hb125 = gbs({ urea: 5, hb: 125, sbp: 120 }, null);
+  assert.deepEqual([hb125.complete, hb125.low, hb125.high, hb125.band], [false, 0, 1, ""]);
+  const open85 = scoreOf(SCORES.gbs, { urea: 5, hb: 85 }, {});
+  assert.ok(open85.low >= 6 && open85.high > open85.low, JSON.stringify(open85));
+  // the review's B03: melaena recorded and a pulse of 105 — taken from the record, never a zero with early discharge
+  const bleed = scoreOf(SCORES.gbs, { urea: 5, hb: 140 }, { sex: "male", st: { melaena: "present" }, vitals: { hr: 105, sbp: 120 } });
+  assert.deepEqual([bleed.derived, bleed.complete, bleed.total, bleed.band], [{ sbp: 120, pulse: true, melaena: true }, false, 2, ""]);
+  const answered = scoreOf(SCORES.gbs, { urea: 5, hb: 140, syncope: false, hepatic: false, cardiac: false }, { sex: "male", st: { melaena: "present" }, vitals: { hr: 105, sbp: 120 } });
+  assert.deepEqual([answered.complete, answered.total, answered.band], [true, 2, "> 0 分：可能需要干预"]);
+  // a box ticked "no" before the record said otherwise: the record's word stands
+  assert.equal(scoreOf(SCORES.gbs, { urea: 5, hb: 140, melaena: false, pulse: false }, { sex: "male", st: { melaena: "present" }, vitals: { hr: 105, sbp: 120 } }).total, 2);
   assert.equal(valuesOk("gbs", { urea: "5" }), false);
   for (const [id, bad] of [["crb65", { confusion: 1 }], ["crb65", { nosuch: true }], ["gcs", { eye: 5 }], ["phq9", { q1: 4 }], ["nosuch", {}]]) assert.equal(valuesOk(id, bad), false, `${id} ${JSON.stringify(bad)}`);
   // recorded with the encounter, refused when out of bounds, validated whole
@@ -1402,16 +1892,17 @@ test("the assistant names a specialty's own findings by id, and a fact it reads 
 test("scores read the recorded age and sex; a points score untouched has no total; one age band at a time; PHQ-9's ninth item asks again", () => {
   const sc = (id, values, who) => scoreOf(SCORES[id], values, who);
   // CHA₂DS₂-VASc of a recorded woman of 70 with hypertension: her sex and age count from the record — 3, not 1
-  const w70 = sc("chads_vasc", { htn: true }, { sex: "female", age: 70 });
+  const w70 = sc("chads_vasc", { htn: true, chf: false, dm: false, stroke: false, vascular: false }, { sex: "female", age: 70 });
   assert.deepEqual([w70.total, w70.complete, w70.derived], [3, true, { age75: false, age65: true, female: true }]);
   assert.ok(w70.band.startsWith("≥ 2 分"));
   // the record's age outranks a box ticked before it was recorded
   assert.equal(sc("chads_vasc", { htn: true, age75: true }, { sex: "male", age: 66 }).total, 2);
   assert.equal(sc("crb65", { rr30: true }, { sex: "male", age: 80 }).total, 2);
   assert.equal(sc("orbit", { bleed: true }, { sex: null, age: 75 }).total, 3);
-  // untouched: no total, no band; one item answered: the rest are absent
+  // untouched: no total, no band; every item answered (the age from the record): complete
   assert.deepEqual([sc("crb65", {}, { sex: "male", age: 80 }).complete, sc("crb65", {}, { sex: "male", age: 80 }).band], [false, ""]);
-  assert.equal(sc("crb65", { confusion: false }, { sex: "male", age: 80 }).total, 1);
+  assert.equal(sc("crb65", { confusion: false }, { sex: "male", age: 80 }).complete, false);
+  assert.deepEqual([sc("crb65", { confusion: false, rr30: false, bp: false }, { sex: "male", age: 80 }).total, sc("crb65", { confusion: false, rr30: false, bp: false }, { sex: "male", age: 80 }).complete], [1, true]);
   // the two age bands exclusive when ticked by hand
   const rec = consultOf("心悸两周", "cardiology");
   setMeasure(rec, "age", null, T0);

@@ -103,7 +103,7 @@ export const adjustedMean = (n, m, m0) => (n * m + KAPPA * m0) / (n + KAPPA);
  * The cases worth reading for a patient: similar historical cases (fused and diversified), the comparison panel, the
  * physicians ranked, and the clinician's own decided encounters.
  * @param {Record<string, State>} patient @param {Encounter} rec @param {Encounter[]} records
- * @param {{ prefer: string[], preferOn: boolean }} prefs
+ * @param {{ prefer: string[], preferOn: boolean, now?: number }} prefs  `now`: what is read is what was known then
  */
 export function readCases(patient, rec, records, prefs) {
   const matched = CASES.map((c) => ({ c, m: similarity(patient, c.features, c.site) }));
@@ -162,14 +162,19 @@ export function readCases(patient, rec, records, prefs) {
     return { who, n: best.length, m, M, Q, P: P(who), A: PRACTITIONER_WEIGHTS.M * M + PRACTITIONER_WEIGHTS.Q * Q + PRACTITIONER_WEIGHTS.P * P(who) };
   }).sort((a, b) => b.A - a.A);
 
-  // the clinician's own decided encounters (synthetic with synthetic, de-identified with de-identified)
-  const mine = records.filter((r) => r.id !== rec.id && r.synthetic === rec.synthetic && r.decision && r.plan.snapshot)
+  // the clinician's own decided encounters (synthetic with synthetic, de-identified with de-identified) — as they were
+  // known at `now` (the review's E02): decided by then, their outcome only if reported by then, and never a later visit
+  // of this patient's episode
+  const now = prefs.now ?? Infinity;
+  const later = (/** @type {Encounter} */ r) => r.patient === rec.patient && r.episode === rec.episode && r.visit >= rec.visit;
+  const mine = records.filter((r) => r.id !== rec.id && r.synthetic === rec.synthetic && r.decision && r.decision.at <= now && r.plan.snapshot && !later(r))
     .map((r) => {
       const snap = /** @type {import("./record.js").Snapshot} */ (r.plan.snapshot);
       /** @type {Record<string, string>} */
       const theirs = {};
       for (const [id, s] of Object.entries(statesOf(snap))) if (known(s)) theirs[id] = s;
-      return { id: r.id, patient: r.patient, at: r.plan.frozen, final: r.decision?.final || [], followed: r.followups.at(-1)?.outcome || "", match: similarity(patient, theirs) };
+      const followed = r.followups.filter((f) => f.at <= now).at(-1)?.outcome || "";
+      return { id: r.id, patient: r.patient, at: r.plan.frozen, final: r.decision?.final || [], followed, match: similarity(patient, theirs) };
     })
     .filter((x) => x.match).sort((a, b) => (/** @type {Match} */ (b.match)).S - (/** @type {Match} */ (a.match)).S).slice(0, 5);
 
