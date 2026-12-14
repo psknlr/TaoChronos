@@ -104,8 +104,10 @@ properties of the encounter, the same in the form, the guided and quick modes an
   age is asked first. **Routine care** (the pathway's items, a medicine, a formula, a drafted plan, the cases) is open
   only when four things hold: no rule is met, no emergency or urgent rule is still unresolved, the red-flag screen is
   complete, and the patient is one the pathway is for. Otherwise every entry point says why (`WHY`), and the signature
-  takes **a handoff only**. The initial plan's items and the proposed medicines stay in the record (`decision.paused`)
-  and are never approved by the handoff.
+  takes **a handoff only**. The initial plan's items, a consultation's routine items and the proposed medicines stay in
+  the record (`decision.paused`), shown with the decision and never approved by the handoff. They are not carried to
+  the next visit, and a later decision takes them up again only once confirmed as reassessed (`decision.resumed`).
+  Every routine tier is suppressed meanwhile, with the reason.
 * **Nothing pre-ticked.** No medicine or formula is selected by default. A formula is drafted only when one of its own
   features is present, and the recommended references (recovered cases) are shown beside how every similar case ended.
 * **Complete scores.** A score has a total and a band only when every item is answered, explicitly or from the record.
@@ -115,6 +117,9 @@ properties of the encounter, the same in the form, the guided and quick modes an
   * A plan item that names a medicine enters it, linked, clause by clause ("ibuprofen and warfarin" enters both).
   * Removing the medicine removes its items, and a signature needs every named medicine still on the list.
   * Each entry shows what the check covered: complete, partial with each gap, or not covered.
+  * An instruction avoids a medicine only when it starts by saying so (避免阿司匹林). A drug the tables know only as an
+    ingredient is entered with that ingredient, so its class is checked. A contraindicated medicine blocks whatever its
+    status says, and one being taken needs a handoff saying who deals with it.
   * An entry the tables do not hold needs a check recorded by a role, or a handoff naming who checks it.
   * The NSAID pregnancy check covers topical products, and pregnancy is asked up to 55.
 * **Conflicts.** A fact the assistant reads that the record states otherwise (and earlier) is shown with both statements

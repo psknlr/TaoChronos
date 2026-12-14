@@ -15,9 +15,9 @@ import { differentials, osteoarthritis, patterns, urgency } from "./assess.js";
 import { classesOf, reviewMeds } from "./medication.js";
 import { PROMPT_MIN, benefit, clip, distinctness, frequency, goalFit, goalGain, round3, total } from "./rank.js";
 import { readCases } from "./cases.js";
-import { decide, statesOf } from "./record.js";
+import { decide, reactivated, statesOf } from "./record.js";
 import { MANUAL, WHY, gate, lapsed } from "./gate.js";
-import { asks, medicineReferences } from "./general.js";
+import { asks, medicineReferences, pausedArg } from "./general.js";
 
 /** @typedef {import("./knowledge.js").Action} Action */
 /** @typedef {import("./knowledge.js").Ref} Ref */
@@ -62,7 +62,7 @@ function because(rule, st, classes) {
  * only when it is not done, may be eligible and, where it has one, is triggered (a check: once indicated).  A
  * contraindication outranks everything, an urgent finding too: the item is shown contraindicated, with why.
  * @param {Action} a @param {{ st: Record<string, State>, classes: Set<string>, plan: Set<string>, done: Set<string>, goals: string[],
- *   urgent: boolean, expired: boolean, expiredBy?: string, meds: MedReview, full: boolean }} x @returns {Candidate}
+ *   urgent: boolean, closed?: boolean, why?: string, expired: boolean, expiredBy?: string, meds: MedReview, full: boolean }} x @returns {Candidate}
  */
 function candidate(a, x) {
   const { st, classes } = x;
@@ -84,6 +84,10 @@ function candidate(a, x) {
     if (x.urgent) reasons.push({ zh: "急症优先：常规方案暂停", args: [] });
   }
   else if (x.urgent) { tier = "suppressed"; reasons.push({ zh: "急症优先：常规方案暂停", args: [] }); }
+  // routine care closed for another reason (gate.js: an urgent rule not yet ruled out, the screen not complete, a patient
+  // the pathway is not for): every routine item paused, saying why — in the form's tiers, the export and the assistant's
+  // context alike
+  else if (x.closed && offered) { tier = "suppressed"; reasons.push({ zh: WHY[/** @type {keyof typeof WHY} */ (x.why || "screen")], args: [] }); }
   else if (!offered) tier = "none";
   else {
     // in the plan, though the pathway's conditions for it are not met here: the physician's to weigh
@@ -151,7 +155,7 @@ export function evaluate(rec, st, o) {
   const expired = lapses.length > 0;
   const planIds = o.plan || rec.plan.actions;
   const plan = new Set(planIds);
-  const ctx = { st, classes, plan, done: new Set([...rec.plan.done, ...rec.completed]), goals: rec.goals, urgent: urgent.met.length > 0, closed: !g.routine, expired,
+  const ctx = { st, classes, plan, done: new Set([...rec.plan.done, ...rec.completed]), goals: rec.goals, urgent: urgent.met.length > 0, closed: !g.routine, why: g.why, expired,
     expiredBy: lapses[0]?.by || "", meds, full: o.full };
   const candidates = ACTIONS.map((a) => candidate(a, ctx));
   for (const c of candidates) { if (c.B !== null) c.B = round3(c.B); }
@@ -283,7 +287,7 @@ export function support(rec, { records: all = [], now }) {
 /**
  * What stops a decision being signed (docs/clinic.md, the decision): an item of the final plan contraindicated here; one
  * on hold, or an urgent finding, without a handoff.  The final plan is checked as a plan: what it holds sets the tiers.
- * @param {Encounter} rec @param {{ final: string[], handoff?: string, manual?: string }} d @param {number} now @returns {Reason[]}
+ * @param {Encounter} rec @param {{ final: string[], handoff?: string, manual?: string, resume?: boolean }} d @param {number} now @returns {Reason[]}
  */
 export function signProblems(rec, d, now) {
   const final = [...new Set(d.final)];
@@ -322,6 +326,15 @@ export function signProblems(rec, d, now) {
   if (blocked.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: named(blocked) });
   const held = e.meds.held.filter((id) => proposed.has(id) && !blocked.includes(id));
   if (held.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: named(held) });
+  // a medicine taken now that the review contraindicates (a status changed does not lift a block): who resolves it
+  const live = new Map(rec.meds.filter((m) => m.status !== "stopped").map((m) => [m.id, m]));
+  const inUse = [...new Set(e.meds.problems.filter((p) => p.sev === "block").flatMap((p) => p.meds))].filter((id) => !blocked.includes(id) && live.get(id)?.status === "current");
+  if (inUse.length && !handoff) {
+    out.push({ zh: "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。", args: inUse.map((id) => { const m = /** @type {any} */ (live.get(id)); return PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`; }) });
+  }
+  // what the decision before this one paused, signed again: only once reviewed (the review's A03)
+  const back = reactivated(rec, { final });
+  if (back.length && !d.resume) out.push({ zh: "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。", args: back.map((x) => pausedArg(rec, x)) });
   if (e.urgent.met.length && !handoff) out.push({ zh: "急症：须填写交接", args: [] });
   // a proposed medicine the tables cannot check: verified by someone the handoff names (the review's C02)
   out.push(...medicineReferences(rec, [], handoff));
@@ -331,11 +344,13 @@ export function signProblems(rec, d, now) {
   return out;
 }
 
-/** The decision signed (record.js), unless something stops it (signProblems).  @param {Encounter} rec @param {Parameters<typeof decide>[1]} d @param {number} now */
+/** The decision signed (record.js), unless something stops it (signProblems).  @param {Encounter} rec @param {Parameters<typeof decide>[1] & { resume?: boolean }} d @param {number} now */
 export function sign(rec, d, now) {
   const problems = signProblems(rec, d, now);
   if (problems.length) throw new Error(`not signed: ${problems.map((p) => p.zh).join(" ")}`);
-  decide(rec, { ...d, paused: pausedBy(rec) }, now);
+  const paused = pausedBy(rec);
+  const back = paused.length ? [] : reactivated(rec, d);
+  decide(rec, { ...d, paused, ...(back.length ? { resumed: back } : {}) }, now);
 }
 
 /**

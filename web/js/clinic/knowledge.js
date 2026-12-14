@@ -30,7 +30,7 @@
  */
 /** @typedef {{ id: string, zh: string, src: Ref[], unless?: (f: Facts) => boolean, except?: string, differs?: boolean }} DoNot */
 
-export const VERSION = "taoclin-knee/2026-12-10";
+export const VERSION = "taoclin-knee/2026-12-14";
 /** The day the tables were last checked against their sources, and the day (six months on) they lapse. */
 export const REVIEWED = "2026-12-04";
 export const REVIEW_BY = "2027-06-04";
@@ -665,6 +665,7 @@ export const INTERACTIONS = [
   { id: "nsaid_gi", zh: "消化性溃疡或出血史者使用 NSAID：需权衡胃肠风险", sev: "hold", a: "nsaid", finding: "gi_bleed_history", src: [["ng226", "1.4.4"]] },
   { id: "nsaid_cv", zh: "心血管病患者使用 NSAID：需权衡心血管风险", sev: "caution", a: "nsaid", finding: "cv_disease", src: [["ng226", "1.4.4"]] },
   { id: "nsaid_allergy", zh: "NSAID 或阿司匹林过敏：不能使用 NSAID", sev: "block", a: "nsaid", finding: "allergy_nsaid", src: [["nsaid_label", ""]] },
+  { id: "aspirin_allergy", zh: "NSAID 或阿司匹林过敏：不能使用阿司匹林（含小剂量）", sev: "block", a: "i:aspirin_low", finding: "allergy_nsaid", src: [["nsaid_label", ""]] },
   { id: "nsaid_pregnancy", zh: "妊娠或可能妊娠：NSAID 须按说明书与专科意见", sev: "hold", a: "nsaid", finding: "pregnancy", src: [["nsaid_label", ""]] },
   { id: "warfarin_danshen", zh: "华法林与丹参合用：抗凝作用增强（INR 升高）", sev: "hold", a: "vka", b: "i:danshen", src: [["chan2001", ""]] },
   { id: "warfarin_danggui", zh: "华法林与当归合用：抗凝作用增强（INR 升高）", sev: "hold", a: "vka", b: "i:danggui", src: [["page1999", ""]] },

@@ -3954,4 +3954,11 @@ export default {
   "本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估": "Quy trình này chỉ áp dụng cho người từ 16 tuổi trở lên: phương án thường quy không áp dụng; hãy đánh giá theo tiêu chuẩn nhi khoa",
   "须先填写年龄：本路径仅适用于16岁及以上": "Phải nhập tuổi trước: quy trình này chỉ áp dụng cho người từ 16 tuổi trở lên",
   "规则已过复核期（{0}）：签署前须记录人工复核——由谁、依据哪些现行来源": "Quy tắc đã quá hạn đánh giá lại ({0}): trước khi ký phải ghi lại một lần đánh giá lại thủ công — do ai thực hiện, dựa trên những nguồn hiện hành nào",
+  "暂停的项目（风险排除后重新评估）：": "Các mục bị tạm dừng (đánh giá lại sau khi đã loại trừ nguy cơ):",
+  "已恢复（复核后）：": "Đã khôi phục (sau khi rà soát lại):",
+  "助手读出“有”、尚未确认：{0}——请逐项回答": "Trợ lý rút ra “có”, chưa được xác nhận: {0} — hãy trả lời từng mục",
+  "我已重新评估此前暂停的项目，风险已排除": "Tôi đã đánh giá lại các mục bị tạm dừng trước đó: nguy cơ đã được loại trừ",
+  "NSAID 或阿司匹林过敏：不能使用阿司匹林（含小剂量）": "Dị ứng NSAID hoặc aspirin: không được dùng aspirin (kể cả liều thấp)",
+  "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。": "Thuốc đang dùng có chống chỉ định: {0}. Hãy ghi rõ trong phần bàn giao ai sẽ xử lý và khi nào (ví dụ ngừng thuốc).",
+  "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。": "Các mục trước đó bị tạm dừng vì nguy cơ: {0}. Hãy xác nhận nguy cơ đã được loại trừ và đánh giá lại, rồi đánh dấu xác nhận để khôi phục.",
 };

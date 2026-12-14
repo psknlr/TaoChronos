@@ -3955,4 +3955,11 @@ export default {
   "本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估": "This pathway is for people aged 16 and over: its routine care does not apply; assess by paediatric standards",
   "须先填写年龄：本路径仅适用于16岁及以上": "Enter the age first: this pathway is for people aged 16 and over",
   "规则已过复核期（{0}）：签署前须记录人工复核——由谁、依据哪些现行来源": "The rules are past their review date ({0}): before signing, record a manual review — who, against which current sources",
+  "暂停的项目（风险排除后重新评估）：": "Paused items (reassessed once the risk is ruled out):",
+  "已恢复（复核后）：": "Resumed (after review):",
+  "助手读出“有”、尚未确认：{0}——请逐项回答": "The assistant read “present”, not yet confirmed: {0} — answer each on its own",
+  "我已重新评估此前暂停的项目，风险已排除": "I have reassessed the items paused before: the risk is ruled out",
+  "NSAID 或阿司匹林过敏：不能使用阿司匹林（含小剂量）": "Allergy to NSAIDs or aspirin: aspirin cannot be used (low-dose included)",
+  "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。": "A medicine being taken is contraindicated: {0}. Say in the handoff who will deal with it, and when (stopping it, say).",
+  "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。": "Items paused before because of a risk: {0}. Confirm the risk is ruled out and reassess them, then tick the confirmation to resume them.",
 };

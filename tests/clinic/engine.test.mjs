@@ -33,7 +33,7 @@ import { generalDemo } from "../../web/js/clinic/demo.js";
 import { SCORES, scoreOf, valuesOk } from "../../web/js/clinic/scores.js";
 import * as SP from "../../web/js/clinic/specialty.js";
 import { backupJSON, readBackup } from "../../web/js/clinic/exports.js";
-import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake } from "../../web/js/clinic/agent.js";
+import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake, regimen } from "../../web/js/clinic/agent.js";
 import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
@@ -486,12 +486,18 @@ test("the medicines: every combination of the alternatives, one entry's repeated
   r = reviewMeds([med("custom", "x", { name: "自配", source: "self", items: [{ ingredient: "paracetamol", mg: 500 }, { ingredient: "paracetamol", mg: 3800 }] })], {});
   assert.deepEqual(r.problems.find((p) => p.id === "over_max")?.args, ["i:paracetamol", "n:4300", "n:4000"]);
   assert.equal(r.problems.some((p) => p.id === "duplicate" || p.id === "possible_duplicate"), false);
-  // an NSAID proposed for the skin while the allergy is not known: held until it is
+  // an NSAID proposed for the skin while the allergy is not known: held until it is (a man here: no pregnancy to ask)
   for (const state of [null, "unknown", "conflicting"]) {
-    r = reviewMeds([med("diclofenac_gel", "g")], state ? { allergy_nsaid: state } : {});
+    r = reviewMeds([med("diclofenac_gel", "g")], state ? { allergy_nsaid: state, female: "absent" } : { female: "absent" });
     assert.deepEqual(r.problems.find((p) => p.id === "prerequisites")?.args, ["f:allergy_nsaid"], String(state));
   }
-  assert.equal(reviewMeds([med("diclofenac_gel", "g")], { allergy_nsaid: "absent" }).problems.some((p) => p.id === "prerequisites"), false);
+  assert.equal(reviewMeds([med("diclofenac_gel", "g")], { allergy_nsaid: "absent", female: "absent" }).problems.some((p) => p.id === "prerequisites"), false);
+  // a woman of 32 with a pregnancy not known: the gel and the patch held too, as an NSAID by mouth is (the review's C03)
+  for (const product of ["diclofenac_gel", "flurbiprofen_patch"]) {
+    r = reviewMeds([med(product, "g")], { allergy_nsaid: "absent", female: "present", age_56: "absent" });
+    assert.deepEqual(r.problems.find((p) => p.id === "prerequisites")?.args, ["f:pregnancy"], product);
+  }
+  assert.equal(reviewMeds([med("diclofenac_gel", "g")], { allergy_nsaid: "absent", female: "present", age_56: "absent", pregnancy: "absent" }).problems.some((p) => p.id === "prerequisites"), false);
 });
 
 test("nothing identifying anywhere in a record: every string and key of it, and an import refused whole when it is not sound", () => {
@@ -1116,8 +1122,8 @@ test("a consultation's decision: the screen complete, nothing not ruled out, a h
   // the screen not complete: routine care closed (gate.js) — what to answer, or a handoff at once
   assert.deepEqual(zh({}), ["危险信号尚未筛查完：常规方案暂停", "危险信号尚未筛查完：{0}"]);
   assert.deepEqual(zh({ handoff: "转急诊，由急诊医师评估" }), []);
-  assert.deepEqual(zh({ handoff: "x", items: [{ id: "d0", kind: "medicine", text: "布洛芬", by: "clinician" }] }),
-    ["危险信号尚未筛查完：常规方案暂停", "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。"]);
+  // a routine item while routine care is closed: not refused, and not signed — kept with the decision, paused (A03)
+  assert.deepEqual(zh({ handoff: "x", items: [{ id: "d0", kind: "medicine", text: "布洛芬", by: "clinician" }] }), []);
   for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
   assert.deepEqual(zh({}), ["请写下诊断，或至少一项计划"]);
   assert.deepEqual(zh({ diagnosis: "紧张型头痛" }), []);
@@ -1144,11 +1150,25 @@ test("a consultation's decision: the screen complete, nothing not ruled out, a h
 
 test("the review's C01, V01 and F02: a medicine a plan item names is a medicine of the record, checked as one; removed, its item is not signed", () => {
   // F02: every product a text names, clause by clause; what a clause says to avoid or stop is not proposed
-  assert.deepEqual(productsIn("布洛芬和华法林"), { proposed: ["ibuprofen", "warfarin"], avoided: [] });
-  assert.deepEqual(productsIn("ibuprofen and warfarin"), { proposed: ["ibuprofen", "warfarin"], avoided: [] });
-  assert.deepEqual(productsIn("停用华法林，改用布洛芬"), { proposed: ["ibuprofen"], avoided: ["warfarin"] });
-  assert.deepEqual(productsIn("对乙酰氨基酚按需"), { proposed: ["paracetamol"], avoided: [] }); // by its ingredient
-  assert.deepEqual(productsIn("布洛芬缓释胶囊"), { proposed: ["ibuprofen"], avoided: [] }); // a longer name read once
+  assert.deepEqual(productsIn("布洛芬和华法林"), { proposed: ["ibuprofen", "warfarin"], avoided: [], ingredients: [] });
+  assert.deepEqual(productsIn("ibuprofen and warfarin"), { proposed: ["ibuprofen", "warfarin"], avoided: [], ingredients: [] });
+  assert.deepEqual(productsIn("停用华法林，改用布洛芬"), { proposed: ["ibuprofen"], avoided: ["warfarin"], ingredients: [] });
+  assert.deepEqual(productsIn("对乙酰氨基酚按需"), { proposed: ["paracetamol"], avoided: [], ingredients: [] }); // by its ingredient
+  assert.deepEqual(productsIn("布洛芬缓释胶囊"), { proposed: ["ibuprofen"], avoided: [], ingredients: [] }); // a longer name read once
+  // an avoidance said of something else leaves the medicine proposed and checked (the independent review); one that
+  // begins the instruction avoids what follows
+  for (const text of ["布洛芬缓释胶囊（避免空腹服用）", "Ibuprofen for no longer than 5 days", "ibuprofen with food to avoid stomach upset", "布洛芬，慎用于胃病患者"]) {
+    assert.deepEqual(productsIn(text).proposed, ["ibuprofen"], text);
+  }
+  for (const text of ["避免布洛芬", "应避免布洛芬", "停用布洛芬", "Avoid ibuprofen", "Do not use ibuprofen", "但不要用布洛芬"]) assert.deepEqual(productsIn(text).avoided, ["ibuprofen"], text);
+  // a name an ingredient with no product of its own shares with a product: the product (阿司匹林 → low-dose aspirin, as
+  // before); a drug the tables know only as an ingredient: named as it, so its class is checked; a medicinal inside a
+  // formula's name is no medicine of its own
+  assert.deepEqual(productsIn("阿司匹林").proposed, ["aspirin_low"]);
+  assert.deepEqual(productsIn("aspirin").proposed, ["aspirin_low"]);
+  assert.deepEqual(productsIn("萘普生"), { proposed: [], avoided: [], ingredients: ["naproxen"] });
+  assert.deepEqual(productsIn("naproxen 250"), { proposed: [], avoided: [], ingredients: ["naproxen"] });
+  assert.deepEqual(productsIn("川芎茶调散"), { proposed: [], avoided: [], ingredients: [] });
   const rec = consultOf();
   const now = T0 + 2 * MIN;
   for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
@@ -1438,6 +1458,118 @@ test("the review's F04 and F05: what a decision was signed on is kept; what chan
   assert.deepEqual(validate(w), []);
 });
 
+test("the independent review: an avoidance said of something else, a block whatever the status, a drug named by its ingredient", () => {
+  const rec = consultOf();
+  const now = T0 + 2 * MIN;
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", now);
+  setFinding(rec, "allergy_nsaid", "present", now);
+  setFinding(rec, "meds_reconciled", "present", now);
+  freeze(rec, now);
+  const zh = (d) => generalProblems(rec, d, now).map((p) => p.zh);
+  const BLOCK = "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。";
+  const own = (text) => ({ id: "d1", kind: "medicine", text, by: "clinician" });
+  // "(avoid an empty stomach)" is said of how it is taken: the ibuprofen is proposed, entered and blocked
+  assert.ok(zh({ diagnosis: "x", items: [own("布洛芬缓释胶囊（避免空腹服用）")] }).includes("计划项目中的药物不在用药列表中（已删除、已停用或未登记）：{0}。请在用药中登记，或修改该项目。"));
+  rec.meds.push(medFrom("ibuprofen", "sel_i1", now));
+  assert.ok(zh({ diagnosis: "x", handoff: "医师", items: [own("布洛芬缓释胶囊（避免空腹服用）")] }).includes(BLOCK));
+  // the entry switched to "taken now", the item still naming it: still blocked
+  rec.meds.find((m) => m.id === "sel_i1").status = "current";
+  assert.ok(zh({ diagnosis: "x", handoff: "医师", items: [own("布洛芬")] }).includes(BLOCK));
+  // taken now, contraindicated, and not in the plan: who resolves it
+  assert.deepEqual(zh({ diagnosis: "x" }), ["正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。"]);
+  assert.deepEqual(zh({ diagnosis: "x", handoff: "医师——今日停用布洛芬" }), []);
+  rec.meds = [];
+  // a drug the tables know only as an ingredient: an entry holding it, and its class read — the allergy blocks it
+  assert.deepEqual(medicineReferences(rec, [own("萘普生")], "x").map((p) => p.args), [["i:naproxen"]]);
+  rec.meds.push(Object.assign(medFrom("custom", "sel_n1", now), { product: "custom", name: "萘普生", status: "proposed", items: [{ ingredient: "naproxen", mg: null }] }));
+  assert.deepEqual(medicineReferences(rec, [own("萘普生")], "x"), []);
+  assert.ok(zh({ diagnosis: "x", handoff: "药师核对", items: [own("萘普生")] }).includes(BLOCK));
+  // an aspirin allergy contraindicates low-dose aspirin too
+  rec.meds = [medFrom("aspirin_low", "sel_a1", now)];
+  assert.ok(reviewMeds(rec.meds, { allergy_nsaid: "present" }).problems.some((p) => p.id === "aspirin_allergy" && p.sev === "block"));
+  assert.ok(zh({ diagnosis: "x", handoff: "医师", items: [own("阿司匹林")] }).includes(BLOCK));
+});
+
+test("the independent review: scores read the recorded vital signs and the screen; a regimen in more of its forms; a signature's basis as long as its notes", () => {
+  // the PE Wells score with a heart rate of 105 recorded: its item from the record — "the rest none" cannot undo it
+  const vitals = { rr: 16, spo2: 98, o2: false, sbp: 120, hr: 105, acvpu: "A", temp: 36.8, known: T0 };
+  const who = { sex: "female", age: 50, st: {}, vitals };
+  const rest = (id, values) => Object.fromEntries(SCORES[id].items.filter((i) => !(i.id in values)).map((i) => [i.id, false]));
+  const pe = scoreOf(SCORES.wells_pe, { ...rest("wells_pe", { dvt_signs: true }), dvt_signs: true }, who);
+  assert.deepEqual([pe.derived.hr100, pe.complete, pe.total, pe.band.startsWith("> 4 分")], [true, true, 4.5, true]);
+  assert.equal(scoreOf(SCORES.wells_pe, {}, { ...who, vitals: { ...vitals, hr: 100 } }).derived.hr100, false); // more than 100
+  // CRB65 with a respiratory rate of 32 and a systolic of 85: 2 from the record, never "0, low risk"
+  const crb = scoreOf(SCORES.crb65, { confusion: false }, { sex: "male", age: 40, st: {}, vitals: { ...vitals, rr: 32, sbp: 85 } });
+  assert.deepEqual([crb.derived.rr30, crb.derived.bp, crb.total, crb.complete], [true, true, 2, true]);
+  // a systolic of 120 says nothing of the diastolic: the item stays the clinician's
+  assert.equal(scoreOf(SCORES.crb65, {}, { sex: "male", age: 40, st: {}, vitals }).derived.bp, undefined);
+  // confusion: from the screen, or from ACVPU below Alert
+  assert.equal(scoreOf(SCORES.crb65, {}, { st: { reduced_consciousness: "present" } }).derived.confusion, true);
+  assert.equal(scoreOf(SCORES.crb65, {}, { st: {}, vitals: { ...vitals, acvpu: "C" } }).derived.confusion, true);
+  // how often and how long, in more of the ways advice writes them
+  for (const t of ["three times daily", "3 times daily", "3x daily", "bd", "od", "nocte", "for up to 7 days", "for 1-2 weeks", "日三次", "每日服两次", "早晚各一次", "服一周", "疗程为两周"]) {
+    assert.ok(regimen(t, {}).length, t);
+  }
+  for (const t of ["疼痛3个月", "加强锻炼，每周三次", "腹痛两天"]) assert.deepEqual(regimen(t, {}), [], t);
+  // a signature's basis keeps every fact in words the record may hold, and the record stays valid
+  const rec = consultOf();
+  for (let i = 0; i < 260; i++) addNote(rec, `要点${i}`, "present", "clinician", T0);
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  freeze(rec, T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "x" }, T0 + 2 * MIN);
+  assert.equal(rec.decision.basis.notes.length, 260);
+  assert.deepEqual(validate(rec), []);
+});
+
+test("the independent review: what a closed gate paused is kept, shown, not carried, and taken up again only once reviewed; a closed gate pauses every tier", () => {
+  // the knee: a hot, swollen joint — the handoff signed, the gel and the plan's items paused
+  const w = patient();
+  setFinding(w, "allergy_nsaid", "absent", T0);
+  setFinding(w, "meds_reconciled", "present", T0);
+  w.meds.push(medFrom("diclofenac_gel", "sel_g1", T0));
+  freeze(w, T0 + MIN);
+  setFinding(w, "hot_joint", "present", T0 + 2 * MIN);
+  setFinding(w, "swelling", "present", T0 + 2 * MIN);
+  sign(w, { final: [], verdicts: {}, role: "physician", reviewOn: "", handoff: "转急诊：疑似化脓性关节炎" }, T0 + 3 * MIN);
+  assert.ok(w.decision.paused.includes("m:sel_g1") && w.decision.paused.includes("a:exercise"), w.decision.paused.join(","));
+  assert.ok(encounterMarkdown(w, support(w, { now: T0 + 4 * MIN }), T0 + 4 * MIN).includes("暂停的项目（风险排除后重新评估）"));
+  // never carried to the next visit as a proposal: it was never approved
+  assert.ok(!nextVisit(w, "cl_next00009", T0 + DAY).meds.some((m) => m.id === "sel_g1"));
+  // the joint cleared: a revision taking the gel and the plan up again — only once reviewed
+  setFinding(w, "hot_joint", "absent", T0 + 5 * MIN);
+  setFinding(w, "swelling", "absent", T0 + 5 * MIN);
+  const RESUME = "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。";
+  assert.ok(signProblems(w, { final: ["education", "exercise", "review"] }, T0 + 6 * MIN).some((p) => p.zh === RESUME));
+  assert.ok(!signProblems(w, { final: ["education", "exercise", "review"], resume: true }, T0 + 6 * MIN).some((p) => p.zh === RESUME));
+  sign(w, { final: ["education", "exercise", "review"], verdicts: {}, role: "physician", reviewOn: "", resume: true }, T0 + 6 * MIN);
+  assert.ok(w.decision.resumed.includes("m:sel_g1") && w.decision.resumed.includes("a:exercise"));
+  assert.deepEqual(validate(w), []);
+  // a consultation: the routine items of a handoff kept with the decision, paused — not signed, not lost
+  const rec = consultOf();
+  freeze(rec, T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "", handoff: "转急诊", items: [{ id: "d1", kind: "nondrug", text: "放松训练", by: "clinician" },
+    { id: "d2", kind: "referral", text: "神经内科急会诊", by: "clinician" }] }, T0 + 2 * MIN);
+  assert.deepEqual(rec.decision.items.map((i) => i.text), ["神经内科急会诊"]);
+  assert.deepEqual(rec.decision.paused, ["i:nondrug:放松训练"]);
+  // the screen completed: the item taken up again only once reviewed
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + 3 * MIN);
+  const items = [{ id: "d1", kind: "nondrug", text: "放松训练", by: "clinician" }];
+  assert.ok(generalProblems(rec, { diagnosis: "x", items }, T0 + 4 * MIN).some((p) => p.zh === RESUME));
+  signGeneral(rec, { role: "physician", reviewOn: "", diagnosis: "紧张型头痛", items, resume: true }, T0 + 4 * MIN);
+  assert.deepEqual(rec.decision.resumed, ["i:nondrug:放松训练"]);
+  assert.deepEqual(validate(rec), []);
+  // a child of 12 on the adult knee pathway: every routine tier paused, saying why — in the support and the export
+  const child = screened(demoEncounter("cl_demo00012", T0)); // the urgent questions answered: the age is what closes it
+  setMeasure(child, "age", 12, T0);
+  freeze(child, T0 + MIN);
+  const s = support(child, { now: T0 + 2 * MIN });
+  assert.equal(s.gate.why, "child");
+  assert.ok(!s.candidates.some((c) => c.tier === "required" || c.tier === "optional" || c.tier === "pending"), s.candidates.map((c) => `${c.id}:${c.tier}`).join(" "));
+  assert.ok(s.candidates.some((c) => c.tier === "suppressed" && c.reasons.some((r) => r.zh === "本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估")));
+  const md = encounterMarkdown(child, s, T0 + 2 * MIN);
+  assert.ok(!md.includes("**必需**") && !md.includes("**可选**"), md);
+});
+
 // ------------------------------------------------------------------ each specialty's own content, the scores, the backup
 
 test("every specialty has its pack; every pack's scores exist; every rule names a source the tables hold, with its words", () => {
@@ -1521,7 +1653,14 @@ test("the scores as their sources define them: points summed, levels and 0–3 i
   assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, "male").band, "0 分：可考虑早期出院（NICE 以 0 分为界）");
   assert.deepEqual([gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "male").total, gbs({ urea: 6.5, hb: 125, sbp: 105, melaena: true }, "female").total], [5, 4]);
   assert.equal(gbs({ urea: 30, hb: 90, sbp: 85, pulse: true, syncope: true, hepatic: true, cardiac: true, melaena: true }, "female").total, 23);
-  assert.equal(gbs({ urea: 5, hb: 140, sbp: 120 }, null).complete, false); // the sex unknown: haemoglobin cannot be banded
+  // the sex unknown: haemoglobin banded where both sexes' bands agree; otherwise open, its range both sexes' readings —
+  // never a zero (the independent review: urea 5 and Hb 85 showed "0–0")
+  assert.deepEqual([gbs({ urea: 5, hb: 140, sbp: 120 }, null).complete, gbs({ urea: 5, hb: 140, sbp: 120 }, null).total], [true, 0]);
+  assert.deepEqual([gbs({ urea: 5, hb: 85, sbp: 120 }, null).complete, gbs({ urea: 5, hb: 85, sbp: 120 }, null).total], [true, 6]);
+  const hb125 = gbs({ urea: 5, hb: 125, sbp: 120 }, null);
+  assert.deepEqual([hb125.complete, hb125.low, hb125.high, hb125.band], [false, 0, 1, ""]);
+  const open85 = scoreOf(SCORES.gbs, { urea: 5, hb: 85 }, {});
+  assert.ok(open85.low >= 6 && open85.high > open85.low, JSON.stringify(open85));
   // the review's B03: melaena recorded and a pulse of 105 — taken from the record, never a zero with early discharge
   const bleed = scoreOf(SCORES.gbs, { urea: 5, hb: 140 }, { sex: "male", st: { melaena: "present" }, vitals: { hr: 105, sbp: 120 } });
   assert.deepEqual([bleed.derived, bleed.complete, bleed.total, bleed.band], [{ sbp: 120, pulse: true, melaena: true }, false, 2, ""]);

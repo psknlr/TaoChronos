@@ -65,8 +65,9 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 /**
  * @typedef {{ at: number, final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff: string,
  *   note: string, added: string[], removed: string[], diagnosis?: string, items?: DecisionItem[], tables?: string, paused?: string[], manual?: string,
- *   basis?: Basis }} Decision
+ *   basis?: Basis, resumed?: string[] }} Decision
  *   `manual`: the manual review recorded while the tables had lapsed (gate.js lapsed: who reviewed, against which sources);
+ *   `resumed`: what the decision before it had paused and this one signs again, once reviewed (reactivated);
  *   `basis`: what it was signed on (basisOf);
  *   `tables`: the versions of the tables a consultation's decision was made under; `paused`: the routine items a closed gate
  *   (gate.js) kept out of a decision signed with a handoff — "a:<action>", "m:<medicine id>", "i:<decision item id>" —, kept in
@@ -377,7 +378,7 @@ export function noteShown(rec, items, now) {
  * diagnosis and its plan items in words.
  * @param {Encounter} rec
  * @param {{ final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[], paused?: string[],
- *   manual?: string }} d
+ *   manual?: string, resumed?: string[] }} d
  * @param {number} now
  */
 export function decide(rec, d, now) {
@@ -391,6 +392,7 @@ export function decide(rec, d, now) {
     note: d.note || "", added: final.filter((a) => !initial.has(a)), removed: [...initial].filter((a) => !final.includes(a)) };
   if (d.paused?.length) rec.decision.paused = d.paused.slice(0, 60).map((/** @type {string} */ x) => String(x).slice(0, 80));
   if (d.manual?.trim()) rec.decision.manual = d.manual.trim().slice(0, 300);
+  if (d.resumed?.length) rec.decision.resumed = d.resumed.slice(0, 60).map((/** @type {string} */ x) => String(x).slice(0, 80));
   rec.decision.basis = basisOf(rec);
   if (rec.consult) {
     rec.decision.diagnosis = String(d.diagnosis || "").trim().slice(0, 300);
@@ -400,6 +402,18 @@ export function decide(rec, d, now) {
   log(rec, now, revising ? "decision revised" : "decision", rec.consult && !rec.consult.pack
     ? `${rec.decision.items?.length || 0} items (${rec.decision.items?.filter((i) => i.by === "assistant").length || 0} from the assistant) · ${d.role}`
     : `+${rec.decision.added.join(",") || "∅"} −${rec.decision.removed.join(",") || "∅"} · ${d.role}`);
+}
+
+/**
+ * What the current decision paused — while routine care was closed — that a decision about to be signed takes up again:
+ * an action of its final plan, a medicine still proposed, an item of its words (the review's A03: reviewed before it is
+ * reactivated).  @param {Encounter} rec @param {{ final?: string[], items?: { kind: string, text: string }[] }} d @returns {string[]}
+ */
+export function reactivated(rec, d) {
+  const paused = rec.decision?.paused || [];
+  const proposed = new Set(rec.meds.filter((m) => m.status === "proposed").map((m) => m.id));
+  const items = new Set((d.items || []).map((i) => `i:${i.kind}:${i.text}`.slice(0, 80)));
+  return paused.filter((x) => (x.startsWith("a:") ? (d.final || []).includes(x.slice(2)) : x.startsWith("m:") ? proposed.has(x.slice(2)) : items.has(x)));
 }
 
 /**
@@ -467,7 +481,9 @@ export function nextVisit(prev, id, now) {
   }
   // the medicines current then, still current; those proposed, still proposed with their alternatives — nobody has yet
   // said which were started —; those stopped, not carried; a check of one was for that visit's combination: done again
-  rec.meds = structuredClone(prev.meds.filter((m) => m.status === "current" || m.status === "proposed"));
+  // a medicine the last decision paused (routine care was closed) was never approved: not carried as a proposal
+  const paused = new Set((prev.decision?.paused || []).filter((x) => x.startsWith("m:")).map((x) => x.slice(2)));
+  rec.meds = structuredClone(prev.meds.filter((m) => (m.status === "current" || m.status === "proposed") && !paused.has(m.id)));
   for (const m of rec.meds) delete m.review;
   rec.plan.done = [...new Set([...prev.plan.done, ...prev.completed])];
   rec.settings = structuredClone(prev.settings);
@@ -560,7 +576,7 @@ export function validate(rec) {
     const verdict = (/** @type {any} */ v) => obj(v) && (v.verdict === "accept" || v.verdict === "reject") && str(v.reason, 40);
     if (!obj(x) || !num(x.at) || !strs(x.final, 100) || !obj(x.verdicts) || !Object.values(x.verdicts).every(verdict) || !str(x.role, 40) || !str(x.reviewOn, 20)
       || !str(x.handoff, 200) || !str(x.note, 600) || !strs(x.added, 100) || !strs(x.removed, 100) || !(x.paused === undefined || strs(x.paused, 60))
-      || !(x.manual === undefined || str(x.manual, 300))) return ["decision"];
+      || !(x.manual === undefined || str(x.manual, 300)) || !(x.resumed === undefined || strs(x.resumed, 60))) return ["decision"];
     /** @type {string[]} */
     const q = [];
     if (x.diagnosis !== undefined || x.items !== undefined || x.tables !== undefined) {
@@ -572,7 +588,7 @@ export function validate(rec) {
     if (b !== undefined && !(obj(b) && obj(b.findings) && Object.entries(b.findings).every(([id, s]) => KNOWN_IDS.has(id) && STATES.has(s))
       && Array.isArray(b.meds) && b.meds.length <= 100 && b.meds.every((/** @type {any} */ m) => obj(m) && str(m.id, 40) && str(m.product, 60) && str(m.name, 60) && MED_STATUS.has(m.status))
       && vitalsOk(b.vitals) && obj(b.scores) && Object.values(b.scores).every((/** @type {any} */ e) => obj(e) && obj(e.values) && num(e.known))
-      && Array.isArray(b.notes) && b.notes.length <= 200 && b.notes.every((/** @type {any} */ n) => obj(n) && str(n.text, 200) && (n.state === "present" || n.state === "absent")))) q.push("decision basis");
+      && Array.isArray(b.notes) && b.notes.length <= CONSULT_LIMITS.notes && b.notes.every((/** @type {any} */ n) => obj(n) && str(n.text, 200) && (n.state === "present" || n.state === "absent")))) q.push("decision basis");
     return q;
   };
   const d = rec.decision;

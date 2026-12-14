@@ -15,6 +15,7 @@ import { NEWS2_RULES } from "./triage.js";
 import { specialtyRule } from "./specialty.js";
 import { SCORES, scoreOf, whoOf } from "./scores.js";
 import { WHY } from "./gate.js";
+import { pausedArg } from "./general.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -293,6 +294,8 @@ function afterSigning(rec, stale, why) {
   const dcs = /** @type {NonNullable<Encounter["decision"]>} */ (rec.decision);
   const out = [];
   if (dcs.manual) out.push("", `${T("人工复核：")} ${dcs.manual}`);
+  if (dcs.paused?.length) out.push("", `${T("暂停的项目（风险排除后重新评估）：")} ${dcs.paused.map((x) => message("{0}", [pausedArg(rec, x)])).join("; ")}`);
+  if (dcs.resumed?.length) out.push("", `${T("已恢复（复核后）：")} ${dcs.resumed.map((x) => message("{0}", [pausedArg(rec, x)])).join("; ")}`);
   const x = changedSince(rec);
   const changed = [...x.findings.map(findingName), ...x.meds.map((a) => message("{0}", [a])), ...x.notes, ...(x.vitals ? [T("生命体征")] : []), ...(x.scores ? [T("评分工具")] : [])];
   if (changed.length) out.push("", `> **${fill(T("签署后记录有变化：{0}。请核对决策是否仍然适用；需要时修订（原决策完整保留在记录中）。"), changed.join("; "))}**`);

@@ -11,7 +11,7 @@ import { screenBody, vitals } from "./clinic-consult.js";
 import { WHY } from "../clinic/gate.js";
 import { h, icon, storage } from "../util.js";
 import { T } from "../i18n.js";
-import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
+import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
 import { changedSince, checkMed, freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
 import { ROLES, roleName } from "../clinic/exports.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
@@ -554,10 +554,33 @@ export function manualField(ctx, kit, d, lapses, key) {
       on: { change: (e) => { const v = e.target.value.trim(); if (!v || kit.admit(ctx, v)) { d.manual = v; ctx.redraw(); } } } }, d.manual || ""));
 }
 
+/**
+ * An entry's details, where the list is the only editor (a consultation; the guided steps): its route, its strength, the
+ * dates it was actually started and stopped and — an entry by its name — its ingredients, so the review can read it
+ * (the review's C02).
+ */
+export function medDetails(c, ctx, kit, m) {
+  const rec = c.rec;
+  const set = (/** @type {string} */ what, /** @type {() => void} */ fn) => kit.change(c, ctx, () => { fn(); log(rec, nowMs(), frozen(rec) ? "medicine after freeze" : "medicine", `${m.id} ${what}`); });
+  const text = (/** @type {string} */ key, /** @type {string} */ value, /** @type {(v: string) => void} */ apply, /** @type {number} */ max, /** @type {string} */ label, placeholder = "") =>
+    h("label", h("span", label), h("input", { type: "text", value: value || "", maxlength: max, placeholder: placeholder || null, "aria-label": label, "data-k": key,
+      on: { change: (e) => { const v = e.target.value.trim(); if (!v || kit.admit(ctx, v)) set(key.split(":")[0], () => apply(v)); } } }));
+  const routes = /** @type {[string, string][]} */ ([["oral", T("口服")], ["topical", T("外用")]]);
+  return h("details.small.med-more", { open: c.mopen?.[m.id] ?? Boolean(m.strength || m.start || m.stop) },
+    h("summary", { on: { click: (e) => { (c.mopen ||= {})[m.id] = !e.currentTarget.parentElement.open; } } }, T("规格与起止")),
+    h("label", h("span", T("途径")), kit.sel(routes, m.route, (v) => set(`route ${v}`, () => { m.route = v; }), `g-mr:${m.id}`, T("途径"))),
+    text(`g-mst:${m.id}`, m.strength, (v) => { m.strength = v; }, 40, T("规格（按包装）")),
+    text(`g-msa:${m.id}`, m.start, (v) => { m.start = v; }, 20, T("实际开始"), "2026-06-01"),
+    text(`g-mso:${m.id}`, m.stop, (v) => { m.stop = v; }, 20, T("实际停止"), "2026-06-10"),
+    m.product === "custom" ? h("label", h("span", T("成分与每日量")), h("span.small", m.items.map((/** @type {any} */ x) => ingredientName(x.ingredient)).join("、") || "—"),
+      kit.sel([["", T("加成分…")], ...Object.keys(INGREDIENTS).map((k) => [k, ingredientName(k)])], "", (v) => { if (v) set(`ingredient ${v}`, () => { m.items.push({ ingredient: v, mg: null }); }); },
+        `g-mi:${m.id}`, T("加成分"))) : null);
+}
+
 /** The medicines taken or proposed, each current or proposed, and one more added from the tables.  */
 export function medsEditor(c, ctx, kit) {
   const live = c.rec.meds.filter((m) => m.status !== "stopped");
-  return [live.length ? h("div.cg-meds", ...live.map((m) => h("div.cg-row", h("span", medName(m)), medCheck(c, ctx, kit, m),
+  return [live.length ? h("div.cg-meds", ...live.map((m) => h("div.cg-row", h("span", medName(m)), medCheck(c, ctx, kit, m), medDetails(c, ctx, kit, m),
       kit.seg([["current", T("正在用")], ["proposed", T("拟用")]], m.status, (v) => kit.setMedStatus(c, ctx, m, v), `g-ms:${m.id}`, T("状态")),
       // a proposal a click or an adoption made (sel_…) can be taken back; the patient's or the clinician's own entry is stopped in the form
       m.status === "proposed" && m.id.startsWith("sel_") ? h("button.linkish.small", { type: "button", "data-k": `g-mx:${m.id}`, on: { click: () => kit.change(c, ctx, () => {
@@ -702,6 +725,7 @@ function decisionStep(c, s, ctx, kit) {
     const proposed = rec.meds.filter((m) => m.status === "proposed").map(medName);
     return [me(h("span.lb", T("最终计划：")), joined(d.final.map(actionName)) || T("（空）"),
       proposed.length ? h("span", h("br"), h("span.lb", T("拟用药物：")), joined(proposed)) : null),
+    d.paused?.length || d.resumed?.length ? bot(...kit.pausedLines(rec, d)) : null,
     bot(icon("check", "sm"), " ", fill(T("已签署（{0}）。随访时回来记录结局。"), when(d.at)), " ",
       h("button.linkish", { type: "button", "data-k": "g-followup", on: { click: () => kit.toForm(c, ctx, "followup") } }, T("记录随访")),
       changesSince(c, ctx, () => { c.amend = rec.id; if (c.dds) delete c.dds[rec.id]; kit.toForm(c, ctx, "decision"); }))];
@@ -718,6 +742,7 @@ function decisionStep(c, s, ctx, kit) {
       kit.field(T("交接：交给哪个角色、什么事项"), h("input", { type: "text", value: d.handoff, maxlength: 200, placeholder: T("如：药师——核对感冒药的成分与含量"), "data-k": "g-handoff",
         on: { change: (e) => { if (kit.admit(ctx, e.target.value)) { d.handoff = e.target.value.trim(); ctx.redraw(); } } } }))),
     manualField(ctx, kit, d, s.knowledge.lapsed || [], "g-manual"),
+    kit.resumeBox(c, ctx, d, m.closed ? [] : [...d.final], "g-resume"),
     m.problems.length ? h("ul.clinic-blockers", ...m.problems.map((p) => h("li", p))) : null,
     h("button.btn", { type: "button", "data-k": "g-sign", disabled: m.problems.length > 0, on: { click: () => kit.signNow(c, s, ctx) } }, icon("check", "sm"), T("签署决策")),
     h("small.muted", T("签署的是你的决策；本工作区不开具处方。")))];

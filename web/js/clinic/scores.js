@@ -6,8 +6,10 @@
 // nothing, and a score of a drug treatment is the source's words, never a dose.
 
 /**
- * @typedef {{ sex?: "female" | "male", age?: [number, number], finding?: string, vital?: [string, number] }} From  what the record gives an
- *   item: the sex, an age range [from, below), a finding of the screen (present: yes, absent: no), a vital sign at or above a value
+ * @typedef {{ sex?: "female" | "male", age?: [number, number], finding?: string, alert?: boolean, vital?: [string, number, (">=" | ">" | "<")?], only?: boolean }} From
+ *   what the record gives an item: the sex, an age range [from, below), a finding of the screen (present: yes, absent: no) — or, with
+ *   `alert`, a level of consciousness below Alert on ACVPU —, a vital sign against a value (at or above it unless the comparison says
+ *   otherwise); `only`: it gives a yes, never a no (CRB65's low blood pressure: the diastolic pressure is not recorded)
  */
 /**
  * @typedef {{ id: string, zh: string, points: number, from?: From, excl?: string }} PointItem
@@ -32,8 +34,9 @@ const OFTEN = /** @type {[number, string][]} */ ([[0, "完全不会"], [1, "有�
 /** @type {Record<string, Score>} */
 export const SCORES = Object.assign(Object.create(null), {
   crb65: { id: "crb65", zh: "CRB65（社区获得性肺炎，基层评估）", kind: "points",
-    items: [{ id: "confusion", zh: "意识模糊（简易智力测试评分 ≤ 8 分，或新出现的对人、地点或时间定向障碍）", points: 1 }, { id: "rr30", zh: "呼吸频率 ≥ 30 次/分", points: 1 },
-      { id: "bp", zh: "收缩压 < 90 mmHg 或舒张压 ≤ 60 mmHg", points: 1 }, { id: "age65", zh: "年龄 ≥ 65 岁", points: 1, from: { age: [65, Infinity] } }],
+    items: [{ id: "confusion", zh: "意识模糊（简易智力测试评分 ≤ 8 分，或新出现的对人、地点或时间定向障碍）", points: 1, from: { finding: "reduced_consciousness", alert: true } },
+      { id: "rr30", zh: "呼吸频率 ≥ 30 次/分", points: 1, from: { vital: ["rr", 30] } },
+      { id: "bp", zh: "收缩压 < 90 mmHg 或舒张压 ≤ 60 mmHg", points: 1, from: { vital: ["sbp", 90, "<"], only: true } }, { id: "age65", zh: "年龄 ≥ 65 岁", points: 1, from: { age: [65, Infinity] } }],
     bands: [[0, "0 分：低风险（30天死亡率 < 1%）；考虑基层诊疗，并告知何时复诊"],
       [1, "1 分：中风险（1%–10%）；考虑基层诊疗并告知何时复诊，或转至虚拟病房、当日急诊（SDEC）、居家医院或医院"],
       [2, "2 分：中风险（1%–10%）；考虑转诊至医院"], [3, "3–4 分：高风险（> 10%）；考虑转诊至医院"]],
@@ -41,7 +44,7 @@ export const SCORES = Object.assign(Object.create(null), {
     src: [["ng250", "1.2.1, box 1, 1.2.3, 1.2.4"]], quote: "CRB65 score is calculated by giving 1 point for each of the following prognostic features: confusion (abbreviated Mental Test score 8 or less, or new disorientation in person, place or time) … raised respiratory rate (30 breaths per minute or more); low blood pressure (diastolic 60 mmHg or less, or systolic less than 90 mmHg); age 65 years or more. Adults are stratified for risk of death (within 30 days) as follows: 0: low risk (less than 1% mortality risk); 1 or 2: intermediate risk (1% to 10% mortality risk); 3 or 4: high risk (more than 10% mortality risk). … Consider: referral to hospital for adults with a CRB65 score of 2 or more; one of the following options for adults with a CRB65 score of 1: primary care-led services with safety netting advice or referral to: a virtual ward or same-day emergency care (SDEC) unit or hospital at home service or hospital; primary care-led services with safety netting advice for adults with a CRB65 score of 0." },
   wells_pe: { id: "wells_pe", zh: "两级 Wells 评分（肺栓塞）", kind: "points",
     items: [{ id: "dvt_signs", zh: "深静脉血栓的临床体征和症状（至少有腿肿与沿深静脉触痛）", points: 3 },
-      { id: "alt_less", zh: "其他诊断的可能性小于肺栓塞", points: 3 }, { id: "hr100", zh: "心率 > 100 次/分", points: 1.5 },
+      { id: "alt_less", zh: "其他诊断的可能性小于肺栓塞", points: 3 }, { id: "hr100", zh: "心率 > 100 次/分", points: 1.5, from: { vital: ["hr", 100, ">"] } },
       { id: "immobile", zh: "制动超过3天，或4周内做过手术", points: 1.5 }, { id: "prior", zh: "既往深静脉血栓或肺栓塞", points: 1.5 },
       { id: "haemoptysis", zh: "咯血", points: 1 }, { id: "cancer", zh: "恶性肿瘤（正在治疗、6个月内治疗过或姑息治疗）", points: 1 }],
     bands: [[0, "≤ 4 分：肺栓塞可能性小——查 D-二聚体（尽量4小时内出结果）；阳性按“可能”处理，阴性则考虑其他诊断"],
@@ -136,11 +139,21 @@ export function scoreOf(sc, values, who = {}) {
     if (d !== null) derived[it.id] = d;
     const v = d ?? values[it.id];
     if ("unit" in it) {
-      // a measured value in its bands — by sex where the bands are, so unknown while the sex is
-      const bands = it.bands.filter((b) => !b.sex || b.sex === who.sex);
-      const band = typeof v === "number" ? bands.find((b) => v < b.upTo) : undefined;
-      if (band) { total += band.points; answered++; }
-      else { missing.push(it.id); const pts = bands.map((b) => b.points); low += Math.min(0, ...pts); high += Math.max(0, ...pts); }
+      // a measured value in its bands — by sex where the bands are: with the sex unknown, each sex's reading of it, one
+      // answer when they agree (Hb 85 g/L scores 6 for either), else a range and the item still open (the review: an
+      // unknown sex must not count as 0)
+      const sexed = it.bands.some((b) => b.sex);
+      /** @type {(string | undefined)[]} */
+      const sexes = !sexed ? [undefined] : who.sex === "female" || who.sex === "male" ? [who.sex] : ["female", "male"];
+      const readings = sexes.map((s) => (typeof v === "number" ? it.bands.filter((b) => !b.sex || b.sex === s).find((b) => v < b.upTo)?.points : undefined));
+      const known = readings.every((x) => typeof x === "number");
+      if (known && new Set(readings).size === 1) { total += /** @type {number} */ (readings[0]); answered++; }
+      else {
+        missing.push(it.id);
+        const pts = known ? /** @type {number[]} */ (readings) : it.bands.filter((b) => !b.sex || sexes.includes(b.sex)).map((b) => b.points);
+        low += known ? Math.min(...pts) : Math.min(0, ...pts);
+        high += known ? Math.max(...pts) : Math.max(0, ...pts);
+      }
     } else if (sc.kind === "points" || sc.kind === "tables") {
       const pts = /** @type {PointItem} */ (it).points;
       if (typeof v === "boolean") { answered++; if (v) total += pts; }
@@ -176,8 +189,20 @@ export function derivedOf(it, who) {
   if (!it.from) return null;
   if (it.from.sex) return who.sex === "female" || who.sex === "male" ? who.sex === it.from.sex : null;
   if (it.from.age) return typeof who.age === "number" ? who.age >= it.from.age[0] && who.age < it.from.age[1] : null;
-  if (it.from.finding) { const s = who.st?.[it.from.finding]; return s === "present" ? true : s === "absent" ? false : null; }
-  if (it.from.vital) { const v = who.vitals?.[it.from.vital[0]]; return typeof v === "number" ? v >= it.from.vital[1] : null; }
+  if (it.from.finding) {
+    const s = who.st?.[it.from.finding];
+    // ACVPU below Alert (new confusion, or less): the item holds whatever the screen says
+    const acvpu = who.vitals?.acvpu;
+    if (it.from.alert && typeof acvpu === "string" && acvpu !== "A") return true;
+    return s === "present" ? true : s === "absent" ? false : null;
+  }
+  if (it.from.vital) {
+    const [name, at, op = ">="] = it.from.vital;
+    const v = who.vitals?.[name];
+    if (typeof v !== "number" || !Number.isFinite(v)) return null;
+    const holds = op === ">" ? v > at : op === "<" ? v < at : v >= at;
+    return holds ? true : it.from.only ? null : false;
+  }
   return null;
 }
 

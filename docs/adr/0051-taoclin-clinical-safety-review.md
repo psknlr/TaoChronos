@@ -91,9 +91,39 @@ What held: urgent first; nothing recorded that is not the clinician's; no dose; 
    * A signature is refused while the browser keeps cases only in the page (a private window). It is taken back if it
      could not be written.
 
+10. **What an independent review of these changes found** (before release; 13 findings, 11 reproduced), and fixed:
+    * **Avoidance.** "Avoid" governs a medicine only when it starts the instruction (避免阿司匹林, stop warfarin). A
+      parenthesis is a clause of its own, so 布洛芬缓释胶囊（避免空腹服用）, ibuprofen with food to avoid stomach upset
+      and ibuprofen for no longer than 5 days stay proposed and checked. 慎用 (with caution) is no avoidance.
+    * **Names.** A name an ingredient shares with a product goes to the product (阿司匹林 to low-dose aspirin, as
+      before). A drug the tables know only as an ingredient (naproxen) gets an entry holding that ingredient, so its
+      class is checked. An NSAID or aspirin allergy now contraindicates low-dose aspirin too (`aspirin_allergy`;
+      tables `taoclin-knee/2026-12-14`).
+    * **Blocks.** A block holds whatever the entry's status: a plan item naming a contraindicated medicine is never
+      signed. A contraindicated medicine being taken needs a handoff saying who deals with it.
+    * **Paused items.** They are shown on the signed decision and in the summary. They are not carried to the next
+      visit as proposals. A later decision takes them up again only with a confirmation that they were reassessed
+      (`decision.resumed`). In a consultation, the routine items of a handoff are kept with the decision as paused
+      (`i:<kind>:<text>`), neither signed nor lost.
+    * **Closed gate.** When routine care is closed for any reason (a child on the adult pathway, an unknown age, an
+      incomplete screen, an urgent rule not yet ruled out), every routine tier is suppressed with the reason, in the
+      form, the export and the assistant's context.
+    * **Scores.** A score reads the recorded vital signs and the screen where its items are those: the Wells PE heart
+      rate, CRB65's respiratory rate, its systolic pressure below 90 (never "absent" from a systolic alone: the diastolic
+      is not recorded) and its confusion (the screen, or ACVPU below Alert). Glasgow-Blatchford haemoglobin with the sex
+      unknown is banded where both sexes agree, and otherwise left open with both readings as its range, never 0.
+    * **Pregnancy.** A topical NSAID waits on a pregnancy that may be, as an oral one does.
+    * **Regimens.** More forms are caught: three times daily, 3x daily, bd, od, nocte, for up to 7 days, for 1–2 weeks,
+      日三次, 每日服两次, 早晚各一次, 服一周 and 疗程为两周.
+    * **The assistant.** Its medicines and formulas are never ticked by default. The one click for "the rest absent"
+      never records absent a red flag the assistant read as present and the clinician has not yet confirmed.
+    * **The consultation's medicines.** The list itself takes a medicine's route, strength, dates and (for an entry by
+      name) ingredients.
+    * **Validation.** A signature's basis is validated to the bounds the record allows.
+
 ## Results
 
-* `tests/clinic/engine.test.mjs` (52 tests) covers:
+* `tests/clinic/engine.test.mjs` (55 tests) covers:
   * every point score, finalised by no single answer;
   * melaena with HR 105 never showing a Glasgow-Blatchford score of 0;
   * a free-text ibuprofen with an NSAID allergy blocked, and deletion leaving no signable reference;
@@ -104,8 +134,11 @@ What held: urgent first; nothing recorded that is not the clinician's; no dose; 
   * lapsed tables with the manual review;
   * a regimen caught and an unverified citation withheld;
   * basis, changes, revisions and current exports;
-  * the gate, with handoff-only signing and paused items.
-* `tests/clinic/browser.test.mjs` (14 tests) checks in Chromium:
+  * the gate, with handoff-only signing and paused items;
+  * the independent review's reproductions: avoidance in a parenthesis, a block through a status change, naproxen and
+    aspirin, the vital signs in Wells and CRB65, Hb with the sex unknown, the regimens, a basis of 260 notes, paused
+    items carried and resumed, and a child's suppressed tiers.
+* `tests/clinic/browser.test.mjs` (15 tests) checks in Chromium:
   * knee pain with persistent chest pain raising suspected ACS, with no routine plan;
   * a 12-year-old with no routine plan, formula or medicine;
   * nothing pre-ticked;
@@ -113,7 +146,10 @@ What held: urgent first; nothing recorded that is not the clinician's; no dose; 
   * signing refused without a database;
   * the notice with the assistant off and on;
   * a conflict resolved by the clinician;
-  * a signed consultation revised, the first decision kept.
+  * a signed consultation revised, the first decision kept;
+  * the assistant's medicines ticked by the clinician alone;
+  * "the rest absent" leaving an unconfirmed reading of melaena;
+  * a medicine by name given its ingredient and strength in the consultation's list.
 * Every new string is in all sixteen languages (`tools/typecheck/languages.mjs`).
 
 ## Not done here
@@ -130,7 +166,7 @@ What held: urgent first; nothing recorded that is not the clinician's; no dose; 
 
 * A safeguard is now a property of the encounter, not of a route. The same gate, scores, medicine links and signature
   rules hold in the form, the guided and quick modes and the consultation.
-* Records written before this keep validating: every new field (`paused`, `manual`, `basis`, `revisions`, a medicine's
-  `strength`, `start`, `stop` and `review`, a plan item's `unverified`) is optional.
+* Records written before this keep validating: every new field (`paused`, `resumed`, `manual`, `basis`, `revisions`, a
+  medicine's `strength`, `start`, `stop` and `review`, a plan item's `unverified`) is optional.
 * **Rollback**: each item is a separate change in `gate.js`, `scores.js`, `general.js`, `record.js` and the views. A
   record's new fields are ignored by an older page.

@@ -232,7 +232,10 @@ const amounts = (/** @type {string} */ t) => [...t.matchAll(DOSE), ...t.matchAll
  */
 const ZH_N = "[0-9０-９零〇一二两兩三四五六七八九十半]+";
 const REGIMEN = [
-  new RegExp(`(?:每|一)\\s*(?:日|天|晚|早|晨)\\s*${ZH_N}\\s*(?:次|回|剂|劑|帖|付|服)`, "g"),
+  new RegExp(`(?:每|一)?\\s*(?:日|天|晚|早|晨)\\s*(?:服用?|用|口服|外用|涂抹?|贴)?\\s*${ZH_N}\\s*(?:次|回|剂|劑|帖|付|服)`, "g"),
+  /(?:早晚|早中晚)\s*(?:各|服|用)/g,
+  new RegExp(`(?:服|用|吃)\\s*${ZH_N}\\s*(?:天|日|周|週|星期|个月|個月|月)`, "g"),
+  new RegExp(`(?:疗程|療程)\\s*(?:为|為|是)?\\s*${ZH_N}\\s*(?:天|日|周|週|星期|个月|個月|月)`, "g"),
   new RegExp(`${ZH_N}\\s*(?:次|回)\\s*[\\/／每]\\s*(?:日|天)`, "g"),
   new RegExp(`每\\s*${ZH_N}\\s*(?:个|個)?\\s*(?:小时|小時)`, "g"),
   new RegExp(`分\\s*${ZH_N}\\s*次\\s*(?:温|溫)?\\s*服`, "g"),
@@ -240,11 +243,11 @@ const REGIMEN = [
   new RegExp(`(?:连用|連用|连服|連服|服用|服药|服藥|用药|用藥|疗程|療程|共服|共用)\\s*${ZH_N}\\s*(?:天|日|周|週|星期|个月|個月|月|剂|劑|帖|付)`, "g"),
   new RegExp(`${ZH_N}\\s*(?:天|日|周|週)\\s*(?:为|為)\\s*(?:一|1)?\\s*(?:个|個)?\\s*(?:疗程|療程)`, "g"),
   new RegExp(`${ZH_N}\\s*(?:剂|劑|帖)`, "g"),
-  /\b(?:once|twice|thrice|(?:one|two|three|four|five|six|\d+)\s*(?:times?|x))\s*(?:a|per|each|every|\/)\s*(?:day|daily|night|week)\b/gi,
+  /\b(?:once|twice|thrice|(?:one|two|three|four|five|six|\d+)\s*(?:times?|x))\s*(?:(?:a|per|each|every|\/)\s*)?(?:day|daily|night|nightly|week|weekly)\b/gi,
   /\b(?:once|twice|thrice)\s+(?:daily|nightly|weekly)\b/gi,
-  /\b(?:b\.?i\.?d|t\.?i\.?d|q\.?i\.?d|q\.?d|qds|tds|qhs|q\s*\d+\s*h)\b\.?/gi,
-  /\bevery\s+\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:hours?|hrs?|h)\b/gi,
-  /\bfor\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|a)\s*(?:days?|weeks?|months?)\b/gi,
+  /\b(?:b\.?i\.?d|t\.?i\.?d|q\.?i\.?d|q\.?d|qds|tds|qhs|bd|od|nocte|mane|q\s*\d+\s*h)\b\.?/gi,
+  /\bevery\s+\d+(?:\s*(?:-|–|to)\s*\d+)?\s*(?:hours?|hrs?|h)\b/gi,
+  /\bfor\s+(?:up\s+to\s+|at\s+least\s+|about\s+|no\s+(?:more|longer)\s+than\s+)?(?:\d+(?:\s*(?:-|–|to)\s*\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|a)\s*(?:days?|weeks?|months?)\b/gi,
   /(?:\bx|×)\s*\d+\s*(?:days?|d)\b/gi,
 ];
 const regimens = (/** @type {string} */ t) => REGIMEN.flatMap((re) => [...t.matchAll(re)].map((m) => m[0].replace(/\s+/g, "").toLowerCase()));

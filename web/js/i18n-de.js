@@ -3954,4 +3954,11 @@ export default {
   "本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估": "Dieser Behandlungspfad gilt nur für Personen ab 16 Jahren: Der Routineplan ist nicht anwendbar; bitte nach pädiatrischen Kriterien beurteilen",
   "须先填写年龄：本路径仅适用于16岁及以上": "Zuerst muss das Alter eingegeben werden: Dieser Behandlungspfad gilt nur für Personen ab 16 Jahren",
   "规则已过复核期（{0}）：签署前须记录人工复核——由谁、依据哪些现行来源": "Überprüfungsfrist der Regeln abgelaufen ({0}): Vor dem Unterzeichnen muss eine manuelle Überprüfung dokumentiert werden – durch wen, anhand welcher aktuellen Quellen",
+  "暂停的项目（风险排除后重新评估）：": "Pausierte Maßnahmen (nach Ausschluss des Risikos neu beurteilen):",
+  "已恢复（复核后）：": "Wieder aufgenommen (nach Prüfung):",
+  "助手读出“有”、尚未确认：{0}——请逐项回答": "Vom Assistenten als „vorhanden“ erkannt, noch nicht bestätigt: {0} – bitte einzeln beantworten",
+  "我已重新评估此前暂停的项目，风险已排除": "Ich habe die zuvor pausierten Maßnahmen neu beurteilt: Das Risiko ist ausgeschlossen",
+  "NSAID 或阿司匹林过敏：不能使用阿司匹林（含小剂量）": "Allergie gegen NSAR oder ASS: kein ASS anwenden (auch nicht niedrig dosiert)",
+  "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。": "Ein eingenommenes Medikament ist kontraindiziert: {0}. Geben Sie in der Übergabe an, wer es wann klärt (z. B. absetzen).",
+  "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。": "Zuvor wegen eines Risikos pausierte Maßnahmen: {0}. Bestätigen Sie, dass das Risiko ausgeschlossen ist, beurteilen Sie sie neu und setzen Sie dann das Häkchen, um sie wieder aufzunehmen.",
 };

@@ -6,7 +6,7 @@
 // plan item.  A medicine the tables do not hold is said to be unchecked, not passed.
 
 import { reviewMeds, unlisted } from "./medication.js";
-import { conflicts, decide, statesOf } from "./record.js";
+import { conflicts, decide, reactivated, statesOf } from "./record.js";
 import { PRODUCT } from "./knowledge.js";
 import { MANUAL, WHY, gate, lapsed } from "./gate.js";
 import { avoids, productsIn } from "./consult.js";
@@ -59,8 +59,13 @@ export function medicineReferences(rec, items, handoff) {
   /** @type {Reason[]} */
   const out = [];
   const missing = [...new Set(items.flatMap((i) => productsIn(i.text).proposed).filter((p) => !live.some((m) => m.product === p)))];
-  if (missing.length) out.push({ zh: "计划项目中的药物不在用药列表中（已删除、已停用或未登记）：{0}。请在用药中登记，或修改该项目。", args: missing.map((p) => `p:${p}`) });
-  const unentered = items.filter((i) => (i.kind === "medicine" || i.kind === "formula") && !avoids(i.text) && !productsIn(i.text).proposed.length && !productsIn(i.text).avoided.length
+  // a drug named by its ingredient alone (no product of its own): an entry holding that ingredient
+  const bare = [...new Set(items.flatMap((i) => productsIn(i.text).ingredients).filter((ing) => !live.some((m) => m.items.some((x) => x.ingredient === ing))))];
+  if (missing.length || bare.length) {
+    out.push({ zh: "计划项目中的药物不在用药列表中（已删除、已停用或未登记）：{0}。请在用药中登记，或修改该项目。", args: [...missing.map((p) => `p:${p}`), ...bare.map((i) => `i:${i}`)] });
+  }
+  const unentered = items.filter((i) => (i.kind === "medicine" || i.kind === "formula") && !avoids(i.text)
+    && !productsIn(i.text).proposed.length && !productsIn(i.text).avoided.length && !productsIn(i.text).ingredients.length
     && !live.some((m) => m.product === "custom" && m.name === i.text.slice(0, 60)));
   if (unentered.length) out.push({ zh: "未登记的药物：{0}。请在用药中按名称登记（用药核查会注明未覆盖），或修改该项目。", args: unentered.map((i) => `t:${i.text}`) });
   const proposing = live.some((m) => m.status === "proposed");
@@ -72,9 +77,35 @@ export function medicineReferences(rec, items, handoff) {
 /** The kinds of a decision's item that are routine care: paused while the gate is closed (an investigation, a referral, a follow-up or a safety step is not). */
 export const ROUTINE_KINDS = ["medicine", "formula", "nondrug"];
 
+/** Whether an item of a consultation's plan is routine care: by its kind, or by a medicine it names whatever its kind.  @param {DecisionItem} i */
+export const routineItem = (i) => ROUTINE_KINDS.includes(i.kind) || productsIn(i.text).proposed.length > 0 || productsIn(i.text).ingredients.length > 0;
+
+/**
+ * The entries of the medication list the plan's items name — by product, by ingredient, or by their own words — whatever
+ * their status.  @param {Encounter} rec @param {DecisionItem[]} items @returns {Set<string>}
+ */
+export function namedInPlan(rec, items) {
+  const out = new Set();
+  for (const i of items) {
+    const { proposed, ingredients } = productsIn(i.text);
+    for (const m of rec.meds) {
+      if (m.status === "stopped") continue;
+      if (proposed.includes(m.product) || m.items.some((x) => ingredients.includes(x.ingredient)) || (m.product === "custom" && m.name === i.text.slice(0, 60))) out.add(m.id);
+    }
+  }
+  return out;
+}
+
+/** An entry of `decision.paused` as an argument of a message: the action, the medicine, or the item's words.  @param {Encounter} rec @param {string} x */
+export function pausedArg(rec, x) {
+  if (x.startsWith("a:")) return x;
+  if (x.startsWith("m:")) { const m = rec.meds.find((y) => y.id === x.slice(2)); return m ? (PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`) : `t:${x.slice(2)}`; }
+  return `t:${x.replace(/^i:[a-z]+:/, "")}`;
+}
+
 /**
  * What stops a general consultation's decision from being signed.
- * @param {Encounter} rec @param {{ handoff?: string, diagnosis?: string, items?: DecisionItem[], manual?: string }} d @param {number} now @returns {Reason[]}
+ * @param {Encounter} rec @param {{ handoff?: string, diagnosis?: string, items?: DecisionItem[], manual?: string, resume?: boolean }} d @param {number} now @returns {Reason[]}
  */
 export function generalProblems(rec, d, now) {
   const { tri, meds, gate: g, lapsed: lapses } = generalSupport(rec, now);
@@ -88,9 +119,8 @@ export function generalProblems(rec, d, now) {
   // routine care closed (gate.js): a handoff, at once if need be, and what clarifies — never a routine item, which a
   // handoff does not approve (the medicines proposed are kept, paused, with the decision)
   if (!g.routine) {
-    // routine: by its kind, or by a medicine it names whatever its kind says
-    const routine = (d.items || []).filter((i) => ROUTINE_KINDS.includes(i.kind) || productsIn(i.text).proposed.length);
-    if (routine.length) out.push({ zh: "最终计划不能包含：{0}。这些项目保留在记录中，风险排除后重新评估。", args: routine.map((i) => `t:${i.text}`) });
+    // the routine items are not signed: they are kept with the decision, paused (signGeneral), to be reviewed once the
+    // risk is settled — the handoff alone is the decision
     if (!handoff) out.push(...asks(tri), ...(conflict ? [conflict] : []));
     if (out.length) out.unshift({ zh: WHY[g.why], args: [] });
     return out;
@@ -101,9 +131,19 @@ export function generalProblems(rec, d, now) {
   if (tri.soon.length && !handoff) out.push({ zh: "须转诊或尽快检查：在交接中写明由谁、何时完成", args: [] });
   if (tri.blocks.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: tri.blocks.map((b) => `r:${b.id}`) });
   const proposed = new Map(rec.meds.filter((m) => m.status === "proposed").map((m) => [m.id, m]));
-  const named = (/** @type {string[]} */ ids) => ids.map((id) => /** @type {any} */ (proposed.get(id))).map((m) => (PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`));
-  const blocked = [...new Set(meds.problems.filter((p) => p.sev === "block").flatMap((p) => p.meds.filter((id) => proposed.has(id))))];
+  const live = new Map(rec.meds.filter((m) => m.status !== "stopped").map((m) => [m.id, m]));
+  const named = (/** @type {string[]} */ ids) => ids.map((id) => /** @type {any} */ (live.get(id))).map((m) => (PRODUCT[m.product] ? `p:${m.product}` : `t:${m.name || m.product}`));
+  // a medicine the review contraindicates: not signed while proposed, nor while a plan item names it whatever its status
+  // says (the review: one click on 正在用 lifted the block); one taken now and not in the plan needs who resolves it
+  const contraindicated = new Set(meds.problems.filter((p) => p.sev === "block").flatMap((p) => p.meds));
+  const inPlan = namedInPlan(rec, d.items || []);
+  const blocked = [...contraindicated].filter((id) => proposed.has(id) || (live.has(id) && inPlan.has(id)));
   if (blocked.length) out.push({ zh: "禁用、不能在此采纳：{0}。若禁忌的依据有误，请先修改事实。", args: named(blocked) });
+  const inUse = [...contraindicated].filter((id) => !blocked.includes(id) && live.get(id)?.status === "current");
+  if (inUse.length && !handoff) out.push({ zh: "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。", args: named(inUse) });
+  // an item paused while routine care was closed, signed again: only once reviewed (the review's A03)
+  const back = reactivated(rec, { final: [], items: d.items || [] });
+  if (back.length && !d.resume) out.push({ zh: "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。", args: back.map((x) => pausedArg(rec, x)) });
   const held = meds.held.filter((id) => proposed.has(id) && !blocked.includes(id));
   if (held.length && !handoff) out.push({ zh: "最终计划中仍有暂缓的项目：{0}。请在交接中写明由谁解决。", args: named(held) });
   out.push(...medicineReferences(rec, d.items || [], handoff));
@@ -116,12 +156,19 @@ export function generalProblems(rec, d, now) {
 /**
  * The decision of a general consultation signed, unless something stops it.
  * @param {Encounter} rec
- * @param {{ role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[], manual?: string }} d @param {number} now
+ * @param {{ role: string, reviewOn: string, handoff?: string, note?: string, diagnosis?: string, items?: DecisionItem[], manual?: string, resume?: boolean }} d @param {number} now
  */
 export function signGeneral(rec, d, now) {
   const problems = generalProblems(rec, d, now);
   if (problems.length) throw new Error(`not signed: ${problems.map((p) => p.zh).join(" ")}`);
-  // signed while routine care is closed: the medicines proposed stay, paused, beside the handoff
-  const paused = generalSupport(rec, now).gate.routine ? [] : rec.meds.filter((m) => m.status === "proposed").map((m) => `m:${m.id}`);
-  decide(rec, { ...d, final: [], verdicts: {}, paused }, now);
+  const items = d.items || [];
+  if (!generalSupport(rec, now).gate.routine) {
+    // signed while routine care is closed: the handoff and what clarifies; the routine items and the medicines proposed
+    // kept with the decision, paused (the review's A03) — never signed by the handoff
+    const paused = [...items.filter(routineItem).map((i) => `i:${i.kind}:${i.text}`), ...rec.meds.filter((m) => m.status === "proposed").map((m) => `m:${m.id}`)];
+    decide(rec, { ...d, items: items.filter((i) => !routineItem(i)), final: [], verdicts: {}, paused }, now);
+    return;
+  }
+  const back = reactivated(rec, { final: [], items });
+  decide(rec, { ...d, final: [], verdicts: {}, ...(back.length ? { resumed: back } : {}) }, now);
 }

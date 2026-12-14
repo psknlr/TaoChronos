@@ -3957,4 +3957,11 @@ export default {
   "本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估": "Ce parcours est réservé aux personnes de 16 ans et plus : la prise en charge habituelle ne s'applique pas ; évaluez selon les critères pédiatriques",
   "须先填写年龄：本路径仅适用于16岁及以上": "L'âge doit d'abord être saisi : ce parcours est réservé aux personnes de 16 ans et plus",
   "规则已过复核期（{0}）：签署前须记录人工复核——由谁、依据哪些现行来源": "Règles ayant dépassé leur date de révision ({0}) : avant de signer, une vérification manuelle doit être consignée — par qui, d'après quelles sources en vigueur",
+  "暂停的项目（风险排除后重新评估）：": "Éléments en pause (à réévaluer une fois le risque écarté) :",
+  "已恢复（复核后）：": "Repris (après réévaluation) :",
+  "助手读出“有”、尚未确认：{0}——请逐项回答": "Repéré comme « présent » par l'assistant, pas encore confirmé : {0} — répondez à chacun séparément",
+  "我已重新评估此前暂停的项目，风险已排除": "J'ai réévalué les éléments mis en pause : le risque est écarté",
+  "NSAID 或阿司匹林过敏：不能使用阿司匹林（含小剂量）": "Allergie aux AINS ou à l'aspirine : l'aspirine ne peut pas être utilisée (y compris à faible dose)",
+  "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。": "Un médicament en cours est contre-indiqué : {0}. Indiquez dans la transmission qui s'en charge et quand (p. ex. l'arrêter).",
+  "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。": "Éléments mis en pause auparavant en raison d'un risque : {0}. Vérifiez que le risque est écarté et réévaluez-les, puis cochez la confirmation pour les reprendre.",
 };

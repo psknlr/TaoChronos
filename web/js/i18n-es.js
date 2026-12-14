@@ -3957,4 +3957,11 @@ export default {
   "本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估": "Esta vía es solo para personas de 16 años o más: el plan habitual no se aplica; valora según criterios pediátricos",
   "须先填写年龄：本路径仅适用于16岁及以上": "Hay que introducir primero la edad: esta vía es solo para personas de 16 años o más",
   "规则已过复核期（{0}）：签署前须记录人工复核——由谁、依据哪些现行来源": "Reglas con la fecha de revisión vencida ({0}): antes de firmar hay que registrar una revisión manual — quién y según qué fuentes vigentes",
+  "暂停的项目（风险排除后重新评估）：": "Elementos en pausa (se reevalúan cuando se descarte el riesgo):",
+  "已恢复（复核后）：": "Reanudados (tras la revisión):",
+  "助手读出“有”、尚未确认：{0}——请逐项回答": "Identificado como «presente» por el asistente, aún sin confirmar: {0}; responde a cada uno por separado",
+  "我已重新评估此前暂停的项目，风险已排除": "He reevaluado los elementos puestos en pausa: el riesgo está descartado",
+  "NSAID 或阿司匹林过敏：不能使用阿司匹林（含小剂量）": "Alergia a AINE o ácido acetilsalicílico: no se puede usar ácido acetilsalicílico (incluida la dosis baja)",
+  "正在使用的药物有禁忌：{0}。请在交接中写明由谁、何时处理（如停用）。": "Un medicamento en uso está contraindicado: {0}. Indica en el traspaso quién se encargará y cuándo (p. ej., suspenderlo).",
+  "此前因风险暂停的项目：{0}。确认风险已排除并重新评估后，勾选确认再恢复。": "Elementos puestos en pausa antes por un riesgo: {0}. Confirma que el riesgo está descartado y reevalúalos; después marca la confirmación para reanudarlos.",
 };

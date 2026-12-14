@@ -12,8 +12,7 @@ import { download, h, icon, storage, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, ATYPICAL_SRC, CASES, DERIVED, DIFFERENTIALS, DONOT, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PRODUCTS,
   QUESTIONS, REVIEWED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "../clinic/knowledge.js";
-import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, setFinding,
-  setMeasure, stage } from "../clinic/record.js";
+import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, reactivated, setFinding, setMeasure, stage } from "../clinic/record.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
@@ -23,7 +22,7 @@ import { consultView, screenBody, vitals } from "./clinic-consult.js";
 import { WHY } from "../clinic/gate.js";
 import { backupCard, readyCard } from "./clinic-ready.js";
 import { PACKS, SPECIALTIES, isGeneral, suggestPack } from "../clinic/specialties.js";
-import { generalSupport } from "../clinic/general.js";
+import { generalSupport, pausedArg } from "../clinic/general.js";
 import { generalDemo } from "../clinic/demo.js";
 import { identifiers } from "../clinic/privacy.js";
 import { approvedProvider } from "../clinic-model.js";
@@ -491,7 +490,8 @@ function medRow(c, ctx, m, isHeld, sevs) {
       "data-k": `ma:${m.id}`, on: { change: (e) => upd("alt", () => { m.alt = e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 8); }) } })),
     h("td", textInput(c, ctx, m.note, (v) => { m.note = v; log(rec, nowMs(), "medicine", `${m.id} note`); }, `mt:${m.id}`, { max: 120, label: T("备注") }),
       // the product's strength, from its package, and when it was actually started and stopped (the review's C02)
-      h("details.small.med-more", { open: Boolean(m.strength || m.start || m.stop) }, h("summary", T("规格与起止")),
+      h("details.small.med-more", { open: c.mopen?.[m.id] ?? Boolean(m.strength || m.start || m.stop) },
+        h("summary", { on: { click: (e) => { (c.mopen ||= {})[m.id] = !e.currentTarget.parentElement.open; } } }, T("规格与起止")),
         h("label", h("span", T("规格（按包装）")),
           textInput(c, ctx, m.strength, (v) => { m.strength = v; log(rec, nowMs(), "medicine", `${m.id} strength`); }, `mst:${m.id}`, { max: 40, label: T("规格（按包装）") })),
         h("label", h("span", T("实际开始")),
@@ -931,7 +931,7 @@ function decisionModel(c, s) {
   // routine care closed (gate.js): nothing routine to judge or sign — the handoff alone, the plan's items paused
   const closed = !s.gate.routine;
   const problems = [...open.length && !closed ? [fill(T("尚未判断：{0}"), joined(open.map(actionName)))] : [],
-    ...signProblems(rec, { final: closed ? [] : [...d.final], handoff: d.handoff, manual: d.manual }, nowMs()).map((p) => message(p.zh, p.args))];
+    ...signProblems(rec, { final: closed ? [] : [...d.final], handoff: d.handoff, manual: d.manual, resume: Boolean(d.resume) }, nowMs()).map((p) => message(p.zh, p.args))];
   return { d, prompt: closed ? "" : prompt, reminders: closed ? [] : reminders, others: closed ? [] : others, prohibited, problems, closed };
 }
 
@@ -958,7 +958,7 @@ function signNow(c, s, ctx) {
     recordShown(rec, s, now);
     // routine care closed (gate.js): the handoff alone — the plan's items stay in the record, paused
     sign(rec, { final: s.gate.routine ? [...d.final] : [], verdicts: d.verdicts, role: d.role, reviewOn: d.reviewOn, handoff: d.handoff, note: d.note,
-      manual: d.manual }, now);
+      manual: d.manual, resume: Boolean(d.resume) }, now);
   }).then((ok) => {
     if (!ok) return;
     c.amend = null;
@@ -1083,12 +1083,32 @@ function decision(c, s, ctx) {
       field(T("交接：交给哪个角色、什么事项"), h("input", { type: "text", value: d.handoff, maxlength: 200, placeholder: T("如：药师——核对感冒药的成分与含量"), "data-k": "handoff",
         on: { change: (e) => { if (admit(ctx, e.target.value)) { d.handoff = e.target.value.trim(); redraw(); } } } })),
       field(T("说明"), h("textarea", { rows: 2, maxlength: 600, "data-k": "dnote", on: { change: (e) => { if (admit(ctx, e.target.value)) d.note = e.target.value.trim(); } } }, d.note)),
-      manualField(ctx, kit, d, s.knowledge.lapsed || [], "manual")),
+      manualField(ctx, kit, d, s.knowledge.lapsed || [], "manual"),
+      resumeBox(c, ctx, d, closed ? [] : [...d.final], "resume")),
     problems.length ? h("ul.clinic-blockers", ...problems.map((p) => h("li", p))) : null,
     h("div.clinic-go",
       h("button.btn.big", { type: "button", disabled: problems.length > 0, "data-k": "decide", on: { click: () => signNow(c, s, ctx) } }, icon("check", "sm"), T("签署决策")),
       c.amend === rec.id ? h("button.btn.secondary", { type: "button", on: { click: () => { c.amend = null; delete c.dds[rec.id]; redraw(); } } }, T("取消")) : null,
       h("small.muted", T("签署的是你的决策；本工作区不开具处方。"))));
+}
+
+/**
+ * What a closed gate paused with a decision, and what a later one took up again once reviewed (the review's A03).
+ * @param {any} rec @param {any} d
+ */
+export function pausedLines(rec, d) {
+  return [d.paused?.length ? h("p", h("span.lb", T("暂停的项目（风险排除后重新评估）：")), joined(d.paused.map((/** @type {string} */ y) => message("{0}", [pausedArg(rec, y)])))) : null,
+    d.resumed?.length ? h("p.small", h("span.lb", T("已恢复（复核后）：")), joined(d.resumed.map((/** @type {string} */ y) => message("{0}", [pausedArg(rec, y)])))) : null];
+}
+
+/**
+ * The confirmation a decision needs to take up again what the one before it paused (record.js reactivated): shown only
+ * then.  @param {any} d the draft @param {string[]} final what it would sign @param {string} key
+ */
+function resumeBox(c, ctx, d, final, key) {
+  if (!reactivated(c.rec, { final }).length) return null;
+  return h("label.check", h("input", { type: "checkbox", checked: Boolean(d.resume), "data-k": key, on: { change: (e) => { d.resume = e.target.checked; ctx.redraw(); } } }),
+    h("span", T("我已重新评估此前暂停的项目，风险已排除")));
 }
 
 function decided(c, s, ctx) {
@@ -1106,6 +1126,7 @@ function decided(c, s, ctx) {
     d.handoff ? h("p", h("span.lb", T("交接：")), d.handoff) : null,
     d.note ? h("p", d.note) : null,
     d.manual ? h("p", h("span.lb", T("人工复核：")), d.manual) : null,
+    ...pausedLines(rec, d),
     changesSince(c, ctx, () => { c.amend = rec.id; if (c.dds) delete c.dds[rec.id]; ctx.redraw(); }),
     revisionsList(rec, (x) => joined(x.final.map(actionName)) || T("（空）")),
     h("div.clinic-go",
@@ -1180,4 +1201,4 @@ async function remove(c, ctx) {
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
 const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan, gateNotes, archive,
-  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm };
+  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm, pausedLines, resumeBox };

@@ -261,9 +261,11 @@ function check(meds, st, sums) {
     if (pregnancyPossible(st)) missing.push("pregnancy");
     if (missing.length) out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: missing.map((id) => `f:${id}`), meds: proposedNsaids.map((m) => m.id), src: [["ng226", "1.4.4"]] });
   }
+  // on the skin: the allergy, and a pregnancy that may be — its label warns in pregnancy too (the review's C03)
   const proposedTopical = meds.filter((m) => m.route !== "oral" && m.status === "proposed" && classesOfMed(m).has("nsaid"));
-  if (proposedTopical.length && open(st, "allergy_nsaid")) {
-    out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: ["f:allergy_nsaid"], meds: proposedTopical.map((m) => m.id), src: [["ng226", "1.4.4"]] });
+  const topicalMissing = [...(open(st, "allergy_nsaid") ? ["allergy_nsaid"] : []), ...(pregnancyPossible(st) ? ["pregnancy"] : [])];
+  if (proposedTopical.length && topicalMissing.length) {
+    out.push({ id: "prerequisites", sev: "hold", zh: "拟用 NSAID 前须知道：{0}", args: topicalMissing.map((id) => `f:${id}`), meds: proposedTopical.map((m) => m.id), src: [["ng226", "1.4.4"], ["nsaid_label", ""]] });
   }
   // a formula or Chinese medicinal proposed in pregnancy, or while a pregnancy may be: held for the pharmacopoeia's
   // cautions and a specialist's view, as an NSAID is — known by what it is (a formula, or a medicinal in it), whatever

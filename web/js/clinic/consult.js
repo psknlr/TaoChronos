@@ -10,7 +10,7 @@
 // review checks them once adopted.  It decides nothing: a fact is the clinician's once confirmed, a plan item once
 // adopted, the decision once signed.  This module sends nothing: ../clinic-model.js does.
 
-import { DERIVED, FINDING, FINDINGS, PRODUCT, PRODUCTS } from "./knowledge.js";
+import { DERIVED, FINDING, FINDINGS, INGREDIENTS, PRODUCT, PRODUCTS } from "./knowledge.js";
 import { FLAG_IDS, RED_FLAGS, UNIVERSAL } from "./universal.js";
 import { NEWS2_RULES } from "./triage.js";
 import { SPECIALTIES } from "./specialties.js";
@@ -114,8 +114,15 @@ export function consultMessages(ctx) {
   return { system, text: `The case and what the physician asks for:\n${JSON.stringify(ctx)}` };
 }
 
-/** An item that says to avoid, stop or hold a medicine (it proposes none).  @param {string} text */
-export const avoids = (text) => /避免|停用|停服|停药|暂停|暫停|不用|勿用|禁用|忌用|慎用|减停|減停|不宜|不要|\b(?:avoid|stop|discontinu|withh?old|hold|do not|don't|no longer|cease)/i.test(String(text || ""));
+/**
+ * Whether an instruction begins by saying to avoid, stop or hold (避免阿司匹林, 停用华法林, avoid ibuprofen): what it names is
+ * not proposed.  Only at its start — after a joining word —: an avoidance said of something else (布洛芬（避免空腹服用）,
+ * ibuprofen with food to avoid stomach upset) leaves the medicine proposed and checked; 慎用 (with caution) is no
+ * avoidance either (the review: an avoid word anywhere hid a medicine from the check).
+ */
+const AVOID = /^(?:[\s,，、;；:：.。]|但是?|并且?|且|同时|另外|请|应当?|宜|需要?|必须|须|and\b|but\b|also\b|then\b|please\b)*(?:避免|停用|停服|停药|暂停|暫停|不用|勿用|禁用|忌用|减停|減停|不宜|不要|不再|别用|avoid|stop|discontinu|withh?old|hold\b|do not|don't|no longer|cease)/i;
+/** @param {string} text */
+export const avoids = (text) => AVOID.test(String(text || "").trim());
 
 /**
  * The product of the tables a plan item names, if one: the first it proposes (productsIn).  None for an item that says
@@ -126,10 +133,12 @@ export const productOf = (text) => productsIn(text).proposed[0] || "";
 
 /**
  * Every product of the tables a text names, clause by clause (the review's F02: "ibuprofen and warfarin" names both):
- * those a clause proposes, and those a clause says to avoid or stop ("停用 A，改用 B": A avoided, B proposed).  By its
- * name on the page or in the tables, the longest first, each span read once; or by an ingredient only one
- * single-ingredient product has.
- * @param {string} text @returns {{ proposed: string[], avoided: string[] }}
+ * those a clause proposes, and those a clause says to avoid or stop ("停用 A，改用 B": A avoided, B proposed; a
+ * parenthesis is a clause of its own).  By its name on the page or in the tables, the longest first, each span read once;
+ * or by an ingredient only one single-ingredient product has.  A drug the tables know as an ingredient with no product
+ * of its own (萘普生, naproxen) is named as that ingredient (`ingredients`), so its entry carries the ingredient and the
+ * review its class (an NSAID allergy, say) — never left as words the review cannot read.
+ * @param {string} text @returns {{ proposed: string[], avoided: string[], ingredients: string[] }}
  */
 export function productsIn(text) {
   const pairs = namesOf().flatMap(([id, names]) => names.map((n) => /** @type {[string, string]} */ ([id, n.toLowerCase()]))).sort((a, b) => b[1].length - a[1].length);
@@ -137,12 +146,16 @@ export function productsIn(text) {
   const proposed = [];
   /** @type {string[]} */
   const avoided = [];
-  for (const clause of String(text || "").split(/[，,；;。\n]|改用|换用|改为|换成|switch(?:ed)? to|instead/i)) {
+  /** @type {string[]} */
+  const ingredients = [];
+  for (const clause of String(text || "").split(/[，,；;。\n（）()]|改用|换用|改为|换成|switch(?:ed)? to|instead/i)) {
     let t = clause.toLowerCase();
-    const into = avoids(clause) ? avoided : proposed;
+    const avoid = avoids(clause);
+    const into = avoid ? avoided : proposed;
+    /** @type {[string, string][]} a drug ingredient with no product of its own: named as itself, unless a product's name covers it */
+    const bare = [];
     for (const [id, n] of pairs) {
       if (!t.includes(n)) continue;
-      t = t.split(n).join(" ".repeat(n.length)); // read once: a shorter name inside it is not a second medicine
       let product = "";
       if (id.startsWith("p:")) product = id.slice(2);
       else if (id.startsWith("i:")) {
@@ -150,11 +163,20 @@ export function productsIn(text) {
         const ing = id.slice(2);
         const only = PRODUCTS.filter((p) => p.items.length === 1 && p.items[0] === ing);
         product = (only.find((p) => p.id === ing) || only[0])?.id || "";
+        // none: a drug waits for a product's name that may cover it (阿司匹林 → 小剂量阿司匹林); a medicinal's name in a
+        // formula's (川芎 in 川芎茶调散) is no medicine of its own
+        if (!product && !INGREDIENTS[ing]?.herb) { bare.push([ing, n]); continue; }
       }
+      t = t.split(n).join(" ".repeat(n.length)); // read once: a shorter name inside it is not a second medicine
       if (product && !into.includes(product)) into.push(product);
     }
+    for (const [ing, n] of bare) {
+      if (!t.includes(n)) continue;
+      t = t.split(n).join(" ".repeat(n.length));
+      if (!avoid && !ingredients.includes(ing)) ingredients.push(ing);
+    }
   }
-  return { proposed, avoided };
+  return { proposed, avoided, ingredients };
 }
 
 /**
