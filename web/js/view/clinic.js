@@ -492,9 +492,12 @@ function medRow(c, ctx, m, isHeld, sevs) {
     h("td", textInput(c, ctx, m.note, (v) => { m.note = v; log(rec, nowMs(), "medicine", `${m.id} note`); }, `mt:${m.id}`, { max: 120, label: T("备注") }),
       // the product's strength, from its package, and when it was actually started and stopped (the review's C02)
       h("details.small.med-more", { open: Boolean(m.strength || m.start || m.stop) }, h("summary", T("规格与起止")),
-        textInput(c, ctx, m.strength, (v) => { m.strength = v; log(rec, nowMs(), "medicine", `${m.id} strength`); }, `mst:${m.id}`, { max: 40, placeholder: T("规格（按包装）"), label: T("规格（按包装）") }),
-        textInput(c, ctx, m.start, (v) => { m.start = v; log(rec, nowMs(), "medicine", `${m.id} start`); }, `msa:${m.id}`, { max: 20, placeholder: T("开始（如 2026-06-01）"), label: T("实际开始") }),
-        textInput(c, ctx, m.stop, (v) => { m.stop = v; log(rec, nowMs(), "medicine", `${m.id} stop`); }, `mso:${m.id}`, { max: 20, placeholder: T("停止（如 2026-06-10）"), label: T("实际停止") }))),
+        h("label", h("span", T("规格（按包装）")),
+          textInput(c, ctx, m.strength, (v) => { m.strength = v; log(rec, nowMs(), "medicine", `${m.id} strength`); }, `mst:${m.id}`, { max: 40, label: T("规格（按包装）") })),
+        h("label", h("span", T("实际开始")),
+          textInput(c, ctx, m.start, (v) => { m.start = v; log(rec, nowMs(), "medicine", `${m.id} start`); }, `msa:${m.id}`, { max: 20, placeholder: "2026-06-01", label: T("开始（如 2026-06-01）") })),
+        h("label", h("span", T("实际停止")),
+          textInput(c, ctx, m.stop, (v) => { m.stop = v; log(rec, nowMs(), "medicine", `${m.id} stop`); }, `mso:${m.id}`, { max: 20, placeholder: "2026-06-10", label: T("停止（如 2026-06-10）") })))),
     h("td", h("button.icon-btn", { type: "button", title: T("删除此条"), "aria-label": T("删除此条"),
       on: { click: () => upd("removed", () => { rec.meds = rec.meds.filter((y) => y.id !== m.id); }) } }, icon("x", "sm"))));
 }

@@ -1207,6 +1207,13 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
 .clinic-ws .tag.ok { color: var(--jade); background: var(--jade-soft); border-color: color-mix(in srgb, var(--jade) 35%, var(--line)); }
 .clinic-ws .tag.warn, .clinic-ws .tag.held { color: var(--ochre); background: var(--ochre-soft); border-color: color-mix(in srgb, var(--ochre) 35%, var(--line)); }
 .clinic-ws .tag.urgent { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
+.clinic-ws .med-gaps > summary, .clinic-ws .med-check-add > summary, .clinic-ws .med-more > summary { cursor: pointer; }
+.clinic-ws .med-gaps ul { margin: 4px 0; padding-inline-start: 16px; color: var(--ink-2); }
+.clinic-ws .med-check-add, .clinic-ws .med-checked { display: block; margin-top: 2px; }
+.clinic-ws .med-check-add select, .clinic-ws .med-check-add input { display: block; width: 100%; margin: 3px 0; }
+.clinic-ws .med-more label { display: block; margin-top: 3px; }
+.clinic-ws .med-more label > span { display: block; color: var(--ink-3); }
+.clinic-ws .med-more input { width: 100%; }
 .clinic-ws .tag.synthetic { color: var(--teal); background: var(--teal-soft); border-color: color-mix(in srgb, var(--teal) 35%, var(--line)); }
 .clinic-ws .btn.sm, .clinic-ws .btn-ghost.sm { padding: 3px 9px; font-size: 12.5px; }
 .clinic-ws .btn .icon { margin-inline-end: 4px; }
