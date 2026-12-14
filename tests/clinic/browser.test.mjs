@@ -895,6 +895,176 @@ test("each specialty's own content: a contraindication stops the signing until t
   }
 });
 
+test("the safety review on the knee pathway: chest pain is an emergency here too; a child is not the pathway's; nothing preselected; each medicine's check shown; a signature only where it lasts", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide" });
+    await p.addInitScript(() => localStorage.setItem("tc.clinic.gmode", JSON.stringify("quick")));
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    // G01: no model approved — the page says nothing goes to any model
+    assert.ok((await p.innerText(".clinic-limits")).includes("AI 助手未启用：没有任何内容发送给模型。"));
+    const newKnee = async (age) => {
+      await p.click(".clinic-list .new");
+      await p.fill('[data-k="new-complaint"]', "右膝痛半年");
+      await p.click('[data-k="new-confirmed"]');
+      await p.click('[data-k="new-go"]');
+      await p.waitForSelector(".clinic-guide");
+      await p.fill('[data-k="g-age"]', String(age));
+      await p.locator('[data-k="g-age"]').blur();
+      await p.click('[data-k="g-sex:female"]');
+      for (const id of ["activity_pain", "chronic"]) await p.click(`[data-k="sym:${id}"]`);
+    };
+    const answerPending = async () => {
+      for (let i = 0; i < 10; i++) {
+        const b = await p.$('.cg-msg.pending [data-k$=":absent"]');
+        if (!b) break;
+        await b.click();
+        await p.waitForTimeout(100);
+      }
+    };
+    // A01: knee pain and persistent chest pain — the universal screen speaks on the knee pathway too: an emergency
+    await newKnee(64);
+    await p.click('[data-k="rf:chest_pain_long"]');
+    await p.waitForFunction(() => [...document.querySelectorAll(".cg-msg.urgent")].some((x) => x.innerText.includes("疑似急性冠脉综合征")));
+    await p.click('[data-k="rf-none"]');
+    await answerPending();
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector(".cg-msg.plan");
+    let plan = await p.innerText(".cg-msg.plan");
+    assert.ok(plan.includes("急症：先按急症路径处理，不生成常规方案。") && !plan.includes("个体化治疗性运动"), plan);
+    assert.equal(await p.$('[data-k="pl-adopt"]'), null);
+    // A04, D01: a child of 12 on the adult knee pathway — not the pathway's patient: no routine plan, no formula
+    await newKnee(12);
+    await p.click('[data-k="rf-none"]');
+    await answerPending();
+    for (const id of ["tongue_red_yellow", "pulse_rapid"]) {
+      const chip = await p.$(`[data-k="sym:${id}"]`);
+      if (chip) await chip.click();
+    }
+    assert.ok((await p.innerText(".clinic-guide")).includes("本路径仅适用于16岁及以上：常规方案不适用，请按儿科评估"));
+    await p.click('[data-k="q-generate"]');
+    await p.waitForSelector(".cg-msg.plan");
+    plan = await p.innerText(".cg-msg.plan");
+    assert.ok(plan.includes("本路径仅适用于16岁及以上") && !plan.includes("白虎加桂枝汤"), plan);
+    assert.equal(await p.$('[data-k^="pl:f:"]'), null);
+    assert.equal(await p.$('[data-k^="pl:p:"]'), null);
+    // C02: in the form, each medicine says what the check covered — apart from any prohibition — and a check by a
+    // role is recorded on it (the demo's cold remedy: its ingredients as on the label)
+    await p.click(".clinic-list .new");
+    await p.click('[data-k="demo"]');
+    await p.waitForSelector(".clinic-guide");
+    await p.click('[data-k="mode:form"]');
+    await p.click('[data-k="tab:facts"]');
+    await p.waitForSelector(".clinic-meds");
+    const meds = await p.innerText(".clinic-meds");
+    assert.ok(meds.includes("核查：部分"), meds);
+    await p.click('details.med-check-add:has([data-k="mc-n:m4"]) > summary');
+    await p.fill('[data-k="mc-n:m4"]', "药师核对说明书成分");
+    await p.click('[data-k="mc-ok:m4"]');
+    await p.waitForFunction(() => document.querySelector(".clinic-meds")?.innerText.includes("药师已核对"));
+    const [demo] = (await kept(p)).filter((r) => r.meds.some((m) => m.id === "m4"));
+    assert.deepEqual([demo.meds.find((m) => m.id === "m4").review.role, demo.meds.find((m) => m.id === "m4").review.note], ["pharmacist", "药师核对说明书成分"]);
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+    // G02: a browser that keeps the cases in the page alone (no database): the decision is not formally signed
+    const memory = await page(browser, base, "zh-CN");
+    await memory.ctx.addInitScript(() => { Object.defineProperty(window, "indexedDB", { configurable: true, get: () => undefined }); });
+    const q = memory.p;
+    await q.goto(`${base}/#/clinic`);
+    await q.waitForSelector(".clinic-ws");
+    await q.click('[data-k="demo"]');
+    await q.waitForSelector(".clinic-enc");
+    await q.click('[data-k="tab:plan"]');
+    await q.click('[data-k="freeze"]');
+    await q.click('[data-k="ans:hot_joint:absent"]');
+    await q.click('[data-k="ans:walk_difficulty:present"]');
+    await q.click('[data-k="tab:decision"]');
+    await q.click('[data-k="v:walking_aid:accept"]');
+    await q.click('[data-k="v:weight:reject"]');
+    await q.fill('[data-k="handoff"]', "药师——核对感冒药的成分与含量");
+    await q.locator('[data-k="handoff"]').blur();
+    await q.waitForFunction(() => !document.querySelector('[data-k="decide"]').disabled);
+    await q.click('[data-k="decide"]');
+    await q.waitForFunction(() => document.querySelector(".toasts")?.innerText.includes("不能正式签署"));
+    assert.ok(await q.$('[data-k="decide"]'), "the decision form stays: nothing was signed");
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the safety review in a consultation: the assistant's reading against the record resolved by the clinician; a signed decision revised, the first kept", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors } = await page(browser, base, "zh-CN", { mode: "guide", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.selectOption('[data-k="new-specialty"]', "neurology");
+    await p.fill('[data-k="new-complaint"]', "反复头痛三天");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".clinic-guide.consult");
+    await p.fill('[data-k="g-age"]', "35");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:female"]');
+    // fever recorded present; then the assistant reads "no fever" in the clinician's words
+    await p.click('[data-k="rf:fever"]');
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    // G01: the notice now names the approved model and its address
+    const notice = await p.innerText(".clinic-limits");
+    assert.ok(notice.includes("AI 助手已启用") && notice.includes("clin-1") && notice.includes("/mock/v1"), notice);
+    await p.fill('[data-k="c-say"]', "头痛三天，无发热");
+    await p.click('[data-k="c-send"]');
+    await p.waitForSelector(".cg-msg.ai");
+    // V02: never silently replaced, never silently dropped — both statements shown, the clinician chooses
+    await p.waitForSelector('[data-k="cx-take:0"]');
+    const card = await p.innerText('.cg-msg:has([data-k="cx-take:0"])');
+    assert.ok(card.includes("与记录不一致：请核对") && card.includes("记录为「有」") && card.includes("助手读出「无」"), card);
+    let [rec] = await kept(p);
+    assert.equal(rec.findings.fever.state, "present");
+    await p.click('[data-k="cx-take:0"]');
+    await p.waitForFunction(() => !document.querySelector('[data-k="cx-take:0"]'));
+    [rec] = await kept(p);
+    assert.equal(rec.findings.fever.state, "absent");
+    assert.ok(rec.audit.some((a) => a.what === "conflict" && a.detail.startsWith("fever: recorded present, the assistant read absent")));
+    // the rest of the screen; the impression frozen; a decision of the clinician's own, signed
+    await p.click('[data-k="rf-none"]');
+    await p.fill('[data-k="c-impression"]', "紧张型头痛可能");
+    await p.click('[data-k="c-freeze"]');
+    await p.fill('[data-k="cd-diagnosis"]', "紧张型头痛");
+    await p.locator('[data-k="cd-diagnosis"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cd-revise"]');
+    // F04: a fact recorded after the signature: the change shown, and the decision revised in place
+    await p.fill('[data-k="c-note"]', "睡眠差");
+    await p.click('[data-k="c-note-yes"]');
+    await p.waitForSelector('[data-k="changed"]');
+    assert.ok((await p.innerText('[data-k="changed"]')).includes("睡眠差"));
+    await p.click('[data-k="revise"]');
+    await p.waitForSelector('[data-k="cd-sign"]');
+    await p.fill('[data-k="cd-diagnosis"]', "紧张型头痛（睡眠差）");
+    await p.locator('[data-k="cd-diagnosis"]').blur();
+    await p.waitForFunction(() => !document.querySelector('[data-k="cd-sign"]')?.disabled);
+    await p.click('[data-k="cd-sign"]');
+    await p.waitForSelector('[data-k="cd-revise"]');
+    assert.equal(await p.$('[data-k="changed"]'), null);
+    [rec] = await kept(p);
+    assert.deepEqual([rec.decision.diagnosis, rec.revisions.length, rec.revisions[0].diagnosis], ["紧张型头痛（睡眠差）", 1, "紧张型头痛"]);
+    assert.ok((await p.innerText(".clinic-guide.consult")).includes("修订历史：此前签署的决策 1 份"));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
 test("the clinic in English: the workspace's own words translated, the proper nouns romanised", { skip: !chromium && "Playwright is not installed" }, async () => {
   const { server, base } = await serve();
   const browser = await chromium.launch({ executablePath });

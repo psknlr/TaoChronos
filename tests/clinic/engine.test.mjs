@@ -1036,11 +1036,12 @@ test("a consultation's record: its specialty, complaint and pack; vitals within 
   const twice = structuredClone(rec);
   twice.consult.notes = [{ id: "n9", text: "x", state: "present", known: T0, by: "clinician" }, { id: "n9", text: "y", state: "present", known: T0, by: "clinician" }];
   assert.ok(validate(twice).includes("consult notes"));
-  // the next visit: the specialty, complaint and facts go on; the vitals and the conversation do not
+  // the next visit: the specialty and complaint go on; the facts in words, the vitals and the conversation are asked again
   addNote(rec, "睡眠差", "present", "clinician", T0 + 3 * MIN);
+  addNote(rec, "发热", "absent", "clinician", T0 + 3 * MIN);
   for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0 + 3 * MIN);
   const next = nextVisit(rec, "cl_cons0002", T0 + 4 * MIN);
-  assert.deepEqual([next.consult.specialty, next.consult.complaint, next.consult.notes.length, next.consult.vitals, next.consult.turns.length], ["neurology", "反复头痛三天", 1, null, 0]);
+  assert.deepEqual([next.consult.specialty, next.consult.complaint, next.consult.notes.length, next.consult.vitals, next.consult.turns.length], ["neurology", "反复头痛三天", 0, null, 0]);
   assert.ok(!U.FLAG_IDS.some((id) => next.findings[id])); // the red flags are asked again at every visit
   assert.ok(!generalSupport(next, T0 + 4 * MIN).tri.screened);
   assert.deepEqual(validate(generalDemo("cl_cons0003", T0)), []);

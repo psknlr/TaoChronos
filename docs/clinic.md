@@ -15,15 +15,18 @@ model only) that leads the history, then — after the clinician's own impressio
 the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0046](adr/0046-taoclin-clinical-decision-support.md),
 [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md),
 [ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md) and
-[ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md) and
-[ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md); running it in a clinic:
+[ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md),
+[ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md) and
+[ADR 0051](adr/0051-taoclin-clinical-safety-review.md) (what a clinical safety review found, and the safeguards every
+pathway now shares: below); running it in a clinic:
 [clinic-operations.md](clinic-operations.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
 `tests/test_clinic.py`.
 
 **Not validated for clinical use.**  The tables are a pilot, checked against their sources on 2026-12-04 and due again on
-2027-06-04 (`knowledge.js`); past that day every item they decide is held.  The example pathway follows NICE (England);
+2027-06-04 (`knowledge.js`); past that day every item they decide is held, and a decision is signed only with a manual
+review recorded (who reviewed it, against which current sources) — a handoff always.  The example pathway follows NICE (England);
 a deployment uses the sources its own institution approves.  Use it with synthetic or de-identified cases only.
 
 ```
@@ -83,11 +86,55 @@ a deployment uses the sources its own institution approves.  Use it with synthet
    (patient does not want it, not applicable, already done, later, disagree with the evidence, other); the signer's role
    (never a name), the review date and the handoff (required while something urgent is met).  A contraindicated item
    cannot be accepted here: a decision whose final plan holds one is not signed, nor one with an item on hold or an urgent
-   finding and no handoff (`engine.js`, `sign`, checks the final plan as a plan).  Amending a decision replaces it, both
-   in the log.
+   finding and no handoff (`engine.js`, `sign`, checks the final plan as a plan).  Revising a decision (修订决策) makes
+   the new one current and keeps the earlier one whole (`revisions`).
 5. **随访 — follow-up.**  Outcome against what was agreed — walking distance, pain, what was actually used and tolerated;
-   what is marked done is not suggested again, and the next visit carries the facts and the medicines over with the
-   times they were known — one proposed stays proposed, with its alternatives, until someone confirms it was started.
+   what is marked done is not suggested again, and the next visit carries the lasting conditions known to be present and
+   the medicines over with the times they were known — one proposed stays proposed, with its alternatives, until someone
+   confirms it was started; everything else is asked again (below).
+
+## The safeguards every pathway shares (`gate.js`; ADR 0051)
+
+A clinical safety review (13 December 2026) found the safeguards were there, but not on every route. They are now
+properties of the encounter, the same in the form, the guided and quick modes and the consultation:
+
+* **One gate.** One triage reads the universal red flags and NEWS2, the specialty pack's rules and, on a rule pathway,
+  the pathway's own urgent rules, all over the same facts. Knee pain with persistent chest pain is suspected ACS on the
+  knee pathway too. Then comes the population: the adult knee pathway is for people aged 16 and over, and an unknown
+  age is asked first. **Routine care** (the pathway's items, a medicine, a formula, a drafted plan, the cases) is open
+  only when four things hold: no rule is met, no emergency or urgent rule is still unresolved, the red-flag screen is
+  complete, and the patient is one the pathway is for. Otherwise every entry point says why (`WHY`), and the signature
+  takes **a handoff only**. The initial plan's items and the proposed medicines stay in the record (`decision.paused`)
+  and are never approved by the handoff.
+* **Nothing pre-ticked.** No medicine or formula is selected by default. A formula is drafted only when one of its own
+  features is present, and the recommended references (recovered cases) are shown beside how every similar case ended.
+* **Complete scores.** A score has a total and a band only when every item is answered, explicitly or from the record.
+  Until then it shows the subtotal, the range the total can still take and the items unanswered, in the page, the
+  assistant's context and the summary.
+* **Medicines tied to the plan.**
+  * A plan item that names a medicine enters it, linked, clause by clause ("ibuprofen and warfarin" enters both).
+  * Removing the medicine removes its items, and a signature needs every named medicine still on the list.
+  * Each entry shows what the check covered: complete, partial with each gap, or not covered.
+  * An entry the tables do not hold needs a check recorded by a role, or a handoff naming who checks it.
+  * The NSAID pregnancy check covers topical products, and pregnancy is asked up to 55.
+* **Conflicts.** A fact the assistant reads that the record states otherwise (and earlier) is shown with both statements
+  and their times. The clinician keeps or changes the record, and the signing waits until they do.
+* **Visits as known then.**
+  * A next visit carries lasting conditions known to be present, and known prior responses. Everything else is asked
+    again: every negative, symptom, sign and red flag, a consultation's facts in words, the pregnancy, the
+    reconciliation and a medicine's check.
+  * A replay reads only what was decided, and the outcomes reported, by its time, and never a later visit of its
+    episode.
+  * A frequency's opportunities are fixed when decided.
+* **The basis of a signature, and revisions.** A decision keeps what it was signed on. A change since is shown with a
+  way to revise, and each earlier decision is kept whole (`revisions`). The summaries export only what is current: the
+  assistant's draft only while it can be adopted, and a decision's routine items flagged once an emergency has
+  appeared since.
+* **Lapsed tables.** Routine advice waits, and a decision needs a manual review recorded (above).
+* **The assistant's output.** An item citing a passage the assistant was not given is shown, never adopted. A
+  regimen, meaning how often and how long a medicine is taken, is a dose.
+* **The notice and the storage.** The page says whether anything goes to a model, and to which. A signature is
+  refused while the browser keeps cases only in the page, and taken back if it could not be written.
 
 ## The guided mode
 
@@ -345,7 +392,11 @@ last 12 months with a recorded decision — the first eligible opportunity per p
   another browser under a new id, the import in its audit log; and a Markdown summary in the page's language for the
   clinician's notes.
 * **The audit log** of each encounter: created, facts and medicines changed (and whether after the freeze), the freeze,
-  what was shown, the decision, follow-ups, settings, imports.
+  what was shown, the decision and each revision, a conflict resolved (both statements), a medicine's check, follow-ups,
+  settings, imports.
+* **Two snapshots**: the initial plan's, at the freeze, before any suggestion; and a decision's basis, at the signature
+  (the findings, the medicines, the vital signs, the scores' answers, the facts in words). The decisions signed before
+  the current one are kept whole (`revisions`), and the routine items a closed gate kept out (`decision.paused`).
 
 ## Languages
 
@@ -367,6 +418,7 @@ classical quotations are not translated.
 | `web/js/clinic/medication.js` | the medicines reviewed together, under each combination of alternatives |
 | `web/js/clinic/rank.js` | B, T, the Wilson bound, G, D, the documented frequency |
 | `web/js/clinic/cases.js` | case similarity, fusion and diversity, practitioners, the comparison |
+| `web/js/clinic/gate.js` | the safeguards every pathway shares: one triage, the population, whether routine care is open and why; the tables' lapse |
 | `web/js/clinic/engine.js` | one pass over an encounter: tiers, the reminder, the next questions, the cases |
 | `web/js/clinic/store.js` | IndexedDB, this browser only |
 | `web/js/clinic/exports.js` | JSON and the Markdown summary |

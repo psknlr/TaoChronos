@@ -471,9 +471,10 @@ export function nextVisit(prev, id, now) {
   for (const m of rec.meds) delete m.review;
   rec.plan.done = [...new Set([...prev.plan.done, ...prev.completed])];
   rec.settings = structuredClone(prev.settings);
-  // a consultation's specialty, complaint, pack and facts in words go on; its vital signs, conversation and scores do
-  // not (they are asked again at every visit, like the red flags above)
-  if (prev.consult) rec.consult = { ...structuredClone(prev.consult), vitals: null, turns: [], evidence: [], scores: {} };
+  // a consultation's specialty, complaint and pack go on; its facts in words, vital signs, conversation and scores do
+  // not — asked again at every visit, like the red flags above (a fact in words cannot say whether it lasts: "no fever"
+  // is only as current as the visit that asked it)
+  if (prev.consult) rec.consult = { ...structuredClone(prev.consult), notes: [], vitals: null, turns: [], evidence: [], scores: {} };
   log(rec, now, "next visit", `${prev.id} → visit ${rec.visit}`);
   return rec;
 }
