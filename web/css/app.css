@@ -1724,12 +1724,24 @@ details.cg-assistant > * + * { margin-top: 6px; }
   .signin-card:has(.partner-entry) { gap: 9px; }
   .signin-card:has(.partner-entry) .signin-status:empty { display: none; }
 }
-.partner-links button, .partner-code {
+@media (max-width: 640px) and (max-height: 700px) {
+  /* Put both contact options below the name, above longer translations and the fixed composer. */
+  .hero:has(.partner-email) > :is(.seal, h1, .partner-links) { order: -1; }
+  .hero .partner-links { margin: 12px 0 0; }
+}
+@media (max-width: 520px) and (max-height: 620px) {
+  .signin:has(.partner-email) { padding: 8px; }
+  .signin-card:has(.partner-email) { padding: 12px; gap: 7px; }
+  .signin-card:has(.partner-email) .signin-form { gap: 8px; }
+}
+.partner-links :is(button, a), .partner-code {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 13px;
   background: var(--surface); color: var(--jade); border: 1px solid var(--line-2); border-radius: 999px;
   font-size: 13px; font-weight: 600; line-height: 1.45;
 }
-.partner-links button:hover, .partner-code:hover { border-color: var(--jade); background: var(--jade-soft); }
+.partner-links :is(button, a):hover, .partner-code:hover { border-color: var(--jade); background: var(--jade-soft); }
+.partner-links > :is(button, a) { overflow-wrap: anywhere; }
+.partner-links .partner-email { background: var(--jade-soft); }
 .partner-entry span { padding-inline-start: 8px; border-inline-start: 1px solid var(--line-2); font-size: 12px; font-weight: 500; }
 .partner-entry .icon:last-child { transform: scaleX(var(--dir)); }
 .partner-dialog { border-radius: 20px; box-shadow: var(--shadow-lg); width: min(406px, 100vw - 24px); }

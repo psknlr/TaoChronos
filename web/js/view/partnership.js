@@ -4,6 +4,7 @@ import { account, api } from "../account.js";
 import { T } from "../i18n.js";
 import { copyText, downloadBlob, h, icon, replace } from "../util.js";
 
+const CONTACT_EMAIL = "21110860035@m.fudan.edu.cn";
 const CARD = "assets/research-wechat.png";
 const ENDPOINT = "/api/partnership";
 let receipt = "";
@@ -24,7 +25,9 @@ function identity() {
 
 export function partnershipEntry() {
   if (globalThis.location?.hostname !== "chat.impf.ai") return null;
-  return h("div.partner-links",
+  return h("div.partner-links", { role: "group", "aria-label": T("联系方式") },
+    h("a.partner-email", { href: `mailto:${CONTACT_EMAIL}`, "aria-label": `${T("邮箱")} ${CONTACT_EMAIL}` },
+      icon("mail"), h("bdi", { dir: "ltr" }, CONTACT_EMAIL)),
     h("button.partner-entry", { type: "button", "aria-haspopup": "dialog", on: { click: openCard } },
       icon("qr"), T("科研业务合作"), h("span", "WeChat"), icon("chev", "sm")),
     account.state === "in" && account.me?.partnership_access === true ? h("button.partner-stats-entry", { type: "button", "aria-haspopup": "dialog", on: { click: openStats } },
