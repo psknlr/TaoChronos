@@ -2320,6 +2320,7 @@ test("the follow-up: what was actually taken, a product bought in the patient's 
     assert.deepEqual(FU.boughtIn(t).map((b) => [b.product, b.use]), [["ibuprofen", use]], t);
   }
   assert.deepEqual(FU.boughtIn("I never started the tablets"), []);
+  assert.deepEqual(FU.boughtIn("布洛芬吃了胃疼，就停了").map((b) => [b.product, b.use]), [["ibuprofen", "stopped"]]); // stopped, said after it
   assert.deepEqual(FU.boughtIn("没有吃别的"), []);
   const m = FU.addBought(rec, bought[0], "m2", T0 + 10 * DAY);
   assert.deepEqual([m.product, m.name, m.source, m.status], ["custom", "这周自己买了一种胃药", "self", "current"]);
@@ -2431,4 +2432,13 @@ test("the reader's misreadings an independent review found: a red flag or a cont
   assert.equal(said("没有想过自杀").suicidal_intent, "absent");
   // a question that itself denies is answered either way by the same word: nothing read
   for (const t of ["膝盖不红吗？不是", "膝盖不红吗？对", "没有黑便吗？是的", "不发烧吗？是"]) assert.deepEqual(said(t), {}, t);
+  // 不过 in 不过敏 is no "however"; 动不动就 and a final 呢 are no questions; a denial of the past says nothing of now
+  assert.equal(said("除了阿司匹林都不过敏").allergy_nsaid, "present?");
+  assert.deepEqual(said("以前没有胸痛，今天开始一直胸口痛"), { chest_pain_long: "present" });
+  assert.equal(said("膝盖动不动就肿").swelling, "present");
+  assert.equal(said("左膝还肿着呢").swelling, "present");
+  assert.equal(said("两条腿越来越没劲").bilateral_leg_deficit, "present");
+  // a yes to "A or B?" says one of them, not which: each to confirm; a no denies them all
+  assert.deepEqual(said("有没有发烧或者膝盖红肿？有"), { fever: "present?", swelling: "present?", hot_joint: "present?" });
+  assert.deepEqual(said("有没有发烧或者膝盖红肿？没有"), { fever: "absent", swelling: "absent", hot_joint: "absent" });
 });

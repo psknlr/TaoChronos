@@ -41,14 +41,18 @@ const STOPPED = /停(?:了|用|药|掉)|不吃了|不用了|\bstopped\b|\bquit\b
 export function boughtIn(text) {
   /** @type {{ words: string, product: string, use: "" | "not_started" | "stopped" }[]} */
   const out = [];
-  for (const clause of String(text || "").slice(0, 2000).split(/[，,。；;！!？?\n]+|但是|可是|不过|但(?!愿)|\bbut\b/i).map((c) => c.trim()).filter(Boolean)) {
+  const list = String(text || "").slice(0, 2000).split(/[，,。；;！!？?\n]+|但是|可是|不过(?![敏度分量夜])|但(?!愿)|\bbut\b/i).map((c) => c.trim()).filter(Boolean);
+  const useOf = (/** @type {string} */ c) => (STOPPED.test(c) ? "stopped" : NOT_TAKEN.test(c) ? "not_started" : "");
+  list.forEach((clause, i) => {
     const named = productsIn(clause);
     const known = [...named.proposed, ...named.avoided];
-    const use = STOPPED.test(clause) ? "stopped" : NOT_TAKEN.test(clause) ? "not_started" : "";
-    if (!known.length && !(BOUGHT.test(clause) && THING.test(clause))) continue;
-    if (known.length) for (const product of known) out.push({ words: clause.slice(0, 60), product, use: /** @type {"" | "not_started" | "stopped"} */ (use) });
+    // the use said of it here, or in the next clause naming no medicine of its own (布洛芬吃了胃疼，就停了)
+    const next = list[i + 1] && !productsIn(list[i + 1]).proposed.length ? list[i + 1] : "";
+    const use = /** @type {"" | "not_started" | "stopped"} */ (useOf(clause) || (known.length && next ? useOf(next) : ""));
+    if (!known.length && !(BOUGHT.test(clause) && THING.test(clause))) return;
+    if (known.length) for (const product of known) out.push({ words: clause.slice(0, 60), product, use });
     else if (!use) out.push({ words: clause.slice(0, 60), product: "", use: "" });
-  }
+  });
   return out;
 }
 

@@ -58,13 +58,15 @@ const LIST_END = /出现|突然|开始|就|又|后来|之后|但|而且|我|感�
 const CAUSE = /^(?:无明显诱因|无明显原因|无诱因|无原因|无故|无缘无故|没有(?:明显)?(?:诱因|原因)|原因不明|不明原因)|^no (?:idea|clue|reason)\b/i;
 /** Where a clause says it is (carried to the next clause that names nowhere: 小腿不疼，就是有点肿). */
 const SUBJECT = /小腿|腿肚|膝盖?|关节|髋|腰|手指|手腕|胸口?|calf|knee|hip|joint|wrist|finger|chest/i;
+/** A time before now: a denial of then says nothing of now. */
+const PAST = /以前|过去|之前|原来|往常|平时|\bpreviously\b|\bin the past\b|\bused to\b|\bbefore\b/i;
 /** A temperature said: ≥ 38 ℃ is a fever, under 37.3 none; between, to be asked. */
 const TEMP = /(?:体温|量了|测了|烧到|发烧到|temperature|temp)[^\d，,。；;]{0,6}(\d{2}(?:\.\d)?)|(\d{2}\.\d)\s*(?:度|℃|°)/i;
 /** A negation after a modulating factor: 下雨天也不加重, 遇冷没什么影响, cold doesn't make it worse. */
 const POST_ZH = /^[^，,。；;]{0,8}?(?:不(?:会|怎么|太)?(?:加重|疼|痛|明显|影响|厉害|难受)|没(?:有)?(?:什么)?(?:影响|关系|变化|加重|感觉|区别)|无关|一样|无所谓)/;
 const POST_EN = /^[^,.;]{0,12}?\b(?:doesn't|does not|don't|do not|isn't|is not|never|no difference|not worse)\b/i;
 /** Words that say the patient is not sure. */
-const UNSURE = /好像|似乎|可能|说不清|不确定|不太清楚|记不清|不知道|没准|大概是|\bmaybe\b|\bperhaps\b|\bnot sure\b|\bunsure\b|\bmight\b/i;
+const UNSURE = /好像|似乎|可能|说不清|不确定|不太清楚|记不清|不知道|没准|说不定|大概是|\bmaybe\b|\bperhaps\b|\bnot sure\b|\bunsure\b|\bmight\b/i;
 const RECENT = /最近|近来|刚|昨天|前天|今天|这几天|几天前|前几天|不久前|前阵子|这周|上周|本周|这个月|recent|yesterday|today|last week|this week|days ago/i;
 
 /** Words with 红 or 热 in them that say nothing of a joint. */
@@ -73,7 +75,7 @@ const HOT_NOT = /舌|苔|脸|面色|眼|口|尿|小便|大便|红细胞|白细�
 /** @type {Entry[]} the findings the words may state, in the order they are read (a clause may state several) */
 const LEXICON = [
   // where, how long, how it began
-  { id: "bilateral", cue: /两(?:个|只|边|侧)?(?:膝|腿)|双(?:膝|腿|侧膝)|左右膝/g, en: /\bboth (?:knees|legs)\b|\bknees\b/gi },
+  { id: "bilateral", cue: /两(?:个|只|条|边|侧)?(?:膝|腿)|双(?:膝|腿|侧膝)|左右膝/g, en: /\bboth (?:knees|legs)\b|\bknees\b/gi },
   { id: "bilateral", state: "absent", neg: false, cue: /(?:左|右)(?:膝|腿|边)[^，,。]{0,3}(?:不|没)(?:疼|痛|事)|只有(?:左|右)|就(?:左|右)(?:边|膝|腿)|单(?:侧|膝)/g,
     en: /\b(?:only|just) (?:the|my) (?:left|right)\b|\b(?:left|right) (?:knee|one) is fine\b/gi },
   { id: "recurrent", cue: /反复|时好时坏|老毛病|又犯|又发作|好了又/g, en: /\brecurr|\bcomes and goes\b|\bon and off\b|\bflares? up\b|\bkeeps coming back\b/gi },
@@ -153,7 +155,7 @@ const LEXICON = [
   { id: "speech_disturbance", cue: /说话不清|口齿不清|失语|说不出话|大舌头/g, en: /\bslurred speech\b|\bcan(?:no|')t speak\b/gi },
   { id: "reduced_consciousness", cue: /意识(?:不清|模糊)|昏迷|叫不醒|糊涂了/g, en: /\bconfused\b|\bunconscious\b|\bpassed out\b/gi },
   { id: "neck_stiffness", cue: /脖子(?:发)?(?:硬|僵)|颈(?:项|部)?(?:强直|僵硬)/g, en: /\bstiff neck\b/gi },
-  { id: "bilateral_leg_deficit", cue: /瘫|越来越(?:没劲|无力|麻)|进行性/g, ctx: /(?:两|双)(?:腿|下肢|脚)|下肢/, en: /\bweak/gi, enCtx: /both legs.*(?:worse|getting)|getting weaker/i },
+  { id: "bilateral_leg_deficit", cue: /瘫|越来越(?:没劲|无力|麻)|进行性/g, ctx: /(?:两|双)(?:条|只|边)?(?:腿|下肢|脚)|下肢/, en: /\bweak/gi, enCtx: /both legs.*(?:worse|getting)|getting weaker/i },
   { id: "saddle_anaesthesia", cue: /麻|没感觉|感觉不到/g, ctx: /会阴|肛门|裆|屁股/, en: /\bnumb/gi, enCtx: /saddle|groin|bottom|genital/i },
   { id: "bladder_bowel", cue: /尿不出|小便困难|排尿困难|尿失禁|大小便失禁|憋不住尿|解不出小便/g, en: /\bcan(?:no|')t (?:pee|urinate)\b|\bincontinen/gi },
   { id: "suicidal_intent", cue: /不想活|自杀|轻生|活着没意思/g, en: /\bsuicid|\bend (?:my|her|his) life\b|\bkill (?:my|her|him)self\b/gi },
@@ -228,7 +230,7 @@ function stiffFor(text) {
 function clauses(text) {
   /** @type {{ text: string, question: boolean }[]} */
   const out = [];
-  const re = /([^，,。；;！!？?\n]*?)(?:([？?])|[，,。；;！!\n]+|\.(?=\s|$)|但是|可是|不过|但(?!愿)|\bbut\b|$)/gi;
+  const re = /([^，,。；;！!？?\n]*?)(?:([？?])|[，,。；;！!\n]+|\.(?=\s|$)|但是|可是|不过(?![敏度分量夜])|但(?!愿)|\bbut\b|$)/gi;
   for (const m of text.matchAll(re)) {
     const t = m[1].trim();
     if (!t) { if (m.index === text.length) break; continue; }
@@ -239,7 +241,7 @@ function clauses(text) {
   return out;
 }
 /** A question's own form in Chinese: 有没有, 是不是, 会不会, 能不能, X不X (疼不疼), a final 吗 or 呢. */
-const QUESTION_ZH = /有没有|是不是|会不会|能不能|要不要|([\u3400-\u9fff])不\1|[吗呢]$/;
+const QUESTION_ZH = /有没有|是不是|会不会|能不能|要不要|([\u3400-\u9fff])不\1(?![就也都])|吗$/;
 /** A bare answer to the question before it. */
 const YES = /^(?:有|有的|有点|是|是的|对|嗯|会|疼|痛|肿|yes|yeah|yep|i do|it is)$/i;
 const NO = /^(?:没有|没|无|没有的|不是|不会|不疼|不痛|不肿|都没有|no|nope|none|not really|i don't|it isn't)$/i;
@@ -279,17 +281,20 @@ export function capture(text, o = {}) {
       if (!said) return;
       answered.add(i + 1);
       const pair = `${clause}${HAN.test(clause) ? "？" : "? "}${reply}`.slice(0, 60);
-      const asked = clause.replace(/有没有|是不是|会不会|能不能|要不要|[吗呢]$/g, "").replace(/([\u3400-\u9fff])不\1/g, "$1");
+      const asked = clause.replace(/有没有|是不是|会不会|能不能|要不要|吗$/g, "").replace(/([\u3400-\u9fff])不\1(?![就也都])/g, "$1");
       // a question that itself denies (不发烧吗？是) is answered either way by the same word: read nothing
       if (/[不没无未]|否认|\b(?:no|not|never|\w+n't)\b/i.test(asked)) return;
+      const hits = [];
       for (const e of LEXICON) {
         const cue = HAN.test(asked) ? e.cue : e.en;
         if (!cue || e.state || e.neg === false) continue;
         const ctx = HAN.test(asked) ? e.ctx : e.enCtx, not = HAN.test(asked) ? e.not : e.enNot;
         if ((not && not.test(asked)) || (ctx && !ctx.test(asked))) continue;
         cue.lastIndex = 0;
-        if (cue.test(asked) && !(found.get(e.id) || []).some((r) => r.words === pair)) add({ id: e.id, state: said, words: pair, uncertain: false });
+        if (cue.test(asked) && !hits.includes(e.id)) hits.push(e.id);
       }
+      // a yes to "A or B?" says one of them, not which: each to confirm; a no denies them all
+      for (const id of hits) add({ id, state: said, words: pair, uncertain: said === "present" && hits.length > 1 });
       return;
     }
     const zh = HAN.test(clause);
@@ -320,6 +325,7 @@ export function capture(text, o = {}) {
         Boolean(e.post && (zh ? POST_ZH : POST_EN).test(after)));
       let uncertain = unsure || Boolean(e.sure && !e.sure.test(clause));
       if (negated && neverLike) negated = false; // never like this: affirmed
+      if (negated && PAST.test(before)) continue; // denied of the past (以前没有胸痛): nothing of now
       const ctx = zh ? e.ctx : e.enCtx;
       if (negated && except) {
         // the exception is affirmed, to be confirmed (no allergies except aspirin)

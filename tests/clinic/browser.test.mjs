@@ -149,6 +149,16 @@ test("the clinic in Chromium: the walkthrough end to end, kept in this browser, 
     await p.waitForFunction(() => !document.querySelector('[data-k="decide"]').disabled);
     await p.click('[data-k="decide"]');
     await p.click('[data-k="tab:followup"]');
+    // the card's four-line note first, then the detailed measures of the same visit: one follow-up, not two
+    await p.click('[data-k="fc-none"]');
+    await p.click('[data-k="fc-outcome:better"]');
+    await p.fill('[data-k="fc-next"]', "2026-12-28");
+    await p.locator('[data-k="fc-next"]').blur();
+    await p.fill('[data-k="fc-owner"]', "主治医师");
+    await p.locator('[data-k="fc-owner"]').blur();
+    await p.waitForSelector('[data-k="fc-confirm"]:not([disabled])');
+    await p.click('[data-k="fc-confirm"]');
+    await p.waitForSelector('[data-k="fc-again"]');
     await p.click('[data-k="fu-detail"]');
     await p.fill('[data-k="fu-walk"]', "900");
     await p.fill('[data-k="fu-pain"]', "3");
@@ -171,7 +181,8 @@ test("the clinic in Chromium: the walkthrough end to end, kept in this browser, 
     const rec = kept[0];
     assert.deepEqual(rec.decision.final, ["education", "exercise", "topical_nsaid", "review", "walking_aid"]);
     assert.equal(rec.decision.verdicts.weight.verdict, "reject");
-    assert.equal(rec.followups.length, 1);
+    assert.equal(rec.followups.length, 1); // the note and the measures of one visit: one follow-up
+    assert.deepEqual([rec.followups[0].walk, rec.followups[0].summary.length, rec.followups[0].outcome], [900, 4, "better"]);
     assert.equal(rec.goalNote, "想自己走到附近的市场");
     assert.ok(!JSON.stringify(rec).includes("13812345678"));
     // nothing left the page: the server was asked for its own files, by GET, and nothing else was asked of anyone
