@@ -79,7 +79,9 @@ function factsPanel(c, s, ctx, kit, parts, ui, ap) {
     if (!ui.reads.reads.length && !ui.reads.conflicts.length) ui.reads = null;
   };
   const take = (id, state, words) => { kit.change(c, ctx, () => fromWords(rec, id, state, words, nowMs())); settle(id); ctx.redraw(); };
-  const against = ui.reads ? againstRecord(ui.reads.reads, rec.findings) : null;
+  let against = ui.reads ? againstRecord(ui.reads.reads, rec.findings) : null;
+  // all settled (what is left only agrees with the record): the proposals close
+  if (ui.reads && against && !ui.reads.conflicts.length && !against.fresh.length && !against.differs.length) { ui.reads = null; against = null; }
   // the sure readings confirmed together — never a red flag's or a contraindication's absence, each confirmed on its own
   const bulk = (against?.fresh || []).filter((r) => !r.uncertain && !safetyDenial(r));
   const stateTag = (state) => h("span.tag", { class: state === "present" ? "ok" : "" }, state === "present" ? T("有") : T("无"));
