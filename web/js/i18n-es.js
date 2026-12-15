@@ -1790,6 +1790,7 @@ export default {
   "元数据已核对": "metadatos verificados",
   "已读全文": "texto completo leído",
   "仅摘要": "solo resumen",
+  "近似引文：与原文仅空格不同，待人工核对": "cita aproximada: difiere de la fuente solo en los espacios; debe comprobarla una persona",
   "已撤稿": "retractado",
   "检得 {0} 条 · 去重后 {1} 条 · 排除 {2} 条 · 纳入 {3} 条": "{0} registros encontrados · {1} tras la deduplicación · {2} excluidos · {3} incluidos",
   "数据库": "Base de datos",

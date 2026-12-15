@@ -267,7 +267,8 @@ The workspace shows the manuscript (each section editable — an edit is verifie
 included or excluded and why, its verification), the search log, the gates (R0–R10 and R_table_sync, R_prisma_math,
 R_chrono_order, R_anachronism_safety) with the release check, and what is left to resolve; and exports it as Markdown,
 Word, PDF (the browser's print), BibTeX, RIS, an Excel evidence table and its verification report (the audit: each
-gate, each search and its count, the classical search by era, each duplicate removed and each exclusion, with their ids).
+gate, each search and its count, the classical search by era, each duplicate removed — and what its two copies said
+differently — the records kept apart that may be one work, and each exclusion, with their ids).
 A classical work is
 cited as a bibliography names it — its period, author, title, juan and chapter, edition (GB/T 7714:
 `（东汉）张机. 伤寒论: 卷二 · 辨太阳病脉证并治上[M]. 明万历二十七年赵开美刻本.`) — never by the corpus's internal ids.  A page closed in the middle takes the review up when opened again, without a new admission and without
@@ -283,7 +284,17 @@ searching anything twice.  The workspace is kept in this browser; another device
 * the text, the tables and the references are one set of records: an included record the text cites nowhere is first
   asked to be cited where it bears, then left out of the review with its reason ("not synthesized"), counted in the flow
   (R_table_sync);
-* a finding stands only with its source's own words; a value a source does not state stays unknown;
+* a finding stands only with its source's own words; a value a source does not state stays unknown; a quotation that is
+  its source's words only once the spaces that are typography are set aside ("HR = 0.72" for "HR=0.72", never "no table"
+  for "notable") stands marked approximate, for a person to confirm (R4, the evidence table);
+* one record a work: a record found more than once — by an identifier, or by its title and year (a short title with its
+  first author too, a Chinese character counted as a word's worth) — is made one, and what the two copies said
+  differently (two titles, years more than one apart) is listed for the authors; a title never makes one of two records
+  whose DOIs or PMIDs differ; records that may be one work (one title a year apart, or under two DOIs) are kept apart and
+  listed for a person to decide (R3, the verification report; [ADR 0053](adr/0053-review-duplicates-quotes-years-and-unread-claims.md));
+* a cited sentence the independent reading gave no verdict is compared with what it cites word for word where they share
+  a language — English, or Chinese in either script — and listed as unverified where they do not (R5);
+* a year window given the wrong way round (2026–2000) is turned round, and said;
 * a disagreement between sources is discussed — the section holding both is asked to, and fails R8 if it will not;
 * a classical text is historical and textual evidence — a claim resting on it alone states no clinical efficacy (a
   denial — "this does not establish its efficacy" — is no claim, in each language); the review says so once, in its
