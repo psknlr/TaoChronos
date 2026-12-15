@@ -10,7 +10,7 @@
 
 import { GOALS, PRODUCT, URGENT } from "./knowledge.js";
 import { medFrom } from "./medication.js";
-import { frozen, log } from "./record.js";
+import { frozen, isFinding, log } from "./record.js";
 import { productsIn } from "./consult.js";
 import { FLAG_IDS } from "./universal.js";
 import { packFor, ruleReads } from "./specialty.js";
@@ -28,20 +28,26 @@ const OUTCOME_ZH = { better: "好转", same: "无变化", worse: "加重", adver
 /** A clause that says something was bought or taken: the verb, then (within a few characters) what. */
 const BOUGHT = /(?:自己|自行)?(?:买了|买的|购买|药店|网上买|在吃|吃了|开始吃|服用|用了|贴了|擦了|喝了|泡了)|\b(?:bought|took|taking|started|using|got some)\b/i;
 const THING = /药|片|胶囊|颗粒|丸|冲剂|口服液|膏|贴|茶|汤剂|保健品|中成药|维生素|钙片|酵素|\b(?:pills?|tablets?|medicine|capsules?|cream|patch|supplements?|tea|drops)\b/i;
+/** A medicine named as not taken, or as stopped: never one the patient added. */
+const NOT_TAKEN = /没(?:有)?(?:吃|用|服|买|喝|擦|贴|开始)|不吃|未服|还没(?:吃|用)|\b(?:didn't|did not|never|haven't|have not|hasn't|not)\s+(?:take|taken|taking|start|started|use|used|buy|bought)\b/i;
+const STOPPED = /停(?:了|用|药|掉)|不吃了|不用了|\bstopped\b|\bquit\b/i;
 
 /**
  * What the patient says they bought or took, clause by clause: the clause itself (their words), and the product the
- * tables recognise in it — none, and the words are what is kept.
- * @param {string} text @returns {{ words: string, product: string }[]}
+ * tables recognise in it — none, and the words are what is kept.  A medicine named as not taken or stopped comes with
+ * that use (`use`): it is how a signed medicine was taken, never one the patient added.
+ * @param {string} text @returns {{ words: string, product: string, use: "" | "not_started" | "stopped" }[]}
  */
 export function boughtIn(text) {
-  /** @type {{ words: string, product: string }[]} */
+  /** @type {{ words: string, product: string, use: "" | "not_started" | "stopped" }[]} */
   const out = [];
   for (const clause of String(text || "").slice(0, 2000).split(/[，,。；;！!？?\n]+|但是|可是|不过|但(?!愿)|\bbut\b/i).map((c) => c.trim()).filter(Boolean)) {
-    const known = productsIn(clause).proposed;
+    const named = productsIn(clause);
+    const known = [...named.proposed, ...named.avoided];
+    const use = STOPPED.test(clause) ? "stopped" : NOT_TAKEN.test(clause) ? "not_started" : "";
     if (!known.length && !(BOUGHT.test(clause) && THING.test(clause))) continue;
-    if (known.length) for (const product of known) out.push({ words: clause.slice(0, 60), product });
-    else out.push({ words: clause.slice(0, 60), product: "" });
+    if (known.length) for (const product of known) out.push({ words: clause.slice(0, 60), product, use: /** @type {"" | "not_started" | "stopped"} */ (use) });
+    else if (!use) out.push({ words: clause.slice(0, 60), product: "", use: "" });
   }
   return out;
 }
@@ -71,7 +77,8 @@ export function recheckIds(rec) {
   const knee = !rec.consult || packOf(rec) === "knee_pain" ? URGENT.flatMap((u) => ruleReads(u)) : [];
   const specialty = rec.consult?.specialty
     ? packFor(rec.consult.specialty).rules.filter((r) => r.level === "emergency" || r.level === "urgent").flatMap((r) => ruleReads(r)) : [];
-  return [...new Set([...FLAG_IDS, ...knee, ...specialty])];
+  // only findings a record holds: a rule's derived facts (age_65, female) are the measures', never asked as flags
+  return [...new Set([...FLAG_IDS, ...knee, ...specialty])].filter(isFinding);
 }
 
 /** The medicines the follow-up asks about: those the decision was signed with, still on the list. @param {Encounter} rec @returns {Med[]} */

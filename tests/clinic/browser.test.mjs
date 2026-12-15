@@ -1200,6 +1200,9 @@ test("the outpatient desk: the patient's words confirmed with their source, the 
     const reads = await p.innerText(".desk-reads");
     for (const x of ["「遇冷加重」", "「下雨天腿发沉」", "「下楼梯的时候疼」", "「没有发烧」"]) assert.ok(reads.includes(x), x);
     await p.click('[data-k="dk-all"]');
+    // a red flag's "no" is never settled in bulk: the fever's denial waits for its own confirmation
+    assert.ok((await p.innerText(".desk-reads")).includes("「没有发烧」"));
+    await p.click('[data-k="dk-ok:fever"]');
     // routine care waits for the urgent questions and the screen: no reading yet
     assert.equal(await p.locator(".desk-card").count(), 0);
     for (let i = 0; i < 12; i++) {

@@ -107,6 +107,8 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 export const SCHEMA = 1;
 const STATES = new Set(["present", "absent", "unknown", "conflicting"]);
 const KNOWN_IDS = new Set([...FINDINGS.map((f) => f.id), ...NEW_FLAG_IDS, ...SPECIALTY_FLAG_IDS, ...RETIRED_FLAG_IDS]);
+/** Whether a record may hold a finding of this id (a derived one — age_65, female — it never holds).  @param {string} id */
+export const isFinding = (id) => KNOWN_IDS.has(id);
 /** How much a consultation keeps: what the clinician and the assistant said, and the passages it was given. */
 export const CONSULT_LIMITS = { notes: 300, turns: 300, evidence: 40, items: 40, text: 2000 };
 
@@ -493,6 +495,19 @@ export function addFollowUp(rec, fu, now) {
 }
 
 /**
+ * A follow-up of the same visit taken further — the card's note and the form's measures are one visit, one entry.
+ * @param {Encounter} rec @param {number} index @param {Partial<FollowUp>} patch @param {number} now
+ */
+export function amendFollowUp(rec, index, patch, now) {
+  const f = rec.followups[index];
+  if (!f) return false;
+  Object.assign(f, structuredClone(patch));
+  for (const a of patch.done || []) if (!rec.completed.includes(a)) rec.completed.push(a);
+  log(rec, now, "follow-up", `${f.on} ${f.outcome} (amended)`);
+  return true;
+}
+
+/**
  * The next visit of the same patient: what lasts carried over — a lasting condition known to be present, the known prior
  * responses, the medicines (one proposed stays proposed until someone confirms it was started), each with the time it was
  * known —; everything else asked again (the review's E01: every negative, symptom, sign and red flag, the screen of every
@@ -691,7 +706,7 @@ export function validate(rec) {
     && ["goal", "adverse"].every((k) => f[k] === undefined || str(f[k], 200)) && ["next", "owner"].every((k) => f[k] === undefined || str(f[k], 20))
     && ["before", "after"].every((k) => f[k] === undefined || f[k] === null || (num(f[k]) && f[k] >= 0 && f[k] <= 100000))
     && (f.screened === undefined || typeof f.screened === "boolean") && (f.flags === undefined || (strs(f.flags, 60) && f.flags.every((/** @type {string} */ x) => KNOWN_IDS.has(x))))
-    && (f.summary === undefined || (strs(f.summary, 6) && f.summary.every((/** @type {string} */ x) => x.length <= 300)));
+    && (f.summary === undefined || (Array.isArray(f.summary) && f.summary.length <= 6 && f.summary.every((/** @type {any} */ x) => str(x, 400))));
   if (!Array.isArray(rec.followups) || rec.followups.length > 200 || !rec.followups.every(followup)) p.push("followups");
   if (rec.narrative !== undefined && !(Array.isArray(rec.narrative) && rec.narrative.length <= 50
     && rec.narrative.every((/** @type {any} */ n) => obj(n) && str(n.text, 4000) && num(n.at)))) p.push("narrative");

@@ -4158,4 +4158,9 @@ export default {
   "下次复诊：{0}；负责人：{1}": "Lawatan semula seterusnya: {0}; bertanggungjawab: {1}",
   "下次复诊与负责人未定": "Lawatan semula seterusnya dan pihak bertanggungjawab belum ditetapkan",
   "可改变历代思路的先后；新发或加重的无力另须排除神经急症": "Boleh mengubah susunan pendekatan klasik; kelemahan baharu atau yang semakin teruk juga mesti diperiksa untuk menyingkirkan kecemasan neurologi",
+  "危险信号与禁忌的“无”须逐项确认。": "“Tiada” bagi tanda bahaya atau kontraindikasi disahkan satu demi satu.",
+  "没有可比的历代原文：只核对今日能否用": "Tiada petikan klasik untuk dibandingkan: hanya disemak sama ada boleh digunakan hari ini",
+  "记为：{0}": "Rekod sebagai: {0}",
+  "未在用：不加入用药": "Tidak diambil: tidak ditambah kepada ubat",
+  "随访记录超出可保存的范围：请缩短后再确认": "Nota susulan melebihi had yang boleh disimpan rekod: pendekkan, kemudian sahkan",
 };

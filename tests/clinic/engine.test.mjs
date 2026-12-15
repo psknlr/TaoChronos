@@ -15,7 +15,7 @@ import * as K from "../../web/js/clinic/knowledge.js";
 import { benefit, frequency, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
 import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
-import { addFollowUp, addNarrative, addNote, addTurn, changedSince, checkMed, conflicts, decide, freeze, fromWords, resolveConflict, newEncounter, nextVisit, noteFinding, noteReading, noteShown, removeNote, setFinding,
+import { addFollowUp, addNarrative, addNote, addTurn, amendFollowUp, changedSince, checkMed, conflicts, decide, freeze, fromWords, resolveConflict, newEncounter, nextVisit, noteFinding, noteReading, noteShown, removeNote, setFinding,
   reconfirm, setJudgment, setMeasure, setScore, setVital, snapshot, stage, statesOf, validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
 import { MAX_SCENARIOS, coverage, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
@@ -2044,7 +2044,7 @@ test("the patient's words: each finding with the clause it rests on — present 
   const english = said("Both knees have hurt for six months, worse in the cold, warm compresses help. Legs feel heavy on rainy days. Stairs hurt going down.");
   for (const id of want) assert.equal(english[id], "present", id);
   // denials govern the word they precede, a list denied whole, a factor denied after it
-  assert.deepEqual(said("不红不肿，没有发烧"), { hot_joint: "absent", swelling: "absent", fever: "absent" });
+  assert.deepEqual(said("不红不肿，没有发烧"), { swelling: "absent", fever: "absent" }); // red denied, heat not: the hot joint stays unasked
   assert.deepEqual(said("否认胸痛、发热"), { chest_pain_long: "absent", chest_pain_with: "absent", fever: "absent" });
   assert.deepEqual(said("上下楼不疼，走路多了疼"), { stairs_difficulty: "absent", activity_pain: "present" }); // one activity denied is not all
   assert.deepEqual(said("下雨天也不加重"), { worse_damp: "absent" });
@@ -2059,7 +2059,8 @@ test("the patient's words: each finding with the clause it rests on — present 
   // weakness after the pain eases is not giving way, and no neurological deficit is read from it
   assert.deepEqual(said("疼痛缓解时腿还是觉得无力，有时候打软"), { knee_weakness: "present", giving_way: "present" });
   // the uncertain: present, flagged
-  assert.equal(said("好像有点红")["hot_joint"], "present?");
+  assert.equal(said("膝盖好像有点红")["hot_joint"], "present?");
+  assert.deepEqual(said("好像有点红"), {}); // red, of what? not said: nothing read
   assert.equal(said("可能怀孕了")["pregnancy"], "present?");
   assert.equal(said("摔了一跤")["recent_trauma"], "present?"); // when? not said
   assert.equal(said("三年前摔过")["recent_trauma"], undefined);
@@ -2155,6 +2156,9 @@ test("the rerank reproduces the worked example: 0.40 before the weakness is aske
   // a denial of a feature that tells nothing apart is not deducted — and never raises the score either
   assert.equal(at({ heaviness: "absent" }).S, 0.2);
   assert.ok(at({ heaviness: "absent" }).S <= at({}).S);
+  // denials of what tells nothing apart never lift a reading into the ranking: 六味地黄丸's case on 双膝 alone stays to read
+  const liuwei = AP.rerank(AP.READING.gujin_liuwei, { bilateral: "present", swelling: "absent", fatigue_poor_appetite: "absent", chronic: "absent" });
+  assert.equal(liuwei.sparse, true);
   // too sparse to rank: the complaint alone; a passage that states too little (乌头汤: its pain alone)
   assert.equal(at({}).sparse, true);
   assert.equal(AP.rerank(AP.READING.jinkui_wutou, { worse_cold: "present" }).sparse, true);
@@ -2261,11 +2265,13 @@ test("a practitioner preference reorders only within a tier, the neutral order k
 });
 
 test("check my formula: the version first — same name, a copy, a modification — then support, conflicts, what is missing, the alternatives", () => {
-  assert.deepEqual(AP.versionsOf("蠲痹汤"), { readings: ["jisheng_juanbi", "mingyi_juanbi"], verify: ["xinwu_juanbi"] });
+  assert.deepEqual(AP.versionsOf("蠲痹汤"), { readings: ["jisheng_juanbi", "mingyi_juanbi"], verify: ["xinwu_juanbi"], products: [] });
+  // a product of the tables with no reading to compare is still named, to be checked for today (小活络丸: aconite)
+  assert.deepEqual(AP.versionsOf("小活络丸").products, ["xiao_huoluo"]);
   assert.deepEqual(AP.versionsOf("獨活寄生湯").readings, ["qianjin_duhuo"]);
   assert.deepEqual(AP.versionsOf("duhuo jisheng tang").readings, ["qianjin_duhuo"]);
   assert.deepEqual(AP.versionsOf("三痹").verify, ["furen_sanbi"]);
-  assert.deepEqual(AP.versionsOf("不存在的方"), { readings: [], verify: [] });
+  assert.deepEqual(AP.versionsOf("不存在的方"), { readings: [], verify: [], products: [] });
   const rel = AP.relationsOf("qianjin_duhuo");
   assert.deepEqual(rel.map((x) => [x.other, x.kind, x.onlyHere, x.onlyThere]), [["mingyi_sanbi", "modified", ["桑寄生"], ["续断", "黄芪"]]]);
   const juanbi = AP.relationsOf("jisheng_juanbi");
@@ -2307,8 +2313,13 @@ test("the follow-up: what was actually taken, a product bought in the patient's 
   assert.equal(FU.followState(rec, Date.UTC(2026, 11, 19, 2)), "missing"); // missing — which says nothing of benefit
   const words = "餐后腹胀好多了，但这周自己买了一种胃药";
   const bought = FU.boughtIn(words);
-  assert.deepEqual(bought, [{ words: "这周自己买了一种胃药", product: "" }]);
-  assert.deepEqual(FU.boughtIn("最近在吃布洛芬"), [{ words: "最近在吃布洛芬", product: "ibuprofen" }]);
+  assert.deepEqual(bought, [{ words: "这周自己买了一种胃药", product: "", use: "" }]);
+  assert.deepEqual(FU.boughtIn("最近在吃布洛芬"), [{ words: "最近在吃布洛芬", product: "ibuprofen", use: "" }]);
+  // a medicine named as not taken or stopped is how a signed one was taken, never one the patient added
+  for (const [t, use] of [["没有吃布洛芬", "not_started"], ["医生开的布洛芬我没吃", "not_started"], ["I didn't take the ibuprofen", "not_started"], ["I stopped taking ibuprofen", "stopped"]]) {
+    assert.deepEqual(FU.boughtIn(t).map((b) => [b.product, b.use]), [["ibuprofen", use]], t);
+  }
+  assert.deepEqual(FU.boughtIn("I never started the tablets"), []);
   assert.deepEqual(FU.boughtIn("没有吃别的"), []);
   const m = FU.addBought(rec, bought[0], "m2", T0 + 10 * DAY);
   assert.deepEqual([m.product, m.name, m.source, m.status], ["custom", "这周自己买了一种胃药", "self", "current"]);
@@ -2337,6 +2348,20 @@ test("the follow-up: what was actually taken, a product bought in the patient's 
   // the GI pathway's own urgent rules are asked again with the universal screen
   const ids = FU.recheckIds(rec);
   assert.ok(U.FLAG_IDS.every((id) => ids.includes(id)) && ids.includes("gast_lgib"), ids.join());
+  // never a derived fact as a red flag: the age is the measures' (cardiology's rules read age_65)
+  const cardio = consultOf("胸闷一周", "cardiology");
+  assert.ok(!FU.recheckIds(cardio).some((id) => /^age_\d+$/.test(id) || id === "female"), FU.recheckIds(cardio).join());
+  // a long note still reads back: the record takes each line up to 400 characters, and refuses more
+  const long = structuredClone(rec);
+  long.followups[0].summary = ["x".repeat(400), "y", "z", "w"];
+  assert.deepEqual(validate(long), []);
+  long.followups[0].summary = ["x".repeat(401), "y", "z", "w"];
+  assert.ok(validate(long).includes("followups"));
+  // one visit, one entry: the detailed measures of the same day taken further
+  const before = rec.followups.length;
+  assert.equal(amendFollowUp(rec, 0, { walk: 800, pain: 3, done: ["exercise"] }, T0 + 11 * DAY), true);
+  assert.deepEqual([rec.followups.length, rec.followups[0].walk, rec.followups[0].summary.length], [before, 800, 4]);
+  assert.ok(rec.completed.includes("exercise"));
 });
 
 test("no benefit is never read from a follow-up not done or a medicine not taken; an improvement as planned is observed, not credited", () => {
@@ -2366,3 +2391,44 @@ test("no benefit is never read from a follow-up not done or a medicine not taken
   assert.deepEqual([five.baseline, five.final !== null, five.outcome], [false, true, null]);
 });
 const findingNameOf = (id) => K.FINDINGS.find((f) => f.id === id)?.zh || id;
+
+test("the reader's misreadings an independent review found: a red flag or a contraindication is never read absent from words that say it is there", () => {
+  // a denial opening a clause reaches only the list it opens; a denied cause denies no symptom
+  for (const t of ["无明显诱因出现左膝红肿、发热2天", "没有外伤突然左膝红肿、发烫", "No injury and my knee is hot and swollen", "No idea why my knee is so swollen and hot"]) {
+    const r = said(t);
+    assert.deepEqual([r.hot_joint, r.swelling], ["present", "present"], t);
+  }
+  assert.equal(said("没有外伤突然左膝红肿、发烫").recent_trauma, "absent");
+  assert.deepEqual(said("否认胸痛、发热"), { chest_pain_long: "absent", chest_pain_with: "absent", fever: "absent" });
+  assert.equal(said("否认膝关节外伤史").recent_trauma, "absent");
+  // "never like this" is the worst headache of a life, never a denial; a chest pain is denied only explicitly
+  for (const t of ["I've never had a headache like this before", "Never had a headache this bad, it came on suddenly", "从没这么头痛过", "这辈子没这么头疼过"]) assert.equal(said(t).thunderclap, "present", t);
+  for (const t of ["I've never had chest pain like this before, I'm sweating", "从来没这样胸口痛过，还出汗"]) {
+    assert.ok(said(t).chest_pain_long !== "absent" && said(t).chest_pain_with !== "absent", t);
+  }
+  assert.deepEqual(said("no chest pain"), { chest_pain_long: "absent", chest_pain_with: "absent" });
+  // a negation governs the word after it, with no more between than a degree or an auxiliary
+  for (const [t, id] of [["膝盖非常红非常烫", "hot_joint"], ["左膝非常肿", "swelling"], ["原因不明的发烧", "fever"], ["无缘无故发烧", "fever"], ["无诱因发热3天", "fever"],
+    ["没多久发烧了", "fever"], ["并不是没有发烧", "fever"], ["也不是没发烧", "fever"], ["I can't stop vomiting blood", "haematemesis"], ["My knee won't stop swelling", "swelling"]]) {
+    assert.equal(said(t)[id], "present", t);
+  }
+  assert.equal(said("没准是发烧了").fever, "present?");
+  // a finding of two parts is denied only when both are; where a clause says nothing of where, the last place said holds
+  for (const t of ["膝盖不怎么红，就是摸着很烫", "膝盖不红但是很热", "My knee isn't red but it feels hot to touch"]) assert.equal(said(t).hot_joint, "present", t);
+  for (const t of ["小腿不疼，就是有点肿", "左小腿不痛但是肿了", "My calf doesn't hurt but it's swollen"]) {
+    assert.equal(said(t).calf_swelling, "present", t);
+    assert.equal(said(t).swelling, undefined, t); // the calf's swelling is not the knee's
+  }
+  assert.equal(said("膝盖不红不热").hot_joint, "absent");
+  assert.deepEqual(said("否认红肿热痛"), { swelling: "absent", hot_joint: "absent" });
+  // the exception is affirmed, to confirm: an NSAID allergy is never read absent from "no allergies except aspirin"
+  for (const t of ["No known allergies except aspirin", "Not allergic to anything except aspirin", "No drug allergies apart from ibuprofen"]) assert.equal(said(t).allergy_nsaid, "present?", t);
+  // nothing read from words that only look like a sign; a temperature by its value
+  assert.equal(said("量了体温36.8度，不烧").fever, "absent");
+  assert.equal(said("体温38.6度").fever, "present");
+  assert.equal(said("体温37.6").fever, "absent?");
+  for (const t of ["尿是红的", "化验红细胞偏高", "热敷也不见好", "热敷没有好转"]) assert.deepEqual(said(t), {}, t);
+  assert.equal(said("没有想过自杀").suicidal_intent, "absent");
+  // a question that itself denies is answered either way by the same word: nothing read
+  for (const t of ["膝盖不红吗？不是", "膝盖不红吗？对", "没有黑便吗？是的", "不发烧吗？是"]) assert.deepEqual(said(t), {}, t);
+});

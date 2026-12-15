@@ -4198,6 +4198,11 @@ export default {
   "上次就诊所见：": "上次就診所見：",
   "问过、仍然如此再确认；危险信号须重新筛查。": "問過、仍然如此再確認；危險信號須重新篩查。",
   "确认仍然如此": "確認仍然如此",
+  "危险信号与禁忌的“无”须逐项确认。": "危險信號與禁忌的「無」須逐項確認。",
+  "没有可比的历代原文：只核对今日能否用": "沒有可比的歷代原文：只核對今日能否用",
+  "记为：{0}": "記為：{0}",
+  "未在用：不加入用药": "未在用：不加入用藥",
+  "随访记录超出可保存的范围：请缩短后再确认": "隨訪記錄超出可保存的範圍：請縮短後再確認",
   // TaoClin's proper nouns, looked up on a Traditional Chinese page only (web/js/clinic/labels.js): physicians, books,
   // formulas, herbs and the foods that are also medicines, where their Traditional form differs
   "薛己（立斋）": "薛己（立齋）",

@@ -15,11 +15,11 @@ import { T } from "../i18n.js";
 import { FINDINGS, GOALS, PATTERNS, QUESTIONS, SECTIONS, DERIVED } from "../clinic/knowledge.js";
 import { FLAG_IDS } from "../clinic/universal.js";
 import { WHY } from "../clinic/gate.js";
-import { addNarrative, frozen, fromWords, log, noteFinding, noteReading, reconfirm, setFinding, setJudgment, addFollowUp } from "../clinic/record.js";
+import { addNarrative, amendFollowUp, frozen, fromWords, log, noteFinding, noteReading, reconfirm, setFinding, setJudgment, addFollowUp, validate } from "../clinic/record.js";
 import { againstRecord, capture } from "../clinic/capture.js";
 import * as AP from "../clinic/approaches.js";
 import * as FU from "../clinic/followup.js";
-import { recommend } from "../clinic/recommend.js";
+import { recommend, trial } from "../clinic/recommend.js";
 import { draftPlan } from "../clinic/plan.js";
 import { bookName, fill, findingName, goalName, joined, medName, message, num, personName, ruleOf, when } from "../clinic/labels.js";
 
@@ -43,6 +43,12 @@ const said = (parts) => parts.map((p) => fill(T(p.zh), ...p.args.map((a) => (typ
  */
 const fold = (cls, open, key, dflt, summary, ...content) =>
   h(`details${cls}`, { open: open[key] ?? dflt }, h("summary", { "data-k": `dk-fold:${key}`, on: { click: (e) => { open[key] = !e.currentTarget.parentElement.open; } } }, summary), ...content);
+
+/** Findings whose absence is never settled in bulk: what a medicine or the urgent rules wait on. */
+const CONTRA = new Set(["pregnancy", "allergy_nsaid", "gi_bleed_history", "ckd", "cv_disease", "hypertension", "immunosuppressed", "cancer_history", "prosthesis", "gout_history"]);
+const SECTION = Object.fromEntries(FINDINGS.map((f) => [f.id, f.section]));
+/** A reading that says a red flag or a contraindication is absent.  @param {{ id: string, state: string }} r */
+const safetyDenial = (r) => r.state === "absent" && (FLAG_IDS.includes(r.id) || SECTION[r.id] === "redflag" || CONTRA.has(r.id));
 
 /** The desk for an encounter of the knee pathway.  @param {any} c S.clinic @param {any} s its support @param {any} ctx @param {any} kit @param {any} parts view/clinic-guide.js */
 export function deskView(c, s, ctx, kit, parts) {
@@ -74,6 +80,8 @@ function factsPanel(c, s, ctx, kit, parts, ui, ap) {
   };
   const take = (id, state, words) => { kit.change(c, ctx, () => fromWords(rec, id, state, words, nowMs())); settle(id); ctx.redraw(); };
   const against = ui.reads ? againstRecord(ui.reads.reads, rec.findings) : null;
+  // the sure readings confirmed together — never a red flag's or a contraindication's absence, each confirmed on its own
+  const bulk = (against?.fresh || []).filter((r) => !r.uncertain && !safetyDenial(r));
   const stateTag = (state) => h("span.tag", { class: state === "present" ? "ok" : "" }, state === "present" ? T("有") : T("无"));
   const present = FINDINGS.filter((f) => st[f.id] === "present" && !DERIVED.includes(f.id));
   const absent = FINDINGS.filter((f) => st[f.id] === "absent" && f.section !== "redflag" && !DERIVED.includes(f.id));
@@ -123,12 +131,12 @@ function factsPanel(c, s, ctx, kit, parts, ui, ap) {
           h("button.linkish.small", { type: "button", "data-k": `dk-flip:${r.id}`, on: { click: () => take(r.id, r.state === "present" ? "absent" : "present", r.words) } },
             r.state === "present" ? T("改为无") : T("改为有")),
           h("button.linkish.small", { type: "button", "data-k": `dk-skip:${r.id}`, on: { click: () => { settle(r.id); ctx.redraw(); } } }, T("忽略"))))),
-      (against?.fresh || []).some((r) => !r.uncertain) ? h("button.btn.small", { type: "button", "data-k": "dk-all", on: { click: () => {
-        const sure = (against?.fresh || []).filter((r) => !r.uncertain);
-        kit.change(c, ctx, () => { const now = nowMs(); for (const r of sure) fromWords(rec, r.id, r.state, r.words, now); });
-        for (const r of sure) settle(r.id);
+      bulk.length ? h("button.btn.small", { type: "button", "data-k": "dk-all", on: { click: () => {
+        kit.change(c, ctx, () => { const now = nowMs(); for (const r of bulk) fromWords(rec, r.id, r.state, r.words, now); });
+        for (const r of bulk) settle(r.id);
         ctx.redraw();
       } } }, T("确认全部（不含不确定与矛盾）")) : null,
+      (against?.fresh || []).some((r) => !r.uncertain && safetyDenial(r)) ? h("p.small.muted", T("危险信号与禁忌的“无”须逐项确认。")) : null,
       (against?.same || []).length ? h("p.small.muted", fill(T("与记录一致：{0}"), joined(against.same.map((r) => name(r.id))))) : null) : null,
     h("div.desk-known",
       h("p.small", h("span.lb", T("当前所见：")), present.length ? null : T("（尚无）")), present.length ? h("div.chips", ...present.map(chipOf)) : null,
@@ -231,6 +239,9 @@ function nextQuestion(c, ctx, kit, ui, ap) {
     } else if (q.kind === "medication") {
       answers = [h("button.btn.secondary.small", { type: "button", "data-k": "dk-meds:ok", on: { click: () => set("meds_reconciled", "present") } }, T("已核对全部用药")),
         h("button.linkish.small", { type: "button", "data-k": "dk-meds:open", on: { click: () => { ui.open.meds = true; ctx.redraw(); } } }, T("去填写用药"))];
+    } else if ((QUESTIONS.find((x) => x.id === q.id)?.findings.length || 1) > 1) {
+      // one question, two findings (膝关节最近是否突然发热或肿胀？): each answered on its own, as in the steps
+      answers = /** @type {any[]} */ (QUESTIONS.find((x) => x.id === q.id)?.findings || []).map((fid) => kit.answer(c, ctx, fid));
     } else {
       answers = [h("button.btn.secondary.small", { type: "button", "data-k": `dk-q:${id}:present`, on: { click: () => set(id, "present") } }, T("有")),
         h("button.btn.secondary.small", { type: "button", "data-k": `dk-q:${id}:absent`, on: { click: () => set(id, "absent") } }, T("无")),
@@ -311,7 +322,14 @@ function checkCard(c, s, ctx, kit, ui) {
   return fold(".desk-check", ui.open, "check", false, T("核对我的拟用方"),
     h("div.row", h("input", { type: "text", maxlength: 40, value: ui.formula, placeholder: T("方名，如：独活寄生汤"), "aria-label": T("方名"), "data-k": "dk-formula",
       on: { change: (e) => { ui.formula = e.target.value.trim(); ui.version = ""; ctx.redraw(); } } })),
-    versions && !versions.readings.length ? h("p.small.muted", versions.verify.length ? T("只有待核材料：本地语料未见原文，不能核对。") : T("表中没有此方：请按机构流程核对。")) : null,
+    versions && !versions.readings.length && !versions.products.length
+      ? h("p.small.muted", versions.verify.length ? T("只有待核材料：本地语料未见原文，不能核对。") : T("表中没有此方：请按机构流程核对。")) : null,
+    ...(versions?.products || []).map((product) => {
+      const r = trial(rec, s.states, product, s.knowledge?.expired ? s.knowledge.lapsed?.[0]?.by || "lapsed" : "");
+      return h("div.desk-checked", h("p.small", h("b", medName({ product, name: "" })), " · ", T("没有可比的历代原文：只核对今日能否用")),
+        h("p.small", h("span.lb", T("今日可否用：")), h("span.tag", { class: r.standing === "optional" ? "ok" : "warn" }, STANDING()[r.standing])),
+        problemList(r.problems.filter((x) => x.sev !== "info")));
+    }),
     versions && (versions.readings.length > 1 || versions.verify.length) ? h("div", h("p.small", T("先确定版本：")),
       h("div.chips", ...versions.readings.map((id) => kit.chip(sourceText(AP.READING[id]), pick === id, () => { ui.version = id; ctx.redraw(); }, `dk-ver:${id}`)),
         ...versions.verify.map((id) => h("button.chip", { type: "button", disabled: true, title: T(AP.TO_VERIFY.find((x) => x.id === id)?.note || "") }, sourceVerify(id), " · ", T("待核材料"))))) : null,
@@ -398,9 +416,14 @@ export function followupCard(c, ctx, kit) {
       h("textarea", { rows: 2, maxlength: 2000, value: f.words, placeholder: T("如：腹胀好多了，这周自己买了一种胃药"), "aria-label": T("患者怎么说（用药与自购药）"), "data-k": "fc-words",
         on: { input: (e) => { f.words = e.target.value; } } }, f.words),
       h("div.row", h("button.btn.secondary.small", { type: "button", "data-k": "fc-read", on: { click: () => { if (!f.words.trim() || !kit.admit(ctx, f.words)) return; f.bought = FU.boughtIn(f.words); ctx.redraw(); } } }, T("读取"))),
-      f.bought ? (f.bought.length ? h("ul.small", ...f.bought.map((b, i) => h("li", "「", b.words, "」 ", b.product ? medName({ product: b.product, name: "" }) : h("span.tag.warn", T("名称不明：保留原话，待核实")), " ",
-        h("button.linkish.small", { type: "button", "data-k": `fc-add:${i}`, on: { click: () => { if (!f.bought?.includes(b)) return; f.bought = f.bought.filter((x) => x !== b); kit.change(c, ctx, () => FU.addBought(rec, b, `m${Date.now().toString(36)}${i}`, nowMs())); } } },
-          T("加入用药（自行使用）"))))) : h("p.small.muted", T("没有读到自行用药。"))) : null,
+      f.bought ? (f.bought.length ? h("ul.small", ...f.bought.map((b, i) => {
+        const signed = b.use ? FU.toAsk(rec).find((m) => m.product === b.product) : null;
+        return h("li", "「", b.words, "」 ", b.product ? medName({ product: b.product, name: "" }) : h("span.tag.warn", T("名称不明：保留原话，待核实")), " ",
+          b.use ? (signed ? h("button.linkish.small", { type: "button", "data-k": `fc-use-as:${i}`, on: { click: () => { f.uses[signed.id] = b.use; f.bought = f.bought.filter((x) => x !== b); ctx.redraw(); } } },
+            fill(T("记为：{0}"), T(FU.USE_ZH[b.use]))) : h("span.muted", T("未在用：不加入用药")))
+          : h("button.linkish.small", { type: "button", "data-k": `fc-add:${i}`, on: { click: () => { if (!f.bought?.includes(b)) return; f.bought = f.bought.filter((x) => x !== b); kit.change(c, ctx, () => FU.addBought(rec, b, `m${Date.now().toString(36)}${i}`, nowMs())); } } },
+            T("加入用药（自行使用）")));
+      })) : h("p.small.muted", T("没有读到自行用药。"))) : null,
       FU.toAsk(rec).length ? h("div", h("p.small", h("span.lb", T("3 实际使用"))), ...FU.toAsk(rec).map((m) => h("div.clinic-answer", h("span", medName(m)),
         kit.seg(Object.entries(FU.USE_ZH).map(([k, zh]) => [k, T(zh)]), f.uses[m.id] || "", (v) => { f.uses[m.id] = v; ctx.redraw(); }, `fc-use:${m.id}`, medName(m))))) : null,
       h("p.small", h("span.lb", T("4 目标与变化"))),
@@ -419,11 +442,17 @@ export function followupCard(c, ctx, kit) {
       h("div.row", h("button.btn", { type: "button", "data-k": "fc-confirm", disabled: !FU.confirmable(fu), on: { click: () => {
         // recorded once, however quickly pressed again: only from the form this button was drawn with (a redraw makes a new one)
         if (c.dfu[rec.id] !== f || !FU.confirmable(fu)) return;
-        const entry = { on: today(), outcome: /** @type {any} */ (fu.outcome), walk: null, pain: null, used: [], done: [], note: "", goal: fu.goal.slice(0, 200),
-          before: fu.before, after: fu.after, meds: fu.meds, adverse: fu.adverse.slice(0, 200), next: fu.next, owner: fu.owner.slice(0, 20), screened: true, flags: fu.flags,
-          summary: lines.map(said).map((l) => l.slice(0, 300)) };
+        const note = { outcome: /** @type {any} */ (fu.outcome), goal: fu.goal.slice(0, 200), before: fu.before, after: fu.after, meds: fu.meds, adverse: fu.adverse.slice(0, 200),
+          next: fu.next, owner: fu.owner.slice(0, 20), screened: true, flags: fu.flags, summary: lines.map(said).map((l) => l.slice(0, 400)) };
+        // one visit, one entry: the form's measures recorded today are taken further, not doubled
+        const on = today();
+        const same = rec.followups.findIndex((x) => x.at >= /** @type {any} */ (rec.decision).at && x.on === on && !x.summary);
+        const trialRec = structuredClone(rec);
+        if (same >= 0) Object.assign(trialRec.followups[same], note);
+        else trialRec.followups.push({ on, walk: null, pain: null, used: [], done: [], note: "", ...note, at: nowMs() });
+        if (validate(trialRec).length) return ctx.toast(T("随访记录超出可保存的范围：请缩短后再确认"), "err", 5000); // never a record the page cannot read back
         delete c.dfu[rec.id];
-        kit.change(c, ctx, () => addFollowUp(rec, entry, nowMs()));
+        kit.change(c, ctx, () => (same >= 0 ? amendFollowUp(rec, same, note, nowMs()) : addFollowUp(rec, { on, walk: null, pain: null, used: [], done: [], note: "", ...note }, nowMs())));
       } } }, icon("check", "sm"), T("确认并记录随访"))),
       FU.confirmable(fu) ? null : h("p.small.muted", T("需要：结局、红旗征象复查、下次复诊日期与负责人。"))));
 }

@@ -4157,4 +4157,9 @@ export default {
   "上次就诊所见：": "En la consulta anterior:",
   "问过、仍然如此再确认；危险信号须重新筛查。": "Confirma tras preguntarlo si sigue igual; los signos de alarma deben cribarse de nuevo.",
   "确认仍然如此": "Confirmar que sigue igual",
+  "危险信号与禁忌的“无”须逐项确认。": "Un «no» a un signo de alarma o a una contraindicación se confirma uno a uno.",
+  "没有可比的历代原文：只核对今日能否用": "No hay pasaje clásico que comparar: solo se comprueba si puede usarse hoy",
+  "记为：{0}": "Registrar como: {0}",
+  "未在用：不加入用药": "No se está tomando: no se añade a los medicamentos",
+  "随访记录超出可保存的范围：请缩短后再确认": "La nota de seguimiento supera lo que el registro puede guardar: acórtala y confirma",
 };

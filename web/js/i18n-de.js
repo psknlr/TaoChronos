@@ -4154,4 +4154,9 @@ export default {
   "下次复诊：{0}；负责人：{1}": "Nächste Wiedervorstellung: {0}; verantwortlich: {1}",
   "下次复诊与负责人未定": "Nächste Wiedervorstellung und verantwortliche Person nicht festgelegt",
   "可改变历代思路的先后；新发或加重的无力另须排除神经急症": "Kann die Reihenfolge der klassischen Ansätze ändern; bei neu aufgetretener oder zunehmender Schwäche muss zusätzlich ein neurologischer Notfall ausgeschlossen werden",
+  "危险信号与禁忌的“无”须逐项确认。": "Ein „nein“ zu einem Warnzeichen oder einer Kontraindikation wird einzeln bestätigt.",
+  "没有可比的历代原文：只核对今日能否用": "Keine klassische Stelle zum Vergleich: geprüft wird nur, ob es heute verwendet werden kann",
+  "记为：{0}": "Erfassen als: {0}",
+  "未在用：不加入用药": "Wird nicht eingenommen: nicht zu den Medikamenten hinzugefügt",
+  "随访记录超出可保存的范围：请缩短后再确认": "Die Verlaufsnotiz ist länger, als der Datensatz speichern kann: bitte kürzen, dann bestätigen",
 };

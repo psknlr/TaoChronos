@@ -23,20 +23,52 @@
  * @property {true | RegExp} [deny] a denial's own context: `true`, the cue denied states it even without its context
  *   (没有胸痛: neither kind of chest pain); a pattern, only within it (活动时不疼 — 上下楼不疼 denies no activity pain)
  * @property {RegExp} [sure] without these words a present reading is uncertain (摔了: when?)
+ * @property {[RegExp, RegExp]} [either] a finding of two parts ("hot or red"): denied only when both parts are
+ * @property {[RegExp, RegExp]} [enEither] the same in English
  */
 
 const HAN = /[㐀-鿿]/;
-/** A negation just before a cue: 不肿, 没有发烧, 无黑便, 否认…; 不久, 不停, 不时, 忍不住, 无论 are none. */
-const NEG_ZH = /(?:不(?![久少停断时住了行仅光过得然同])|没(?![完事])|无(?![论法])|未|非|否认|并无|从不|从没)[^，,。；;、]{0,2}$/;
+/**
+ * A negation governs the word just after it, with no more between them than a degree, an auxiliary or a verb of
+ * perceiving or thinking (没有发烧, 不怎么红, 无明显红肿, 没有想过自杀).  Words that only begin with one are none: 不久, 不停,
+ * 不明 (unexplained), 没多久, 没准 (maybe), 无故, 无诱因, 非常 (very).
+ */
+const NEGATOR_ZH = "(?:否认|并无|并没有|没有|未见|未诉|从不|从没有?|从来没有?|未|不(?![久少停断时住了行仅光过得然同明])|没(?![完事多准想])|无(?![论法故缘诱])|非(?!常))";
+const FILLER_ZH = "(?:有|太|很|怎么|大|是|见|伴有?|伴随|感到|感觉|觉得?|什么|明显|出现|再|发生|过|又|会|特别|那么|这么|想过|打算|考虑过|怎么样|一点|曾|持续)";
+const NEG_ZH = new RegExp(`${NEGATOR_ZH}${FILLER_ZH}{0,2}$`);
+/** A double negative affirms: 并不是没有发烧, 也不是没发烧. */
+const DOUBLE_ZH = new RegExp(`(?:不是|并不是|并非|也不是|不能说)(?:没有?|不|无)${FILLER_ZH}{0,2}$`);
 const NEG_EN = /\b(?:no|not|never|denies|denied|without|none|nor|\w+n't)\b(?:\s+[\w'-]+){0,2}\s*$/i;
-/** A clause that opens by denying all it lists: 否认胸痛、发热 — each item denied. */
-const LIST_NEG = /^(?:否认|没有|无|未见|并无|不伴有?|未诉)|^(?:denies|no)\b/i;
+/** …but "can't stop", "won't stop" affirm (I can't stop vomiting blood). */
+const STOP_EN = /\b(?:can't|cannot|can not|won't|couldn't|wouldn't|doesn't|don't)\s+stop\s*$/i;
+/** "Never like this" affirms what it compares: 从没这么头痛过, never had a headache like this before. */
+const NEVER_LIKE = /(?:从没有?|从来没有?|从未|这辈子(?:都|从)?没|以前没|没有?)[^，,。；;]{0,4}(?:这么|这样|那么|如此|像这次|像这样)|\bnever\b[^,.;]*\b(?:like this|this bad|this badly|this severe|so bad|before)\b|\bworst\b/i;
+/** An explicit denial: the only one a red flag with a qualifier of its own (a chest pain lasting) is read absent from. */
+const EXPLICIT_ZH = /(?:没有|没|无|否认|并无|未见|不)(?:持续|明显|任何)?$/;
+const EXPLICIT_EN = /\b(?:no|denies|denied|without)\s+(?:any\s+)?$/i;
+/** "Except", "apart from": the exception is affirmed (no allergies except aspirin). */
+const EXCEPT = /除了|除[^，,。]{1,8}(?:外|以外|之外)|\bexcept\b|\bapart from\b|\bother than\b|\bbesides\b/i;
+/**
+ * A clause that opens by denying what it lists denies it up to where the list ends — a verb, a time, a subject
+ * (否认胸痛、发热; but 没有外伤突然左膝红肿: the swelling is not denied).  An opening that denies a cause denies no symptom
+ * (无明显诱因出现…, no idea why…).
+ */
+const LIST_NEG = /^(?:否认|没有|并无|无|未见|不伴有?|未诉)|^(?:denies|denied|no)\b/i;
+const LIST_END = /出现|突然|开始|就|又|后来|之后|但|而且|我|感觉|觉得|现在|今天|昨天|最近|\b(?:my|but|is|are|was|were|it|has|have|had|feels?|became|started|got|why)\b/i;
+const CAUSE = /^(?:无明显诱因|无明显原因|无诱因|无原因|无故|无缘无故|没有(?:明显)?(?:诱因|原因)|原因不明|不明原因)|^no (?:idea|clue|reason)\b/i;
+/** Where a clause says it is (carried to the next clause that names nowhere: 小腿不疼，就是有点肿). */
+const SUBJECT = /小腿|腿肚|膝盖?|关节|髋|腰|手指|手腕|胸口?|calf|knee|hip|joint|wrist|finger|chest/i;
+/** A temperature said: ≥ 38 ℃ is a fever, under 37.3 none; between, to be asked. */
+const TEMP = /(?:体温|量了|测了|烧到|发烧到|temperature|temp)[^\d，,。；;]{0,6}(\d{2}(?:\.\d)?)|(\d{2}\.\d)\s*(?:度|℃|°)/i;
 /** A negation after a modulating factor: 下雨天也不加重, 遇冷没什么影响, cold doesn't make it worse. */
 const POST_ZH = /^[^，,。；;]{0,8}?(?:不(?:会|怎么|太)?(?:加重|疼|痛|明显|影响|厉害|难受)|没(?:有)?(?:什么)?(?:影响|关系|变化|加重|感觉|区别)|无关|一样|无所谓)/;
 const POST_EN = /^[^,.;]{0,12}?\b(?:doesn't|does not|don't|do not|isn't|is not|never|no difference|not worse)\b/i;
 /** Words that say the patient is not sure. */
-const UNSURE = /好像|似乎|可能|说不清|不确定|不太清楚|记不清|不知道|\bmaybe\b|\bperhaps\b|\bnot sure\b|\bunsure\b|\bmight\b/i;
+const UNSURE = /好像|似乎|可能|说不清|不确定|不太清楚|记不清|不知道|没准|大概是|\bmaybe\b|\bperhaps\b|\bnot sure\b|\bunsure\b|\bmight\b/i;
 const RECENT = /最近|近来|刚|昨天|前天|今天|这几天|几天前|前几天|不久前|前阵子|这周|上周|本周|这个月|recent|yesterday|today|last week|this week|days ago/i;
+
+/** Words with 红 or 热 in them that say nothing of a joint. */
+const HOT_NOT = /舌|苔|脸|面色|眼|口|尿|小便|大便|红细胞|白细胞|化验|月经|血|红花|红糖|红枣|红霉|红药|红外|红茶|红酒|红肉|红薯|红景天|红参|红曲|红包|天气|怕热|热水|热敷/;
 
 /** @type {Entry[]} the findings the words may state, in the order they are read (a clause may state several) */
 const LEXICON = [
@@ -62,7 +94,7 @@ const LEXICON = [
   { id: "hip_pain", cue: /(?:髋|腹股沟|大腿根)(?:部|关节)?(?:也|还)?(不|没)?(?:疼|痛)/g, inner: 1, en: /\bhip\b|\bgroin\b/gi, enCtx: /pain|hurt|ache/i },
   { id: "other_joints", cue: /疼|痛|肿/g, ctx: /手指|手腕|指关节|腕关节|小关节/, en: /\bpain\b|\bswollen\b|\bhurts?\b|\baches?\b/gi, enCtx: /finger|wrist|hand/i },
   // the course of the traditional reading
-  { id: "worse_cold", post: true, not: /热敷.{0,6}(?:更|反而|加重)/,
+  { id: "worse_cold", post: true, not: /热敷.{0,6}(?:更|反而|加重)|(?:热敷|保暖|泡脚|烤火)[^，,。]{0,6}(?:不见|没有?|无|不)(?:好|效|缓解|减轻|轻)/,
     cue: /(?:遇|受|着|吹)(?:冷|凉|寒|风)|(?:冷|凉)(?:天|风|气|水)|天(?:气)?(?:一)?(?:冷|凉)|(?:膝盖?|腿|关节)怕(?:冷|凉|风)|(?:热敷|保暖|暖和|得温|热水袋|烤火|泡脚|捂一捂|捂着)(?=.{0,8}(?:好|轻|舒服|缓解|减))/g,
     en: /\bcold\b|\bwarm(?:th| compress(?:es)?| bath)?\b|\bheat(?:ing)? pad\b/gi, enCtx: /worse|help|better|eas|reliev/i },
   { id: "heat_response", cue: /热敷|泡脚|烤火|热水袋/g, ctx: /更(?:疼|痛)|反而|加重|窜/, en: /\bheat\b|\bwarm/gi, enCtx: /worse|spread/i },
@@ -75,13 +107,15 @@ const LEXICON = [
   { id: "migratory", cue: /游走|走窜|窜(?:着)?(?:疼|痛)|左右(?:交替|轮换|轮流)|一会儿这.{0,4}一会儿那/g, en: /\bmov(?:es|ing) around\b|\bmigrat|\bjumps? from\b/gi },
   { id: "chronic", cue: /老毛病|多年|好几年|年余/g, en: /\bfor years\b/gi },
   // the red flags of the knee pathway
-  { id: "hot_joint", cue: /红肿|发红|发烫|烫手|热痛|摸着(?:发)?(?:热|烫)|(?:膝|关节|局部)[^，,。]{0,3}(?:发热|发烫)|红/g,
-    not: /舌|苔|脸|面色|眼|口|红花|红糖|红枣|红霉|红药|红外|红茶|红酒|红肉|红薯|红景天|红参|红曲|红包/,
-    en: /\bred\b|\bhot\b|\bwarm to (?:the )?touch\b/gi, enCtx: /knee|joint|skin/i, enNot: /tongue|face|eyes/i },
-  { id: "fever", cue: /发烧|高烧|低烧|寒战|体温(?:高|升高|\d)/g, en: /\bfever|\bfebrile\b|\bchills\b|\btemperature\b/gi, enCtx: /fever|febrile|chills|high/i },
+  { id: "hot_joint", cue: /红肿|发红|发烫|烫手|热痛|红热|热乎乎|摸着(?:很|有点|发)?(?:热|烫)|(?:膝|关节|局部)[^，,。]{0,3}(?:发热|发烫|烫)/g, not: HOT_NOT,
+    either: [/红/, /热|烫/], en: /\bred\b|\bhot\b|\bwarm to (?:the )?touch\b/gi, enCtx: /knee|joint|skin/i, enNot: /tongue|face|eyes|urine|pee|blood/i,
+    enEither: [/\bred\b/i, /\bhot\b|\bwarm\b/i] },
+  { id: "hot_joint", cue: /红|很烫|很热|烫/g, ctx: /膝|关节|局部|皮肤|摸/, not: HOT_NOT, either: [/红/, /热|烫/] },
+  { id: "fever", cue: /发烧|高烧|低烧|寒战|体温(?:高|升高|偏高)/g, en: /\bfever|\bfebrile\b|\bchills\b|\btemperature\b/gi, enCtx: /fever|febrile|chills|high/i },
   { id: "fever", cue: /发热/g, not: /膝|关节|局部|摸着|手心|脚心|五心|潮热/ },
   { id: "cannot_bear_weight", cue: /(?:不能|没法|无法|不敢)(?:负重|着地|站(?:立)?|走路|下地)|一步(?:都|也)走不了/g, neg: false, en: /\bcan(?:no|')t (?:bear weight|stand|put weight)\b/gi },
-  { id: "calf_swelling", cue: /肿|疼|痛|胀/g, ctx: /小腿|腿肚/, en: /\bswell|\bpain\b|\bhurts?\b|\bswollen\b/gi, enCtx: /calf/i },
+  { id: "calf_swelling", cue: /肿|疼|痛|胀/g, ctx: /小腿|腿肚/, either: [/肿|胀/, /疼|痛/], en: /\bswell|\bpain\b|\bhurts?\b|\bswollen\b|\btender/gi, enCtx: /calf/i,
+    enEither: [/\bswell|\bswollen\b/i, /\bhurt|\bpain\b|\btender/i] },
   { id: "weight_loss", cue: /消瘦|瘦了|体重(?:下降|减轻|掉了|轻了)|掉了.{0,3}斤/g, en: /\bweight loss\b|\blost (?:some |a lot of )?weight\b/gi },
   { id: "morning_stiff_long", cue: /晨僵|早上起来.{0,6}(?:僵|发紧|发硬|不灵活|活动不开)|早晨.{0,6}僵/g, en: /\bstiff(?:ness)?\b/gi, enCtx: /morning|wak(?:e|ing) up|get(?:ting)? up/i },
   { id: "crepitus", cue: /咔咔|嘎吱|咯吱|弹响|响声|摩擦(?:音|感)|咔嚓/g, en: /\bcreak|\bcrack|\bgrind|\bcrepit|\bclick/gi },
@@ -98,7 +132,7 @@ const LEXICON = [
   { id: "chest_symptoms", cue: /胸闷|腹鸣|肚子(?:胀|咕噜)|气往上(?:冲|顶)/g, en: /\bchest tightness\b|\brumbling\b/gi },
   // the background a medicine waits on
   { id: "pregnancy", cue: /怀孕|妊娠|怀上|有喜|备孕/g, en: /\bpregnan/gi },
-  { id: "allergy_nsaid", cue: /过敏/g, ctx: /布洛芬|阿司匹林|止痛药|止疼药|消炎痛|双氯芬酸|塞来昔布|洛索洛芬|芬必得|扶他林|NSAID|ibuprofen|aspirin/i,
+  { id: "allergy_nsaid", cue: /过敏/g, ctx: /布洛芬|阿司匹林|止痛药|止疼药|消炎痛|双氯芬酸|塞来昔布|洛索洛芬|芬必得|扶他林|萘普生|NSAID|ibuprofen|aspirin/i,
     en: /\ballerg/gi, enCtx: /ibuprofen|aspirin|nsaid|painkiller|naproxen|diclofenac/i },
   { id: "hypertension", cue: /高血压|血压(?:高|偏高)/g, en: /\bhigh blood pressure\b|\bhypertension\b/gi },
   { id: "ckd", cue: /肾(?:功能)?(?:不好|不全|衰|病|有问题)|慢性肾|透析/g, en: /\bkidney (?:disease|problem|failure)\b|\bdialysis\b/gi },
@@ -112,7 +146,8 @@ const LEXICON = [
   { id: "chest_pain_with", cue: /胸(?:口)?(?:痛|疼)/g, ctx: /出汗|大汗|恶心|呕吐|气短|喘|憋/, deny: true, en: /\bchest pain\b/gi, enCtx: /sweat|sick|vomit|breath/i },
   { id: "haematemesis", cue: /呕血|吐血|咖啡(?:样|色|渣)/g, en: /\bvomit(?:ing|ed)? blood\b|\bcoffee[- ]ground/gi },
   { id: "melaena", cue: /黑便|柏油(?:样)?便|大便(?:发)?黑|拉黑/g, en: /\bblack (?:stools?|tarry)|\btarry stools?\b/gi },
-  { id: "thunderclap", cue: /头(?:痛|疼)/g, ctx: /突然|一下子|剧烈|欲裂|最厉害|炸开/, deny: true, en: /\bheadache\b/gi, enCtx: /worst|sudden|thunderclap/i },
+  { id: "thunderclap", cue: /头(?:痛|疼)/g, ctx: /突然|一下子|剧烈|欲裂|最厉害|炸开|从没|从来没|这辈子|以前没/, deny: true, en: /\bheadache\b/gi,
+    enCtx: /worst|sudden|thunderclap|never|like this|this bad/i },
   { id: "face_droop", cue: /口角歪|嘴歪|面瘫|半边脸/g, en: /\bface (?:droop|drooping)\b|\bfacial droop/gi },
   { id: "limb_weakness", cue: /无力|麻木|不能动|动不了/g, ctx: /一侧|半边|半身|一边|偏瘫/, sure: /突然|突发|一下子/, en: /\bweak|\bnumb/gi, enCtx: /one side/i },
   { id: "speech_disturbance", cue: /说话不清|口齿不清|失语|说不出话|大舌头/g, en: /\bslurred speech\b|\bcan(?:no|')t speak\b/gi },
@@ -210,6 +245,18 @@ const YES = /^(?:有|有的|有点|是|是的|对|嗯|会|疼|痛|肿|yes|yeah|y
 const NO = /^(?:没有|没|无|没有的|不是|不会|不疼|不痛|不肿|都没有|no|nope|none|not really|i don't|it isn't)$/i;
 
 /**
+ * Whether one part of a two-part finding is denied in a clause: inside the list a denial opens, or governed by a
+ * negation of its own.  @param {string} clause @param {RegExp} part @param {boolean} zh @param {number} listEnd
+ */
+function deniedPart(clause, part, zh, listEnd) {
+  const m = new RegExp(part.source, part.flags.replace("g", "")).exec(clause);
+  if (!m) return false;
+  if (m.index < listEnd) return true;
+  const before = clause.slice(0, m.index);
+  return zh ? NEG_ZH.test(before) && !DOUBLE_ZH.test(before) : NEG_EN.test(before) || /\bneither\b|\bnor\b/i.test(before);
+}
+
+/**
  * What the words state, finding by finding: each with the clause it rests on; a finding stated both ways a conflict (both
  * kept, the clinician chooses); the uncertain flagged.  Nothing unstated is read.
  * @param {string} text @param {{ ids?: Set<string> }} [o] `ids`: the findings to read (the record's own)
@@ -222,6 +269,7 @@ export function capture(text, o = {}) {
   const list = clauses(String(text || "").slice(0, 4000));
   /** @type {Set<number>} */
   const answered = new Set();
+  let lastSubject = "";
   list.forEach(({ text: clause, question }, i) => {
     if (answered.has(i)) return; // an answer, read with its question
     // a question is no statement: read only with the bare answer after it (有没有发烧？没有), else nothing
@@ -232,6 +280,8 @@ export function capture(text, o = {}) {
       answered.add(i + 1);
       const pair = `${clause}${HAN.test(clause) ? "？" : "? "}${reply}`.slice(0, 60);
       const asked = clause.replace(/有没有|是不是|会不会|能不能|要不要|[吗呢]$/g, "").replace(/([\u3400-\u9fff])不\1/g, "$1");
+      // a question that itself denies (不发烧吗？是) is answered either way by the same word: read nothing
+      if (/[不没无未]|否认|\b(?:no|not|never|\w+n't)\b/i.test(asked)) return;
       for (const e of LEXICON) {
         const cue = HAN.test(asked) ? e.cue : e.en;
         if (!cue || e.state || e.neg === false) continue;
@@ -244,7 +294,15 @@ export function capture(text, o = {}) {
     }
     const zh = HAN.test(clause);
     const unsure = UNSURE.test(clause);
-    const deniesAll = LIST_NEG.test(clause) && /[、和及与或]|\band\b|\bor\b/i.test(clause);
+    // where it is: said here, or carried from the clause before (小腿不疼，就是有点肿 — the swelling is the calf's)
+    const own = clause.match(SUBJECT)?.[0] || "";
+    const scope = own ? clause : `${clause} ${lastSubject}`;
+    lastSubject = own || lastSubject;
+    // the list an opening denial reaches, up to where it ends; a denied cause denies no symptom
+    const opener = CAUSE.test(clause) ? null : LIST_NEG.exec(clause);
+    const listEnd = opener ? (() => { const rest = clause.slice(opener[0].length); const end = LIST_END.exec(rest); return opener[0].length + (end ? end.index : rest.length); })() : 0;
+    const neverLike = NEVER_LIKE.test(clause);
+    const except = EXCEPT.exec(clause);
     const words = clause.slice(0, 60);
     /** @type {Set<string>} */
     const seen = new Set(); // one reading of a finding per clause
@@ -252,18 +310,38 @@ export function capture(text, o = {}) {
       const cue = zh ? e.cue : e.en;
       if (!cue || seen.has(e.id)) continue;
       const not = zh ? e.not : e.enNot;
-      if (not && not.test(clause)) continue;
+      if (not && not.test(scope)) continue;
       cue.lastIndex = 0;
       const m = cue.exec(clause);
       if (!m) continue;
-      const at = m.index, after = clause.slice(at + m[0].length);
-      const negated = e.neg !== false && (deniesAll || (zh ? NEG_ZH : NEG_EN).test(clause.slice(0, at)) || Boolean(e.inner && m[e.inner]) ||
+      const at = m.index, before = clause.slice(0, at), after = clause.slice(at + m[0].length);
+      const governed = zh ? NEG_ZH.test(before) && !DOUBLE_ZH.test(before) : NEG_EN.test(before) && !STOP_EN.test(before);
+      let negated = e.neg !== false && ((opener !== null && at < listEnd) || governed || Boolean(e.inner && m[e.inner]) ||
         Boolean(e.post && (zh ? POST_ZH : POST_EN).test(after)));
+      let uncertain = unsure || Boolean(e.sure && !e.sure.test(clause));
+      if (negated && neverLike) negated = false; // never like this: affirmed
       const ctx = zh ? e.ctx : e.enCtx;
-      if (ctx && !ctx.test(clause) && !(negated && e.deny === true)) continue;
+      if (negated && except) {
+        // the exception is affirmed, to be confirmed (no allergies except aspirin)
+        const where = ctx ? clause.search(ctx) : at;
+        if (where > except.index) { negated = false; uncertain = true; }
+      }
+      if (negated && e.deny === true) {
+        // a red flag with a qualifier of its own is denied only explicitly (没有胸痛), whatever its qualifier
+        if (!((opener !== null && at < listEnd) || (zh ? EXPLICIT_ZH : EXPLICIT_EN).test(before))) continue;
+      } else if (ctx && !ctx.test(scope)) continue;
       if (negated && e.deny instanceof RegExp && !e.deny.test(clause)) continue;
+      // a finding of two parts ("hot or red") is denied only when both are
+      const parts = zh ? e.either : e.enEither;
+      if (negated && parts && !parts.every((part) => deniedPart(clause, part, zh, opener ? listEnd : 0))) continue;
       seen.add(e.id);
-      add({ id: e.id, state: e.state || (negated ? "absent" : "present"), words, uncertain: unsure || Boolean(!negated && e.sure && !e.sure.test(clause)) });
+      add({ id: e.id, state: e.state || (negated ? "absent" : "present"), words, uncertain: uncertain && !negated ? true : unsure });
+    }
+    // a temperature said: a fever at 38 ℃ or more, none under 37.3; between, to be asked
+    const temp = TEMP.exec(clause);
+    if (temp && !seen.has("fever")) {
+      const v = Number(temp[1] || temp[2]);
+      if (v >= 34 && v <= 43) { seen.add("fever"); add({ id: "fever", state: v >= 38 ? "present" : "absent", words, uncertain: unsure || (v >= 37.3 && v < 38) }); }
     }
     // how long, said of the complaint: over three months is a chronic course, under it is not
     if (!seen.has("chronic") && /疼|痛|肿|膝|腿|pain|hurt|ache|knee|leg/i.test(clause)) {

@@ -150,9 +150,10 @@ allows); `逐步`, `快速` and `完整表单` stay one click away.
 * **① 核对事实 — confirm the facts.**
   * **The patient's words.** Typed or pasted (Chinese or English), they are read in the page by rules (`capture.js`;
     nothing is sent). Each finding read is shown with the words it rests on, to confirm, flip or ignore. "Confirm all"
-    takes the sure ones; a contradiction within the words, or against the record, needs a choice. A denial counts only
-    for the word it governs; uncertain words are flagged; what is not said stays unknown. A red flag read as present is
-    offered, never recorded unasked.
+    takes the sure ones, never a red flag's or a contraindication's "no" (each confirmed on its own); a contradiction
+    within the words, or against the record, needs a choice. A denial counts only for the word it governs; uncertain
+    words are flagged; a question is read only with its answer; what is not said stays unknown. A red flag read as
+    present is offered, never recorded unasked.
   * **What is known.** Confirmed findings keep their words (an evidence card shows them). Below them: what is present,
     what is explicitly denied, and what is still unknown that matters. Heaviness is not weakness, and the page says so.
   * **Safety and medicines.** The red-flag screen, the urgent questions and the medicines sit in the same panel.
@@ -182,8 +183,8 @@ allows); `逐步`, `快速` and `完整表单` stay one click away.
 * **The rerank.** S = (M − 1.5X)/(M + X + U + D): the weight present, the distinguishing features denied, the weight
   unknown, the other denials (not deducted, never raising a score).
 * **Not ranked.** A reading is too sparse to rank when its passage states a total weight under 5, when less than 30 % of
-  it is known, or when it matches only on the complaint. A reading whose distinguishing feature is denied is compared,
-  never ranked.
+  it is present or denied where it tells readings apart, or when it matches only on the complaint. A reading whose
+  distinguishing feature is denied is compared, never ranked.
 * **Approaches before formulas.** Each approach is led by its strongest reading, distinct approaches first. A
   practitioner preference reorders only within a tier, and the neutral order is kept.
 * **Sources to verify.** Those the corpus does not hold (妇人大全良方's 三痹汤, 医学心悟's same-name 蠲痹汤) are listed

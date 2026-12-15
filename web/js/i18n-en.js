@@ -4155,4 +4155,9 @@ export default {
   "上次就诊所见：": "At the last visit:",
   "问过、仍然如此再确认；危险信号须重新筛查。": "Confirm once asked and still so; red flags must be screened again.",
   "确认仍然如此": "Confirm still so",
+  "危险信号与禁忌的“无”须逐项确认。": "A “no” to a red flag or a contraindication is confirmed one by one.",
+  "没有可比的历代原文：只核对今日能否用": "No classical passage to compare: only whether it can be used today is checked",
+  "记为：{0}": "Record as: {0}",
+  "未在用：不加入用药": "Not being taken: not added to the medicines",
+  "随访记录超出可保存的范围：请缩短后再确认": "The follow-up note is longer than the record can keep: shorten it, then confirm",
 };

@@ -12,7 +12,7 @@ import { download, h, icon, storage, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, ATYPICAL_SRC, CASES, DERIVED, DIFFERENTIALS, DONOT, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PRODUCTS,
   QUESTIONS, REVIEWED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "../clinic/knowledge.js";
-import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, reactivated, setFinding, setMeasure, stage } from "../clinic/record.js";
+import { addFollowUp, amendFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, reactivated, setFinding, setMeasure, stage } from "../clinic/record.js";
 import { followupCard } from "./clinic-desk.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
@@ -1170,7 +1170,11 @@ function followup(c, s, ctx) {
       h("div.clinic-go",
         h("button.btn", { type: "button", disabled: !f.outcome, "data-k": "fu-save", on: { click: () => change(c, ctx, () => {
           const n = (v, max) => { const x = Number(v); return v === "" || !Number.isFinite(x) || x < 0 || x > max ? null : x; };
-          addFollowUp(rec, { on: f.on, outcome: f.outcome, walk: n(f.walk, 100000), pain: n(f.pain, 10), used: [...f.used], done: [...f.done], note: f.note }, nowMs());
+          // one visit, one entry: the card's note of the same day is taken further with the measures (its outcome kept)
+          const same = rec.followups.findIndex((x) => x.at >= rec.decision.at && x.on === f.on);
+          const measures = { walk: n(f.walk, 100000), pain: n(f.pain, 10), used: [...f.used], done: [...f.done], ...(f.note ? { note: f.note } : {}) };
+          if (same >= 0) amendFollowUp(rec, same, rec.followups[same].summary ? measures : { outcome: f.outcome, ...measures }, nowMs());
+          else addFollowUp(rec, { on: f.on, outcome: f.outcome, walk: measures.walk, pain: measures.pain, used: measures.used, done: measures.done, note: f.note }, nowMs());
           delete c.fus[rec.id];
         }) } }, T("记录随访")),
         h("button.btn.secondary", { type: "button", on: { click: () => openNew(c, ctx, nextVisit(rec, uid("cl_"), nowMs())) } }, icon("plus", "sm"), T("下一次就诊")))));

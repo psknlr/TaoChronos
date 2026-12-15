@@ -4154,4 +4154,9 @@ export default {
   "下次复诊：{0}；负责人：{1}": "Tái khám lần tới: {0}; người phụ trách: {1}",
   "下次复诊与负责人未定": "Chưa định tái khám lần tới và người phụ trách",
   "可改变历代思路的先后；新发或加重的无力另须排除神经急症": "Có thể thay đổi thứ tự các hướng điều trị cổ điển; tình trạng yếu mới xuất hiện hoặc nặng lên còn phải loại trừ cấp cứu thần kinh",
+  "危险信号与禁忌的“无”须逐项确认。": "“Không” đối với dấu hiệu cảnh báo hoặc chống chỉ định phải xác nhận từng mục.",
+  "没有可比的历代原文：只核对今日能否用": "Không có đoạn cổ văn để so sánh: chỉ kiểm tra hôm nay có dùng được không",
+  "记为：{0}": "Ghi là: {0}",
+  "未在用：不加入用药": "Không dùng: không thêm vào thuốc",
+  "随访记录超出可保存的范围：请缩短后再确认": "Ghi chú tái khám dài hơn mức hồ sơ có thể lưu: hãy rút ngắn rồi xác nhận",
 };

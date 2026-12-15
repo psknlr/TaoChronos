@@ -19,7 +19,7 @@
 // The approaches are interpretations for retrieval (inferred unless the source records the principle), and the weights
 // illustrate a design to be validated on independent cases: a score is relevance to a text, not a chance of benefit.
 
-import { BOOKS, FINDINGS, FORMULA, PATTERNS, PEOPLE, PRODUCT, QUESTIONS, INGREDIENTS, CASES } from "./knowledge.js";
+import { BOOKS, FINDINGS, FORMULA, PATTERNS, PEOPLE, PRODUCT, PRODUCTS, QUESTIONS, INGREDIENTS, CASES } from "./knowledge.js";
 import { fuse, mmr, similarity, MIN_S } from "./cases.js";
 import { statesOf } from "./record.js";
 import { open } from "./facts.js";
@@ -156,9 +156,11 @@ export function rerank(r, st) {
   const total = M + X + U + D;
   const S = total ? (M - RERANK.penalty * X) / total : null;
   const known = total ? (M + X + D) / total : 0;
-  // too sparse to rank: the passage states too little, too little of it is known, or nothing beyond the complaint matches
+  // too sparse to rank: the passage states too little; too little of it present or denied where it tells readings apart
+  // (other denials never lift a reading into the ranking); or nothing beyond the complaint matches
+  const telling = total ? (M + X) / total : 0;
   const beyond = support.some((f) => f.id !== COMPLAINT);
-  const sparse = S === null || total < RERANK.minTotal || known < RERANK.minKnown || (!beyond && !against.length);
+  const sparse = S === null || total < RERANK.minTotal || telling < RERANK.minKnown || (!beyond && !against.length);
   return { S: S === null ? null : Math.round(S * 1000) / 1000, M, X, U, D, total, known: Math.round(known * 1000) / 1000, sparse, support, against, denied, unknown };
 }
 
@@ -412,14 +414,16 @@ const norm = (s) => [...String(s || "")].map((c) => TRAD[c] || c).join("").toLow
  */
 export function versionsOf(name) {
   const n = norm(name);
-  if (!n) return { readings: /** @type {string[]} */ ([]), verify: /** @type {string[]} */ ([]) };
+  if (!n) return { readings: /** @type {string[]} */ ([]), verify: /** @type {string[]} */ ([]), products: /** @type {string[]} */ ([]) };
   const named = (/** @type {string} */ product) => {
     const p = PRODUCT[product];
     return Boolean(p) && [p.zh, p.formula || "", product.replace(/_/g, "")].some((x) => Boolean(x) && norm(x) === n);
   };
   const readings = READINGS.filter((r) => named(r.formula)).map((r) => r.id);
   const verify = TO_VERIFY.filter((v) => norm(v.name) === n).map((v) => v.id);
-  return { readings, verify };
+  // a product of the tables with no reading to compare (小活络丸): still checked for today
+  const products = PRODUCTS.filter((p) => named(p.id) && !READINGS.some((r) => r.formula === p.id)).map((p) => p.id);
+  return { readings, verify, products };
 }
 
 /**
