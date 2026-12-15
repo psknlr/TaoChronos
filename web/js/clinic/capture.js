@@ -284,6 +284,7 @@ export function capture(text, o = {}) {
       const asked = clause.replace(/有没有|是不是|会不会|能不能|要不要|吗$/g, "").replace(/([\u3400-\u9fff])不\1(?![就也都])/g, "$1");
       // a question that itself denies (不发烧吗？是) is answered either way by the same word: read nothing
       if (/[不没无未]|否认|\b(?:no|not|never|\w+n't)\b/i.test(asked)) return;
+      /** @type {string[]} */
       const hits = [];
       for (const e of LEXICON) {
         const cue = HAN.test(asked) ? e.cue : e.en;
