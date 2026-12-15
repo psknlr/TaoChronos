@@ -369,7 +369,7 @@ function nextAsks(rec, st, view, o) {
     if (value <= 0) continue; // neither answer changes the next step: not asked
     /** @type {Ask} */
     const ask = { id: QUESTION[id] || id, findings: [id], kind: "distinguish", value: Math.round(value * 1000) / 1000, why: "可改变历代思路的先后" };
-    if (URGENCY_LINKED[id]) { ask.urgency = true; ask.why = "可改变历代思路的先后；新发或加重的无力另须排除神经急症"; }
+    if (URGENCY_LINKED[id]) Object.assign(ask, { urgency: true, why: "可改变历代思路的先后；新发或加重的无力另须排除神经急症" });
     distinguish.push(ask);
   }
   // those whose answer may change urgency first, then by value

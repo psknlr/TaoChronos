@@ -67,6 +67,14 @@ NHS England): a deployment checks them against the guidance its own institution 
   nothing).  A *soon* item — a referral or a prompt test — needs the handoff to say who does it and when; a
   contraindication (*block*) stops the signing until the prescription changes; a *caution* is said.  The scores show
   their source's reading; they decide nothing.
+* **The desk (knee pathway).**  Type or paste the patient's words and read them: confirm each finding against the words
+  it came from (a contradiction needs your choice).  Write your preliminary judgment before the readings open.  The
+  readings are reading material: a score is relevance to a classical text, not a chance of benefit, and nothing of a
+  formula enters the plan unless you select it.  Decline an option with a reason; it is kept for the record.
+* **Follow-up.**  Ask the red flags again (one click when none), each signed medicine's actual use, and what the patient
+  bought or took on their own: keep a product you cannot name in their words, and look at the package before judging a
+  combination.  The four-line note needs the outcome, the next review date and who does it (a role).  A follow-up past
+  its date is *missing*, not "no benefit"; an improvement is never credited to the previous formula.
 * **Backups.**  导出全部病例 exports every case of the browser to one file; keep it outside the device, as your
   institution keeps clinical records.  Clearing the browser's data, or losing the device, loses what is not backed up.
   The readiness check warns after 30 days without one.  从备份恢复 restores a file: a case the browser already holds is

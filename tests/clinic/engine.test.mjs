@@ -933,6 +933,14 @@ test("every string the page shows of the tables is in the English dictionary, so
     for (const m of fs.readFileSync(new URL(file, ROOT), "utf8").matchAll(/zh: "([^"]+)"/g)) shown.push(m[1]);
   }
   for (const m of fs.readFileSync(new URL("web/js/clinic/demo.js", ROOT), "utf8").matchAll(/tr\("([^"]+)"\)/g)) shown.push(m[1]);
+  // TaoClin 2.0: the approaches and their readings (era, place, edition), the sources to verify, the relations, the asks and
+  // why they are asked, the uses of a medicine and the phrases of the follow-up note
+  shown.push(...Object.values(AP.APPROACHES), AP.COMPLAINT_ZH, ...Object.values(AP.ASKS), ...AP.RELATIONS.map((x) => x.zh), ...Object.values(FU.USE_ZH));
+  for (const r of AP.READINGS) shown.push(r.era, r.place, r.edition);
+  for (const v of AP.TO_VERIFY) shown.push(v.era, v.note);
+  for (const file of ["web/js/clinic/approaches.js", "web/js/clinic/followup.js"]) {
+    for (const m of fs.readFileSync(new URL(file, ROOT), "utf8").matchAll(/(?:zh|why): "([^"]+)"/g)) shown.push(m[1]);
+  }
   const missing = [...new Set(shown.filter((s) => s && /[㐀-鿿]/.test(s)))].filter((s) => en[s] === undefined);
   assert.deepEqual(missing, []);
 });
