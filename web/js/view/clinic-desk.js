@@ -63,10 +63,9 @@ function factsPanel(c, s, ctx, kit, parts, ui, ap) {
   const read = () => {
     const text = ui.text.trim();
     if (!text || !kit.admit(ctx, text)) return;
-    kit.change(c, ctx, () => addNarrative(rec, text, nowMs()));
     ui.reads = capture(text, { ids });
     ui.text = "";
-    ctx.redraw();
+    kit.change(c, ctx, () => addNarrative(rec, text, nowMs())); // kept, and the page drawn once with what was read
   };
   const settle = (id) => {
     if (!ui.reads) return;
