@@ -156,9 +156,11 @@ function sources({ fail = null, redirect = null } = {}) {
 
 // ------------------------------------------------------------------ a person's allowance object, as it answers
 /** Answers as tao_platform::review does (its Rust tests are the authority): one a day, one at a time, the same request
- * the same review, a spend counted before it is spent and refused whole. */
-function allowance({ limit = 1, window = 30 * 60_000, budget = { candidates: 300, tool_calls: 100, fulltexts: 30, input_tokens: 200_000, output_tokens: 30_000, revisions: 2 },
+ * the same review, a spend counted before it is spent and, past a bound, refused whole.  What it fetches and its
+ * revisions are bounded; its model's tokens only counted (ADR 0054). */
+function allowance({ limit = 1, window = 30 * 60_000, budget = { candidates: 300, tool_calls: 100, fulltexts: 30, revisions: 2 },
   enabled = true } = {}) {
+  const PARTS = ["input_tokens", "output_tokens", "tool_calls", "candidates", "fulltexts", "revisions"];
   const day = (t) => new Date(t).toISOString().slice(0, 10);
   const reset = (t) => t - (t % DAY) + DAY;
   // one object a person: its own reviews, calls and log
@@ -200,7 +202,7 @@ function allowance({ limit = 1, window = 30 * 60_000, budget = { candidates: 300
         const fetches = (b.tool_calls || 0) + (b.candidates || 0) + (b.fulltexts || 0) > 0;
         if (fetches && r.until <= t) return refuse(409, "taot_review_window_closed", "this review's time to search the literature has passed");
         for (const k of Object.keys(budget)) if ((b[k] || 0) > 0 && r.spent[k] + b[k] > budget[k]) return refuse(429, "taot_review_budget_exhausted", `budget of ${k}`);
-        for (const k of Object.keys(budget)) r.spent[k] += b[k] || 0;
+        for (const k of PARTS) r.spent[k] += b[k] || 0;
         if (b.call_id) calls.add(`${r.id}:${b.call_id}`);
         return Response.json({ review: shown(r), repeat: false });
       }
@@ -381,7 +383,7 @@ test("Europe PMC, Crossref, OpenAlex and a full text, each read into the same re
 });
 
 test("what the gateway refuses it fetches nothing for: past the budget, past the window, ended, malformed, switched off", async () => {
-  const s = site({ quota: allowance({ budget: { candidates: 30, tool_calls: 100, fulltexts: 1, input_tokens: 1000, output_tokens: 1000, revisions: 2 } }) });
+  const s = site({ quota: allowance({ budget: { candidates: 30, tool_calls: 100, fulltexts: 1, revisions: 2 } }) });
   const id = (await admit(s)).data.review.id;
   assert.equal((await search(s, id, { call_id: "s1", limit: 20 })).status, 200);
   const before = s.asked.length;
@@ -633,6 +635,10 @@ test("the page reports its model's tokens and revisions only; cancelling or dele
   assert.deepEqual([report.data.review.spent.input_tokens, report.data.review.spent.tool_calls, report.data.review.spent.candidates], [1200, 0, 0],
     "what the gateway fetches the page never reports");
   assert.equal((await s.call(TOKEN_A, `/api/me/reviews/${id}/spend`, { method: "POST", body: { call_id: "m2", input_tokens: -5 } })).status, 400);
+  // its generation has no budget (ADR 0054): tokens far past any bound a review once had are counted, never refused
+  const more = await s.call(TOKEN_A, `/api/me/reviews/${id}/spend`, { method: "POST", body: { call_id: "m3", input_tokens: 900_000, output_tokens: 90_000 } });
+  assert.equal(more.status, 200);
+  assert.deepEqual([more.data.review.spent.input_tokens, more.data.review.spent.output_tokens], [901_200, 90_300]);
   const cancelled = await s.call(TOKEN_A, `/api/me/reviews/${id}/cancel`, { method: "POST", body: {} });
   assert.deepEqual(cancelled.data, { cancelled: true, counted: true });
   assert.equal((await s.call(TOKEN_A, `/api/me/reviews/${id}`)).data.review.state, "cancelled");

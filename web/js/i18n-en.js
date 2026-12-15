@@ -1762,7 +1762,7 @@ export default {
   "取消综述": "Cancel review",
   "删除这篇综述？（今天的次数不会退还）": "Delete this review? (Today's review is not given back.)",
   "模型 {0} 次 · 输入 {1} / 输出 {2} tokens · 文献检索 {3} 次 · 候选文献 {4} 条": "{0} model calls · {1} in / {2} out tokens · {3} literature calls · {4} candidate records",
-  "综述用完了它的预算，停在这里：已完成的部分保留，标为未完成。": "The review used up its budget and stopped here: what it completed is kept, marked unfinished.",
+  "这篇综述当时因预算用完而停下；综述的生成现已不设预算，点「继续」可从停下处写完。": "This review stopped when it used up its budget. Reviews no longer have a generation budget: choose “Resume” to finish it from where it stopped.",
   "综述在「{0}」停下了：{1}": "The review stopped at “{0}”: {1}",
   "稿件": "Manuscript",
   "证据（{0}）": "Evidence ({0})",

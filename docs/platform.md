@@ -645,7 +645,7 @@ A value below its least, or not a number, is ignored and the default applies.
 | `TAOT_REVIEW_DAILY_LIMIT`, `TAOT_REVIEW_VIP_DAILY_LIMIT` | 1, 3 | 0 (at most 100, 1000) | a person's reviews a UTC day, standard and super VIP — counted in the same `UserQuota` as the executions, apart from them |
 | `TAOT_REVIEW_MAX_CONCURRENT`, `TAOT_REVIEW_WINDOW_MINUTES` | 1, 30 | 1, 5 | a person's reviews running at once; how long after its admission a review may search the literature |
 | `TAOT_REVIEW_REQUIRE_AUTH`, `TAOT_REVIEW_RESET_TIMEZONE` | `true`, `UTC` | — | the only values these take: any other turns reviews off |
-| `TAOT_REVIEW_MAX_*` | 200000, 30000, 100, 300, 30, 2, 60, 6000 | — | a review's budget: input and output tokens, tool calls, candidate records, full texts, revisions, articles extracted, words |
+| `TAOT_REVIEW_MAX_*` | 100, 300, 30, 2, 60, 6000 | — | a review's bounds: tool calls, candidate records, full texts, revisions, articles extracted, words. Its generation has no budget ([ADR 0054](adr/0054-review-generation-has-no-budget.md)): its model's tokens are counted, never bounded |
 | `MODEL_API` | `on` | — | `on`: every key with `chat:completions`; `pilot`: the organisations let in (8.3); `off`: none |
 | `MODELS` | `Tao-R1` | — | the models offered — the gateway's `MODELS` names the same |
 | `MODEL_MAX_OUTPUT_TOKENS` | 8192 | 1 | an answer's output tokens at the most |

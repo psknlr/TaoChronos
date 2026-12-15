@@ -1765,7 +1765,7 @@ export default {
   "取消综述": "Batalkan ulasan",
   "删除这篇综述？（今天的次数不会退还）": "Padam ulasan ini? (Kuota hari ini tidak akan dikembalikan.)",
   "模型 {0} 次 · 输入 {1} / 输出 {2} tokens · 文献检索 {3} 次 · 候选文献 {4} 条": "{0} panggilan model · input {1} / output {2} token · {3} carian literatur · {4} rekod calon",
-  "综述用完了它的预算，停在这里：已完成的部分保留，标为未完成。": "Ulasan telah menghabiskan belanjawannya dan berhenti di sini: bahagian yang telah siap disimpan, dan ulasan ditandakan sebagai tidak selesai.",
+  "这篇综述当时因预算用完而停下；综述的生成现已不设预算，点「继续」可从停下处写完。": "Ulasan ini berhenti apabila belanjawannya habis. Penjanaan ulasan kini tidak lagi mempunyai belanjawan: pilih “Sambung” untuk menyiapkannya dari tempat ia berhenti.",
   "综述在「{0}」停下了：{1}": "Ulasan berhenti pada peringkat “{0}”: {1}",
   "稿件": "Manuskrip",
   "证据（{0}）": "Bukti ({0})",

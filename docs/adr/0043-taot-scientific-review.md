@@ -5,7 +5,8 @@ counts their scientific reviews, apart from their executions), [ADR 0041](0041-t
 memory only when the person ticks it for that review), [ADR 0040](0040-sign-in-for-the-site-passwords-and-the-accounts-own-data.md)
 (the site's `/api/me/` gains the reviews' routes) and [ADR 0034](0034-what-the-site-ships.md) (the site ships `js/review/`).
 Switched on in production on 2026-11-29 at the owner's direction (`TAOT_REVIEW_ENABLED = "true"`), once the automated
-acceptance had passed — see *Not done here*.
+acceptance had passed — see *Not done here*.  Amended by [ADR 0054](0054-review-generation-has-no-budget.md): a review's
+generation has no token budget.
 
 ## Context
 

@@ -28,10 +28,11 @@
 //                   the release gate (release.js): what is not the review's own is withheld, and a manuscript that still
 //                   holds it is not exported
 //
-// Everything a stage asks of a model is bounded by the review's budget (the server's: tao_platform::review), checked
-// before it is asked and reported after.  A search or a full text the budget or the window refuses ends that stage's
-// searching, listed; a model call the budget refuses stops the review where it is (failed: "budget"), with all it has
-// kept and shown as incomplete — never written on past its bounds.
+// A review's generation has no budget (ADR 0054): what a stage asks of the model is bounded by the call's own output cap
+// and by the stages' own bounds — the records screened, the articles read in detail, two revision rounds, the length —
+// and what the model service allows (its own limits, or the person's key); its tokens are counted and reported, never
+// a reason to stop.  What a review fetches is bounded by the server (tao_platform::review): a search or a full text
+// its bounds or its window refuse ends that stage's searching, listed, and the review goes on with what it found.
 
 import { BUDGET, looksIn, STAGES } from "./config.js";
 import { dedupe, EV_ID, fromGateway, fromPassage, merge, number, numbersIn, possibleDuplicates, quoteFound, quoteMatch } from "./evidence.js";
@@ -204,16 +205,14 @@ const KEYS = Object.freeze({ doi: "DOI", pmid: "PMID", pmcid: "PMCID", openalex:
 /** @param {ReviewState} s */
 const included = (s) => s.order.filter((id) => s.screening[id]?.decision === "include").map((id) => s.evidence[id]);
 
-/** Ask the model, within the budget, once more if its JSON did not parse.  @param {ReviewState} s @param {Deps} d
- * @param {P.Ask} a @param {string} call */
+/** Ask the model, once more if its JSON did not parse; what it spent counted and reported.  @param {ReviewState} s
+ * @param {Deps} d @param {P.Ask} a @param {string} call */
 async function ask(s, d, a, call) {
   const stage = STAGES[s.stage];
   const once = async (/** @type {P.Ask} */ q, /** @type {string} */ name) => {
     const estimate = Math.ceil((q.system.length + q.user.length) / 3);
-    const left = s.budget.output_tokens - s.spent.output_tokens;
-    if (s.spent.input_tokens + estimate > s.budget.input_tokens || left < 150) throw new Stop("budget", `the review's token budget is spent (at ${stage})`);
     if (d.signal?.aborted) throw new DOMException("stopped", "AbortError");
-    const out = await d.model({ ...q, maxTokens: Math.min(q.maxTokens, left) }, { stage, call: name });
+    const out = await d.model(q, { stage, call: name });
     const input = Math.max(0, Math.round(out.usage?.input || estimate));
     const output = Math.max(0, Math.round(out.usage?.output || Math.ceil(String(out.text || "").length / 3)));
     s.spent.input_tokens += input;
@@ -221,10 +220,9 @@ async function ask(s, d, a, call) {
     s.spent.model_calls += 1;
     try {
       await d.report({ call_id: `m-${name}`, input_tokens: input, output_tokens: output });
-    } catch (err) {
-      const e = /** @type {any} */ (err);
-      if (e?.code === "taot_review_budget_exhausted") throw new Stop("budget", "the review's token budget is spent");
-      // the report could not be made: the page's own count stands, and the review goes on
+    } catch {
+      // the report could not be made, or was refused (a review ended, a server that still bounds tokens): the page's
+      // own count stands, and the review goes on
     }
     return String(out.text || "");
   };
@@ -1062,10 +1060,6 @@ function saidBefore(s, i) {
 const proseOf = (s) => s.sections.map((x) => ({ key: x.key, heading: x.heading, role: x.role, list: sentences(x.text),
   paragraphs: blocks(x.text).filter((b) => b.kind === "paragraph").map((b) => sentencesOf(b.text)) }));
 
-/** Whether the budget holds a call of about `input` tokens in and `output` out (and the margin ask() keeps).
- * @param {ReviewState} s @param {number} input @param {number} output */
-const room = (s, input, output) => s.spent.input_tokens + input <= s.budget.input_tokens && s.budget.output_tokens - s.spent.output_tokens >= output + 150;
-
 /**
  * Whether an edit keeps what a section says: its citations (each id as often), its numbers (no more, no fewer), the
  * figures and tables it names, its subheadings, and most of its length.
@@ -1103,9 +1097,6 @@ async function polishAll(s, d, read) {
     const flow = { before: i ? closing(s.sections[i - 1].text) : "", next: s.sections[i + 1]?.heading || "",
       callouts: items.filter((x) => names(sec.text, x.kind, x.n, lang)).map((x) => labelOf(x.kind, x.n, lang)) };
     const ask1 = P.polish(s.config, sec, sec.text, mine.slice(0, 12), flow);
-    // the edit and its reading again, both within what is left
-    const need = Math.ceil((ask1.system.length + ask1.user.length) / 3) * 2 + 2500;
-    if (!room(s, need, ask1.maxTokens + 600)) { issue(s, "R9", `the editing pass stopped at "${sec.heading}": too little of the token budget is left`); break; }
     const before = { text: sec.text, critic: s.critic[sec.key] };
     const was = verify(view(s)).flags.filter((f) => f.section === sec.key).length;
     const edited = String(await ask(s, d, ask1, `polish-${sec.key}`)).trim();
@@ -1139,8 +1130,6 @@ async function coherenceAll(s, d, read) {
   const body = s.sections.filter((x) => x.role !== "methods" && String(x.text || "").trim());
   if (body.length < 2) return;
   const a = P.coherence(s.config, s.title, body.map((x) => ({ key: x.key, heading: x.heading, text: x.text })));
-  const need = Math.ceil((a.system.length + a.user.length) / 3) + 6000;
-  if (!room(s, need, a.maxTokens + 1500)) { issue(s, "R9", "the reading of the whole for its coherence was not done: too little of the token budget is left"); return; }
   const out = await ask(s, d, a, "coherence");
   const edits = Array.isArray(out?.edits) ? out.edits.slice(0, 12) : [];
   const flagged = verify(view(s)).flags;

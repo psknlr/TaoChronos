@@ -1764,7 +1764,7 @@ export default {
   "取消综述": "Annuler la revue",
   "删除这篇综述？（今天的次数不会退还）": "Supprimer cette revue ? (Le quota du jour ne sera pas restitué.)",
   "模型 {0} 次 · 输入 {1} / 输出 {2} tokens · 文献检索 {3} 次 · 候选文献 {4} 条": "{0} appels au modèle · {1} tokens en entrée / {2} en sortie · {3} recherches documentaires · {4} références candidates",
-  "综述用完了它的预算，停在这里：已完成的部分保留，标为未完成。": "La revue a épuisé son budget et s'est arrêtée ici : ce qui a déjà été fait est conservé, et la revue est marquée comme inachevée.",
+  "这篇综述当时因预算用完而停下；综述的生成现已不设预算，点「继续」可从停下处写完。": "Cette revue s'est arrêtée après avoir épuisé son budget. La rédaction d'une revue n'a plus de budget : choisissez « Reprendre » pour l'achever là où elle s'est arrêtée.",
   "综述在「{0}」停下了：{1}": "La revue s'est arrêtée à l'étape « {0} » : {1}",
   "稿件": "Manuscrit",
   "证据（{0}）": "Preuves ({0})",

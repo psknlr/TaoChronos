@@ -120,14 +120,14 @@ function reviewView(s, r, ctx) {
     h("div.review-actions",
       h("span.badge", { class: `st-${status}` }, STATUS()[status] || status),
       running ? h("button.btn.secondary", { type: "button", on: { click: () => ctx.stop() } }, icon("stop", "sm"), T("停止"))
-        : s.status === "paused" || (s.status === "failed" && s.error?.code !== "budget") ? h("button.btn.secondary", { type: "button", on: { click: () => ctx.resume(s.id) } }, icon("play", "sm"), T("继续")) : null,
+        : s.status === "paused" || s.status === "failed" ? h("button.btn.secondary", { type: "button", on: { click: () => ctx.resume(s.id) } }, icon("play", "sm"), T("继续")) : null,
       running || s.status === "paused" ? h("button.btn.ghost", { type: "button", on: { click: () => { if (confirm(T("取消后今天的次数不会退还。确定取消？"))) ctx.cancel(s.id); } } }, T("取消综述")) : null,
       !running ? exportMenu(s, ctx) : null,
       !running ? h("button.icon-btn", { type: "button", title: T("删除"), "aria-label": T("删除"), on: { click: () => { if (confirm(T("删除这篇综述？（今天的次数不会退还）"))) ctx.remove(s.id); } } }, icon("trash", "sm")) : null));
   const progress = h("ol.review-stages", ...STAGES.map((name, i) => h("li", { class: i < s.stage || s.status === "succeeded" ? "done" : i === s.stage && status === "running" ? "now" : "" },
     h("span.n", String(i + 1)), h("span.t", stages[name]))));
   const spent = h("p.muted.small.review-spent", T`模型 ${sp.model_calls} 次 · 输入 ${sp.input_tokens.toLocaleString(LOCALE)} / 输出 ${sp.output_tokens.toLocaleString(LOCALE)} tokens · 文献检索 ${sp.tool_calls + sp.local_tools} 次 · 候选文献 ${sp.candidates} 条`);
-  const error = s.status === "failed" && s.error ? h("div.notice.warn", s.error.code === "budget" ? T("综述用完了它的预算，停在这里：已完成的部分保留，标为未完成。") : T`综述在「${stages[s.error.stage] || s.error.stage}」停下了：${s.error.message}`) : null;
+  const error = s.status === "failed" && s.error ? h("div.notice.warn", s.error.code === "budget" ? T("这篇综述当时因预算用完而停下；综述的生成现已不设预算，点「继续」可从停下处写完。") : T`综述在「${stages[s.error.stage] || s.error.stage}」停下了：${s.error.message}`) : null;
   const tab = r.tab || "manuscript";
   const counts = { evidence: s.order.length, issues: s.issues.length };
   const tabs = h("div.review-tabs", { role: "tablist" }, ...[["manuscript", T("稿件")], ["evidence", T`证据（${counts.evidence}）`], ["log", T("检索记录")], ["gates", T("核验")],
