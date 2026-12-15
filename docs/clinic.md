@@ -205,6 +205,8 @@ weakness told after the screen is asked again, whether new or progressive, befor
   risks; the next review and who does it (a role). The clinician confirms it.
 * **What it never says.** A follow-up missing past its review date is never "no benefit". A medicine not taken never
   shows a lack of benefit. An improvement is never credited to the previous formula.
+* **The next visit.** It opens from the card. There, last visit's symptoms and signs can be confirmed in one click once
+  asked; red flags, the findings the urgent rules read, the pregnancy and the medicines' reconciliation are asked afresh.
 
 ## The guided mode
 

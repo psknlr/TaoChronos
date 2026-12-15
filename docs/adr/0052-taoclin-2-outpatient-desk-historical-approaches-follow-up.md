@@ -137,9 +137,15 @@ no prescription, no modern dose.
      previous formula: "undetermined" when the medicines were taken as planned, "cannot be attributed" when the patient
      changed or added something or the use is not known.
    * **Recorded once.** A double click records it once: only from the form the button was drawn with.
-9. **Five records for evaluation** (`fiveRecords`): the initial judgment, the suggestions shown, the final decision,
-   what the patient did and the outcome, together with the acts on readings. An encounter without a baseline judgment
-   is flagged, to be analysed apart.
+9. **Five records for evaluation** (`fiveRecords`): the initial judgment, the suggestions shown (the readings among
+   them: logged once each time what is shown changes), the final decision, what the patient did and the outcome,
+   together with the acts on readings. An encounter without a baseline judgment is flagged, to be analysed apart. The
+   Markdown summaries print the initial judgment, the acts on readings with their reasons, and each follow-up's note
+   as confirmed.
+10. **A repeat visit** (the desk; the follow-up card opens it). Last visit's symptoms and signs are offered to confirm in
+    one click once asked, as the proposal allows ("confirm valid recent findings directly"). Red flags, any finding an
+    urgent rule reads, the pregnancy and the medicines' reconciliation are never offered: they are asked afresh, as
+    ADR 0051 requires (E01).
 
 ## What we did not do
 
