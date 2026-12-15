@@ -68,7 +68,8 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   adopted: T("采用推荐方案"), vital: T("生命体征"), "vital after freeze": T("冻结后修改生命体征"), note: T("病史与查体要点"),
   "note after freeze": T("冻结后修改病史与查体要点"), screen: T("危险信号：其余均无"), "corpus search": T("古籍检索（本浏览器）"),
   "adopted items": T("采用助手的方案项目"), "no impression": T("未先写初步判断"), score: T("评分"), "score after freeze": T("冻结后修改评分"),
-  restored: T("从备份恢复") });
+  restored: T("从备份恢复"), narrative: T("患者原话"), "narrative after freeze": T("冻结后补充患者原话"), "initial judgment": T("初步判断（参考之前）"),
+  reading: T("历代思路的处理"), "readings shown": T("显示历代思路"), "finding reconfirmed": T("复核事实"), "finding reconfirmed after freeze": T("冻结后复核事实") });
 const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
@@ -1206,4 +1207,5 @@ async function remove(c, ctx) {
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
 const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan, gateNotes, archive,
-  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm, pausedLines, resumeBox };
+  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm, pausedLines, resumeBox,
+  openNext: (/** @type {any} */ c, /** @type {any} */ ctx) => openNew(c, ctx, nextVisit(c.rec, uid("cl_"), nowMs())) };

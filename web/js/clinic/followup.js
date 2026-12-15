@@ -14,6 +14,7 @@ import { frozen, log } from "./record.js";
 import { productsIn } from "./consult.js";
 import { FLAG_IDS } from "./universal.js";
 import { packFor, ruleReads } from "./specialty.js";
+import { packOf } from "./specialties.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 /** @typedef {import("./record.js").FollowUp} FollowUp */
@@ -66,9 +67,11 @@ export function addBought(rec, b, id, now) {
  * @param {Encounter} rec @returns {string[]}
  */
 export function recheckIds(rec) {
-  const own = rec.consult ? packFor(rec.consult.specialty).rules.filter((r) => r.level === "emergency" || r.level === "urgent").flatMap((r) => ruleReads(r))
-    : URGENT.flatMap((u) => ruleReads(u));
-  return [...new Set([...FLAG_IDS, ...own])];
+  // the knee pathway's own urgent rules (a case of it opened from a complaint has a specialty too: both are read)
+  const knee = !rec.consult || packOf(rec) === "knee_pain" ? URGENT.flatMap((u) => ruleReads(u)) : [];
+  const specialty = rec.consult?.specialty
+    ? packFor(rec.consult.specialty).rules.filter((r) => r.level === "emergency" || r.level === "urgent").flatMap((r) => ruleReads(r)) : [];
+  return [...new Set([...FLAG_IDS, ...knee, ...specialty])];
 }
 
 /** The medicines the follow-up asks about: those the decision was signed with, still on the list. @param {Encounter} rec @returns {Med[]} */
@@ -156,7 +159,8 @@ export const confirmable = (fu) => Boolean(fu.outcome && fu.screened && fu.next 
 export function fiveRecords(rec) {
   const last = rec.followups.at(-1);
   return {
-    initial: rec.plan.tcm || "", shown: rec.shown.length, final: rec.decision ? [...rec.decision.final] : null,
+    initial: rec.plan.tcm || "", shown: rec.shown.length, readingsShown: rec.audit.filter((a) => a.what === "readings shown").map((a) => a.detail),
+    final: rec.decision ? [...rec.decision.final] : null,
     did: last?.meds ? last.meds.map((m) => `${m.id}:${m.use}`) : null, outcome: last?.outcome || null,
     readings: (rec.readings || []).map((r) => `${r.id}:${r.action}`), baseline: Boolean(rec.plan.tcm),
   };

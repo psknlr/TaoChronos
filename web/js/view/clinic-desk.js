@@ -24,7 +24,7 @@ import { draftPlan } from "../clinic/plan.js";
 import { bookName, fill, findingName, goalName, joined, medName, message, num, personName, ruleOf, when } from "../clinic/labels.js";
 
 const nowMs = () => Date.now();
-const today = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const quote = (text) => h("q.clinic-quote", { lang: "zh-Hant" }, text);
 const STANDING = () => ({ optional: T("可选用"), pending: T("暂缓"), prohibited: T("禁用") });
 const SEV = () => ({ block: T("禁止"), hold: T("暂缓"), caution: T("注意"), info: T("提示") });
@@ -85,9 +85,22 @@ function factsPanel(c, s, ctx, kit, parts, ui, ap) {
   const unknown = [...new Set([...ap.questions.flatMap((q) => q.findings), ...ap.compare.flatMap((x) => x.findings), ...(s.oa.criteria === "maybe" ? s.oa.criteriaWaits : [])])]
     .filter((id) => id !== "meds_reconciled" && (st[id] || "unknown") === "unknown").slice(0, 8);
   const pending = s.urgent.met.length ? [] : s.urgent.pending;
+  // a repeat visit: last visit's symptoms and signs, to confirm in one click once asked — never a red flag, a finding an
+  // urgent rule reads, the pregnancy or the medicines' reconciliation, which are asked afresh (the review's E01)
+  const prev = rec.visit > 1 ? (c.list || []).find((r) => r.patient === rec.patient && r.episode === rec.episode && r.visit === rec.visit - 1) : null;
+  const fresh = new Set([...FU.recheckIds(rec), "meds_reconciled"]);
+  const carry = prev ? FINDINGS.filter((f) => f.section !== "redflag" && !fresh.has(f.id) && !DERIVED.includes(f.id)
+    && (prev.findings[f.id]?.state === "present" || prev.findings[f.id]?.state === "absent") && (st[f.id] || "unknown") === "unknown") : [];
   return [
     h("h3", T("① 核对事实")),
     parts.basicsRow(c, ctx, kit),
+    carry.length ? h("div.desk-prev",
+      h("p.small", h("span.lb", T("上次就诊所见：")), joined(carry.map((f) => `${findingName(f.id)}（${prev.findings[f.id].state === "present" ? T("有") : T("无")}）`))),
+      h("p.small.muted", T("问过、仍然如此再确认；危险信号须重新筛查。")),
+      h("button.btn.secondary.small", { type: "button", "data-k": "dk-carry", on: { click: () => kit.change(c, ctx, () => {
+        const now = nowMs();
+        for (const f of carry) setFinding(rec, f.id, prev.findings[f.id].state, now);
+      }) } }, T("确认仍然如此"))) : null,
     h("div.desk-words",
       h("label.lb", { for: "dk-words" }, T("患者原话")),
       h("textarea#dk-words", { rows: 3, maxlength: 4000, value: ui.text, placeholder: T("粘贴或输入患者的原话（中文或英文）；只读出明说的内容，没说的仍是“未知”"), "data-k": "dk-words",
@@ -160,6 +173,13 @@ function comparePanel(c, s, ctx, kit, ui, ap) {
     out.push(h("p.muted", T("证据不足，暂不比较：再问一两个问题。")));
   } else {
     const first = ap.groups[0].lead;
+    // what was shown, in its order — once each time it changes (one of the five records an evaluation keeps)
+    const shownKey = [first.id, contrast?.b || "", ...ap.ranked.map((v) => v.id)].join(",");
+    if (ui.shown !== shownKey) {
+      ui.shown = shownKey;
+      log(rec, nowMs(), "readings shown", shownKey.slice(0, 300));
+      kit.persist(c, ctx, false);
+    }
     out.push(h("h4", T("首要比较")), readingCard(c, ctx, kit, ui, ap, first));
     if (contrast) {
       const other = ap.ranked.find((v) => v.id === contrast.b);
@@ -367,12 +387,14 @@ export function followupCard(c, ctx, kit) {
     stateNow === "missing" ? h("p.warn.small", icon("warn", "sm"), " ", T("随访缺失：已过复评日期而未随访——这不等于无效。")) : null,
     ...rec.followups.map((x) => h("div.desk-fu-done", h("p.small", h("b", x.on || when(x.at)), " · ", OUTCOME()[x.outcome]),
       ...(x.summary || []).map((l) => h("p.small", l)))),
-    recorded && !f.again ? h("div.row", h("button.btn.secondary.small", { type: "button", "data-k": "fc-again", on: { click: () => { f.again = true; ctx.redraw(); } } }, T("再记录一次随访"))) : h("div.desk-fu-new",
+    recorded && !f.again ? h("div.row", h("button.btn.secondary.small", { type: "button", "data-k": "fc-again", on: { click: () => { f.again = true; ctx.redraw(); } } }, T("再记录一次随访")),
+      h("button.btn.secondary.small", { type: "button", "data-k": "fc-next-visit", on: { click: () => kit.openNext(c, ctx) } }, icon("plus", "sm"), T("下一次就诊"))) : h("div.desk-fu-new",
       h("p.small", h("span.lb", T("1 红旗征象复查（自上次就诊以来）"))),
       h("div.row", h("button.btn.secondary.small", { type: "button", "data-k": "fc-none", class: f.screened && !f.flags.length ? "on" : "", on: { click: () => { f.flags = []; f.screened = true; ctx.redraw(); } } }, T("以下均无")),
         h("button.linkish.small", { type: "button", "data-k": "fc-flags", on: { click: () => { f.more = !f.more; ctx.redraw(); } } }, f.more ? T("收起") : T("逐项"))),
       f.more || f.flags.length ? h("div.chips", ...ids.map(flagChip)) : null,
-      f.flags.length ? h("p.warn.small", icon("warn", "sm"), " ", T("有新的危险信号：请开始下一次就诊，先按急症评估。")) : null,
+      f.flags.length ? h("div.row", h("p.warn.small", icon("warn", "sm"), " ", T("有新的危险信号：请开始下一次就诊，先按急症评估。")),
+        h("button.btn.small", { type: "button", "data-k": "fc-urgent-visit", on: { click: () => kit.openNext(c, ctx) } }, icon("plus", "sm"), T("下一次就诊"))) : null,
       h("p.small", h("span.lb", T("2 患者怎么说（用药与自购药）"))),
       h("textarea", { rows: 2, maxlength: 2000, value: f.words, placeholder: T("如：腹胀好多了，这周自己买了一种胃药"), "aria-label": T("患者怎么说（用药与自购药）"), "data-k": "fc-words",
         on: { input: (e) => { f.words = e.target.value; } } }, f.words),

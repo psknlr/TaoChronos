@@ -1462,6 +1462,9 @@ details.cg-assistant > * + * { margin-top: 6px; }
 .cg-modes { display: flex; justify-content: flex-end; }
 /* TaoClin 2.0 · the outpatient desk: three tasks on one screen (view/clinic-desk.js) */
 .clinic-enc.guided.desk-wide { max-width: none; container-type: inline-size; }
+/* the desk wants room for its three panels: the workspace widens while it is shown (older browsers keep two columns) */
+.app.in-clinic .thread-inner:has(.desk-wide) { max-width: 1760px; }
+.clinic-ws:has(.desk-wide) { max-width: 1720px; }
 .clinic-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 @container (min-width: 760px) { .clinic-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); } .clinic-desk .desk-record { grid-column: 1 / -1; } }
 @container (min-width: 1180px) { .clinic-desk { grid-template-columns: repeat(3, minmax(0, 1fr)); } .clinic-desk .desk-record { grid-column: auto; } }

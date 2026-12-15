@@ -2113,7 +2113,10 @@ test("the record keeps the words: a finding with the words it came from, the nar
   noteReading(rec, "qianjin_duhuo", "saved", "", T0);
   noteReading(rec, "jinkui_baihu", "rejected", "无发热，关节不红", T0);
   assert.deepEqual(rec.readings.map((x) => x.action), ["saved", "rejected"]);
+  assert.equal(noteReading(rec, "jinkui_baihu", "rejected", "无发热，关节不红", T0), false); // the same act again: once
   assert.ok(rec.audit.some((a) => a.what === "initial judgment"));
+  const md = encounterMarkdown(rec, null, T0);
+  for (const x of ["历代思路与初步判断", "初步判断（参考之前）: 痛痹（寒气胜）", "独活寄生汤: 已保存出处", "白虎加桂枝汤: 不采用 — 无发热，关节不红"]) assert.ok(md.includes(x), `${x}\n${md}`);
   assert.deepEqual(validate(rec), []);
   freeze(rec, T0 + MIN);
   assert.equal(setJudgment(rec, "damp", T0 + 2 * MIN), false); // after the freeze it would not be one's own
@@ -2318,6 +2321,8 @@ test("the follow-up: what was actually taken, a product bought in the patient's 
   assert.equal(FU.confirmable({ ...fu, owner: "" }), false);
   addFollowUp(rec, { on: "2026-12-14", walk: null, pain: null, used: [], done: [], note: "", ...fu, summary: lines }, T0 + 10 * DAY);
   assert.deepEqual(validate(rec), []);
+  const md = consultMarkdown(rec, generalSupport(rec, T0 + 10 * DAY), T0 + 10 * DAY);
+  for (const l of lines) assert.ok(md.includes(`  - ${l}`), l);
   assert.equal(FU.followState(rec, Date.UTC(2026, 11, 19, 2)), "done");
   // a red flag found again, an unknown id, a negative measure: refused
   for (const [k, v] of [["flags", ["no_such_flag"]], ["before", -1], ["screened", "yes"]]) {

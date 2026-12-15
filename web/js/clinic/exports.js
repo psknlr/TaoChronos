@@ -6,7 +6,7 @@
 // an encounter that carries an identifier is refused here as in the store.
 
 import { T } from "../i18n.js";
-import { ACTION, DONOT, FINDINGS, NOT_CHECKED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
+import { ACTION, DONOT, FINDINGS, NOT_CHECKED, PATTERNS, REVIEW_BY, SECTIONS, URGENT, VERSION } from "./knowledge.js";
 import { assertDeidentified } from "./privacy.js";
 import { changedSince, conflicts, derived, statesOf, validate } from "./record.js";
 import { actionName, coverageText, fill, findingName, goalName, medName, message, refsText, ruleOf, specialtyName, when } from "./labels.js";
@@ -16,6 +16,7 @@ import { specialtyRule } from "./specialty.js";
 import { SCORES, scoreOf, whoOf } from "./scores.js";
 import { WHY } from "./gate.js";
 import { pausedArg } from "./general.js";
+import { READING } from "./approaches.js";
 
 /** @typedef {import("./record.js").Encounter} Encounter */
 
@@ -167,11 +168,13 @@ export function encounterMarkdown(rec, s, now) {
     if (dcs.note) out.push("", dcs.note);
     out.push(...afterSigning(rec, s ? !s.gate.routine && dcs.final.length > 0 : false, s?.gate.why || ""));
   }
+  out.push(...readingsPart(rec));
   if (rec.followups.length) {
     out.push("", `## ${T("随访")}`, "");
     const OUT = { better: T("好转"), same: T("无变化"), worse: T("加重"), adverse: T("不良反应") };
     for (const f of rec.followups) {
       out.push(`- ${f.on || when(f.at)}: ${OUT[f.outcome]}${f.walk !== null ? ` · ${fill(T("步行 {0} 米"), f.walk)}` : ""}${f.pain !== null ? ` · ${fill(T("疼痛 {0}/10"), f.pain)}` : ""}${f.done.length ? ` · ${T("已完成")}: ${f.done.map(actionName).join(", ")}` : ""}${f.note ? ` · ${f.note}` : ""}`);
+      for (const line of f.summary || []) out.push(`  - ${line}`);
     }
   }
   out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${Object.keys(st).length} ${T("项事实")}`);
@@ -278,10 +281,27 @@ export function consultMarkdown(rec, g, now) {
   if (rec.followups.length) {
     out.push("", `## ${T("随访")}`, "");
     const OUT = { better: T("好转"), same: T("无变化"), worse: T("加重"), adverse: T("不良反应") };
-    for (const f of rec.followups) out.push(`- ${f.on || when(f.at)}: ${OUT[f.outcome]}${f.note ? ` · ${f.note}` : ""}`);
+    for (const f of rec.followups) {
+      out.push(`- ${f.on || when(f.at)}: ${OUT[f.outcome]}${f.note ? ` · ${f.note}` : ""}`);
+      for (const line of f.summary || []) out.push(`  - ${line}`); // the four-line note, as the clinician confirmed it
+    }
   }
   out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${fill(T("与 AI 助手的对话：{0} 轮"), cs.turns.length)}`);
   return out.join("\n") + "\n";
+}
+
+/**
+ * The clinician's preliminary judgment (written before any reading) and what they did with each classical reading:
+ * saved, its questions added, checked, or declined with the reason (TaoClin 2.0; ADR 0052).  @param {Encounter} rec
+ */
+function readingsPart(rec) {
+  const acts = rec.readings || [];
+  if (!rec.plan.tcm && !acts.length) return [];
+  const ACT = { saved: T("已保存出处"), asked: T("已加入问题"), rejected: T("不采用"), checked: T("已核对") };
+  const judged = rec.plan.tcm === "undecided" ? T("暂不判断") : rec.plan.tcm ? T(PATTERNS.find((p) => p.id === rec.plan.tcm)?.zh || rec.plan.tcm) : "—";
+  const name = (/** @type {string} */ id) => (READING[id] ? medName({ product: READING[id].formula, name: "" }) : id);
+  return ["", `## ${T("历代思路与初步判断")}`, "", `${T("初步判断（参考之前）")}: ${judged}`,
+    ...acts.map((a) => `- ${name(a.id)}: ${ACT[a.action]}${a.action === "asked" ? `（${a.reason.split(",").filter(Boolean).map(findingName).join(", ")}）` : a.reason ? ` — ${a.reason}` : ""}`)];
 }
 
 /**

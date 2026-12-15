@@ -1275,6 +1275,15 @@ test("the outpatient desk: the patient's words confirmed with their source, the 
     assert.equal(rec.followups.length, 1);
     assert.equal(rec.followups[0].summary.length, 4);
     assert.deepEqual([rec.followups[0].screened, rec.followups[0].next, rec.followups[0].owner], [true, "2026-12-28", "主治医师"]);
+    // the next visit: last visit's symptoms confirmed in one click once asked — the red flags are not carried, asked afresh
+    await p.click('[data-k="fc-next-visit"]');
+    await p.waitForSelector('[data-k="dk-carry"]');
+    assert.ok((await p.innerText(".desk-prev")).includes("遇寒加重、得温痛减"));
+    await p.click('[data-k="dk-carry"]');
+    await p.waitForFunction(() => !document.querySelector('[data-k="dk-carry"]'));
+    const second = (await kept(p)).find((r) => r.visit === 2);
+    assert.deepEqual([second.findings.worse_cold?.state, second.findings.bilateral?.state], ["present", "present"]);
+    for (const id of ["fever", "hot_joint", "swelling", "meds_reconciled"]) assert.equal(second.findings[id], undefined, id);
     for (const r of requests) assert.equal(r.method, "GET", r.url);
     assert.deepEqual(errors, []);
   } finally {
