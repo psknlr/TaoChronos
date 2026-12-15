@@ -18,7 +18,8 @@ the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0
 [ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md),
 [ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md) and
 [ADR 0051](adr/0051-taoclin-clinical-safety-review.md) (what a clinical safety review found, and the safeguards every
-pathway now shares: below); running it in a clinic:
+pathway now shares: below) and [ADR 0052](adr/0052-taoclin-2-outpatient-desk-historical-approaches-follow-up.md)
+(TaoClin 2.0: the outpatient desk, the historical approaches and the follow-up: below); running it in a clinic:
 [clinic-operations.md](clinic-operations.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
@@ -140,6 +141,73 @@ properties of the encounter, the same in the form, the guided and quick modes an
   regimen, meaning how often and how long a medicine is taken, is a dose.
 * **The notice and the storage.** The page says whether anything goes to a model, and to which. A signature is
   refused while the browser keeps cases only in the page, and taken back if it could not be written.
+
+## The outpatient desk (TaoClin 2.0; `view/clinic-desk.js`, ADR 0052)
+
+The knee pathway opens on the desk: three tasks on one screen (one, two or three columns as the encounter's width
+allows); `逐步`, `快速` and `完整表单` stay one click away.
+
+* **① 核对事实 — confirm the facts.**
+  * **The patient's words.** Typed or pasted (Chinese or English), they are read in the page by rules (`capture.js`;
+    nothing is sent). Each finding read is shown with the words it rests on, to confirm, flip or ignore. "Confirm all"
+    takes the sure ones, never a red flag's or a contraindication's "no" (each confirmed on its own); a contradiction
+    within the words, or against the record, needs a choice. A denial counts only for the word it governs; uncertain
+    words are flagged; a question is read only with its answer; what is not said stays unknown. A red flag read as
+    present is offered, never recorded unasked.
+  * **What is known.** Confirmed findings keep their words (an evidence card shows them). Below them: what is present,
+    what is explicitly denied, and what is still unknown that matters. Heaviness is not weakness, and the page says so.
+  * **Safety and medicines.** The red-flag screen, the urgent questions and the medicines sit in the same panel.
+* **② 比较思路 — compare approaches.**
+  * **Closed while routine care is.** Nothing shows while routine care is closed (the gate: an urgent rule, the screen,
+    the population), only why.
+  * **The judgment first.** The clinician writes a preliminary judgment of the pattern, or "undecided", before any
+    reading (`plan.tcm`, the baseline of the decision's change).
+  * **Then the comparison.** The next one or two questions (present, absent, unsure, later); the **first comparison**;
+    the **alternative interpretation**, the strongest other approach a question can still decide, with that question.
+    More approaches, those a denial contradicts and those too sparse to rank are one click away.
+  * **"核对我的拟用方" (check my proposed formula).** It identifies the version first, then shows what fits, what is
+    against, what is critically missing, the other approaches and the product's standing today.
+  * **The readings by era.** A reading list, never a ranking.
+* **③ 记录今日决定 — record today's decision.**
+  * **The acts on readings.** Each card can read the passage, save the source, add its questions, or decline it with
+    a required reason. The acts are listed here; the questions added are answered here.
+  * **The plan and the signature.** The initial plan and its freeze, then the recommended plan: no historical formula
+    is ticked, historical amounts never enter the plan. Then the signature and the follow-up.
+
+**How the historical approaches are ranked** (`approaches.js`).
+* **Readings.** Each is a passage of the corpus (era, book, edition, place), with the features it states. Each feature
+  is weighted, marked where it tells the reading apart, and carries the passage's own words for it.
+* **Retrieval.** Four routes: the passages' features, the formula–finding network, historical first visits
+  (presentation only) and the clinician's own decided records. They are fused by reciprocal rank,
+  RRF(c) = Σ 1/(60 + rank), each source cluster once per route (济生方's 蠲痹汤 and its copy in 明医指掌 are one cluster).
+* **The rerank.** S = (M − 1.5X)/(M + X + U + D): the weight present, the distinguishing features denied, the weight
+  unknown, the other denials (not deducted, never raising a score).
+* **Not ranked.** A reading is too sparse to rank when its passage states a total weight under 5, when less than 30 % of
+  it is present or denied where it tells readings apart, or when it matches only on the complaint. A reading whose
+  distinguishing feature is denied is compared, never ranked.
+* **Approaches before formulas.** Each approach is led by its strongest reading, distinct approaches first. A
+  practitioner preference reorders only within a tier, and the neutral order is kept.
+* **Sources to verify.** Those the corpus does not hold (妇人大全良方's 三痹汤, 医学心悟's same-name 蠲痹汤) are listed
+  to verify, never ranked and never given a composition.
+* **What a score is.** The weights illustrate a design: S is relevance to a text, not a chance of benefit.
+
+**The next question.** Each open feature is simulated present and absent, both weighed equally. What changes is
+weighed (the leading approach, the order, an approach's lead, the scores, what is ranked), less the question's burden.
+A question that changes nothing is not asked. The order is the urgent questions, then the medicines while not
+reconciled, then a question that may change urgency (a leg weakness), then the rest by value, and the goal last. A
+weakness told after the screen is asked again, whether new or progressive, before anything else.
+
+**The follow-up** (`followup.js`; the same card on the desk, the form and every consultation).
+* **What is asked.** The red flags again, one click when none; a new one is a next visit, as an emergency. The
+  patient's words, read for products bought or taken: one the tables cannot name keeps their words, flagged to verify,
+  and no combination with it is called safe. Each signed medicine's actual use. The goal and its measure, last time and
+  now. The outcome.
+* **The four-line note.** The goal and its change; the actual use and the patient's own changes; tolerability and new
+  risks; the next review and who does it (a role). The clinician confirms it.
+* **What it never says.** A follow-up missing past its review date is never "no benefit". A medicine not taken never
+  shows a lack of benefit. An improvement is never credited to the previous formula.
+* **The next visit.** It opens from the card. There, last visit's symptoms and signs can be confirmed in one click once
+  asked; red flags, the findings the urgent rules read, the pregnancy and the medicines' reconciliation are asked afresh.
 
 ## The guided mode
 
@@ -398,7 +466,10 @@ last 12 months with a recorded decision — the first eligible opportunity per p
   clinician's notes.
 * **The audit log** of each encounter: created, facts and medicines changed (and whether after the freeze), the freeze,
   what was shown, the decision and each revision, a conflict resolved (both statements), a medicine's check, follow-ups,
-  settings, imports.
+  settings, imports; the patient's words entered, the initial judgment, a finding reconfirmed, each act on a reading.
+* **The five records** an evaluation needs (`followup.js fiveRecords`): the initial judgment, the suggestions shown,
+  the final decision, what the patient did (each medicine's actual use) and the outcome, with the acts on readings; an
+  encounter without an initial judgment says so.
 * **Two snapshots**: the initial plan's, at the freeze, before any suggestion; and a decision's basis, at the signature
   (the findings, the medicines, the vital signs, the scores' answers, the facts in words). The decisions signed before
   the current one are kept whole (`revisions`), and the routine items a closed gate kept out (`decision.paused`).
@@ -445,3 +516,7 @@ classical quotations are not translated.
 | `web/js/view/clinic.js` | the workspace as a form, and the parts it shares |
 | `web/js/view/clinic-guide.js` | the workspace as a conversation (step by step, or quick with the recommended plan), and the candidates panel |
 | `web/js/view/clinic-consult.js` | a consultation in any specialty: the screen, NEWS2, the agent, the impression, the plan and the signature |
+| `web/js/clinic/capture.js` | the patient's words read into findings, each with its words: negation, uncertainty, contradiction, spans (nothing sent) |
+| `web/js/clinic/approaches.js` | the historical approaches: readings and sources to verify, four routes fused by rank, the rerank, approaches before formulas, the next question, check my formula |
+| `web/js/clinic/followup.js` | the follow-up: products bought in the patient's words, actual use, the recheck, the four-line note, missing versus no benefit, the five records |
+| `web/js/view/clinic-desk.js` | the outpatient desk (three tasks on one screen) and the follow-up card |

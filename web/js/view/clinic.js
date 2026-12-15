@@ -12,7 +12,8 @@ import { download, h, icon, storage, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, ATYPICAL_SRC, CASES, DERIVED, DIFFERENTIALS, DONOT, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PRODUCTS,
   QUESTIONS, REVIEWED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "../clinic/knowledge.js";
-import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, reactivated, setFinding, setMeasure, stage } from "../clinic/record.js";
+import { addFollowUp, amendFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, reactivated, setFinding, setMeasure, stage } from "../clinic/record.js";
+import { followupCard } from "./clinic-desk.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
@@ -67,7 +68,8 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   adopted: T("采用推荐方案"), vital: T("生命体征"), "vital after freeze": T("冻结后修改生命体征"), note: T("病史与查体要点"),
   "note after freeze": T("冻结后修改病史与查体要点"), screen: T("危险信号：其余均无"), "corpus search": T("古籍检索（本浏览器）"),
   "adopted items": T("采用助手的方案项目"), "no impression": T("未先写初步判断"), score: T("评分"), "score after freeze": T("冻结后修改评分"),
-  restored: T("从备份恢复") });
+  restored: T("从备份恢复"), narrative: T("患者原话"), "narrative after freeze": T("冻结后补充患者原话"), "initial judgment": T("初步判断（参考之前）"),
+  reading: T("历代思路的处理"), "readings shown": T("显示历代思路"), "finding reconfirmed": T("复核事实"), "finding reconfirmed after freeze": T("冻结后复核事实") });
 const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
@@ -301,7 +303,10 @@ function encounter(c, s, ctx) {
       h("button.btn.secondary", { type: "button", on: { click: () => exportJSON(c, ctx) } }, icon("download", "sm"), T("导出 JSON")),
       h("button.btn.secondary", { type: "button", on: { click: () => exportMarkdown(c, s, ctx) } }, icon("file", "sm"), T("导出摘要")),
       h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除"))));
-  if (c.mode === "guide") return h("div.clinic-enc.guided", { class: rec.synthetic ? "synthetic" : "" }, title, guideView(c, s, ctx, kit), audit(rec));
+  if (c.mode === "guide") {
+    const wide = (c.gmode || storage.get("tc.clinic.gmode", "desk")) === "desk";
+    return h("div.clinic-enc.guided", { class: [rec.synthetic ? "synthetic" : "", wide ? "desk-wide" : ""].filter(Boolean).join(" ") }, title, guideView(c, s, ctx, kit), audit(rec));
+  }
   if (c.tabFor !== rec.id) { c.tab = FIRST_TAB[stage(rec)]; c.tabFor = rec.id; }
   const isFrozen = frozen(rec);
   const enabled = { facts: true, plan: true, support: isFrozen, decision: isFrozen, followup: Boolean(rec.decision) };
@@ -1150,8 +1155,9 @@ function followup(c, s, ctx) {
         h("thead", h("tr", ...[T("日期"), T("结局"), T("步行（米）"), T("疼痛（0–10）"), T("实际执行"), T("已完成"), T("备注")].map((x) => h("th", x)))),
         h("tbody", ...rec.followups.map((x) => h("tr", h("td", x.on || day(x.at)), h("td", OUTCOME()[x.outcome]), h("td.num", x.walk ?? "—"), h("td.num", x.pain ?? "—"),
           h("td", joined(x.used.map(actionName)) || "—"), h("td", joined(x.done.map(actionName)) || "—"), h("td", x.note))))))) : null,
-    h("section.clinic-box",
-      h("h3", T("记录一次随访")),
+    h("section.clinic-box", followupCard(c, ctx, kit)),
+    h("details.clinic-box", { open: Boolean(c.fuOpen?.[rec.id]), on: { toggle: (e) => { (c.fuOpen ||= {})[rec.id] = e.target.open; } } },
+      h("summary", { "data-k": "fu-detail" }, T("步行、疼痛与已完成项目（详细记录）")),
       h("p.muted.small", T("与决策时约定的结局比较：步行距离、疼痛、实际使用与耐受。标为「已完成」的项目以后不再提示。")),
       h("div.clinic-grid",
         field(T("日期"), h("input", { type: "date", value: f.on, "data-k": "fu-on", on: { change: (e) => { f.on = e.target.value; } } })),
@@ -1164,7 +1170,11 @@ function followup(c, s, ctx) {
       h("div.clinic-go",
         h("button.btn", { type: "button", disabled: !f.outcome, "data-k": "fu-save", on: { click: () => change(c, ctx, () => {
           const n = (v, max) => { const x = Number(v); return v === "" || !Number.isFinite(x) || x < 0 || x > max ? null : x; };
-          addFollowUp(rec, { on: f.on, outcome: f.outcome, walk: n(f.walk, 100000), pain: n(f.pain, 10), used: [...f.used], done: [...f.done], note: f.note }, nowMs());
+          // one visit, one entry: the card's note of the same day is taken further with the measures (its outcome kept)
+          const same = rec.followups.findIndex((x) => x.at >= rec.decision.at && x.on === f.on);
+          const measures = { walk: n(f.walk, 100000), pain: n(f.pain, 10), used: [...f.used], done: [...f.done], ...(f.note ? { note: f.note } : {}) };
+          if (same >= 0) amendFollowUp(rec, same, rec.followups[same].summary ? measures : { outcome: f.outcome, ...measures }, nowMs());
+          else addFollowUp(rec, { on: f.on, outcome: f.outcome, walk: measures.walk, pain: measures.pain, used: measures.used, done: measures.done, note: f.note }, nowMs());
           delete c.fus[rec.id];
         }) } }, T("记录随访")),
         h("button.btn.secondary", { type: "button", on: { click: () => openNew(c, ctx, nextVisit(rec, uid("cl_"), nowMs())) } }, icon("plus", "sm"), T("下一次就诊")))));
@@ -1201,4 +1211,5 @@ async function remove(c, ctx) {
 
 /** The parts of the form the guided view (view/clinic-guide.js) shares, so both keep one record the same way. */
 const kit = { change, persist, keep, admit, seg, sel, chip, field, group, answer, addMed, setMedStatus, recordShown, freezeNow, freezeQuick, adoptPlan, gateNotes, archive,
-  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm, pausedLines, resumeBox };
+  decisionModel, verdictWidget, roleSelect, signNow, selectProduct, selectAction, toForm, pausedLines, resumeBox,
+  openNext: (/** @type {any} */ c, /** @type {any} */ ctx) => openNew(c, ctx, nextVisit(c.rec, uid("cl_"), nowMs())) };

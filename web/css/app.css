@@ -1460,6 +1460,42 @@ details.cg-assistant > * + * { margin-top: 6px; }
 .rx > .btn, .cg-bubble > .btn { justify-self: start; }
 .cg-cases .clinic-case { display: grid; gap: 4px; }
 .cg-modes { display: flex; justify-content: flex-end; }
+/* TaoClin 2.0 · the outpatient desk: three tasks on one screen (view/clinic-desk.js) */
+.clinic-enc.guided.desk-wide { max-width: none; container-type: inline-size; }
+/* the desk wants room for its three panels: the workspace widens while it is shown (older browsers keep two columns) */
+.app.in-clinic .thread-inner:has(.desk-wide) { max-width: 1760px; }
+.clinic-ws:has(.desk-wide) { max-width: 1720px; }
+.clinic-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+@container (min-width: 760px) { .clinic-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); } .clinic-desk .desk-record { grid-column: 1 / -1; } }
+@container (min-width: 1180px) { .clinic-desk { grid-template-columns: repeat(3, minmax(0, 1fr)); } .clinic-desk .desk-record { grid-column: auto; } }
+.desk-col { display: grid; gap: 10px; align-content: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); min-width: 0; font-size: 13.5px; }
+.desk-col h3 { margin: 0; font-size: 15px; color: var(--teal); }
+.desk-col h4 { margin: 6px 0 0; font-size: 13.5px; }
+.desk-col h5 { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.desk-col p { margin: 0; line-height: 1.6; }
+.desk-facts { border-top: 3px solid var(--teal); }
+.desk-compare { border-top: 3px solid var(--indigo); }
+.desk-record { border-top: 3px solid var(--ochre); }
+.desk-words { display: grid; gap: 6px; }
+.desk-words textarea, .desk-fu textarea { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink); font: inherit; resize: vertical; }
+.desk-reads, .desk-known, .desk-next, .desk-fu, .desk-fu-new { display: grid; gap: 6px; }
+.desk-read { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.desk-read.conflict, .desk-read.differs { border-color: color-mix(in srgb, var(--ochre) 45%, var(--line)); background: color-mix(in srgb, var(--ochre-soft) 35%, var(--surface)); }
+.desk-read.uncertain { border-style: dashed; }
+.desk-card { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.desk-card header { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.desk-score { margin-inline-start: auto; font-size: 12px; color: var(--ink-2); }
+.desk-why { margin: 0; padding-inline-start: 18px; }
+.desk-ask { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--teal) 35%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--teal-soft) 40%, var(--surface)); }
+.desk-ask.weakness { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); background: color-mix(in srgb, var(--danger-soft) 35%, var(--surface)); }
+.desk-pending { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--ochre) 45%, var(--line)); border-radius: 10px; }
+.desk-judge { display: grid; gap: 6px; padding: 8px 10px; border: 1px dashed color-mix(in srgb, var(--indigo) 45%, var(--line)); border-radius: 10px; }
+.desk-fu { padding-top: 8px; border-top: 1px dashed var(--line); }
+.desk-note { padding: 6px 8px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); }
+.desk-src .clinic-quote { font-size: 13px; }
+.clinic-desk details > summary { cursor: pointer; color: var(--ink-2); font-size: 12.5px; }
+.clinic-desk .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.clinic-desk .row input[type="text"] { flex: 1; min-width: 160px; }
 .cg-msg.plan .cg-bubble { border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); background: color-mix(in srgb, var(--teal-soft) 30%, var(--surface)); }
 .cg-msg.plan h5 { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
 .cg-msg.plan .tag { margin-inline-start: 6px; }

@@ -30,7 +30,7 @@
  */
 /** @typedef {{ id: string, zh: string, src: Ref[], unless?: (f: Facts) => boolean, except?: string, differs?: boolean }} DoNot */
 
-export const VERSION = "taoclin-knee/2026-12-14";
+export const VERSION = "taoclin-knee/2026-12-15";
 /** The day the tables were last checked against their sources, and the day (six months on) they lapse. */
 export const REVIEWED = "2026-12-04";
 export const REVIEW_BY = "2027-06-04";
@@ -112,6 +112,10 @@ export const FINDINGS = [
   { id: "muscle_wasting", zh: "腿部肌肉萎缩", section: "exam", group: "assoc", prior: 0.2 },
   { id: "fixed_pain", zh: "痛处固定", section: "tcm", group: "pattern", prior: 0.5, decisive: true },
   { id: "heaviness", zh: "肢体沉重或麻木", section: "tcm", group: "pattern", prior: 0.3 },
+  // what the readings of the 痹 passages turn on (approaches.js): weakness that outlasts the pain — not limited movement
+  // for the pain, and asked whether it is new or progressive first —, and the lower back
+  { id: "knee_weakness", zh: "疼痛缓解后仍觉腿膝无力", section: "tcm", group: "pattern", prior: 0.25 },
+  { id: "back_weak", zh: "腰膝酸软或腰痛", section: "tcm", group: "pattern", prior: 0.3 },
   { id: "chest_symptoms", zh: "胸腹症状（胸闷、腹鸣上冲）", section: "tcm", group: "pattern", prior: 0.05 },
   { id: "phlegm_signs", zh: "痰多、呕恶或头眩", section: "tcm", group: "pattern", prior: 0.1 },
   { id: "fatigue_poor_appetite", zh: "倦怠乏力或纳少", section: "tcm", group: "pattern", prior: 0.3 },
@@ -212,6 +216,8 @@ export const DIFFERENTIALS = [
  * first), less its burden, and offers at most two.
  */
 export const QUESTIONS = [
+  { id: "q_weak", zh: "疼痛缓解时，腿还觉得无力吗？", findings: ["knee_weakness"], burden: 0.05 },
+  { id: "q_back", zh: "腰部是否经常酸软或疼痛？", findings: ["back_weak"], burden: 0.05 },
   { id: "q_hot", zh: "膝关节最近是否突然发热或肿胀？", findings: ["hot_joint", "swelling"], burden: 0.05 },
   { id: "q_bear", zh: "现在能否负重行走（至少4步）？", findings: ["cannot_bear_weight"], burden: 0.05 },
   { id: "q_trauma", zh: "最近是否受过外伤？", findings: ["recent_trauma"], burden: 0.05 },
@@ -337,7 +343,7 @@ export const PATTERNS = [
     pid: "cm_suwen_gucongde.05138", quote: "陽遭隂故為痺熱" },
   { id: "phlegm", zh: "痰随气动（痰湿）", support: ["phlegm_signs", "chest_symptoms", "tongue_greasy", "pulse_slippery"], against: [],
     pid: "cm_gujin_yian_an.01434", quote: "痰隨氣動，所以升降作痛也" },
-  { id: "deficiency", zh: "足三阴亏损（虚证）", support: ["fatigue_poor_appetite", "deficiency_heat", "muscle_wasting", "chronic"], against: [],
+  { id: "deficiency", zh: "足三阴亏损（虚证）", support: ["fatigue_poor_appetite", "deficiency_heat", "muscle_wasting", "chronic", "knee_weakness", "back_weak"], against: [],
     pid: "cm_gujin_yian_an.01437", quote: "鶴膝風乃足三陰經虧損" },
 ];
 
@@ -381,6 +387,9 @@ export const PEOPLE = {
   xu_gutang: { zh: "徐古塘", latin: "Xu Gutang", era: "明" },
   yu_zhen: { zh: "俞震", latin: "Yu Zhen", era: "清" },
   jiang_yingsu: { zh: "江应宿", latin: "Jiang Yingsu", era: "明" },
+  yan_yonghe: { zh: "严用和", latin: "Yan Yonghe", era: "宋" },
+  chen_ziming: { zh: "陈自明", latin: "Chen Ziming", era: "宋" },
+  cheng_guopeng: { zh: "程国彭", latin: "Cheng Guopeng", era: "清" },
 };
 /** @type {Record<string, { zh: string, latin: string, year: number, compiler: string }>} */
 export const BOOKS = {
@@ -391,9 +400,13 @@ export const BOOKS = {
   jinkui_yaolue: { zh: "金匮要略", latin: "Jingui Yaolüe", year: 0, compiler: "" },
   qianjin_yaofang: { zh: "备急千金要方", latin: "Beiji Qianjin Yaofang", year: 652, compiler: "" },
   jc_o038: { zh: "明医指掌", latin: "Mingyi Zhizhang", year: 1556, compiler: "" },
+  jisheng_fang: { zh: "济生方", latin: "Jisheng Fang", year: 1253, compiler: "yan_yonghe" },
   jc_i001: { zh: "立斋外科发挥", latin: "Lizhai Waike Fahui", year: 1528, compiler: "xue_ji" },
   yizong_jinjian: { zh: "医宗金鉴", latin: "Yizong Jinjian", year: 1742, compiler: "" },
   jc_p0008a: { zh: "医宗金鉴·妇科心法要诀", latin: "Yizong Jinjian: Fuke Xinfa Yaojue", year: 1742, compiler: "" },
+  // named by the historical readings as material to verify (approaches.js TO_VERIFY): held in part, the passage not found
+  furen_daquan: { zh: "妇人大全良方", latin: "Furen Daquan Liangfang", year: 1237, compiler: "chen_ziming" },
+  jc_o071: { zh: "医学心悟", latin: "Yixue Xinwu", year: 1732, compiler: "cheng_guopeng" },
 };
 
 /**
@@ -477,6 +490,9 @@ export const FORMULAS = [
     quote: "身無寒但熱骨節疼煩時嘔白虎加桂枝湯主之", composition: ["jinkui_yaolue.001.00125"], fit: [], cautions: ["extended", "redflag"], dosage: [["jinkui_yaolue.001.00125", "知毋（六两）甘草（二两炙）石膏（一斤）粳米（二合）桂（去皮三两）　右剉每五錢水一盞半煎至八分去滓温服汗出即愈"]] },
   { id: "duhuo_jisheng", product: "duhuo_jisheng", patterns: ["deficiency"], book: "qianjin_yaofang", pid: "qianjin_yaofang.027.02084", place: "",
     quote: "喜流入脚膝為偏枯冷痺緩弱疼重", composition: ["qianjin_yaofang.027.02084"], fit: ["chronic", "worse_cold", "worse_damp"], cautions: [], dosage: [["qianjin_yaofang.027.02084", "獨活（三兩）　寄生（古今録驗用續斷）　杜仲　牛膝　細辛　秦芃　茯苓　桂心　防風　芎藭　乾地黄　人參　甘草　當歸　芍藥（各二兩）　右十五味㕮咀以水一斗煮取三升分三服温身勿冷"]] },
+  { id: "sanbi_tang", product: "sanbi_tang", patterns: ["deficiency"], book: "jc_o038", pid: "jc_o038.02088", place: "卷七 痹证",
+    quote: "三痹湯治風、寒、濕痹", composition: ["jc_o038.02089"], fit: ["chronic", "knee_weakness", "worse_cold", "worse_damp"], cautions: [],
+    dosage: [["jc_o038.02089", "川續斷（錢半）　杜仲（薑炒，錢半）　防風（錢半，去蘆）　桂心（錢半）　細辛（錢半）　人參（錢半，去蘆）　白茯苓（錢半）　當歸（酒浸，錢半）　甘草（錢半）　白芍藥（錢半）　生地黃（一錢）　秦艽（一錢，去蘆）　川芎（一錢）　獨活（一錢，去蘆）　牛膝（酒浸，去蘆，一錢）　黃　（一錢）"], ["jc_o038.02090", "每服七錢，薑三片，棗二枚，水煎服。"]] },
   { id: "dafangfeng_tang", product: "dafangfeng_tang", patterns: ["deficiency"], book: "jc_i001", pid: "jc_i001.00465", place: "卷三",
     quote: "此鶴膝風也。與大防風湯", composition: ["yizong_jinjian.070.34782"], fit: ["swelling", "worse_cold"], cautions: ["aconite"], dosage: [["yizong_jinjian.070.34782", "人參（二錢）　防風　白术（土炒）　黄耆　牛膝　杜仲　當歸　熟地　白芍（酒炒）　川芎　羌活　甘草　附子（各一錢製）"], ["yizong_jinjian.070.34783", "生薑三片水二鍾煎八分食前服"]] },
   { id: "liuwei_dihuang", product: "liuwei_dihuang", patterns: ["deficiency"], book: "cm_gujin_yian_an", pid: "cm_gujin_yian_an.01436", place: "卷七 鹤膝风",
@@ -559,6 +575,7 @@ export const INGREDIENTS = {
   haizao: { zh: "海藻", cls: ["herb"], herb: "Haizao" },
   duhuo: { zh: "独活", cls: ["herb"], herb: "Duhuo" },
   sangjisheng: { zh: "桑寄生", cls: ["herb"], herb: "Sangjisheng" },
+  xuduan: { zh: "续断", cls: ["herb"], herb: "Xuduan" },
   duzhong: { zh: "杜仲", cls: ["herb"], herb: "Duzhong" },
   niuxi: { zh: "牛膝", cls: ["herb"], herb: "Niuxi" },
   qinjiao: { zh: "秦艽", cls: ["herb"], herb: "Qinjiao" },
@@ -622,6 +639,8 @@ export const PRODUCTS = [
   { id: "glucosamine", zh: "氨基葡萄糖（药品或保健品）", items: ["glucosamine"], route: "oral" },
   { id: "ginkgo", zh: "银杏叶制剂", items: ["ginkgo"], route: "oral", verify: true },
   { id: "danshen", zh: "丹参制剂", items: ["danshen"], route: "oral", verify: true },
+  { id: "sanbi_tang", zh: "三痹汤", formula: "Sanbi Tang", route: "oral",
+    items: ["xuduan", "duzhong", "fangfeng", "rougui", "xixin", "renshen", "fuling", "danggui", "gancao", "shaoyao", "dihuang", "qinjiao", "chuanxiong", "duhuo", "niuxi", "huangqi"] },
   { id: "duhuo_jisheng", zh: "独活寄生汤", formula: "Duhuo Jisheng Tang", route: "oral",
     items: ["duhuo", "sangjisheng", "duzhong", "niuxi", "xixin", "qinjiao", "fuling", "rougui", "fangfeng", "chuanxiong", "renshen", "gancao", "danggui", "shaoyao", "dihuang"] },
   { id: "liuwei_dihuang", zh: "六味地黄丸", formula: "Liuwei Dihuang Wan", route: "oral", items: ["shudihuang", "shanzhuyu", "shanyao", "zexie", "mudanpi", "fuling"] },

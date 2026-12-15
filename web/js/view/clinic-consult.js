@@ -12,7 +12,8 @@ import { T } from "../i18n.js";
 import { DERIVED, FINDINGS, INGREDIENTS, PRODUCT } from "../clinic/knowledge.js";
 import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, VITALS } from "../clinic/universal.js";
 import { NEWS2_RULES } from "../clinic/triage.js";
-import { addFollowUp, addNote, addTurn, conflicts, freeze, frozen, log, reactivated, removeNote, resolveConflict, setFinding, setScore, setVital } from "../clinic/record.js";
+import { addNote, addTurn, conflicts, freeze, frozen, log, reactivated, removeNote, resolveConflict, setFinding, setScore, setVital } from "../clinic/record.js";
+import { followupCard } from "./clinic-desk.js";
 import { flagGroups, specialtyRule } from "../clinic/specialty.js";
 import { SCORES, scoreOf, whoOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, pausedArg, routineItem, signGeneral } from "../clinic/general.js";
@@ -669,17 +670,7 @@ function decision(c, ctx, kit, g) {
 }
 
 function followUp(c, ctx, kit) {
-  const rec = c.rec;
-  const st = (c.cfu ||= {})[rec.id] ||= { outcome: "", note: "" };
-  return bot(h("p.cg-q", T("随访")),
-    ...rec.followups.map((f) => h("p.small", when(f.at), " · ", ({ better: T("好转"), same: T("无变化"), worse: T("加重"), adverse: T("不良反应") })[f.outcome], f.note ? ` · ${f.note}` : "")),
-    kit.group(T("结果"), kit.seg([["better", T("好转")], ["same", T("无变化")], ["worse", T("加重")], ["adverse", T("不良反应")]], st.outcome, (v) => { st.outcome = v; ctx.redraw(); }, "cfu-o", T("结果"))),
-    h("input", { type: "text", maxlength: 200, value: st.note, "aria-label": T("说明"), "data-k": "cfu-note", on: { input: (e) => { st.note = e.target.value; } } }),
-    h("button.btn.secondary", { type: "button", "data-k": "cfu-add", disabled: !st.outcome, on: { click: () => {
-      const note = st.note.trim();
-      if (note && !kit.admit(ctx, note)) return;
-      const outcome = st.outcome;
-      c.cfu[rec.id] = { outcome: "", note: "" };
-      kit.change(c, ctx, () => addFollowUp(rec, { on: today(), outcome, walk: null, pain: null, used: [], done: [], note }, nowMs()));
-    } } }, T("记录随访")));
+  // the follow-up (view/clinic-desk.js): the red flags asked again, the actual use, what the patient bought in their own
+  // words, the goal and its measure, and the four-line note confirmed — shared with the knee pathway
+  return bot(h("p.cg-q", T("随访")), followupCard(c, ctx, kit));
 }
