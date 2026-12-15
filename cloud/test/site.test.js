@@ -935,13 +935,15 @@ test("a visitor may be forgotten before the registry has been written to at all"
   assert.match(gone.headers.get("Set-Cookie"), /^__Host-tcv=off;/);
 });
 
-// The WeChat note connects a visit with a friend request. Only the console's current administrator can verify it.
+// The WeChat note connects a visit with a friend request. Only the designated account can verify it.
 const PARTNER = "/api/partnership";
 function partnerSite() {
   const s = site();
   const sql = sqlStore();
   const book = new PartnershipBook(sql);
-  const profile = { user: "usr_" + "a".repeat(26), admin: true, strong: true, tier: "super_vip", passkeys: 1 };
+  const address = "research@example.org";
+  s.env.PARTNERSHIP_OWNER_SHA256 = createHash("sha256").update(address).digest("hex");
+  const profile = { user: "usr_" + "a".repeat(26), address, admin: false, strong: true, tier: "standard", passkeys: 1 };
   const token = "A".repeat(43);
   s.env.CONSOLE = { fetch: async () => Response.json(profile) };
   s.deps.partnership = (entry) => book.apply(entry);
@@ -980,17 +982,44 @@ test("WeChat: distinct views, self-reports and accepted friends, by first occurr
   assert.deepEqual(await again.json(), { today: { views: 0, reports: 0, verified: 0 }, total: counts(1).total });
 });
 
-test("WeChat: neither a guest, a cached role nor super VIP grants access to partnership counts or changes", async () => {
+test("WeChat: only the configured account gets the display flag, independently of platform roles", async () => {
+  const { call, profile, env, token, signed } = partnerSite();
+  const me = async () => {
+    const res = await call(PAGE + "/auth/me", { headers: { ...BROWSER, Cookie: "__Host-tcs=" + token } });
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    return res.json();
+  };
+  profile.address = " Research@Example.ORG ";
+  assert.deepEqual(await me(), { ...profile, partnership_access: true });
+  assert.equal((await signed("stats")).status, 200);
+  Object.assign(profile, { admin: true, tier: "super_vip", partnership_access: true });
+  for (const address of ["other@example.org", "research+test@example.org", "research@example.org.invalid", "", undefined]) {
+    profile.address = address;
+    assert.equal((await me()).partnership_access, false);
+    assert.equal((await signed("stats")).status, 403);
+  }
+  profile.address = "research@example.org";
+  delete env.PARTNERSHIP_OWNER_SHA256;
+  assert.equal((await me()).partnership_access, false);
+  assert.equal((await signed("stats")).status, 403);
+});
+
+test("WeChat: a guest, another administrator and a cached session cannot read or change counts", async () => {
   const { signed, guest, profile, deps, token, env } = partnerSite();
   const { code } = await (await guest("view")).json();
   assert.equal((await signed("stats")).status, 200);
   deps.sessions.set(createHash("sha256").update(token).digest("hex"), { ...profile, until: T0 + 60000 });
-  profile.admin = false;
-  for (const action of ["verify", "undo", "stats"]) {
-    assert.equal((await guest(action, code, { user: profile.user, admin: true })).status, 401);
-    assert.equal((await signed(action, code, { admin: true })).status, 403);
+  const forged = { user: profile.user, admin: true, address: profile.address, partnership_access: true };
+  profile.address = "other@example.org";
+  for (const admin of [false, true]) {
+    Object.assign(profile, { admin, tier: admin ? "super_vip" : "standard" });
+    for (const action of ["verify", "undo", "stats"]) {
+      assert.equal((await guest(action, code, forged)).status, 401);
+      assert.equal((await signed(action, code, forged)).status, 403);
+    }
+    assert.equal((await signed("view")).status, 200);
   }
-  Object.assign(profile, { admin: true, strong: false, fresh: true });
+  Object.assign(profile, { address: forged.address, admin: false, strong: false, fresh: true });
   assert.equal((await signed("stats")).status, 200);
   assert.equal((await signed("verify", code)).status, 403);
   assert.equal((await signed("undo", code)).status, 403);

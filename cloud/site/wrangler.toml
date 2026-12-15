@@ -32,6 +32,8 @@ ALLOWED_ORIGINS = "https://chat.impf.ai"
 # (CONSOLE: deploy.sh binds it when the account has it), the corpus and a person's own data are for a signed-in person
 # only — required; off: nobody signs in, the site is what it was.  The relay asks for the same (relay/wrangler.toml)
 ACCOUNTS = "required"
+# Partnership statistics only. SHA-256 of the single account's trimmed, lowercase address.
+PARTNERSHIP_OWNER_SHA256 = "b11ba783466d2976deee8863cf6fa3e456107227de133357d271b038d6707e64"
 HSTS_MAX_AGE = "86400"
 # the sentinel (security/README.md): observe — every API call scored and, flagged, recorded with its address, never
 # refused; enforce — an address over the block score is refused the API for six hours; off — nothing recorded

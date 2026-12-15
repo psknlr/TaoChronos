@@ -1,8 +1,8 @@
-// Personal WeChat cards do not notify the site. A visitor can report a request, but only an administrator
+// Personal WeChat cards do not notify the site. A visitor can report a request, but only the designated account
 // who matched its note in WeChat can count an accepted friend. No names, WeChat IDs, IPs or messages here.
 import { digest, json, readText } from "../../../security/sentinel.js";
 import { usageDay } from "../../../security/usage.js";
-import { accountsOn, liveProfile } from "./account.js";
+import { accountsOn, liveProfile, partnershipOwner } from "./account.js";
 
 const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE = /^TC-[2-9A-HJ-NP-Z]{6}$/;
@@ -70,10 +70,9 @@ export async function partnership(request, env, url, deps) {
   if (action !== "view" && action !== "stats" && !CODE.test(code)) return json({ error: "code" }, 400);
   try {
     const me = accountsOn(env) ? await liveProfile(request, env) : null;
-    const admin = action === "stats" || action === "verify" || action === "undo";
-    if (admin) {
+    if (action === "stats" || action === "verify" || action === "undo") {
       if (!me) return json({ error: "session" }, 401);
-      if (me.admin !== true) return json({ error: "admin" }, 403);
+      if (!(await partnershipOwner(me, env))) return json({ error: "forbidden" }, 403);
       // Same step-up rule as the platform console for administrator changes.
       if (action !== "stats" && me.strong !== true && !(me.passkeys === 0 && me.fresh === true)) {
         return json({ error: "stepup" }, 403);

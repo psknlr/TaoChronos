@@ -22,7 +22,7 @@
 //   GET  /api/activity/stats            the ledger's counts, how its pipeline stands, whether a day of its archive is
 //   GET  /api/activity/health, archive  whole — the owner's, for the repository's workflows (Bearer LOG_EXPORT_TOKEN):
 //                                       security/ledger.js, security/ledger-d1.js
-//   POST /api/partnership              WeChat referral codes and administrator-only partnership counts
+//   POST /api/partnership              WeChat referral codes and single-account partnership counts
 //   GET  /api/stats                     the daily counts by place (security/usage.js), the owner's likewise
 //   /auth/…, /account/…                 signing in and the person's account: passed on to the console Worker (CONSOLE),
 //                                       whose accounts these are (./account.js)

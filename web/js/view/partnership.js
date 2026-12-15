@@ -27,7 +27,7 @@ export function partnershipEntry() {
   return h("div.partner-links",
     h("button.partner-entry", { type: "button", "aria-haspopup": "dialog", on: { click: openCard } },
       icon("qr"), T("科研业务合作"), h("span", "WeChat"), icon("chev", "sm")),
-    account.me?.admin === true ? h("button.partner-stats-entry", { type: "button", "aria-haspopup": "dialog", on: { click: openStats } },
+    account.state === "in" && account.me?.partnership_access === true ? h("button.partner-stats-entry", { type: "button", "aria-haspopup": "dialog", on: { click: openStats } },
       icon("chart", "sm"), T("合作统计")) : null);
 }
 
@@ -128,7 +128,7 @@ function openStats() {
     if (!r.ok || !r.total || !r.today) {
       replace(table);
       note.textContent = r.error === "unknown_code" ? T("备注码不存在，请核对。")
-        : [401, 403, 409].includes(r.status) ? T("请重新登录管理员账户后再核实。") : T("无法记录，请重试。");
+        : [401, 403, 409].includes(r.status) ? T("请先重新登录。") : T("无法记录，请重试。");
       return;
     }
     const row = (label, key) => h("tr", h("th", { scope: "row" }, label), h("td", null, r.today[key]), h("td", null, r.total[key]));
