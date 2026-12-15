@@ -13,6 +13,7 @@ import { T } from "../i18n.js";
 import { ACTION, ACTIONS, ATYPICAL_SRC, CASES, DERIVED, DIFFERENTIALS, DONOT, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PRODUCTS,
   QUESTIONS, REVIEWED, REVIEW_BY, SECTIONS, URGENT, VERSION } from "../clinic/knowledge.js";
 import { addFollowUp, cleanPseudonym, derived, freeze, frozen, log, newEncounter, nextVisit, noteFinding, noteShown, reactivated, setFinding, setMeasure, stage } from "../clinic/record.js";
+import { followupCard } from "./clinic-desk.js";
 import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { shownItems, sign, signProblems, support } from "../clinic/engine.js";
 import { ACTION_PRODUCTS } from "../clinic/knowledge.js";
@@ -301,7 +302,10 @@ function encounter(c, s, ctx) {
       h("button.btn.secondary", { type: "button", on: { click: () => exportJSON(c, ctx) } }, icon("download", "sm"), T("导出 JSON")),
       h("button.btn.secondary", { type: "button", on: { click: () => exportMarkdown(c, s, ctx) } }, icon("file", "sm"), T("导出摘要")),
       h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除"))));
-  if (c.mode === "guide") return h("div.clinic-enc.guided", { class: rec.synthetic ? "synthetic" : "" }, title, guideView(c, s, ctx, kit), audit(rec));
+  if (c.mode === "guide") {
+    const wide = (c.gmode || storage.get("tc.clinic.gmode", "desk")) === "desk";
+    return h("div.clinic-enc.guided", { class: [rec.synthetic ? "synthetic" : "", wide ? "desk-wide" : ""].filter(Boolean).join(" ") }, title, guideView(c, s, ctx, kit), audit(rec));
+  }
   if (c.tabFor !== rec.id) { c.tab = FIRST_TAB[stage(rec)]; c.tabFor = rec.id; }
   const isFrozen = frozen(rec);
   const enabled = { facts: true, plan: true, support: isFrozen, decision: isFrozen, followup: Boolean(rec.decision) };
@@ -1150,8 +1154,9 @@ function followup(c, s, ctx) {
         h("thead", h("tr", ...[T("日期"), T("结局"), T("步行（米）"), T("疼痛（0–10）"), T("实际执行"), T("已完成"), T("备注")].map((x) => h("th", x)))),
         h("tbody", ...rec.followups.map((x) => h("tr", h("td", x.on || day(x.at)), h("td", OUTCOME()[x.outcome]), h("td.num", x.walk ?? "—"), h("td.num", x.pain ?? "—"),
           h("td", joined(x.used.map(actionName)) || "—"), h("td", joined(x.done.map(actionName)) || "—"), h("td", x.note))))))) : null,
-    h("section.clinic-box",
-      h("h3", T("记录一次随访")),
+    h("section.clinic-box", followupCard(c, ctx, kit)),
+    h("details.clinic-box", { open: Boolean(c.fuOpen?.[rec.id]), on: { toggle: (e) => { (c.fuOpen ||= {})[rec.id] = e.target.open; } } },
+      h("summary", { "data-k": "fu-detail" }, T("步行、疼痛与已完成项目（详细记录）")),
       h("p.muted.small", T("与决策时约定的结局比较：步行距离、疼痛、实际使用与耐受。标为「已完成」的项目以后不再提示。")),
       h("div.clinic-grid",
         field(T("日期"), h("input", { type: "date", value: f.on, "data-k": "fu-on", on: { change: (e) => { f.on = e.target.value; } } })),

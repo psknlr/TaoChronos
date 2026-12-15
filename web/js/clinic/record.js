@@ -583,8 +583,12 @@ export function setJudgment(rec, tcm, now) {
  * formula against it.  @param {Encounter} rec @param {string} id @param {ReadingAct["action"]} action @param {string} reason @param {number} now
  */
 export function noteReading(rec, id, action, reason, now) {
-  rec.readings = [...(rec.readings || []), { id: String(id).slice(0, 60), action, reason: String(reason || "").slice(0, 200), at: now }].slice(-300);
+  const entry = { id: String(id).slice(0, 60), action, reason: String(reason || "").slice(0, 200), at: now };
+  const last = rec.readings?.at(-1);
+  if (last && last.id === entry.id && last.action === entry.action && last.reason === entry.reason) return false; // the same act again: once
+  rec.readings = [...(rec.readings || []), entry].slice(-300);
   log(rec, now, "reading", `${id} ${action}${reason ? ` (${reason.slice(0, 60)})` : ""}`);
+  return true;
 }
 
 /** Where the encounter is.  @param {Encounter} rec @returns {"facts" | "support" | "decided" | "followed"} */

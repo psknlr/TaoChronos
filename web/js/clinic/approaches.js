@@ -296,7 +296,8 @@ function rank(rec, st, records, now, o) {
   const contradicted = reps.filter((v) => v.against.length && beyond(v));
   const ranked = reps.filter((v) => !v.against.length && !v.sparse && (v.S ?? 0) > 0);
   const sparse = reps.filter((v) => !v.against.length && v.sparse);
-  const neutralOrder = (/** @type {View} */ a, /** @type {View} */ b) => (b.S ?? 0) - (a.S ?? 0) || b.rrf - a.rrf || a.id.localeCompare(b.id);
+  // the score, then the weight it rests on (a fuller match before a thin one), then the routes' agreement
+  const neutralOrder = (/** @type {View} */ a, /** @type {View} */ b) => (b.S ?? 0) - (a.S ?? 0) || b.M - a.M || b.rrf - a.rrf || a.id.localeCompare(b.id);
   // a preference reorders only within a tier
   const tierOf = (/** @type {View} */ v) => (v.tier === "strong" ? 0 : 1);
   const order = (/** @type {View} */ a, /** @type {View} */ b) => tierOf(a) - tierOf(b) || Number(b.preferred) - Number(a.preferred) || neutralOrder(a, b);

@@ -97,7 +97,8 @@ export function followState(rec, now) {
  * the next review and who does it.
  * @param {Encounter} rec
  * @param {Pick<FollowUp, "outcome"> & Partial<FollowUp>} fu the follow-up as entered so far
- * @param {{ flagName?: (id: string) => string, names?: (m: Med) => string }} [o] how a red flag and a medicine are named where shown
+ * @param {{ flagName?: (id: string) => string, names?: (m: Med) => string, goalName?: (id: string) => string }} [o] how a red flag, a
+ *   medicine and one of the pathway's goals are named where shown
  * @returns {Part[][]}
  */
 export function fourLines(rec, fu, o = {}) {
@@ -113,8 +114,11 @@ export function fourLines(rec, fu, o = {}) {
   // 1 · the goal and how it changed — an improvement observed, never credited to the formula
   /** @type {Part[]} */
   const goal = [];
-  const goalText = fu.goal || (rec.goals[0] ? (GOALS.find(([id]) => id === rec.goals[0])?.[1] || rec.goals[0]) : "");
-  goal.push(goalText ? { zh: "目标：{0}", args: [goalText] } : { zh: "目标未记录", args: [] });
+  // the goal the patient chose (as written, or the pathway's own), else the complaint — said to be no goal of its own
+  const chosen = rec.goals[0] ? (o.goalName ? o.goalName(rec.goals[0]) : GOALS.find(([id]) => id === rec.goals[0])?.[1] || rec.goals[0]) : "";
+  if (fu.goal || chosen) goal.push({ zh: "目标：{0}", args: [fu.goal || chosen] });
+  else if (rec.consult?.complaint) goal.push({ zh: "主诉：{0}（未写可比的目标）", args: [rec.consult.complaint] });
+  else goal.push({ zh: "目标未记录", args: [] });
   if (typeof fu.before === "number" && typeof fu.after === "number") goal.push({ zh: "上次 {0}，本次 {1}", args: [fu.before, fu.after] });
   if (!fu.outcome) goal.push({ zh: "结局未记录：不能判断有无获益", args: [] });
   else goal.push({ zh: OUTCOME_ZH[fu.outcome], args: [] });
