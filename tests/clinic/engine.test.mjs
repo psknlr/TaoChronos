@@ -2063,6 +2063,10 @@ test("the patient's words: each finding with the clause it rests on — present 
   assert.equal(said("可能怀孕了")["pregnancy"], "present?");
   assert.equal(said("摔了一跤")["recent_trauma"], "present?"); // when? not said
   assert.equal(said("三年前摔过")["recent_trauma"], undefined);
+  // a question states nothing — read only with the bare answer after it (a transcript of questions and answers)
+  for (const q of ["有没有发烧", "是不是肿了", "膝盖疼不疼？", "我不知道有没有发烧", "Do you have a fever?"]) assert.deepEqual(said(q), {}, q);
+  assert.deepEqual(said("有没有发烧？没有。膝盖肿不肿？肿。"), { fever: "absent", swelling: "present" });
+  assert.deepEqual(capture("Any fever? No.").reads.map((r) => [r.id, r.state, r.words]), [["fever", "absent", "Any fever? No"]]);
 });
 
 test("how long and how stiff: a span said as one sets the course, a dose or 'all day' does not; morning stiffness by its minutes", () => {

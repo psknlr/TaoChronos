@@ -185,9 +185,29 @@ function stiffFor(text) {
   return "";
 }
 
-/** The clauses the words fall into: a negation, a cue and its context are read within one; 但是 starts another. */
-const clauses = (/** @type {string} */ text) =>
-  text.split(/[，,。；;！!？?\n]+|\.(?=\s|$)|但是|可是|不过|但(?!愿)|\bbut\b/i).map((c) => c.trim()).filter(Boolean);
+/**
+ * The clauses the words fall into — a negation, a cue and its context are read within one; 但是 starts another — and
+ * whether each is a question (a question mark after it, or a question's own form: 有没有, 是不是, 疼不疼, 吗).
+ * @param {string} text @returns {{ text: string, question: boolean }[]}
+ */
+function clauses(text) {
+  /** @type {{ text: string, question: boolean }[]} */
+  const out = [];
+  const re = /([^，,。；;！!？?\n]*?)(?:([？?])|[，,。；;！!\n]+|\.(?=\s|$)|但是|可是|不过|但(?!愿)|\bbut\b|$)/gi;
+  for (const m of text.matchAll(re)) {
+    const t = m[1].trim();
+    if (!t) { if (m.index === text.length) break; continue; }
+    const question = Boolean(m[2]) || QUESTION_ZH.test(t) || /^(?:do|does|did|is|are|was|were|have|has|any|can|could|will)\b.*\?$/i.test(t);
+    out.push({ text: t, question });
+    if (m.index === text.length) break;
+  }
+  return out;
+}
+/** A question's own form in Chinese: 有没有, 是不是, 会不会, 能不能, X不X (疼不疼), a final 吗 or 呢. */
+const QUESTION_ZH = /有没有|是不是|会不会|能不能|要不要|([\u3400-\u9fff])不\1|[吗呢]$/;
+/** A bare answer to the question before it. */
+const YES = /^(?:有|有的|有点|是|是的|对|嗯|会|疼|痛|肿|yes|yeah|yep|i do|it is)$/i;
+const NO = /^(?:没有|没|无|没有的|不是|不会|不疼|不痛|不肿|都没有|no|nope|none|not really|i don't|it isn't)$/i;
 
 /**
  * What the words state, finding by finding: each with the clause it rests on; a finding stated both ways a conflict (both
@@ -200,7 +220,28 @@ export function capture(text, o = {}) {
   const found = new Map();
   const add = (/** @type {Read} */ r) => { if (!o.ids || o.ids.has(r.id)) found.set(r.id, [...(found.get(r.id) || []), r]); };
   const list = clauses(String(text || "").slice(0, 4000));
-  list.forEach((clause, i) => {
+  /** @type {Set<number>} */
+  const answered = new Set();
+  list.forEach(({ text: clause, question }, i) => {
+    if (answered.has(i)) return; // an answer, read with its question
+    // a question is no statement: read only with the bare answer after it (有没有发烧？没有), else nothing
+    if (question) {
+      const reply = list[i + 1] && !list[i + 1].question ? list[i + 1].text : "";
+      const said = YES.test(reply) ? "present" : NO.test(reply) ? "absent" : "";
+      if (!said) return;
+      answered.add(i + 1);
+      const pair = `${clause}${HAN.test(clause) ? "？" : "? "}${reply}`.slice(0, 60);
+      const asked = clause.replace(/有没有|是不是|会不会|能不能|要不要|[吗呢]$/g, "").replace(/([\u3400-\u9fff])不\1/g, "$1");
+      for (const e of LEXICON) {
+        const cue = HAN.test(asked) ? e.cue : e.en;
+        if (!cue || e.state || e.neg === false) continue;
+        const ctx = HAN.test(asked) ? e.ctx : e.enCtx, not = HAN.test(asked) ? e.not : e.enNot;
+        if ((not && not.test(asked)) || (ctx && !ctx.test(asked))) continue;
+        cue.lastIndex = 0;
+        if (cue.test(asked) && !(found.get(e.id) || []).some((r) => r.words === pair)) add({ id: e.id, state: said, words: pair, uncertain: false });
+      }
+      return;
+    }
     const zh = HAN.test(clause);
     const unsure = UNSURE.test(clause);
     const deniesAll = LIST_NEG.test(clause) && /[、和及与或]|\band\b|\bor\b/i.test(clause);
@@ -232,7 +273,7 @@ export function capture(text, o = {}) {
     // morning stiffness: over half an hour or not, as these words or the next say; unsaid, to be asked
     const stiff = (found.get("morning_stiff_long") || []).at(-1);
     if (stiff && stiff.words === words && stiff.state === "present") {
-      const span = stiffFor(clause) || stiffFor(list[i + 1] || "");
+      const span = stiffFor(clause) || stiffFor(list[i + 1]?.text || "");
       if (span === "short") stiff.state = "absent";
       else if (!span) stiff.uncertain = true;
     }
