@@ -18,7 +18,10 @@ import { LASTING_FLAG_IDS, PACK_FLAG_IDS, RETIRED_FLAG_IDS, SPECIALTY_FLAG_IDS, 
 import { SCORES, scoreOf, valuesOk } from "./scores.js";
 
 /** @typedef {import("./knowledge.js").State} State */
-/** @typedef {{ state: State, at: string, known: number, note: string }} Fact  `at`: when it occurred (a date or a span, as known); `known`: when it reached the clinician */
+/**
+ * @typedef {{ state: State, at: string, known: number, note: string, words?: string }} Fact  `at`: when it occurred (a date or a span, as
+ *   known); `known`: when it reached the clinician; `words`: the patient's own words it rests on, where it was read from them (capture.js)
+ */
 /** @typedef {{ ingredient: string, mg: number | null }} Dose  a daily amount, from the label in hand; null while unknown */
 /**
  * @typedef {{ id: string, product: string, name: string, items: Dose[], route: "oral" | "topical",
@@ -60,7 +63,10 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
  * @typedef {{ age: number | null, sex: "female" | "male" | null, bmi: number | null, goals: string[], findings: Record<string, Fact>, meds: Med[], cutoff: number,
  *   notes?: Note[], vitals?: Vitals | null }} Snapshot
  */
-/** @typedef {{ actions: string[], done: string[], note: string, frozen: number, snapshot: Snapshot | null, silent: boolean }} Plan */
+/**
+ * @typedef {{ actions: string[], done: string[], note: string, frozen: number, snapshot: Snapshot | null, silent: boolean, tcm?: string }} Plan
+ *   `tcm`: the clinician's own reading of the pattern before any is suggested — a pattern's id, or "undecided" (none yet)
+ */
 /** @typedef {{ verdict: "accept" | "reject", reason: string }} Verdict */
 /**
  * @typedef {{ at: number, final: string[], verdicts: Record<string, Verdict>, role: string, reviewOn: string, handoff: string,
@@ -73,7 +79,15 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
  *   (gate.js) kept out of a decision signed with a handoff — "a:<action>", "m:<medicine id>", "i:<decision item id>" —, kept in
  *   the record and reviewed again once the risk is settled
  */
-/** @typedef {{ at: number, on: string, outcome: "better" | "same" | "worse" | "adverse", walk: number | null, pain: number | null, used: string[], done: string[], note: string }} FollowUp */
+/** @typedef {"as_planned" | "changed" | "stopped" | "not_started" | "unknown"} Use  how a medicine was actually taken */
+/**
+ * @typedef {{ at: number, on: string, outcome: "better" | "same" | "worse" | "adverse", walk: number | null, pain: number | null, used: string[], done: string[], note: string,
+ *   meds?: { id: string, use: Use }[], goal?: string, adverse?: string, next?: string, owner?: string, summary?: string[] }} FollowUp
+ *   `meds`: each medicine of the visit as it was actually taken; `goal`: the goal the patient chose and how it changed; `adverse`: what was not
+ *   tolerated; `next`, `owner`: the next review and who does it; `summary`: the four-line note the clinician confirmed (followup.js)
+ */
+/** @typedef {{ text: string, at: number }} Narrative  the patient's own words, as the clinician entered them */
+/** @typedef {{ id: string, action: "saved" | "rejected" | "asked" | "checked", reason: string, at: number }} ReadingAct  what the clinician did with a historical reading (approaches.js) */
 /** @typedef {{ at: number, items: string[], version: string }} Shown */
 /** @typedef {{ at: number, what: string, detail: string }} AuditEntry */
 /** @typedef {"synthetic" | "sparse" | "incomplete" | "local"} Denominator */
@@ -82,7 +96,8 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
  * @typedef {{ schema: 1, id: string, created: number, updated: number, synthetic: boolean, patient: string, episode: string,
  *   visit: number, age: number | null, sex: "female" | "male" | null, bmi: number | null, goals: string[], goalNote: string,
  *   findings: Record<string, Fact>, meds: Med[], plan: Plan, shown: Shown[], decision: Decision | null, followups: FollowUp[],
- *   completed: string[], settings: Settings, audit: AuditEntry[], knowledge: string, consult?: Consult, revisions?: Decision[] }} Encounter
+ *   completed: string[], settings: Settings, audit: AuditEntry[], knowledge: string, consult?: Consult, revisions?: Decision[],
+ *   narrative?: Narrative[], readings?: ReadingAct[] }} Encounter
  *   `revisions`: the decisions signed before the current one, each whole, oldest first (decide)
  */
 
@@ -137,6 +152,19 @@ export function setFinding(rec, id, state, now, at) {
   if (state === "unknown" && !was?.note && !was?.at) delete rec.findings[id];
   else rec.findings[id] = { state, at: at ?? was?.at ?? "", known: now, note: was?.note || "" };
   log(rec, now, frozen(rec) ? "finding after freeze" : "finding", `${id}: ${was?.state || "unknown"} → ${state}`);
+  return true;
+}
+
+/**
+ * A finding asked again and confirmed as it stands — a safety question re-asked once the facts around it changed (a
+ * weakness told after the screen's answer, approaches.js): its state kept, when it was known moved to now.
+ * @param {Encounter} rec @param {string} id @param {number} now
+ */
+export function reconfirm(rec, id, now) {
+  const f = rec.findings[id];
+  if (!f || f.state === "unknown") return false;
+  f.known = now;
+  log(rec, now, frozen(rec) ? "finding reconfirmed after freeze" : "finding reconfirmed", `${id}: ${f.state}`);
   return true;
 }
 
@@ -508,6 +536,54 @@ export function checkMed(rec, id, r, now) {
   log(rec, now, frozen(rec) ? "medicine after freeze" : "medicine", `${id} ${r.role ? `checked (${m.review?.role})` : "check withdrawn"}`);
 }
 
+/**
+ * A finding read from the patient's own words and confirmed by the clinician (capture.js): its state, with the words it
+ * rests on kept beside it — the provenance an evidence card shows (why a reading was retrieved).
+ * @param {Encounter} rec @param {string} id @param {State} state @param {string} words @param {number} now @returns {boolean} whether it changed
+ */
+export function fromWords(rec, id, state, words, now) {
+  const changed = setFinding(rec, id, state, now);
+  const f = rec.findings[id];
+  const w = String(words || "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (f && w && f.words !== w) {
+    f.words = w;
+    if (!changed) log(rec, now, frozen(rec) ? "finding detail after freeze" : "finding detail", `${id} words`);
+  }
+  return changed;
+}
+
+/** The patient's own words, as entered (each kept; the findings read from them are confirmed one by one).  @param {Encounter} rec @param {string} text @param {number} now */
+export function addNarrative(rec, text, now) {
+  const t = String(text || "").trim().slice(0, 4000);
+  if (!t) return false;
+  rec.narrative = [...(rec.narrative || []), { text: t, at: now }].slice(-50);
+  log(rec, now, frozen(rec) ? "narrative after freeze" : "narrative", `${t.length} characters`);
+  return true;
+}
+
+/**
+ * The clinician's own reading of the pattern, before any is suggested (the first of an encounter's two snapshots keeps
+ * it): a pattern's id, or "undecided".  Only while the plan is not frozen — afterwards it would no longer be one's own.
+ * @param {Encounter} rec @param {string} tcm @param {number} now
+ */
+export function setJudgment(rec, tcm, now) {
+  if (frozen(rec)) return false;
+  const v = String(tcm || "").slice(0, 40);
+  if ((rec.plan.tcm || "") === v) return false;
+  if (v) rec.plan.tcm = v; else delete rec.plan.tcm;
+  log(rec, now, "initial judgment", v || "—");
+  return true;
+}
+
+/**
+ * What the clinician did with a historical reading: saved it, rejected it (with why), asked its question, checked a
+ * formula against it.  @param {Encounter} rec @param {string} id @param {ReadingAct["action"]} action @param {string} reason @param {number} now
+ */
+export function noteReading(rec, id, action, reason, now) {
+  rec.readings = [...(rec.readings || []), { id: String(id).slice(0, 60), action, reason: String(reason || "").slice(0, 200), at: now }].slice(-300);
+  log(rec, now, "reading", `${id} ${action}${reason ? ` (${reason.slice(0, 60)})` : ""}`);
+}
+
 /** Where the encounter is.  @param {Encounter} rec @returns {"facts" | "support" | "decided" | "followed"} */
 export function stage(rec) {
   if (rec.followups.length) return "followed";
@@ -519,6 +595,8 @@ const ROUTES = new Set(["oral", "topical"]);
 const MED_STATUS = new Set(["current", "stopped", "proposed"]);
 const MED_SOURCE = new Set(["prescription", "self", "herbal", "food", "supplement"]);
 const OUTCOMES = new Set(["better", "same", "worse", "adverse"]);
+const USES = new Set(["as_planned", "changed", "stopped", "not_started", "unknown"]);
+const READING_ACTS = new Set(["saved", "rejected", "asked", "checked"]);
 const DENOMINATORS = new Set(["synthetic", "sparse", "incomplete", "local"]);
 
 /**
@@ -550,7 +628,7 @@ export function validate(rec) {
     if (!obj(f)) return void p.push(at);
     for (const [id, x] of Object.entries(f)) {
       if (!KNOWN_IDS.has(id)) p.push(`${at} ${id}`);
-      else if (!obj(x) || !STATES.has(x.state) || !num(x.known) || !str(x.at, 40) || !str(x.note, 200)) p.push(`${at} ${id} shape`);
+      else if (!obj(x) || !STATES.has(x.state) || !num(x.known) || !str(x.at, 40) || !str(x.note, 200) || !(x.words === undefined || str(x.words, 120))) p.push(`${at} ${id} shape`);
     }
   };
   const meds = (/** @type {any} */ ms, /** @type {string} */ at) => {
@@ -564,7 +642,8 @@ export function validate(rec) {
   findings(rec.findings, "finding");
   meds(rec.meds, "meds");
   const plan = rec.plan;
-  if (!obj(plan) || !strs(plan.actions, 100) || !strs(plan.done, 100) || !str(plan.note, 600) || !num(plan.frozen) || typeof plan.silent !== "boolean") p.push("plan");
+  if (!obj(plan) || !strs(plan.actions, 100) || !strs(plan.done, 100) || !str(plan.note, 600) || !num(plan.frozen) || typeof plan.silent !== "boolean"
+    || !(plan.tcm === undefined || str(plan.tcm, 40))) p.push("plan");
   else if (plan.frozen) {
     const sn = plan.snapshot;
     if (!obj(sn) || !num(sn.cutoff) || !strs(sn.goals, 50) || !numOrNull(sn.age) || !numOrNull(sn.bmi) || !sex(sn.sex)) p.push("snapshot");
@@ -600,8 +679,15 @@ export function validate(rec) {
   // the decisions signed before the current one: each whole, and only beside a current one
   if (rec.revisions !== undefined && (!Array.isArray(rec.revisions) || rec.revisions.length > 20 || !d || rec.revisions.some((/** @type {any} */ x) => decisionShape(x).length))) p.push("revisions");
   const followup = (/** @type {any} */ f) => obj(f) && num(f.at) && str(f.on, 20) && OUTCOMES.has(f.outcome) && numOrNull(f.walk) && numOrNull(f.pain)
-    && strs(f.used, 100) && strs(f.done, 100) && str(f.note, 200);
+    && strs(f.used, 100) && strs(f.done, 100) && str(f.note, 200)
+    && (f.meds === undefined || (Array.isArray(f.meds) && f.meds.length <= 100 && f.meds.every((/** @type {any} */ m) => obj(m) && str(m.id, 40) && USES.has(m.use))))
+    && ["goal", "adverse"].every((k) => f[k] === undefined || str(f[k], 200)) && ["next", "owner"].every((k) => f[k] === undefined || str(f[k], 20))
+    && (f.summary === undefined || (strs(f.summary, 6) && f.summary.every((/** @type {string} */ x) => x.length <= 300)));
   if (!Array.isArray(rec.followups) || rec.followups.length > 200 || !rec.followups.every(followup)) p.push("followups");
+  if (rec.narrative !== undefined && !(Array.isArray(rec.narrative) && rec.narrative.length <= 50
+    && rec.narrative.every((/** @type {any} */ n) => obj(n) && str(n.text, 4000) && num(n.at)))) p.push("narrative");
+  if (rec.readings !== undefined && !(Array.isArray(rec.readings) && rec.readings.length <= 300
+    && rec.readings.every((/** @type {any} */ r) => obj(r) && str(r.id, 60) && READING_ACTS.has(r.action) && str(r.reason, 200) && num(r.at)))) p.push("readings");
   if (!strs(rec.completed, 100)) p.push("completed");
   const st = rec.settings;
   if (!obj(st) || typeof st.rarity !== "boolean" || !DENOMINATORS.has(st.denominator) || !strs(st.prefer, 50) || typeof st.preferOn !== "boolean") p.push("settings");

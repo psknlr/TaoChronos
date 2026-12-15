@@ -15,8 +15,8 @@ import * as K from "../../web/js/clinic/knowledge.js";
 import { benefit, frequency, jaccard, rarity, round3, total, wilsonUpper } from "../../web/js/clinic/rank.js";
 import { MIN_S, PREFER, adjustedMean, readCases, similarity } from "../../web/js/clinic/cases.js";
 import { LAPSES, shownItems, sign, signProblems, support, validateCandidate } from "../../web/js/clinic/engine.js";
-import { addFollowUp, addNote, addTurn, changedSince, checkMed, conflicts, decide, freeze, resolveConflict, newEncounter, nextVisit, noteFinding, noteShown, removeNote, setFinding, setMeasure, setScore, setVital, snapshot,
-  stage, statesOf, validate } from "../../web/js/clinic/record.js";
+import { addFollowUp, addNarrative, addNote, addTurn, changedSince, checkMed, conflicts, decide, freeze, fromWords, resolveConflict, newEncounter, nextVisit, noteFinding, noteReading, noteShown, removeNote, setFinding,
+  reconfirm, setJudgment, setMeasure, setScore, setVital, snapshot, stage, statesOf, validate } from "../../web/js/clinic/record.js";
 import { demoEncounter } from "../../web/js/clinic/demo.js";
 import { MAX_SCENARIOS, coverage, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
@@ -38,6 +38,8 @@ import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revok
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
 import { tri } from "../../web/js/clinic/facts.js";
+import { CAPTURED, againstRecord, capture } from "../../web/js/clinic/capture.js";
+import * as AP from "../../web/js/clinic/approaches.js";
 
 const ROOT = new URL("../../", import.meta.url);
 const T0 = Date.UTC(2026, 11, 4, 2); // 2026-12-04, 10:00 in China
@@ -757,7 +759,7 @@ test("every formula's composition is the source's: each medicinal named in the p
     shengchuanwu: ["川烏"], fengmi: ["蜜"], qianghuo: ["羌活"], jianghuang: ["薑黃"], yiyiren: ["薏苡仁"], cangzhu: ["蒼朮"], sangbaipi: ["桑白皮"],
     chuanxiong: ["川芎", "芎藭"], zhimu: ["知母", "知毋"], shigao: ["石膏"], jingmi: ["粳米"], guizhi: ["桂枝", "桂（"], sangjisheng: ["寄生"],
     duzhong: ["杜仲"], niuxi: ["牛膝"], xixin: ["細辛"], dihuang: ["地黄", "地黃"], renshen: ["人參"], baizhu: ["白术", "白朮"], shudihuang: ["熟地"],
-    fuzi: ["附子"], shanzhuyu: ["山萸", "山茱萸"], shanyao: ["山藥"], zexie: ["澤瀉"], mudanpi: ["丹皮"],
+    fuzi: ["附子"], shanzhuyu: ["山萸", "山茱萸"], shanyao: ["山藥"], zexie: ["澤瀉"], mudanpi: ["丹皮"], xuduan: ["續斷"],
   };
   const want = new Set(K.FORMULAS.flatMap((f) => f.composition));
   const text = new Map();
@@ -865,6 +867,16 @@ test("every quotation is the corpus's own text, in the passage it cites", () => 
   }
   for (const p of K.PATTERNS) need(p.pid, p.quote, `pattern ${p.id}`);
   for (const f of K.FORMULAS) need(f.pid, f.quote, `formula ${f.id}`);
+  // the historical readings: the quotation, each feature's own words and each version the source records, in its passages
+  for (const r of AP.READINGS) {
+    const pids = [r.pid, ...(r.pids || [])];
+    need(r.pid, r.quote, `reading ${r.id}`);
+    for (const f of r.features) need(pids, f.words, `reading ${r.id} ${f.id}`);
+    for (const n of r.notes || []) need(r.pid, n, `reading ${r.id} note`);
+    if (r.outcome) need(r.pid, r.outcome, `reading ${r.id} outcome`);
+    assert.ok(K.BOOKS[r.book] && r.pid.startsWith(`${r.book}.`) && K.FORMULA[r.formula] && K.PRODUCT[r.formula] && AP.APPROACHES[r.approach], r.id);
+  }
+  for (const v of AP.TO_VERIFY) assert.ok(K.BOOKS[v.book], v.id);
   const text = new Map();
   const lines = zlib.gunzipSync(fs.readFileSync(new URL("corpus/web/passages.jsonl.gz", ROOT))).toString("utf8").split("\n");
   for (const line of lines) {
@@ -1999,4 +2011,264 @@ test("the assistant is told a specialty's contraindications and cautions, as it 
   assert.ok(ctx.redFlags.contraindicated[0].act.includes("孕妇禁用"));
   const sys = consultMessages(ctx).system;
   assert.ok(sys.includes("redFlags.contraindicated") && sys.includes("never propose what they name"));
+});
+
+// ---- TaoClin 2.0 (ADR 0052): the patient's words, the historical approaches, the follow-up ----
+
+/** What the words state, as id → state (with "?" when uncertain). */
+const said = (text) => Object.fromEntries(capture(text).reads.map((r) => [r.id, r.state + (r.uncertain ? "?" : "")]));
+
+test("the patient's words: each finding with the clause it rests on — present or denied, the uncertain flagged, nothing read from silence", () => {
+  const story = "两个膝盖疼了半年多了，遇冷加重，热敷能好一点。下雨天腿发沉，下楼梯的时候疼。";
+  const r = capture(story);
+  assert.deepEqual(r.conflicts, []);
+  const want = ["bilateral", "chronic", "worse_cold", "worse_damp", "heaviness", "activity_pain", "stairs_difficulty"];
+  assert.deepEqual(r.reads.map((x) => x.id).sort(), [...want].sort());
+  for (const x of r.reads) {
+    assert.equal(x.state, "present", x.id);
+    assert.ok(story.includes(x.words), `${x.id}: ${x.words}`);
+  }
+  assert.equal(r.reads.find((x) => x.id === "worse_cold").words, "遇冷加重");
+  // nothing unsaid: the hot joint, the weakness, the fever stay unasked
+  for (const id of ["hot_joint", "knee_weakness", "fever", "morning_stiff_long"]) assert.equal(said(story)[id], undefined, id);
+  // the same story in English
+  const english = said("Both knees have hurt for six months, worse in the cold, warm compresses help. Legs feel heavy on rainy days. Stairs hurt going down.");
+  for (const id of want) assert.equal(english[id], "present", id);
+  // denials govern the word they precede, a list denied whole, a factor denied after it
+  assert.deepEqual(said("不红不肿，没有发烧"), { hot_joint: "absent", swelling: "absent", fever: "absent" });
+  assert.deepEqual(said("否认胸痛、发热"), { chest_pain_long: "absent", chest_pain_with: "absent", fever: "absent" });
+  assert.deepEqual(said("上下楼不疼，走路多了疼"), { stairs_difficulty: "absent", activity_pain: "present" }); // one activity denied is not all
+  assert.deepEqual(said("下雨天也不加重"), { worse_damp: "absent" });
+  assert.deepEqual(said("腿不软，腰不疼"), { knee_weakness: "absent", back_weak: "absent" });
+  assert.deepEqual(said("I don't have a fever. My knee is not swollen."), { fever: "absent", swelling: "absent" });
+  assert.deepEqual(said("Cold weather doesn't make it worse"), { worse_cold: "absent" });
+  // 不久, 不停 are no denials; a word that only looks like the sign is none
+  assert.equal(said("不久前摔了一跤")["recent_trauma"], "present");
+  assert.deepEqual(said("用了红花油，一天三次，一天到晚都疼"), {});
+  assert.deepEqual(said("舌淡红，苔薄白"), {});
+  assert.deepEqual(said("有口腔溃疡"), {});
+  // weakness after the pain eases is not giving way, and no neurological deficit is read from it
+  assert.deepEqual(said("疼痛缓解时腿还是觉得无力，有时候打软"), { knee_weakness: "present", giving_way: "present" });
+  // the uncertain: present, flagged
+  assert.equal(said("好像有点红")["hot_joint"], "present?");
+  assert.equal(said("可能怀孕了")["pregnancy"], "present?");
+  assert.equal(said("摔了一跤")["recent_trauma"], "present?"); // when? not said
+  assert.equal(said("三年前摔过")["recent_trauma"], undefined);
+});
+
+test("how long and how stiff: a span said as one sets the course, a dose or 'all day' does not; morning stiffness by its minutes", () => {
+  assert.equal(said("疼了两周")["chronic"], "absent");
+  assert.equal(said("膝盖疼三年了")["chronic"], "present");
+  assert.equal(said("左膝疼两年")["chronic"], "present");
+  assert.equal(said("半年前开始疼")["chronic"], "present");
+  assert.equal(said("Both knees have hurt for six months")["chronic"], "present");
+  assert.equal(said("膝盖一天到晚都疼")["chronic"], undefined);
+  assert.equal(said("膝盖疼，布洛芬一天三次")["chronic"], undefined);
+  assert.equal(said("晨僵几分钟就好")["morning_stiff_long"], "absent");
+  assert.equal(said("早上起来膝盖发僵，大概一个小时")["morning_stiff_long"], "present");
+  assert.equal(said("早上起来膝盖发僵")["morning_stiff_long"], "present?"); // how long: to be asked
+  assert.equal(said("只有左膝疼")["bilateral"], "absent");
+  assert.equal(said("左膝疼，右膝不疼")["bilateral"], "absent");
+});
+
+test("contradictions kept for the clinician: within the words, and against the record", () => {
+  const r = capture("膝盖不肿。昨天又肿了");
+  assert.deepEqual(r.reads, []);
+  assert.deepEqual(r.conflicts, [{ id: "swelling", present: "昨天又肿了", absent: "膝盖不肿" }]);
+  const rec = patient();
+  setFinding(rec, "worse_cold", "absent", T0);
+  const { fresh, same, differs } = againstRecord(capture("遇冷加重，膝盖疼了半年，活动时疼").reads, rec.findings);
+  assert.deepEqual(differs.map((x) => [x.id, x.was, x.state]), [["worse_cold", "absent", "present"]]);
+  assert.deepEqual(same.map((x) => x.id), ["activity_pain"]);
+  assert.deepEqual(fresh.map((x) => x.id), ["chronic"]);
+  // only the record's own findings, when asked
+  assert.deepEqual(capture("遇冷加重，发烧", { ids: new Set(["fever"]) }).reads.map((x) => x.id), ["fever"]);
+  // every finding the words may state is one a record holds
+  const known = new Set([...K.FINDINGS.map((f) => f.id), ...U.FLAG_IDS]);
+  for (const id of CAPTURED) assert.ok(known.has(id), id);
+});
+
+test("the record keeps the words: a finding with the words it came from, the narrative, the first judgment before any suggestion, what was done with a reading", () => {
+  const rec = patient();
+  assert.equal(fromWords(rec, "worse_cold", "present", "遇冷加重", T0), true);
+  assert.equal(rec.findings.worse_cold.words, "遇冷加重");
+  assert.equal(fromWords(rec, "worse_cold", "present", "天冷就疼  得厉害", T0), false); // the state unchanged, the words updated
+  assert.equal(rec.findings.worse_cold.words, "天冷就疼 得厉害");
+  assert.equal(fromWords(rec, "no_such_finding", "present", "x", T0), false);
+  assert.equal(addNarrative(rec, "  两个膝盖疼了半年多了  ", T0), true);
+  assert.equal(addNarrative(rec, "   ", T0), false);
+  assert.deepEqual(rec.narrative, [{ text: "两个膝盖疼了半年多了", at: T0 }]);
+  assert.equal(setJudgment(rec, "cold", T0), true);
+  assert.equal(setJudgment(rec, "cold", T0), false);
+  assert.equal(rec.plan.tcm, "cold");
+  noteReading(rec, "qianjin_duhuo", "saved", "", T0);
+  noteReading(rec, "jinkui_baihu", "rejected", "无发热，关节不红", T0);
+  assert.deepEqual(rec.readings.map((x) => x.action), ["saved", "rejected"]);
+  assert.ok(rec.audit.some((a) => a.what === "initial judgment"));
+  assert.deepEqual(validate(rec), []);
+  freeze(rec, T0 + MIN);
+  assert.equal(setJudgment(rec, "damp", T0 + 2 * MIN), false); // after the freeze it would not be one's own
+  assert.equal(rec.plan.tcm, "cold");
+  const bad = structuredClone(rec);
+  bad.readings[0].action = "liked";
+  bad.findings.worse_cold.words = "x".repeat(121);
+  bad.narrative = [{ text: 5, at: T0 }];
+  bad.plan.tcm = "x".repeat(41);
+  const problems = validate(bad);
+  for (const p of ["readings", "finding worse_cold", "narrative", "plan"]) assert.ok(problems.some((x) => x.startsWith(p)), `${p}: ${problems}`);
+});
+
+/** The design's synthetic knee case (outpatient workflow, page 1): bilateral, over six months, worse with cold and damp, heavy legs, stairs. */
+function designCase(now = T0) {
+  const rec = patient(now);
+  setMeasure(rec, "age", 62, now);
+  setMeasure(rec, "sex", "female", now);
+  for (const id of ["bilateral", "chronic", "worse_cold", "worse_damp", "heaviness", "stairs_difficulty"]) setFinding(rec, id, "present", now);
+  return rec;
+}
+const readingsOf = (rec, now = T0, o = {}) => AP.approaches(rec, support(rec, { now }), { now, ...o });
+
+test("the rerank reproduces the worked example: 0.40 before the weakness is asked, 0.70 confirmed, −0.05 denied", () => {
+  const d = AP.READING.qianjin_duhuo;
+  const at = (st) => AP.rerank(d, st);
+  // knee or leg pain (the pathway's complaint, 2) and heaviness (2) present, weakness (3) and back symptoms (3) unknown
+  assert.deepEqual([at({ heaviness: "present" }).S, at({ heaviness: "present" }).M, at({ heaviness: "present" }).U], [0.4, 4, 6]);
+  assert.deepEqual([at({ heaviness: "present", knee_weakness: "present" }).S, at({ heaviness: "present", knee_weakness: "present" }).U], [0.7, 3]);
+  const denied = at({ heaviness: "present", knee_weakness: "absent" });
+  assert.deepEqual([denied.S, denied.M, denied.X, denied.U], [-0.05, 4, 3, 3]);
+  // a denial of a feature that tells nothing apart is not deducted — and never raises the score either
+  assert.equal(at({ heaviness: "absent" }).S, 0.2);
+  assert.ok(at({ heaviness: "absent" }).S <= at({}).S);
+  // too sparse to rank: the complaint alone; a passage that states too little (乌头汤: its pain alone)
+  assert.equal(at({}).sparse, true);
+  assert.equal(AP.rerank(AP.READING.jinkui_wutou, { worse_cold: "present" }).sparse, true);
+  assert.equal(at({ heaviness: "present" }).sparse, false);
+});
+
+test("approaches before formulas: four routes fused by rank, each source cluster once; safety first; a contradiction compared, not ranked", () => {
+  const rec = designCase();
+  const a = readingsOf(rec);
+  assert.equal(a.closed, "");
+  // each route ranks clusters, once each
+  const r = AP.routes(rec, statesOf(rec), [], T0);
+  for (const [name, list] of Object.entries(r)) assert.equal(new Set(list).size, list.length, name);
+  assert.ok(r.passages.includes("juanbi_yan") && !r.passages.includes("jisheng_juanbi"));
+  // grouped by approach, each led by its strongest reading; the Song origin before its Ming copy on a tie
+  assert.ok(a.groups.length >= 3);
+  const approaches = a.groups.map((g) => g.approach);
+  assert.equal(new Set(approaches).size, approaches.length);
+  const sanhan = a.groups.find((g) => g.approach === "sanhan");
+  assert.equal(sanhan.lead.id, "jisheng_juanbi");
+  assert.ok(!a.ranked.some((v) => v.id === "mingyi_juanbi")); // the copy counts once
+  for (const v of a.ranked) assert.ok(v.S > 0 && !v.sparse && !v.against.length, v.id);
+  // the swelling denied contradicts 茯苓川芎汤's distinguishing feature: compared, never ranked
+  setFinding(rec, "swelling", "absent", T0);
+  const b = readingsOf(rec);
+  assert.ok(b.compare.some((c) => c.kind === "contradiction" && c.a === "mingyi_fuling" && c.findings.includes("swelling")));
+  assert.ok(!b.ranked.some((v) => v.id === "mingyi_fuling"));
+  // the two leading approaches told apart by an open finding
+  const contrast = b.compare.find((c) => c.kind === "contrast");
+  assert.ok(contrast && contrast.ask && rec.findings[contrast.ask] === undefined, JSON.stringify(contrast));
+  // a hot, swollen joint: routine care closed — nothing but why
+  setFinding(rec, "hot_joint", "present", T0);
+  setFinding(rec, "swelling", "present", T0);
+  const c = readingsOf(rec);
+  assert.equal(c.closed, "urgent");
+  assert.deepEqual([c.groups, c.ranked, c.questions], [[], [], []]);
+  // the red flags not yet asked: closed as well (an urgent rule pending)
+  const unscreened = newEncounter({ id: "cl_test00002", now: T0, synthetic: true, patient: "T2" });
+  setMeasure(unscreened, "age", 60, T0);
+  setFinding(unscreened, "worse_cold", "present", T0);
+  assert.equal(readingsOf(unscreened).closed, "pending");
+});
+
+test("the next question: medicines first when unreconciled, then the weakness (its answer may change urgency), then what tells the approaches apart; one answer reorders", () => {
+  const rec = designCase();
+  let a = readingsOf(rec);
+  assert.deepEqual(a.questions.map((q) => q.id), ["q_meds", "q_weak"]);
+  assert.equal(a.questions[1].urgency, true);
+  setFinding(rec, "meds_reconciled", "present", T0);
+  a = readingsOf(rec);
+  assert.equal(a.questions[0].id, "q_weak");
+  assert.ok(a.questions.length <= 2 && a.questions.every((q) => q.value > 0 || q.kind !== "distinguish"));
+  const before = a.groups.find((g) => g.approach === "fuzheng");
+  assert.equal(before.lead.S, 0.4);
+  // weakness confirmed: the screen's answer predates it — asked again first, whether new or progressive
+  setFinding(rec, "knee_weakness", "present", T0 + MIN);
+  a = readingsOf(rec, T0 + MIN);
+  assert.equal(a.questions[0].id, "q_weak_new");
+  assert.equal(a.questions[0].findings[0], "bilateral_leg_deficit");
+  const fuzheng = a.groups.find((g) => g.approach === "fuzheng");
+  assert.ok(fuzheng.lead.S > before.lead.S);
+  assert.deepEqual([...[fuzheng.lead, ...fuzheng.more].map((v) => [v.id, v.S])].sort(), [["mingyi_sanbi", 1], ["qianjin_duhuo", 0.7]]);
+  // asked again and still absent: not asked a third time; the back now tells 独活寄生汤 from 三痹汤
+  assert.equal(reconfirm(rec, "bilateral_leg_deficit", T0 + 2 * MIN), true);
+  a = readingsOf(rec, T0 + 2 * MIN);
+  assert.ok(!a.questions.some((q) => q.id === "q_weak_new"));
+  assert.equal(a.questions[0].id, "q_back");
+  // weakness denied instead: the readings that depend on it leave the ranking for the comparison; the others stay
+  const denied = designCase();
+  setFinding(denied, "meds_reconciled", "present", T0);
+  setFinding(denied, "knee_weakness", "absent", T0);
+  const d = readingsOf(denied);
+  assert.ok(!d.ranked.some((v) => v.id === "qianjin_duhuo" || v.id === "mingyi_sanbi"));
+  assert.ok(d.compare.some((c) => c.kind === "contradiction" && c.a === "qianjin_duhuo"));
+  assert.ok(d.ranked.some((v) => v.approach === "sanhan") && d.ranked.some((v) => v.approach === "chushi"));
+  // no goal yet: asked last, once the rest is settled
+  const settled = designCase();
+  settled.goals = [];
+  for (const id of ["meds_reconciled", "knee_weakness", "back_weak", "migratory", "walk_difficulty", "pulse_tight", "deficiency_heat", "fatigue_poor_appetite", "phlegm_signs"]) setFinding(settled, id, "absent", T0);
+  assert.equal(readingsOf(settled).questions.at(-1)?.id, "q_goal");
+});
+
+test("a practitioner preference reorders only within a tier, the neutral order kept; a score never lifts a prohibition", () => {
+  const rec = designCase();
+  setFinding(rec, "meds_reconciled", "present", T0);
+  const neutral = readingsOf(rec);
+  const pref = readingsOf(rec, T0, { prefer: ["xue_ji"], preferOn: true });
+  assert.deepEqual(pref.neutral, neutral.neutral);
+  const tierOf = (v) => v.tier;
+  // within each tier the preferred come first; no reading crosses a tier
+  assert.deepEqual(pref.ranked.map(tierOf), [...pref.ranked.map(tierOf)].sort((a, b) => (a === "strong" ? 0 : 1) - (b === "strong" ? 0 : 1)));
+  const partial = pref.ranked.filter((v) => v.tier === "partial");
+  const firstOther = partial.findIndex((v) => !v.preferred);
+  assert.ok(firstOther === -1 || partial.slice(firstOther).every((v) => !v.preferred));
+  // pregnant: 乌头汤 (aconite) prohibited, however it reads; its check says so
+  setFinding(rec, "pregnancy", "present", T0);
+  const s = support(rec, { now: T0 });
+  const c = AP.checkFormula(rec, s, "jinkui_wutou", { now: T0 });
+  assert.equal(c.review.standing, "prohibited");
+});
+
+test("check my formula: the version first — same name, a copy, a modification — then support, conflicts, what is missing, the alternatives", () => {
+  assert.deepEqual(AP.versionsOf("蠲痹汤"), { readings: ["jisheng_juanbi", "mingyi_juanbi"], verify: ["xinwu_juanbi"] });
+  assert.deepEqual(AP.versionsOf("獨活寄生湯").readings, ["qianjin_duhuo"]);
+  assert.deepEqual(AP.versionsOf("duhuo jisheng tang").readings, ["qianjin_duhuo"]);
+  assert.deepEqual(AP.versionsOf("三痹").verify, ["furen_sanbi"]);
+  assert.deepEqual(AP.versionsOf("不存在的方"), { readings: [], verify: [] });
+  const rel = AP.relationsOf("qianjin_duhuo");
+  assert.deepEqual(rel.map((x) => [x.other, x.kind, x.onlyHere, x.onlyThere]), [["mingyi_sanbi", "modified", ["桑寄生"], ["续断", "黄芪"]]]);
+  const juanbi = AP.relationsOf("jisheng_juanbi");
+  assert.deepEqual(juanbi.map((x) => [x.other, x.kind, x.verify]), [["mingyi_juanbi", "copy", false], ["xinwu_juanbi", "same_name", true]]);
+  assert.deepEqual(juanbi[0].onlyHere.concat(juanbi[0].onlyThere), []); // the same medicinals
+  const rec = designCase();
+  setFinding(rec, "meds_reconciled", "present", T0);
+  setFinding(rec, "knee_weakness", "present", T0);
+  const s = support(rec, { now: T0 });
+  const c = AP.checkFormula(rec, s, "qianjin_duhuo", { now: T0 });
+  assert.equal(c.S, 0.7);
+  assert.deepEqual(c.support.map((f) => f.id), ["complaint", "heaviness", "knee_weakness"]);
+  assert.deepEqual(c.missing, ["back_weak"]);
+  assert.deepEqual(c.against, []);
+  assert.ok(c.others.length && c.others.every((o) => o.approach !== "fuzheng"));
+  assert.equal(c.review.standing, "optional");
+  assert.equal(AP.checkFormula(rec, s, "no_such", { now: T0 }), null);
+  // a pattern's own contradiction counts against its formula: a red, hot joint argues against the cold reading
+  setFinding(rec, "tongue_red_yellow", "present", T0);
+  const s2 = support(rec, { now: T0 });
+  assert.ok(AP.checkFormula(rec, s2, "jisheng_juanbi", { now: T0 }).against.includes("tongue_red_yellow"));
+  // the chronology: every reading and every source to verify, by year — a reading list, not a ranking
+  const ch = AP.chronology();
+  assert.deepEqual(ch.map((x) => x.year), [...ch.map((x) => x.year)].sort((a, b) => a - b));
+  assert.ok(ch.some((x) => x.verify && x.id === "xinwu_juanbi") && ch.some((x) => x.id === "qianjin_duhuo"));
 });
