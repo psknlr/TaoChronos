@@ -14,6 +14,7 @@ import { WatchCore } from "../../security/sentinel.js";
 import { bucket, d1 } from "../../security/test/fakes.js";
 import { UsageCore } from "../../security/usage.js";
 import { COOKIE, isVisitor, readPass } from "../../security/visitor.js";
+import { PartnershipBook } from "../site/src/partnership.js";
 import { DEFAULTS, handle } from "../site/src/site.js";
 
 const TOKEN = "upload-token-for-tests-only";
@@ -932,4 +933,88 @@ test("a visitor may be forgotten before the registry has been written to at all"
   assert.equal(gone.status, 200);
   assert.equal((await gone.json()).forgotten, false);
   assert.match(gone.headers.get("Set-Cookie"), /^__Host-tcv=off;/);
+});
+
+// The WeChat note connects a visit with a friend request. Only the console's current administrator can verify it.
+const PARTNER = "/api/partnership";
+function partnerSite() {
+  const s = site();
+  const sql = sqlStore();
+  const book = new PartnershipBook(sql);
+  const profile = { user: "usr_" + "a".repeat(26), admin: true, strong: true, tier: "super_vip", passkeys: 1 };
+  const token = "A".repeat(43);
+  s.env.CONSOLE = { fetch: async () => Response.json(profile) };
+  s.deps.partnership = (entry) => book.apply(entry);
+  s.deps.sessions = new Map();
+  const signed = (action, code, extra = {}) => post(s.call, PARTNER, { action, code, user: profile.user, ...extra }, { Cookie: "__Host-tcs=" + token });
+  const guest = (action, code, extra = {}) => post(s.call, PARTNER, { action, code, guest: "b".repeat(32), ...extra });
+  return { ...s, sql, profile, token, signed, guest };
+}
+
+test("WeChat: distinct views, self-reports and accepted friends, by first occurrence in Shanghai", async () => {
+  const { signed, guest, advance, sql } = partnerSite();
+  advance(8 * 3600000 - 1); // a millisecond before midnight in Shanghai
+  const { code } = await (await guest("view")).json();
+  assert.match(code, /^TC-[2-9A-HJ-NP-Z]{6}$/);
+  assert.deepEqual(await (await guest("view")).json(), { code, reported: false });
+  const mine = await (await signed("view")).json();
+  assert.notEqual(mine.code, code);
+  assert.deepEqual(await (await signed("view")).json(), mine);
+  assert.equal((await signed("report", code)).status, 404);
+  assert.equal((await guest("report", mine.code)).status, 404);
+  assert.equal((await guest("report", code, { guest: "c".repeat(32) })).status, 404);
+  const initial = { views: 2, reports: 0, verified: 0 };
+  assert.deepEqual(await (await signed("stats")).json(), { today: initial, total: initial });
+  advance(1);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await (await guest("report", code)).json(), { code, reported: true });
+  assert.deepEqual(await (await guest("view")).json(), { code, reported: true });
+  const counts = (verified) => ({ today: { views: 0, reports: 1, verified }, total: { views: 2, reports: 1, verified } });
+  assert.deepEqual(await (await signed("stats")).json(), counts(0));
+  assert.deepEqual(await (await signed("verify", mine.code.toLowerCase())).json(), counts(1)); // no self-report required
+  for (let i = 0; i < 2; i++) assert.deepEqual(await (await signed("verify", code)).json(), counts(2));
+  for (let i = 0; i < 2; i++) assert.deepEqual(await (await signed("undo", code)).json(), counts(1));
+  assert.deepEqual(sql.exec("SELECT action FROM partnership_audit ORDER BY rowid").toArray().map((a) => a.action), ["verify", "verify", "undo"]);
+  advance(86400000);
+  const again = await signed("verify", mine.code);
+  assert.equal(again.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await again.json(), { today: { views: 0, reports: 0, verified: 0 }, total: counts(1).total });
+});
+
+test("WeChat: neither a guest, a cached role nor super VIP grants access to partnership counts or changes", async () => {
+  const { signed, guest, profile, deps, token, env } = partnerSite();
+  const { code } = await (await guest("view")).json();
+  assert.equal((await signed("stats")).status, 200);
+  deps.sessions.set(createHash("sha256").update(token).digest("hex"), { ...profile, until: T0 + 60000 });
+  profile.admin = false;
+  for (const action of ["verify", "undo", "stats"]) {
+    assert.equal((await guest(action, code, { user: profile.user, admin: true })).status, 401);
+    assert.equal((await signed(action, code, { admin: true })).status, 403);
+  }
+  Object.assign(profile, { admin: true, strong: false, fresh: true });
+  assert.equal((await signed("stats")).status, 200);
+  assert.equal((await signed("verify", code)).status, 403);
+  assert.equal((await signed("undo", code)).status, 403);
+  profile.passkeys = 0;
+  assert.equal((await signed("verify", code, { user: "usr_" + "x".repeat(26) })).status, 409);
+  assert.equal((await signed("verify", code)).status, 200);
+  env.CONSOLE.fetch = async () => new Response(null, { status: 503 });
+  assert.equal((await signed("stats")).status, 503);
+});
+
+test("WeChat: only small same-origin JSON requests, rate limited and no success without storage", async () => {
+  const { call, deps, guest } = partnerSite();
+  const body = { action: "view", guest: "a".repeat(32) };
+  assert.equal((await call(PAGE + PARTNER)).status, 405);
+  assert.equal((await post(call, PARTNER, body, { Origin: "https://other.example" })).status, 403);
+  assert.equal((await post(call, PARTNER, body, { "Content-Type": "text/plain" })).status, 415);
+  assert.equal((await post(call, PARTNER, { ...body, pad: "x".repeat(513) })).status, 413);
+  assert.equal((await guest("view", null, { guest: "short" })).status, 400);
+  assert.equal((await guest("report", "bad")).status, 400);
+  assert.equal((await guest("other")).status, 400);
+  deps.partnership = () => { throw new Error("storage reset"); };
+  assert.equal((await guest("view")).status, 503);
+  deps.partnership = null;
+  assert.equal((await guest("view")).status, 503);
+  deps.limit = async () => false;
+  assert.equal((await guest("view")).status, 429);
 });

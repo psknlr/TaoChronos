@@ -122,6 +122,17 @@ export async function signedIn(request, env, deps = {}) {
   return (await personOf(request, env, deps))?.user ?? null;
 }
 
+/** The console's current answer, including admin and step-up status. Never cache privileges. */
+export async function liveProfile(request, env) {
+  const token = cookie(request.headers.get("Cookie"), SESSION);
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const res = await env.CONSOLE.fetch(new Request("https://console.internal/auth/me", { headers: { Cookie: `${SESSION}=${token}`, Accept: "application/json" } }));
+  if (res.status === 401) return null;
+  if (res.status !== 200) throw new Error(`accounts ${res.status}`);
+  const me = await res.json();
+  return /^usr_[0-9a-z]{26}$/.test(String(me?.user || "")) ? me : null;
+}
+
 /** The same, with the tier the console gives the person (standard, super_vip): {user, tier}, or null. */
 export async function personOf(request, env, deps = {}) {
   const token = cookie(request.headers.get("Cookie"), SESSION);
@@ -130,14 +141,11 @@ export async function personOf(request, env, deps = {}) {
   const key = await digest(token);
   const known = deps.sessions?.get(key);
   if (known && known.until > now) return { user: known.user, tier: known.tier || "standard" };
-  const res = await env.CONSOLE.fetch(new Request("https://console.internal/auth/me", { headers: { Cookie: `${SESSION}=${token}`, Accept: "application/json" } }));
-  if (res.status === 401) {
+  const me = await liveProfile(request, env);
+  if (!me) {
     deps.sessions?.delete(key);
     return null;
   }
-  if (res.status !== 200) throw new Error(`accounts ${res.status}`);
-  const me = await res.json();
-  if (!/^usr_[0-9a-z]{26}$/.test(String(me?.user || ""))) return null;
   const tier = me.tier === "super_vip" ? "super_vip" : "standard";
   if (deps.sessions) {
     if (deps.sessions.size > 5000) deps.sessions.clear(); // a bound, not a cache policy: an instance lives minutes

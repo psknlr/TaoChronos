@@ -6,6 +6,7 @@ import { redact, toolWord } from "../redact.js";
 import { AGENT, AGENT_EN, MODEL as ASSISTANT, PUBLISHED_BY } from "../brand.js";
 import { sizeLabel } from "../mydata.js";
 import { dietBanner, dietEntry, dietHero } from "./diet.js";
+import { partnershipEntry } from "./partnership.js";
 import { RELAY_ID } from "../providers.js";
 import { append, fmtMs, foundBadges, h, icon, passageLabel, prettyJSON, progressBar, replace, truncate } from "../util.js";
 import { T } from "../i18n.js";
@@ -60,6 +61,7 @@ function hero(ctx) {
     h("h1", AGENT),
     h("div.model-badge", h("b", ASSISTANT), h("span", T`${AGENT_EN} · 中医古籍研究智能体`)),
     h("p.sub", T("问古籍，得原文——每一条引文都可溯源、可逐字核对")),
+    partnershipEntry(),
     status,
     action,
     h("div.starters", (info?.starters || DEFAULT_STARTERS).map((s) =>

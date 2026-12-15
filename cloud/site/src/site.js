@@ -22,6 +22,7 @@
 //   GET  /api/activity/stats            the ledger's counts, how its pipeline stands, whether a day of its archive is
 //   GET  /api/activity/health, archive  whole — the owner's, for the repository's workflows (Bearer LOG_EXPORT_TOKEN):
 //                                       security/ledger.js, security/ledger-d1.js
+//   POST /api/partnership              WeChat referral codes and administrator-only partnership counts
 //   GET  /api/stats                     the daily counts by place (security/usage.js), the owner's likewise
 //   /auth/…, /account/…                 signing in and the person's account: passed on to the console Worker (CONSOLE),
 //                                       whose accounts these are (./account.js)
@@ -65,6 +66,7 @@ import { assess, bearerOk, fingerprint, ipKey, isHoneypot, keptPath, ledFrom, lo
 import { place, serveStats, usageConfig, usageDay } from "../../../security/usage.js";
 import { clearCookie, identify, ledgerConfig, OFF, passFor, setCookie } from "../../../security/visitor.js";
 import { ACCOUNT_PATH, accountsOn, me as personsData, proxy as accountProxy, signedIn } from "./account.js";
+import { partnership } from "./partnership.js";
 import { questions as questionsRoute } from "./questions.js";
 import { answer as backupAnswer, ready as backupReady } from "./backup/api.js";
 import { isReviewPath, reviews as personsReviews } from "./review.js";
@@ -395,6 +397,10 @@ async function api(request, env, cfg, deps, url, s, from = null, L = null) {
     return json({ error: `origin ${origin} may not call this API` }, 403, cors);
   }
   const who = ipKey(request.headers.get("CF-Connecting-IP") || "unknown"); // an IPv6 address by its /64
+  if (url.pathname === "/api/partnership") {
+    if (deps.limit && !(await deps.limit("call", `partner:${who}`))) return json({ error: "rate_limited" }, 429, { "Retry-After": "60" });
+    return partnership(request, env, url, deps);
+  }
   if (url.pathname.startsWith("/api/activity/")) return activity(request, env, deps, url, L, cors, who);
   const store = url.pathname.match(STORE);
   if (store) {

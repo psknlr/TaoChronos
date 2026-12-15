@@ -11,6 +11,7 @@ import { WatchCore } from "../../../security/sentinel.js";
 import { UsageCore, usageConfig } from "../../../security/usage.js";
 import { ledgerConfig } from "../../../security/visitor.js";
 import { UserDataCore } from "./account.js";
+import { PartnershipBook } from "./partnership.js";
 import { handle } from "./site.js";
 import { TaotCore } from "./taot.js";
 
@@ -59,6 +60,12 @@ export class Watch extends DurableObject {
 
   stats(days, today) {
     return this.counts.stats(days, today);
+  }
+
+  // A separate instance of this SQLite-backed class, away from the security log and its alarms.
+  partnership(entry) {
+    this.partners ??= new PartnershipBook(this.ctx.storage.sql);
+    return this.partners.apply(entry);
   }
 
   async observe(fp, a, extra, cfg) {
@@ -166,6 +173,7 @@ export default {
         const { success } = await binding.limit({ key });
         return success;
       },
+      partnership: env.WATCH ? (entry) => env.WATCH.get(env.WATCH.idFromName("partnership")).partnership(entry) : null,
       // the sentinel's memory (wrangler.toml: [[durable_objects.bindings]]); without the binding, nothing is recorded
       watch: env.WATCH ? {
         observe: (fp, a, extra, cfg) => watch().observe(fp, a, extra, cfg),

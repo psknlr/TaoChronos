@@ -526,6 +526,7 @@ function newChat(mode = null) {
   history.replaceState(null, "", location.pathname + location.search);
   closeSidebarOnMobile();
   renderAll();
+  if (el.inner.querySelector(".hero .partner-links")) el.thread.scrollTop = 0;
   el.input.focus();
 }
 
@@ -2705,7 +2706,8 @@ async function main() {
   const cl = CLINIC_ROUTE.exec(location.hash);
   if (cl) await openClinic(cl[1] || null).catch((err) => console.error("TaoClin", err)); // the rest of the start does not wait on it
   renderAll();
-  scrollToBottom(false);
+  // On short screens the welcome heading and its contact link should be visible before the examples.
+  if (!el.inner.querySelector(".hero .partner-links")) scrollToBottom(false);
   if (account.state === "in") {
     beginSync();
     offerBrowsersOwn().catch(() => {});

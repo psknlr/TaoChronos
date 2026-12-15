@@ -14,6 +14,7 @@
 import * as acct from "../account.js";
 import { account } from "../account.js";
 import { LANG, T } from "../i18n.js";
+import { partnershipEntry } from "./partnership.js";
 import { h, replace } from "../util.js";
 
 /** What the console's words for a refusal mean, in the page's language. */
@@ -108,6 +109,7 @@ export function showSignIn(opts = {}) {
         h("h1#signin-title.signin-title", title),
         ...parts,
         status,
+        partnershipEntry(),
         h("p.signin-foot", T("同一个账户也用于开发者控制台 console.impf.ai。登录后，你的对话保存在账户中，换个浏览器也能接着用；涉及你自己的资料或健康的对话只留在本机。")));
       show(opts.note || "", opts.note ? "note" : "");
       opts.note = "";
