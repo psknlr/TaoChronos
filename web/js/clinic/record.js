@@ -82,9 +82,12 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
 /** @typedef {"as_planned" | "changed" | "stopped" | "not_started" | "unknown"} Use  how a medicine was actually taken */
 /**
  * @typedef {{ at: number, on: string, outcome: "better" | "same" | "worse" | "adverse", walk: number | null, pain: number | null, used: string[], done: string[], note: string,
- *   meds?: { id: string, use: Use }[], goal?: string, adverse?: string, next?: string, owner?: string, summary?: string[] }} FollowUp
+ *   meds?: { id: string, use: Use }[], goal?: string, before?: number | null, after?: number | null, adverse?: string, next?: string, owner?: string,
+ *   summary?: string[], screened?: boolean, flags?: string[] }} FollowUp
  *   `meds`: each medicine of the visit as it was actually taken; `goal`: the goal the patient chose and how it changed; `adverse`: what was not
- *   tolerated; `next`, `owner`: the next review and who does it; `summary`: the four-line note the clinician confirmed (followup.js)
+ *   tolerated; `before`, `after`: the goal's own measure last time and now (days a week bloated after meals, metres walked); `next`, `owner`:
+ *   the next review and who does it; `summary`: the four-line note the clinician confirmed (followup.js); `screened`: the red flags asked
+ *   again at the follow-up, `flags`: those present then
  */
 /** @typedef {{ text: string, at: number }} Narrative  the patient's own words, as the clinician entered them */
 /** @typedef {{ id: string, action: "saved" | "rejected" | "asked" | "checked", reason: string, at: number }} ReadingAct  what the clinician did with a historical reading (approaches.js) */
@@ -682,6 +685,8 @@ export function validate(rec) {
     && strs(f.used, 100) && strs(f.done, 100) && str(f.note, 200)
     && (f.meds === undefined || (Array.isArray(f.meds) && f.meds.length <= 100 && f.meds.every((/** @type {any} */ m) => obj(m) && str(m.id, 40) && USES.has(m.use))))
     && ["goal", "adverse"].every((k) => f[k] === undefined || str(f[k], 200)) && ["next", "owner"].every((k) => f[k] === undefined || str(f[k], 20))
+    && ["before", "after"].every((k) => f[k] === undefined || f[k] === null || (num(f[k]) && f[k] >= 0 && f[k] <= 100000))
+    && (f.screened === undefined || typeof f.screened === "boolean") && (f.flags === undefined || (strs(f.flags, 60) && f.flags.every((/** @type {string} */ x) => KNOWN_IDS.has(x))))
     && (f.summary === undefined || (strs(f.summary, 6) && f.summary.every((/** @type {string} */ x) => x.length <= 300)));
   if (!Array.isArray(rec.followups) || rec.followups.length > 200 || !rec.followups.every(followup)) p.push("followups");
   if (rec.narrative !== undefined && !(Array.isArray(rec.narrative) && rec.narrative.length <= 50

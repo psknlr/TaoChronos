@@ -316,8 +316,11 @@ function rank(rec, st, records, now, o) {
   /** @type {Compare[]} */
   const compare = contradicted.map((v) => ({ kind: /** @type {const} */ ("contradiction"), a: v.id, b: "", findings: v.against.map((f) => f.id), ask: "" }));
   if (groups.length >= 2) {
-    const a = groups[0].lead, b = groups[1].lead;
-    const tells = telling(READING[a.id], READING[b.id], st);
+    // the contrast: the strongest other approach a question can still decide — one with a distinguishing feature open
+    const a = groups[0].lead;
+    const openKeys = (/** @type {View} */ v) => READING[v.id].features.filter((f) => f.key && open(st, f.id)).map((f) => f.id);
+    const b = groups.slice(1).map((g) => g.lead).find((v) => openKeys(v).length) || groups[1].lead;
+    const tells = [...new Set([...openKeys(b), ...openKeys(a), ...telling(READING[a.id], READING[b.id], st)])];
     compare.push({ kind: "contrast", a: a.id, b: b.id, findings: tells, ask: tells[0] || "" });
   }
   const neutral = [...ranked].sort(neutralOrder).map((v) => v.id);

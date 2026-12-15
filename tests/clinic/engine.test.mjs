@@ -40,6 +40,7 @@ import en from "../../web/js/i18n-en.js";
 import { tri } from "../../web/js/clinic/facts.js";
 import { CAPTURED, againstRecord, capture } from "../../web/js/clinic/capture.js";
 import * as AP from "../../web/js/clinic/approaches.js";
+import * as FU from "../../web/js/clinic/followup.js";
 
 const ROOT = new URL("../../", import.meta.url);
 const T0 = Date.UTC(2026, 11, 4, 2); // 2026-12-04, 10:00 in China
@@ -2161,6 +2162,10 @@ test("approaches before formulas: four routes fused by rank, each source cluster
   assert.equal(sanhan.lead.id, "jisheng_juanbi");
   assert.ok(!a.ranked.some((v) => v.id === "mingyi_juanbi")); // the copy counts once
   for (const v of a.ranked) assert.ok(v.S > 0 && !v.sparse && !v.against.length, v.id);
+  // the design's walkthrough: cold-damp in 明医指掌 first; the alternative 千金's weakness, told apart by asking about it
+  assert.equal(a.groups[0].lead.id, "mingyi_yiyiren");
+  const alt = a.compare.find((x) => x.kind === "contrast");
+  assert.deepEqual([alt.a, alt.b, alt.ask], ["mingyi_yiyiren", "qianjin_duhuo", "knee_weakness"]);
   // the swelling denied contradicts 茯苓川芎汤's distinguishing feature: compared, never ranked
   setFinding(rec, "swelling", "absent", T0);
   const b = readingsOf(rec);
@@ -2272,3 +2277,75 @@ test("check my formula: the version first — same name, a copy, a modification 
   assert.deepEqual(ch.map((x) => x.year), [...ch.map((x) => x.year)].sort((a, b) => a - b));
   assert.ok(ch.some((x) => x.verify && x.id === "xinwu_juanbi") && ch.some((x) => x.id === "qianjin_duhuo"));
 });
+
+const line = (parts) => parts.map((x) => x.zh.replace(/\{(\d)\}/g, (_, i) => x.args[i])).join("；");
+
+test("the follow-up: what was actually taken, a product bought in the patient's words kept and flagged, and a four-line note that never credits the formula", () => {
+  // the GI follow-up scenario: bloating after meals better, a stomach medicine bought this week
+  const rec = consultOf("餐后腹胀", "gastroenterology");
+  for (const id of U.FLAG_IDS) setFinding(rec, id, "absent", T0);
+  setFinding(rec, "meds_reconciled", "present", T0);
+  rec.meds.push(Object.assign(medFrom("liuwei_dihuang", "m1", T0), { status: "proposed" }));
+  freeze(rec, T0 + MIN);
+  signGeneral(rec, { role: "physician", reviewOn: "2026-12-18", diagnosis: "功能性消化不良", handoff: "主治医师复核" }, T0 + 2 * MIN);
+  assert.equal(FU.followState(rec, T0 + 3 * MIN), "due");
+  assert.equal(FU.followState(rec, Date.UTC(2026, 11, 19, 2)), "missing"); // missing — which says nothing of benefit
+  const words = "餐后腹胀好多了，但这周自己买了一种胃药";
+  const bought = FU.boughtIn(words);
+  assert.deepEqual(bought, [{ words: "这周自己买了一种胃药", product: "" }]);
+  assert.deepEqual(FU.boughtIn("最近在吃布洛芬"), [{ words: "最近在吃布洛芬", product: "ibuprofen" }]);
+  assert.deepEqual(FU.boughtIn("没有吃别的"), []);
+  const m = FU.addBought(rec, bought[0], "m2", T0 + 10 * DAY);
+  assert.deepEqual([m.product, m.name, m.source, m.status], ["custom", "这周自己买了一种胃药", "self", "current"]);
+  assert.deepEqual(FU.toAsk(rec).map((x) => x.id), ["m1"]); // what the decision was signed with
+  const fu = { outcome: "better", goal: "餐后腹胀（天/周）", before: 5, after: 2, meds: [{ id: "m1", use: "as_planned" }], screened: true, next: "2026-12-28", owner: "主治医师" };
+  const lines = FU.fourLines(rec, fu).map(line);
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0], "目标：餐后腹胀（天/周）；上次 5，本次 2；好转；同期有自行用药或用法改变：好转不能归因于上次方药");
+  assert.equal(lines[1], "六味地黄丸：按计划使用；自行加用：「这周自己买了一种胃药」（待核实）");
+  assert.equal(lines[2], "未诉不适；红旗征象已复查，未见；自行加用的品种待核实：联合用药是否安全暂不判断");
+  assert.equal(lines[3], "下次复诊：2026-12-28；负责人：主治医师");
+  assert.equal(FU.confirmable(fu), true);
+  assert.equal(FU.confirmable({ ...fu, screened: false }), false);
+  assert.equal(FU.confirmable({ ...fu, owner: "" }), false);
+  addFollowUp(rec, { on: "2026-12-14", walk: null, pain: null, used: [], done: [], note: "", ...fu, summary: lines }, T0 + 10 * DAY);
+  assert.deepEqual(validate(rec), []);
+  assert.equal(FU.followState(rec, Date.UTC(2026, 11, 19, 2)), "done");
+  // a red flag found again, an unknown id, a negative measure: refused
+  for (const [k, v] of [["flags", ["no_such_flag"]], ["before", -1], ["screened", "yes"]]) {
+    const bad = structuredClone(rec);
+    bad.followups[0][k] = v;
+    assert.ok(validate(bad).includes("followups"), k);
+  }
+  // the GI pathway's own urgent rules are asked again with the universal screen
+  const ids = FU.recheckIds(rec);
+  assert.ok(U.FLAG_IDS.every((id) => ids.includes(id)) && ids.includes("gast_lgib"), ids.join());
+});
+
+test("no benefit is never read from a follow-up not done or a medicine not taken; an improvement as planned is observed, not credited", () => {
+  const rec = walkthrough();
+  rec.meds.push(Object.assign(medFrom("duhuo_jisheng", "m1", T0), { status: "proposed" }));
+  screened(rec, T0 + 2 * MIN);
+  setFinding(rec, "meds_reconciled", "present", T0 + 2 * MIN);
+  const d = { final: rec.plan.actions, verdicts: {}, role: "physician", reviewOn: "2026-12-20", handoff: "医师复核" };
+  sign(rec, d, T0 + 3 * MIN);
+  const others = FU.toAsk(rec).filter((m) => m.id !== "m1").map((m) => ({ id: m.id, use: "as_planned" }));
+  const notTaken = FU.fourLines(rec, { outcome: "same", meds: [{ id: "m1", use: "not_started" }, ...others] }).map(line);
+  assert.match(notTaken[0], /未按计划使用：不能据此判断无效/);
+  assert.match(notTaken[1], /独活寄生汤：未开始使用/);
+  assert.match(notTaken[2], /红旗征象尚未复查/);
+  assert.equal(notTaken[3], "下次复诊与负责人未定");
+  const asPlanned = FU.fourLines(rec, { outcome: "better", meds: [{ id: "m1", use: "as_planned" }, ...others], screened: true, flags: [] }).map(line);
+  assert.match(asPlanned[0], /好转与上次方药的关系未定/);
+  assert.doesNotMatch(asPlanned.join(""), /有效|起效|归功/);
+  const unknownUse = FU.fourLines(rec, { outcome: "better", meds: [], screened: true }).map(line);
+  assert.match(unknownUse[0], /用药情况不全：好转不能归因于上次方药/);
+  const noOutcome = FU.fourLines(rec, { outcome: "" }).map(line);
+  assert.match(noOutcome[0], /结局未记录：不能判断有无获益/);
+  const flagged = FU.fourLines(rec, { outcome: "worse", screened: true, flags: ["hot_joint"] }, { flagName: findingNameOf }).map(line);
+  assert.match(flagged[2], /新出现：关节发热或发红/);
+  // the five records, and whether there is a baseline judgment to compare a decision with
+  const five = FU.fiveRecords(rec);
+  assert.deepEqual([five.baseline, five.final !== null, five.outcome], [false, true, null]);
+});
+const findingNameOf = (id) => K.FINDINGS.find((f) => f.id === id)?.zh || id;
