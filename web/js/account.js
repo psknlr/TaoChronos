@@ -13,7 +13,7 @@
 // minutes long (X-Tao-Account), and asks for the next one before it ends.
 
 /** @typedef {{ user: string, address: string, locale?: string, password: boolean, passkeys: number, method?: string,
- *   strong?: boolean, fresh?: boolean }} Me */
+ *   admin?: boolean, partnership_access?: boolean, strong?: boolean, fresh?: boolean }} Me */
 /** @typedef {{ registration: string, turnstile: string | null, rp_id?: string, password?: { least: number, most: number } }} Config */
 /** @typedef {{ ok: boolean, status: number, error?: string, retry?: number | null, left?: number | null, [k: string]: any }} Answer */
 

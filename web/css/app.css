@@ -1704,3 +1704,58 @@ details.cg-assistant > * + * { margin-top: 6px; }
 .clinic-card.ready { grid-column: 1 / -1; }
 .cg-own-rule { display: grid; gap: 2px; margin-top: 4px; }
 .cg-own-rule > .small { font-size: 11.5px; }
+
+/* Research enquiries on the sign-in card and empty conversation only. */
+.partner-links, .partner-actions {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px;
+}
+.hero .partner-links { margin-bottom: 4px; }
+.hero:has(.partner-links) .model-badge b { white-space: nowrap; }
+.hero .partner-links + .status { margin-top: 10px; }
+.hero:has(.partner-links) .starters { margin-top: 16px; }
+@media (max-height: 900px), (max-width: 640px) {
+  .hero:has(.partner-links) { padding-top: 8px; justify-content: flex-start; }
+  .hero:has(.partner-links) h1 { margin-top: 10px; font-size: 32px; }
+  .hero:has(.partner-links) .seal { width: 48px; height: 48px; border-radius: 12px; }
+  .hero:has(.partner-links) .sub { margin-bottom: 10px; }
+  .hero:has(.partner-links) .keyhint { margin: 12px 0 0; }
+}
+@media (max-height: 660px) {
+  .signin-card:has(.partner-entry) { gap: 9px; }
+  .signin-card:has(.partner-entry) .signin-status:empty { display: none; }
+}
+.partner-links button, .partner-code {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 13px;
+  background: var(--surface); color: var(--jade); border: 1px solid var(--line-2); border-radius: 999px;
+  font-size: 13px; font-weight: 600; line-height: 1.45;
+}
+.partner-links button:hover, .partner-code:hover { border-color: var(--jade); background: var(--jade-soft); }
+.partner-entry span { padding-inline-start: 8px; border-inline-start: 1px solid var(--line-2); font-size: 12px; font-weight: 500; }
+.partner-entry .icon:last-child { transform: scaleX(var(--dir)); }
+.partner-dialog { border-radius: 20px; box-shadow: var(--shadow-lg); width: min(406px, 100vw - 24px); }
+.partner-panel {
+  padding: 16px 20px; display: grid; gap: 10px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: inherit; overflow: auto; max-height: calc(100dvh - 32px); overscroll-behavior: contain;
+  font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.partner-panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.partner-panel h2 { margin: 0; font-family: var(--font-serif); font-size: 19px; }
+.partner-panel p { margin: 0; font-size: 12px; color: var(--ink-2); text-align: center; }
+.partner-card {
+  display: block; width: min(100%, clamp(215px, 34dvh, 300px)); height: auto; margin: auto;
+  background: white; border: 1px solid var(--line); border-radius: 14px;
+}
+.partner-remark, .partner-note { text-align: center; color: var(--ink-2); }
+.partner-note { font-size: 13px; color: var(--jade); }
+.partner-note:empty, .partner-panel [hidden] { display: none; }
+.partner-code { font-family: var(--font-mono); font-size: 15px; margin: 6px auto 0; display: flex; letter-spacing: .06em; background: var(--jade-soft); }
+.partner-actions .btn { min-height: 40px; white-space: normal; text-decoration: none; justify-content: center; }
+.partner-panel table { width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+.partner-panel th, .partner-panel td { text-align: end; border-bottom: 1px solid var(--line); padding: 9px 6px; }
+.partner-panel th:first-child { text-align: start; }
+.partner-panel thead { color: var(--ink-2); font-size: 13px; }
+.partner-panel tbody tr:last-child { color: var(--jade); background: var(--jade-soft); font-weight: 650; }
+@media (max-width: 420px), (max-height: 670px) {
+  .partner-panel { padding: 10px 12px 12px; gap: 7px; }
+  .partner-actions .btn { padding: 7px 9px; font-size: 13px; }
+}

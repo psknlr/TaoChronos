@@ -95,7 +95,14 @@ export async function proxy(request, env, url, deps = {}) {
   }
   // a sign-out, or a session changed (a step-up, a password set): what this instance remembered of the session goes
   if (request.method === "POST") await forgetSession(request, deps);
-  const out = new Response(res.body, { status: res.status });
+  // The page gets only a display flag. The endpoint independently checks the live session for every operation.
+  let responseBody = res.body;
+  if (request.method === "GET" && url.pathname === "/auth/me" && res.status === 200) {
+    const me = await res.json().catch(() => null);
+    if (!me || typeof me !== "object" || Array.isArray(me)) return json({ error: "unavailable" }, 503);
+    responseBody = JSON.stringify({ ...me, partnership_access: await partnershipOwner(me, env) });
+  }
+  const out = new Response(responseBody, { status: res.status });
   for (const h of BACK) if (res.headers.has(h)) out.headers.set(h, res.headers.get(h));
   const set = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [res.headers.get("Set-Cookie")].filter(Boolean);
   for (const c of set) if (/^__Host-tc[sb]=/.test(c)) out.headers.append("Set-Cookie", c);
@@ -106,6 +113,13 @@ export async function proxy(request, env, url, deps = {}) {
 async function digest(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Only the console's authenticated address can match. An absent configuration grants access to nobody. */
+export async function partnershipOwner(me, env) {
+  const address = typeof me?.address === "string" ? me.address.trim().toLowerCase() : "";
+  return Boolean(address) && /^usr_[0-9a-z]{26}$/.test(me?.user || "") &&
+    (await digest(address)) === env.PARTNERSHIP_OWNER_SHA256;
 }
 
 async function forgetSession(request, deps) {
@@ -122,6 +136,17 @@ export async function signedIn(request, env, deps = {}) {
   return (await personOf(request, env, deps))?.user ?? null;
 }
 
+/** The console's current answer, including admin and step-up status. Never cache privileges. */
+export async function liveProfile(request, env) {
+  const token = cookie(request.headers.get("Cookie"), SESSION);
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const res = await env.CONSOLE.fetch(new Request("https://console.internal/auth/me", { headers: { Cookie: `${SESSION}=${token}`, Accept: "application/json" } }));
+  if (res.status === 401) return null;
+  if (res.status !== 200) throw new Error(`accounts ${res.status}`);
+  const me = await res.json();
+  return /^usr_[0-9a-z]{26}$/.test(String(me?.user || "")) ? me : null;
+}
+
 /** The same, with the tier the console gives the person (standard, super_vip): {user, tier}, or null. */
 export async function personOf(request, env, deps = {}) {
   const token = cookie(request.headers.get("Cookie"), SESSION);
@@ -130,14 +155,11 @@ export async function personOf(request, env, deps = {}) {
   const key = await digest(token);
   const known = deps.sessions?.get(key);
   if (known && known.until > now) return { user: known.user, tier: known.tier || "standard" };
-  const res = await env.CONSOLE.fetch(new Request("https://console.internal/auth/me", { headers: { Cookie: `${SESSION}=${token}`, Accept: "application/json" } }));
-  if (res.status === 401) {
+  const me = await liveProfile(request, env);
+  if (!me) {
     deps.sessions?.delete(key);
     return null;
   }
-  if (res.status !== 200) throw new Error(`accounts ${res.status}`);
-  const me = await res.json();
-  if (!/^usr_[0-9a-z]{26}$/.test(String(me?.user || ""))) return null;
   const tier = me.tier === "super_vip" ? "super_vip" : "standard";
   if (deps.sessions) {
     if (deps.sessions.size > 5000) deps.sessions.clear(); // a bound, not a cache policy: an instance lives minutes

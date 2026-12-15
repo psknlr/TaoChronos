@@ -60,6 +60,7 @@ export function moveBar(root, pct) {
 }
 
 const PATHS = {
+  qr: "M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM14 14h3v3h-3zM21 14v3M14 21h3M21 21h.01",
   plus: "M12 5v14M5 12h14",
   send: "M5 12h14M13 6l6 6-6 6",
   up: "M12 19V5M6 11l6-6 6 6",
