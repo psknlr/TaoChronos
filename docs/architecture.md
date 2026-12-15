@@ -277,7 +277,7 @@ operational ones (agents, tool calls, model calls, tokens, cost). `taochronos tr
 (round → task → agent → tool calls) and the hypothesis genealogy.
 
 Its scientific reviews (小道 · 科研综述, `web/js/review/`, [ADR 0043](adr/0043-taot-scientific-review.md), [ADR 0045](adr/0045-review-figures-breadth-and-prose.md),
-[ADR 0048](adr/0048-review-shape-evidence-gate-and-release.md), [ADR 0053](adr/0053-review-duplicates-quotes-years-and-unread-claims.md)) run in the page too, in ten stages, with the person's model
+[ADR 0048](adr/0048-review-shape-evidence-gate-and-release.md), [ADR 0053](adr/0053-review-duplicates-quotes-years-and-unread-claims.md), [ADR 0054](adr/0054-review-generation-has-no-budget.md)) run in the page too, in ten stages, with the person's model
 service: the site admits each one — one a UTC day, in the person's `UserQuota` beside their executions and counted apart
 from them — and its literature gateway (`cloud/site/src/literature.js`) searches PubMed, Europe PMC, Crossref, OpenAlex,
 Semantic Scholar and ClinicalTrials.gov for an admitted review only, within its budget; the classics are searched through

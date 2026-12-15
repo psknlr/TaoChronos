@@ -1,5 +1,5 @@
 // @ts-check
-// 小道 · 科研综述 — a review's configuration, its stages and its budget, as the page and the site's Worker both read them
+// 小道 · 科研综述 — a review's configuration, its stages and its bounds, as the page and the site's Worker both read them
 // (cloud/site/src/review.js imports this file: one rule for what a review may be asked to be).  docs/taot.md, ADR 0043.
 
 /** The kinds of review offered now (the proposal's P0); the others wait for genuine records of their methods. */
@@ -18,9 +18,10 @@ export const LENGTHS = Object.freeze([3000, 5000, 6000]);
 export const STAGES = Object.freeze(["understand", "protocol", "discovery", "screening", "extraction", "integration", "outline", "writing",
   "verification", "assembly"]);
 
-/** What a review may spend unless the server says otherwise (tao_platform::review, Budget). */
-export const BUDGET = Object.freeze({ input_tokens: 200_000, output_tokens: 30_000, tool_calls: 100, candidates: 300, fulltexts: 30, revisions: 2,
-  extracted: 60, words: 6_000 });
+/** What bounds a review unless the server says otherwise (tao_platform::review, Budget): what its searches may fetch, its
+ * revision rounds, the articles it reads in detail, its length.  Its generation — what its model reads and writes — has
+ * none (ADR 0054): its tokens are counted and shown, never a reason to stop. */
+export const BUDGET = Object.freeze({ tool_calls: 100, candidates: 300, fulltexts: 30, revisions: 2, extracted: 60, words: 6_000 });
 
 /**
  * @typedef {object} ReviewConfig

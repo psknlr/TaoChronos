@@ -313,9 +313,10 @@ searching anything twice.  The workspace is kept in this browser; another device
 **The allowance**: one review a UTC day for a registered person (a super VIP: three), whatever the device, key, project or
 model; counted by their own allowance object (the API Worker's `UserQuota`) apart from the developer API's five
 executions; admitted once, and counted however it ends — a retry of the same request is the same review, a cancelled or
-deleted one stays counted.  Each review has its own budget: 300 candidate records, 60 read in detail, 30 full texts,
-100 tool calls, 200 000 input and 30 000 output tokens, two revisions, 6 000 words, and 30 minutes to search the
-literature.  The model is the person's own service (their key, or the default service with their pass); the memory is
+deleted one stays counted.  Each review has its own bounds: 300 candidate records, 60 read in detail, 30 full texts,
+100 tool calls, two revisions, 6 000 words, and 30 minutes to search the literature.  Its generation has no budget
+([ADR 0054](adr/0054-review-generation-has-no-budget.md)): what its model reads and writes is counted and shown, never a
+reason to stop — the model service's own limits apply, and a review its old token budget stopped can be continued.  The model is the person's own service (their key, or the default service with their pass); the memory is
 read only when they tick it, and only the few relevant memories go, with the instructions, to that service — never to
 the site.  Scoping and systematic reviews wait until their searches and screening can rest on genuine, complete
 records.  **On since 2026-11-29**, once its automated acceptance had passed (`TAOT_REVIEW_ENABLED = "true"`, the API

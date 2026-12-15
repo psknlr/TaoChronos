@@ -1764,7 +1764,7 @@ export default {
   "取消综述": "Cancelar la revisión",
   "删除这篇综述？（今天的次数不会退还）": "¿Eliminar esta revisión? (No se devolverá el cupo de hoy).",
   "模型 {0} 次 · 输入 {1} / 输出 {2} tokens · 文献检索 {3} 次 · 候选文献 {4} 条": "{0} llamadas al modelo · {1} tokens de entrada / {2} de salida · {3} búsquedas bibliográficas · {4} registros candidatos",
-  "综述用完了它的预算，停在这里：已完成的部分保留，标为未完成。": "La revisión agotó su presupuesto y se detuvo aquí: se conserva lo ya hecho y queda marcada como sin terminar.",
+  "这篇综述当时因预算用完而停下；综述的生成现已不设预算，点「继续」可从停下处写完。": "Esta revisión se detuvo al agotar su presupuesto. La generación de revisiones ya no tiene presupuesto: elija «Reanudar» para terminarla desde donde se detuvo.",
   "综述在「{0}」停下了：{1}": "La revisión se detuvo en la etapa «{0}»: {1}",
   "稿件": "Manuscrito",
   "证据（{0}）": "Evidencia ({0})",

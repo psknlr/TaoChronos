@@ -1761,7 +1761,7 @@ export default {
   "取消综述": "Hủy bài tổng quan",
   "删除这篇综述？（今天的次数不会退还）": "Xóa bài tổng quan này? (Lượt của hôm nay sẽ không được hoàn lại)",
   "模型 {0} 次 · 输入 {1} / 输出 {2} tokens · 文献检索 {3} 次 · 候选文献 {4} 条": "{0} lệnh gọi mô hình · đầu vào {1} / đầu ra {2} tokens · {3} lần tra cứu tài liệu · {4} tài liệu ứng viên",
-  "综述用完了它的预算，停在这里：已完成的部分保留，标为未完成。": "Bài tổng quan đã dùng hết ngân sách và dừng tại đây: phần đã làm xong vẫn được giữ lại và được đánh dấu là chưa hoàn tất.",
+  "这篇综述当时因预算用完而停下；综述的生成现已不设预算，点「继续」可从停下处写完。": "Bài tổng quan này đã dừng khi dùng hết ngân sách. Việc tạo bài tổng quan nay không còn giới hạn ngân sách: chọn “Tiếp tục” để viết tiếp từ chỗ đã dừng.",
   "综述在「{0}」停下了：{1}": "Bài tổng quan dừng ở bước “{0}”: {1}",
   "稿件": "Bản thảo",
   "证据（{0}）": "Bằng chứng ({0})",

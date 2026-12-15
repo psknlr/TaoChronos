@@ -1761,7 +1761,7 @@ export default {
   "取消综述": "Übersichtsarbeit abbrechen",
   "删除这篇综述？（今天的次数不会退还）": "Diese Übersichtsarbeit löschen? (Das heutige Kontingent wird nicht wieder freigegeben.)",
   "模型 {0} 次 · 输入 {1} / 输出 {2} tokens · 文献检索 {3} 次 · 候选文献 {4} 条": "{0} Modellaufrufe · Eingabe {1} / Ausgabe {2} tokens · {3} Literaturabfragen · {4} Einträge zur Sichtung",
-  "综述用完了它的预算，停在这里：已完成的部分保留，标为未完成。": "Die Übersichtsarbeit hat ihr Budget aufgebraucht und ist hier stehen geblieben: Bereits Erledigtes bleibt erhalten; sie ist als nicht abgeschlossen markiert.",
+  "这篇综述当时因预算用完而停下；综述的生成现已不设预算，点「继续」可从停下处写完。": "Diese Übersichtsarbeit hielt an, als ihr Budget aufgebraucht war. Das Erstellen einer Übersichtsarbeit hat jetzt kein Budget mehr: Mit „Fortsetzen“ wird sie dort zu Ende geschrieben, wo sie stehen blieb.",
   "综述在「{0}」停下了：{1}": "Die Übersichtsarbeit ist bei „{0}“ stehen geblieben: {1}",
   "稿件": "Manuskript",
   "证据（{0}）": "Evidenz ({0})",

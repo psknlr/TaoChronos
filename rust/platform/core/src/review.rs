@@ -11,11 +11,13 @@
 //! cancelled, or never heard of again — unless the site, before anything of it was spent, says it could not be begun
 //! (`release`).  Its day is the day it was admitted, and does not change at midnight.
 //!
-//! What it may spend is bounded (`Budget`) and counted here as it is spent (`spend`): what the site's literature
-//! gateway fetches for it, before it is fetched — and only while its window is open (`window_ms` from its admission) —,
-//! and the tokens of its model calls, which its page reports, as long as it has not ended.  A spend that would pass a
-//! bound is refused whole, and nothing of it is counted.  A spend named by its call (`call_id`) is counted once: the
-//! same call asked again — a page resuming after its answer was lost — is told so, and spends nothing more.
+//! What it spends is counted here as it is spent (`spend`): what the site's literature gateway fetches for it, before it
+//! is fetched — and only while its window is open (`window_ms` from its admission) —, its revision rounds, and the
+//! tokens of its model calls, which its page reports, as long as it has not ended.  What it fetches and its revisions
+//! are bounded (`Budget`): a spend that would pass a bound is refused whole, and nothing of it is counted.  Its
+//! generation is not (ADR 0054): its tokens are counted, never refused — the model service's own limits bound them, and
+//! the review's stages theirs.  A spend named by its call (`call_id`) is counted once: the same call asked again — a
+//! page resuming after its answer was lost — is told so, and spends nothing more.
 //!
 //! Every method reads, decides and writes with no `await` in between, as the executions' do (`quota`): the admission is
 //! one INSERT, a spend one UPDATE.
@@ -28,11 +30,10 @@ use crate::quota::{QuotaCore, Tier};
 use crate::sql::{Row, Sql, SqlError, SqlExt};
 use crate::time::{DAY, day, to_midnight};
 
-/// What one review may spend.
+/// What bounds one review: what its searches may fetch, its revision rounds, what its page keeps to.  Its model's tokens
+/// are not bounded (ADR 0054): they are counted (`Spend`), never refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
-    pub input_tokens: i64,
-    pub output_tokens: i64,
     /// the literature gateway's calls (a search, a record's lookup, a full text)
     pub tool_calls: i64,
     /// candidate records the searches may bring back, all searches together
@@ -88,8 +89,6 @@ impl ReviewConfig {
             concurrency: num("TAOT_REVIEW_MAX_CONCURRENT", 1, 1, 10),
             window_ms: num("TAOT_REVIEW_WINDOW_MINUTES", 30, 5, 240) * 60_000,
             budget: Budget {
-                input_tokens: num("TAOT_REVIEW_MAX_INPUT_TOKENS", 200_000, 1_000, 2_000_000),
-                output_tokens: num("TAOT_REVIEW_MAX_OUTPUT_TOKENS", 30_000, 1_000, 200_000),
                 tool_calls: num("TAOT_REVIEW_MAX_TOOL_CALLS", 100, 1, 1_000),
                 candidates: num("TAOT_REVIEW_MAX_CANDIDATES", 300, 10, 5_000),
                 fulltexts: num("TAOT_REVIEW_MAX_FULLTEXTS", 30, 0, 500),
@@ -170,23 +169,21 @@ impl Spend {
 }
 
 impl Budget {
-    fn of(&self, part: &str) -> i64 {
+    /// The bound of a part of a spend; none for the model's tokens, which are only counted.
+    fn of(&self, part: &str) -> Option<i64> {
         match part {
-            "input_tokens" => self.input_tokens,
-            "output_tokens" => self.output_tokens,
-            "tool_calls" => self.tool_calls,
-            "candidates" => self.candidates,
-            "fulltexts" => self.fulltexts,
-            "revisions" => self.revisions,
-            _ => 0,
+            "tool_calls" => Some(self.tool_calls),
+            "candidates" => Some(self.candidates),
+            "fulltexts" => Some(self.fulltexts),
+            "revisions" => Some(self.revisions),
+            _ => None,
         }
     }
 
     pub fn to_json(&self) -> Json {
         json!({
-            "input_tokens": self.input_tokens, "output_tokens": self.output_tokens, "tool_calls": self.tool_calls,
-            "candidates": self.candidates, "fulltexts": self.fulltexts, "revisions": self.revisions,
-            "extracted": self.extracted, "words": self.words,
+            "tool_calls": self.tool_calls, "candidates": self.candidates, "fulltexts": self.fulltexts,
+            "revisions": self.revisions, "extracted": self.extracted, "words": self.words,
         })
     }
 }
@@ -405,12 +402,13 @@ impl<'a> ReviewCore<'a> {
             ));
         }
         for (part, v) in s.parts() {
-            if v > 0 && r.int(part) + v > self.cfg.budget.of(part) {
+            let Some(most) = self.cfg.budget.of(part) else { continue };
+            if v > 0 && r.int(part) + v > most {
                 return Err(refused(
                     429,
                     "rate_limit",
                     "taot_review_budget_exhausted",
-                    format!("this review's budget of {part} ({}) would be passed", self.cfg.budget.of(part)),
+                    format!("this review's budget of {part} ({most}) would be passed"),
                 ));
             }
         }
@@ -681,7 +679,7 @@ mod tests {
         assert!(e.message.contains("candidates"));
         let v = r.status("rv_0000spend", T0 + 11).unwrap().unwrap();
         assert_eq!((v["spent"]["candidates"].as_i64(), v["spent"]["tool_calls"].as_i64()), (Some(300), Some(3)));
-        // tokens, as its page reports its model's: the same, against their own bounds
+        // tokens, as its page reports its model's: counted, never refused — its generation has no budget (ADR 0054)
         r.spend(
             "rv_0000spend",
             None,
@@ -689,11 +687,24 @@ mod tests {
             T0 + 12,
         )
         .unwrap();
+        let v = r
+            .spend(
+                "rv_0000spend",
+                None,
+                &Spend { input_tokens: 900_000, output_tokens: 90_000, ..Spend::default() },
+                T0 + 13,
+            )
+            .unwrap();
         assert_eq!(
-            code(
-                r.spend("rv_0000spend", None, &Spend { output_tokens: 10_001, ..Spend::default() }, T0 + 13)
-                    .unwrap_err()
-            ),
+            (v["review"]["spent"]["input_tokens"].as_i64(), v["review"]["spent"]["output_tokens"].as_i64()),
+            (Some(1_050_000), Some(110_000))
+        );
+        // its revision rounds are bounded still: two
+        for i in 0..2 {
+            r.spend("rv_0000spend", None, &Spend { revisions: 1, ..Spend::default() }, T0 + 13 + i).unwrap();
+        }
+        assert_eq!(
+            code(r.spend("rv_0000spend", None, &Spend { revisions: 1, ..Spend::default() }, T0 + 13).unwrap_err()),
             "taot_review_budget_exhausted"
         );
         // nothing below zero: a spend never gives budget back
@@ -867,10 +878,11 @@ mod tests {
             (rc.budget.candidates, rc.budget.extracted, rc.budget.fulltexts, rc.budget.words),
             (300, 60, 30, 6_000)
         );
-        assert_eq!(
-            (rc.budget.input_tokens, rc.budget.output_tokens, rc.budget.tool_calls, rc.budget.revisions),
-            (200_000, 30_000, 100, 2)
-        );
+        assert_eq!((rc.budget.tool_calls, rc.budget.revisions), (100, 2));
+        // what a review is told of its budget names no bound of its model's tokens: its generation has none
+        let told = rc.budget.to_json();
+        assert!(told.get("input_tokens").is_none() && told.get("output_tokens").is_none(), "{told}");
+        assert_eq!(told["candidates"], 300);
         let silly = cfg_with(&[("TAOT_REVIEW_DAILY_LIMIT", "-3"), ("TAOT_REVIEW_MAX_CONCURRENT", "0")]);
         assert_eq!((silly.daily_limit, silly.concurrency), (1, 1), "out of bounds: the defaults");
     }

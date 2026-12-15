@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkConfig, canonical } from "../../web/js/review/config.js";
+import { checkConfig, canonical, STAGES } from "../../web/js/review/config.js";
 import { dedupe, fromGateway, numbersIn, possibleDuplicates, quoteFound, quoteMatch, termsOf } from "../../web/js/review/evidence.js";
 import { bibtex, docx, evidenceRows, fileName, labelsFor, manuscriptOf, markdown, referencesOf, ris, verificationReport, xlsx } from "../../web/js/review/exports.js";
 import { claimsEfficacy, sentences, verify, wordCount } from "../../web/js/review/gates.js";
@@ -40,9 +40,10 @@ test("a narrative review runs its ten stages from a question to a manuscript who
   const methods = s.sections.find((x) => x.role === "methods").text;
   for (const n of numbersIn(methods)) assert.ok(facts.has(n), `${n} is in the search log`);
   assert.match(methods, /PubMed, Europe PMC, Crossref, OpenAlex/);
-  // what it spent is within its budget, every model call reported, every step saved
-  for (const k of ["input_tokens", "output_tokens"]) assert.ok(s.spent[k] <= s.budget[k]);
+  // what it spent counted, every model call reported with its tokens, every step saved
+  assert.ok(s.spent.input_tokens > 0 && s.spent.output_tokens > 0);
   assert.equal(w.reports.filter((r) => r.call_id.startsWith("m-")).length, s.spent.model_calls);
+  for (const k of ["input_tokens", "output_tokens"]) assert.equal(w.reports.reduce((a, r) => a + (r[k] || 0), 0), s.spent[k], `${k} reported`);
   assert.ok(w.saved.length > 15);
   assert.ok(w.g.asked.every((a) => /^(search|lookup|fulltext|cite)-/.test(a.call_id)), "every gateway call named");
   // the manuscript: its references exactly what it cites, its disclosure, Vancouver's numbers
@@ -231,13 +232,40 @@ test("a page closed mid-review takes it up where it was, and spends nothing twic
   assert.ok(lost.g.asked.some((a, i) => lost.g.asked.findIndex((b) => b.call_id === a.call_id) < i), "the lost calls were asked again");
 });
 
-test("the budget is kept: a model call past it stops the review where it is, with what it has", async () => {
-  const { s } = await review(CONFIG, {}, { output_tokens: 1200 });
-  assert.equal(s.status, "failed");
-  assert.equal(s.error.code, "budget");
-  assert.ok(s.question && s.protocol, "what it had stays");
-  assert.ok(s.spent.output_tokens <= 1200);
-  // a search the gateway's budget refuses ends the searching, listed — the review goes on with what it found
+test("a review's generation has no budget: past the token bounds it once had it writes on to its end, and a refused report stops nothing (ADR 0054)", async () => {
+  // the bounds of an older server, far below what a review spends: read, and bounding nothing
+  const { s, w } = await review(CONFIG, {}, { input_tokens: 2_000, output_tokens: 1_200 });
+  assert.equal(s.status, "succeeded", JSON.stringify(s.error));
+  assert.ok(s.spent.input_tokens > 2_000 && s.spent.output_tokens > 1_200, "it spent past them");
+  assert.ok(!s.issues.some((i) => /token budget/.test(i.message)), "nothing left out for want of tokens");
+  const asked = w.m.calls.map((c) => c.call);
+  assert.ok(asked.includes("coherence") && asked.some((c) => /^polish-/.test(c)), "the reading of the whole and the editing pass were made");
+  // a server that still bounds tokens refuses their report: the page's own count stands, and the review goes on
+  const old = deps();
+  const report = old.d.report;
+  old.d.report = async (x) => {
+    if (x.input_tokens || x.output_tokens) throw Object.assign(new Error("this review's budget of output_tokens (30000) would be passed"), { code: "taot_review_budget_exhausted" });
+    return report(x);
+  };
+  const t = newState("rv_test00000005", CONFIG, {}, "", T0);
+  await run(t, old.d);
+  assert.equal(t.status, "succeeded", JSON.stringify(t.error));
+  assert.equal(t.spent.model_calls, s.spent.model_calls);
+  // a review its budget stopped before (failed: "budget", in its writing) is taken up where it stopped, as the page
+  // resumes a failed review, and finished — nothing it had done done again
+  const stopped = structuredClone(w.saved.find((x) => STAGES[x.stage] === "writing" && x.step > 0));
+  Object.assign(stopped, { status: "failed", error: { stage: "writing", code: "budget", message: "the review's token budget is spent (at writing)" } });
+  const calls = w.m.calls.length;
+  const done = structuredClone(stopped);
+  Object.assign(done, { status: "paused", error: null }); // app.js: resume
+  await run(done, w.d);
+  assert.equal(done.status, "succeeded", JSON.stringify(done.error));
+  assert.equal(done.sections.length, s.sections.length);
+  assert.ok(done.sections.every((x) => String(x.text || "").trim()), "every section written");
+  for (const id of citedIn(allText(done))) assert.ok(included(done).includes(id), `${id} is an included record`);
+  assert.ok(done.release && !done.issues.some((i) => i.severity === "fail"), "assembled, and released as a review run straight through is");
+  assert.ok(!w.m.calls.slice(calls).some((c) => c.stage !== "writing" && STAGES.indexOf(c.stage) < STAGES.indexOf("writing")), "no stage before it asked again");
+  // a search the gateway's bounds refuse ends the searching, listed — the review goes on with what it found
   const few = await review(CONFIG, { gw: { budget: { tool_calls: 2, candidates: 300, fulltexts: 30 } } });
   assert.equal(few.s.searches.filter((x) => x.status === "ok").length, 2);
   assert.ok(few.s.issues.some((i) => /searching stopped: taot_review_budget_exhausted/.test(i.message)));
