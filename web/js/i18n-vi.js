@@ -1787,6 +1787,7 @@ export default {
   "元数据已核对": "đã đối chiếu siêu dữ liệu",
   "已读全文": "đã đọc toàn văn",
   "仅摘要": "chỉ có tóm tắt",
+  "近似引文：与原文仅空格不同，待人工核对": "trích dẫn gần đúng: chỉ khác nguồn ở khoảng trắng — cần người kiểm tra",
   "已撤稿": "đã bị rút lại",
   "检得 {0} 条 · 去重后 {1} 条 · 排除 {2} 条 · 纳入 {3} 条": "Tìm được {0} · còn {1} sau khi loại trùng · loại trừ {2} · đưa vào {3}",
   "数据库": "Cơ sở dữ liệu",

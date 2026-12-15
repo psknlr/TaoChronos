@@ -6,8 +6,9 @@
 //   * a citation names a record a retrieval returned (R2, R7): an id the model made up is no source;
 //   * a number a cited sentence states is in what it cites (R6); a sentence states a number without a citation only in
 //     the methods, whose numbers are the search log's;
-//   * a claim rests on the words of its sources (R5): in the manuscript's language when the sources share it, and by an
-//     independent reading (the critic's verdicts) when they do not;
+//   * a claim rests on the words of its sources (R5): by an independent reading (the critic's verdicts), and where that
+//     gave none, by its words in what it cites when the two share a language (English, or Chinese in either script) — a
+//     sentence neither can read is listed as unverified, never passed as read;
 //   * an ancient text is historical evidence: a claim resting on classical sources alone states no clinical efficacy
 //     (R9) — Preference(u, c) ⇏ Validity(c), and neither does antiquity;
 //   * every disagreement between sources the integration found is discussed (R8);
@@ -21,12 +22,12 @@
 // listed); one that fails on a section asks for a repair of it (`repairs`: R8's undiscussed disagreements, the records
 // cited nowhere, a historical section out of order), in the same bounded rounds.
 
-import { dedupe, EV_ID, normal, numbersIn, quoteFound, termsOf, textOf } from "./evidence.js";
+import { dedupe, EV_ID, normal, numbersIn, possibleDuplicates, quoteMatch, termsOf, textOf } from "./evidence.js";
 import { citedIn } from "./styles.js";
 import { blocks, CHRONOLOGICAL, citesEvidence, DISCLAIMING } from "./outline.js";
 import { proseFindings } from "./prose.js";
 import { names } from "./figures.js";
-import { anachronisms, safetyNote, toxicIn } from "./classics.js";
+import { anachronisms, safetyNote, toSimplified, toxicIn } from "./classics.js";
 
 /** @typedef {import("./evidence.js").Evidence} Evidence */
 /** @typedef {{ gate: string, section: string, index: number, sentence: string, why: string }} Flag */
@@ -52,6 +53,29 @@ export const disclaims = (s, lang) => (DISCLAIMER[/** @type {keyof typeof DISCLA
 /** The share of a historical section's sources discussed out of the order of their dates past which it is reordered. */
 export const CHRONO_TOLERANCE = 0.3;
 export const SUPPORT = 0.3;  // the share of a cited sentence's terms its sources must hold (R5, a shared language)
+/** The share of a text's letters in Chinese, Japanese or Korean characters, each counted as a word's worth (four).
+ * @param {string} t */
+function wideShare(t) {
+  const wide = (t.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/gu) || []).length;
+  const letters = (t.match(/\p{L}/gu) || []).length;
+  return letters ? (4 * wide) / (letters + 3 * wide) : 0;
+}
+/** The language R5's reading of words compares a sentence in with what it cites, where the manuscript's is one it can:
+ * English word by word, Chinese (simplified or traditional, read simplified) by its character pairs.  A source compares
+ * only in the same language and script — never a classical passage, literary Chinese that a modern sentence restates
+ * rather than repeats, nor a Chinese study with an English abstract.  @param {string} lang @param {Evidence[]} records
+ * @returns {((t: string) => Set<string>) | null}  the terms of a text, or null: not to be compared */
+function readerFor(lang, records) {
+  const chinese = lang === "zh" || lang === "zh-Hant";
+  if (lang !== "en" && !chinese) return null;
+  const same = records.every((r) => {
+    if (r.source_type === "classical_text") return false;
+    const wide = wideShare(textOf(r)) >= 0.5;
+    return chinese ? wide && (!r.language || /^(?:zh|chi|zho|cmn)(?:-|$)/i.test(r.language)) : !wide && (!r.language || /^(?:en|eng)$/i.test(r.language));
+  });
+  if (!same) return null;
+  return chinese ? (x) => termsOf(toSimplified(x)) : (x) => termsOf(x);
+}
 const MOST_PROBLEMS = 40;
 
 /** A text's sentences, paragraph by paragraph, its subheadings aside; their citations kept with them (et al., e.g.,
@@ -229,6 +253,8 @@ export function verify(v) {
     let failed = false;
     const twice = dedupe(included.map((r) => ({ ...r }))).duplicates;
     for (const d of twice) { failed = true; p.push(`included twice: ${d.kept} and ${d.dropped}`); }
+    // records kept apart that may be one work (the same title a year apart, or under two DOIs): for a person to decide
+    for (const x of possibleDuplicates(included)) p.push(`possibly one work twice: ${x.a.evidence_id} and ${x.b.evidence_id} — ${x.why}`);
     for (const [id, s] of v.screening) if (s.decision === "exclude" && !String(s.reason || "").trim()) p.push(`${id}: excluded without a reason`);
     for (const r of included) if (r.retraction_status === "retracted" || r.source_type === "retraction_notice") { failed = true; p.push(`${r.evidence_id}: retracted, and included`); }
     gates.R3 = result(p, failed, v.screening.size);
@@ -236,13 +262,20 @@ export function verify(v) {
   // R4 — what was extracted stands on its source's words
   {
     const p = [];
+    /** @type {string[]} */
+    const near = [];
     let n = 0;
     for (const r of included) {
       const source = [r.abstract, ...(r.full_text_access ? [/** @type {any} */ (r).full_text || ""] : [])].join("\n");
-      for (const f of r.key_findings) { n++; if (!quoteFound(f.quote, source)) p.push(`${r.evidence_id}: a finding's quote is not in its source`); }
+      for (const f of r.key_findings) {
+        n++;
+        const match = quoteMatch(f.quote, source);
+        if (!match) p.push(`${r.evidence_id}: a finding's quote is not in its source`);
+        else if (match === "approximate") near.push(`${r.evidence_id}: a finding's quote is in its source only with its spacing set aside — to be confirmed by a person`);
+      }
       if (r.sample_size !== null && !numbersIn(source).includes(String(r.sample_size))) p.push(`${r.evidence_id}: sample size ${r.sample_size} is not in its source`);
     }
-    gates.R4 = result(p, p.length > 0, n);
+    gates.R4 = result([...p, ...near], p.length > 0, n);
   }
   // R5 and R6 — each sentence against what it cites
   {
@@ -250,6 +283,8 @@ export function verify(v) {
     const p5 = [];
     /** @type {string[]} */
     const p6 = [];
+    /** @type {Map<string, number>} */
+    const unread = new Map();  // by section: the cited sentences neither the independent reading nor their words could check
     let n5 = 0;
     for (const { s, list } of parts) {
       const verdicts = v.critic.get(s.key) || [];
@@ -277,19 +312,19 @@ export function verify(v) {
         const records = ids.map((id) => /** @type {Evidence} */ (v.evidence.get(id)));
         const their = records.map(textOf).join("\n");
         const verdict = verdicts.find((x) => x.i === index);
-        const sameLanguage = lang === "en" && records.every((r) => !r.language || /^(en|eng)$/i.test(r.language) || r.source_type === "classical_text");
+        const terms = verdict ? null : readerFor(lang, records);
         if (verdict?.verdict === "unsupported") {
           p5.push(`${s.heading}: ${verdict.reason || "not supported by what it cites"}`);
           flags.push({ gate: "R5", section: s.key, index, sentence, why: verdict.reason || "not supported by what it cites" });
-        } else if (!verdict && sameLanguage) {
-          const mine = termsOf(bare);
-          const theirs = termsOf(their);
+        } else if (terms) {
+          const mine = terms(bare);
+          const theirs = terms(their);
           const held = [...mine].filter((t) => theirs.has(t)).length;
           if (mine.size >= 3 && held / mine.size < SUPPORT) {
             p5.push(`${s.heading}: few of a sentence's words are in what it cites`);
             flags.push({ gate: "R5", section: s.key, index, sentence, why: "its words are not in what it cites" });
           }
-        }
+        } else if (!verdict) unread.set(s.heading, (unread.get(s.heading) || 0) + 1);
         const theirNumbers = new Set([...numbersIn(their), ...records.map((r) => String(r.publication_year ?? ""))]);
         for (const x of nums) if (!theirNumbers.has(x)) {
           p6.push(`${s.heading}: ${x} is not in what it cites`);
@@ -297,7 +332,10 @@ export function verify(v) {
         }
       });
     }
-    gates.R5 = result(p5, p5.length > 0, n5);
+    // what nothing read is no support found wanting, nor support found: listed for the authors, unverified
+    const unverified = [...unread].map(([heading, k]) => `${heading}: ${k} cited sentence(s) not checked against what they cite — no independent reading, `
+      + "and no language they share with it to compare their words in: their support is unverified");
+    gates.R5 = result([...p5, ...unverified], p5.length > 0, n5);
     gates.R6 = result(p6, p6.length > 0, n5);
   }
   // R7 — the references: every one cited, every citation a reference with what it needs

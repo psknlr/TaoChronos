@@ -225,7 +225,8 @@ function evidenceTab(s) {
       return h("tr", { class: s.screening[id]?.decision === "include" ? "in" : "out" },
         h("td", id), h("td", { title: s.screening[id]?.reason || "" }, decision(id)),
         h("td", { dir: "auto" }, url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, r.title || "—") : r.title || "—",
-          r.key_findings.length ? h("ul.small", ...r.key_findings.map((f) => h("li", `“${f.quote}”`))) : null),
+          r.key_findings.length ? h("ul.small", ...r.key_findings.map((f) => h("li", `“${f.quote}”`,
+            f.match === "approximate" ? h("span.badge", T("近似引文：与原文仅空格不同，待人工核对")) : null))) : null),
         h("td", r.publication_year ?? r.dynasty ?? "—"), h("td", r.study_design || "—"), h("td", r.sample_size ?? "—"), h("td.small", badges));
     }))));
 }

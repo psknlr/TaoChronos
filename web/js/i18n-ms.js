@@ -1791,6 +1791,7 @@ export default {
   "元数据已核对": "metadata disahkan",
   "已读全文": "teks penuh dibaca",
   "仅摘要": "abstrak sahaja",
+  "近似引文：与原文仅空格不同，待人工核对": "petikan anggaran: berbeza daripada sumber hanya pada jarak — perlu disemak oleh manusia",
   "已撤稿": "ditarik balik",
   "检得 {0} 条 · 去重后 {1} 条 · 排除 {2} 条 · 纳入 {3} 条": "{0} ditemui · {1} selepas penyingkiran pendua · {2} dikecualikan · {3} dimasukkan",
   "数据库": "Pangkalan data",

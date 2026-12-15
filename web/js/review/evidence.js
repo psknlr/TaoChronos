@@ -6,7 +6,8 @@
 
 /**
  * @typedef {{ family: string, given: string | null }} Author
- * @typedef {{ text: string, quote: string, location: string | null }} Finding  what a study found, in its source's words
+ * @typedef {{ text: string, quote: string, location: string | null, match?: "approximate" }} Finding  what a study found, in its
+ *   source's words (match "approximate": they are its words once the spaces that are typography are set aside, for a person to confirm)
  * @typedef {object} Evidence
  * @property {string | null} evidence_id         ev_000001 …: the review's own number for it
  * @property {string | null} ref                  pmid:… | doi:… | openalex:… | nct:… | s2:… | passage:…
@@ -140,12 +141,31 @@ export function normal(s) {
 /** A title as a key: its letters and digits (and the characters of Chinese, Japanese, Korean) alone.  @param {unknown} s */
 export const fingerprint = (s) => normal(s).replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** Is `quote` in `text`, word for word (normal() aside), and long enough to say something?  @param {unknown} quote @param {unknown} text */
-export function quoteFound(quote, text) {
+/**
+ * How `quote` stands in `text`: "exact" — word for word, normal() aside; "approximate" — only once the spaces that are
+ * typography, not words, are set aside on both sides (squeeze: "HR = 0.72" in "HR=0.72", "治疗 组" in "治疗组"), which a
+ * person is to confirm; null — not in it, or too short to say anything (fewer than 8 letters or digits).
+ * @param {unknown} quote @param {unknown} text @returns {"exact" | "approximate" | null}
+ */
+export function quoteMatch(quote, text) {
   const q = normal(quote).replace(/^["'.,;:\s…]+|["'.,;:\s…]+$/g, "");
-  if (q.replace(/[^\p{L}\p{N}]/gu, "").length < 8) return false;
-  return normal(text).includes(q);
+  if (q.replace(/[^\p{L}\p{N}]/gu, "").length < 8) return null;
+  const t = normal(text);
+  if (t.includes(q)) return "exact";
+  return squeeze(t).includes(squeeze(q)) ? "approximate" : null;
 }
+
+/** Is `quote` in `text`, word for word (normal() aside), and long enough to say something?  @param {unknown} quote @param {unknown} text */
+export const quoteFound = (quote, text) => quoteMatch(quote, text) === "exact";
+
+const WORD = /[\p{L}\p{N}]/u;
+/** A normal() text without the spaces that are typography: one beside a mark or a symbol ("HR = 0.72", "( 95% CI"), or
+ * beside a character of Chinese, Japanese or Korean, which set no space between words.  The space between two words, or
+ * two numbers, stays: "no table" is not "notable", nor "10 0" "100".  @param {string} t */
+const squeeze = (t) => t.replace(/ /g, (_, /** @type {number} */ at) => {
+  const a = t[at - 1] || "", b = t[at + 1] || "";
+  return WORD.test(a) && WORD.test(b) && !WIDE.test(a) && !WIDE.test(b) ? " " : "";
+});
 
 const WIDE = /[぀-ヿ㐀-鿿豈-﫿가-힯]/;
 const STOP = new Set(("a an the of in on at to for and or but with without by from as is are was were be been being this that these those it its their "
@@ -196,7 +216,20 @@ export function textOf(r) {
 }
 
 // ------------------------------------------------------------------ one record a study
-/** The keys a record is known by: its identifiers, and its title with its year.  @param {Evidence} r */
+/** How much a title says, in letters: a Chinese character (a word, about) as four, a kana or a Hangul syllable as two.
+ * @param {string} f its fingerprint */
+function sayOf(f) {
+  let n = 0;
+  for (const c of f) n += /\p{sc=Han}/u.test(c) ? 4 : /[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u.test(c) ? 2 : 1;
+  return n;
+}
+const TITLE_KEY = 24;  // a title saying this much is a key with its year alone
+const SHORT_KEY = 8;   // a shorter one, with its year and its first author's name too; one saying less ("AI") is none
+/** A record's first author, as a key.  @param {Evidence} r */
+const authorOf = (r) => fingerprint(r.authors?.[0]?.family || "");
+
+/** The keys a record is known by: its identifiers, and its title with its year (and, a short title, its first author).
+ * @param {Evidence} r */
 export function keysOf(r) {
   const k = [];
   const id = r.identifiers;
@@ -207,10 +240,68 @@ export function keysOf(r) {
   if (id.passage_id) k.push(`passage:${id.passage_id}`);
   if (id.nct) k.push(`nct:${id.nct}`);
   if (id.s2) k.push(`s2:${id.s2}`);
-  // by title and year a study, never a classical passage: two passages of one book share both
+  // by title and year a study, never a classical passage (two passages of one book share both): a title that says
+  // enough (膝痛随访研究 does) with its year alone; a shorter one ("Acupuncture for knee pain") with its year and its first
+  // author's name as well; one that says too little ("AI"), never
   const f = r.source_type === "classical_text" ? "" : fingerprint(r.title);
-  if (f.length >= 24) k.push(`title:${f}|${r.publication_year ?? ""}`);
+  const says = sayOf(f);
+  if (says >= TITLE_KEY) k.push(`title:${f}|${r.publication_year ?? ""}`);
+  else if (says >= SHORT_KEY && Number.isInteger(r.publication_year) && authorOf(r)) k.push(`short:${f}|${r.publication_year}|${authorOf(r)}`);
   return k;
+}
+
+/** The identifiers that each name one work in their registry: two records holding two different ones are two works. */
+const ONE_WORK = /** @type {const} */ (["doi", "pmid", "pmcid", "nct"]);
+const KIND = { doi: "DOIs", pmid: "PMIDs", pmcid: "PMCIDs", nct: "registrations" };
+/** The identifiers of a kind two records hold, and hold different: ["DOIs 10.1/a and 10.1/b"].  @param {Evidence} a @param {Evidence} b */
+function idsApart(a, b) {
+  const out = [];
+  for (const k of ONE_WORK) {
+    const x = a.identifiers[k], y = b.identifiers[k];
+    if (x && y && String(x).toLowerCase() !== String(y).toLowerCase()) out.push(`${KIND[k]} ${x} and ${y}`);
+  }
+  return out;
+}
+/** @param {string} f */
+const wideShare = (f) => { const cs = [...f]; return cs.length ? cs.filter((c) => WIDE.test(c)).length / cs.length : 0; };
+/** The share of their character pairs two fingerprints hold in common (Dice).  @param {string} a @param {string} b */
+function dice(a, b) {
+  /** @param {string} f */
+  const pairs = (f) => {
+    const cs = [...f];
+    /** @type {Map<string, number>} */
+    const m = new Map();
+    for (let i = 0; i + 1 < cs.length; i++) m.set(cs[i] + cs[i + 1], (m.get(cs[i] + cs[i + 1]) || 0) + 1);
+    return m;
+  };
+  const A = pairs(a), B = pairs(b);
+  let both = 0, all = 0;
+  for (const [p, n] of A) { both += Math.min(n, B.get(p) || 0); all += n; }
+  for (const n of B.values()) all += n;
+  return all ? (2 * both) / all : 0;
+}
+/** Two titles that are one title: the same letters, one holding the other (a subtitle left out), most of their letter
+ * pairs in common (a misprint, a word's other form), or in two scripts (a title and its translation).
+ * @param {string} x @param {string} y */
+function oneTitle(x, y) {
+  const a = fingerprint(x), b = fingerprint(y);
+  if (!a || !b || a.includes(b) || b.includes(a)) return true;
+  if ((wideShare(a) >= 0.5) !== (wideShare(b) >= 0.5)) return true;
+  return dice(a, b) >= 0.7;
+}
+/** @param {string} s */
+const clip = (s) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
+/**
+ * What two records made one say differently, for a person to confirm: identifiers of one kind that differ, titles that are
+ * not one title, years more than one apart (online first and in print are one apart).  "" where they agree.
+ * @param {Evidence} a @param {Evidence} b
+ */
+function conflictOf(a, b) {
+  const out = idsApart(a, b).map((x) => `different ${x}`);
+  if (a.title && b.title && !oneTitle(a.title, b.title)) out.push(`titles differ ("${clip(a.title)}" and "${clip(b.title)}")`);
+  const ya = a.publication_year, yb = b.publication_year;
+  if (Number.isInteger(ya) && Number.isInteger(yb) && Math.abs(/** @type {number} */ (ya) - /** @type {number} */ (yb)) > 1) out.push(`years differ (${ya} and ${yb})`);
+  return out.join("; ");
 }
 
 /**
@@ -250,33 +341,82 @@ export function merge(a, b) {
   };
 }
 
+/** @typedef {{ kept: string, dropped: string | null, why: string, conflict?: string }} Duplicate  a record made one with
+ * another: why (the key they share), and what the two said differently, for a person to confirm (conflictOf) */
+
 /**
  * Records found more than once — by any identifier, or by title and year — made one (merge), the duplicates kept with
- * what they were merged into.  Order kept: a record stands where its first copy was found.
- * @param {Evidence[]} records @returns {{ unique: Evidence[], duplicates: { kept: string, dropped: string | null, why: string }[] }}
+ * what they were merged into, and what the two said differently.  A title is no match between two records whose
+ * identifiers say they are two works (two DOIs: a preprint and its journal version, or two works of one title): they are
+ * kept apart, and possibleDuplicates() lists them for a person.  Order kept: a record stands where its first copy was found.
+ * @param {Evidence[]} records @returns {{ unique: Evidence[], duplicates: Duplicate[] }}
  */
 export function dedupe(records) {
   /** @type {Evidence[]} */
   const unique = [];
   /** @type {Map<string, number>} */
   const index = new Map();
-  /** @type {{ kept: string, dropped: string | null, why: string }[]} */
+  /** @type {Duplicate[]} */
   const duplicates = [];
   for (const r of records) {
     const keys = keysOf(r);
-    const at = keys.map((k) => index.get(k)).find((i) => i !== undefined);
-    if (at === undefined) {
+    const hit = keys.find((k) => {
+      const i = index.get(k);
+      return i !== undefined && !(/^(?:title|short):/.test(k) && idsApart(unique[i], r).length);
+    });
+    if (hit === undefined) {
       unique.push(r);
-      for (const k of keys) index.set(k, unique.length - 1);
+      for (const k of keys) if (!index.has(k)) index.set(k, unique.length - 1);
       continue;
     }
+    const at = /** @type {number} */ (index.get(hit));
     const kept = unique[at];
-    const why = keys.find((k) => index.get(k) === at) || "";
-    duplicates.push({ kept: kept.ref || "", dropped: r.ref, why: why.split(":")[0] });
+    const conflict = conflictOf(kept, r);
+    duplicates.push({ kept: kept.ref || "", dropped: r.ref, why: hit.split(":")[0], ...(conflict ? { conflict } : {}) });
     unique[at] = merge(kept, r);
     for (const k of keysOf(unique[at])) if (!index.has(k)) index.set(k, at);
   }
   return { unique, duplicates };
+}
+
+/**
+ * Records kept apart that may be one work, for a person to decide — never merged on a guess: the same title a year apart
+ * (online first and in print), or with one of the two undated; the same title and year under two DOIs (or PMIDs) — a
+ * preprint and its journal version, or two works; the same short title and year where a first author is wanting to tell
+ * them by.  A short title (keysOf) is one work only under one first author.  Classical passages aside (classics.js
+ * folds their witnesses).  @param {Evidence[]} records @returns {{ a: Evidence, b: Evidence, why: string }[]}
+ */
+export function possibleDuplicates(records) {
+  /** @type {Map<string, Evidence[]>} */
+  const byTitle = new Map();
+  for (const r of records) {
+    if (!r || r.source_type === "classical_text") continue;
+    const f = fingerprint(r.title);
+    if (sayOf(f) < SHORT_KEY) continue;
+    const list = byTitle.get(f) || [];
+    list.push(r);
+    byTitle.set(f, list);
+  }
+  /** @type {{ a: Evidence, b: Evidence, why: string }[]} */
+  const out = [];
+  for (const [f, list] of byTitle) {
+    const long = sayOf(f) >= TITLE_KEY;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      const fa = authorOf(a), fb = authorOf(b);
+      if (!long && fa && fb && fa !== fb) continue;  // a short title under two first authors: two works
+      const ya = Number.isInteger(a.publication_year) ? /** @type {number} */ (a.publication_year) : null;
+      const yb = Number.isInteger(b.publication_year) ? /** @type {number} */ (b.publication_year) : null;
+      const apart = idsApart(a, b);
+      const why = ya !== null && yb !== null && Math.abs(ya - yb) === 1 ? `the same title a year apart (${ya} and ${yb})`
+        : (ya === null) !== (yb === null) ? `the same title, one of the two undated (the other ${ya ?? yb})`
+          : ya === yb && apart.length ? `the same title and year, but ${apart.join("; ")}`
+            : ya === yb && !long ? "the same short title and year, and no first author to tell them apart"
+              : "";
+      if (why) out.push({ a, b, why });
+    }
+  }
+  return out;
 }
 
 /** The review's numbers, in the order the records stand, after the last given.  @param {Evidence[]} records @param {number} [after] */
