@@ -1441,6 +1441,7 @@ export default {
   "确认": "Bestätigen",
   "返回": "Zurück",
   "再输入一次": "Passwort wiederholen",
+  "显示密码": "Passwort anzeigen",
   "{0} / 至少 15 个字符": "{0} / mindestens 15 Zeichen",
   "两次输入的密码不一样。": "Die beiden Passwörter stimmen nicht überein.",
   "至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。": "Mindestens 15 Zeichen; ein gut merkbarer Satz eignet sich gut (in jeder Sprache). Verwenden Sie kein Passwort, das Sie anderswo schon nutzen.",

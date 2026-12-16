@@ -113,7 +113,9 @@ export function showSignIn(opts = {}) {
         h("p.signin-foot", T("同一个账户也用于开发者控制台 console.impf.ai。登录后，你的对话保存在账户中，换个浏览器也能接着用；涉及你自己的资料或健康的对话只留在本机。")));
       show(opts.note || "", opts.note ? "note" : "");
       opts.note = "";
-      card.querySelector("input")?.focus();
+      // Not on a touch screen: iOS Safari ignores a focus() that no tap asked for (no keyboard comes up) and can then
+      // leave a tap on that field without one too; there the reader taps the field they want.
+      if (!matchMedia("(pointer: coarse)").matches) /** @type {HTMLInputElement | null} */ (card.querySelector("input.signin-input"))?.focus();
     }
 
     /** A Turnstile widget for `action`, under its form (when the site has Turnstile): its box, what reads its token
@@ -247,8 +249,22 @@ export function showSignIn(opts = {}) {
     // ---------------------------------------------------------------- a password: a new account's, or a new one
     /** Two fields, the same password twice, and what a password may be.  @param {string} autocomplete */
     function twice(autocomplete) {
-      const first = field(T("密码"), { type: "password", autocomplete, minlength: 15, maxlength: 128 });
-      const second = field(T("再输入一次"), { type: "password", autocomplete, minlength: 15, maxlength: 128 });
+      // passwordrules: what Safari's suggested ("Strong") password must be, so the one it offers is one we take
+      const rules = "minlength: 15; maxlength: 128;";
+      const first = field(T("密码"), { type: "password", autocomplete, minlength: 15, maxlength: 128, passwordrules: rules, autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+      const second = field(T("再输入一次"), { type: "password", autocomplete, minlength: 15, maxlength: 128, passwordrules: rules, autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+      // The account's address in the same form, as iOS's Passwords (iCloud Keychain) needs to tie a new password to an
+      // account: without it, Safari's suggested password can take over the fields with nothing to save it under.  Not
+      // display:none (Safari skips a field it cannot see), but out of sight and out of the tab order.
+      const who = h("input.signin-username", { type: "text", name: "username", autocomplete: "username", value: remembered,
+        readOnly: true, tabindex: "-1", "aria-hidden": "true" });
+      // A password field takes no input method: on an iPhone no Chinese (or other IME) keyboard can type into one, though
+      // a password of 汉字 is allowed.  Shown as text, it takes any keyboard (and leaves Safari's suggestion behind).
+      const reveal = /** @type {HTMLInputElement} */ (h("input", { type: "checkbox" }));
+      reveal.addEventListener("change", () => {
+        for (const f of [first.input, second.input]) f.type = reveal.checked ? "text" : "password";
+      });
+      const shown = h("label.signin-reveal", reveal, h("span", T("显示密码")));
       const count = h("span.signin-count");
       const update = () => { count.textContent = T`${[...acct.normal(first.input.value)].length} / 至少 15 个字符`; };
       first.input.addEventListener("input", update);
@@ -258,7 +274,7 @@ export function showSignIn(opts = {}) {
         if ([...acct.normal(first.input.value)].length < 15) return /** @type {any} */ (WORDS).password_short();
         return "";
       };
-      return { first, rows: [first.row, h("p.signin-hint", T("至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。"), " ", count), second.row], check };
+      return { first, rows: [who, first.row, h("p.signin-hint", T("至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。"), " ", count), second.row, shown], check };
     }
 
     /** @param {string} grant */

@@ -1442,6 +1442,7 @@ export default {
   "确认": "Confirm",
   "返回": "Back",
   "再输入一次": "Type it again",
+  "显示密码": "Show password",
   "{0} / 至少 15 个字符": "{0} / at least 15 characters",
   "两次输入的密码不一样。": "The two passwords do not match.",
   "至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。": "At least 15 characters; a sentence you can remember works well (in any script). Do not reuse a password from elsewhere.",

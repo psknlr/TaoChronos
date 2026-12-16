@@ -1441,6 +1441,7 @@ export default {
   "确认": "Xác nhận",
   "返回": "Quay lại",
   "再输入一次": "Nhập lại",
+  "显示密码": "Hiện mật khẩu",
   "{0} / 至少 15 个字符": "{0} / ít nhất 15 ký tự",
   "两次输入的密码不一样。": "Hai mật khẩu không khớp.",
   "至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。": "Ít nhất 15 ký tự, có thể là một câu dễ nhớ (tiếng Việt có dấu cũng được); đừng dùng mật khẩu bạn đã dùng ở nơi khác.",
