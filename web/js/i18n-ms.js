@@ -1399,6 +1399,7 @@ export default {
   "确认": "Sahkan",
   "返回": "Kembali",
   "再输入一次": "Taip sekali lagi",
+  "显示密码": "Tunjukkan kata laluan",
   "{0} / 至少 15 个字符": "{0} / sekurang-kurangnya 15 aksara",
   "两次输入的密码不一样。": "Kedua-dua kata laluan tidak sepadan.",
   "至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。": "Sekurang-kurangnya 15 aksara; ayat yang mudah diingat sangat sesuai (dalam apa jua bahasa). Jangan gunakan kata laluan yang pernah anda gunakan di tempat lain.",

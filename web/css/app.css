@@ -841,13 +841,18 @@ dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
 .signin-tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-2); border-radius: 11px; padding: 3px; gap: 3px; background: var(--surface-2); }
 .signin-tabs button { border: 0; background: none; border-radius: 8px; padding: 6px 10px; font-size: 14px; color: var(--ink-2); }
 .signin-tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); font-weight: 600; }
-.signin-form { display: grid; gap: 12px; }
+.signin-form { display: grid; gap: 12px; position: relative; }
 .signin-field { display: grid; gap: 5px; }
 .signin-label { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 .signin-input {
   width: 100%; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 10px 12px;
   font-size: 15px; outline: none;
 }
+/* iOS zooms into a field whose text is under 16px when it is tapped, and in this fixed, scrolling overlay the zoom can
+   leave the field off screen under the keyboard */
+@media (pointer: coarse) { .signin-input { font-size: 16px; } }
+.signin-username { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+.signin-reveal { display: inline-flex; align-items: center; gap: 7px; margin-top: -4px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
 .signin-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .signin-hint { margin: -6px 0 0; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
 .signin-count { white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -1224,6 +1224,7 @@ export default {
   "确认": "Confirmer",
   "返回": "Retour",
   "再输入一次": "Confirmer le mot de passe",
+  "显示密码": "Afficher le mot de passe",
   "{0} / 至少 15 个字符": "{0} / au moins 15 caractères",
   "两次输入的密码不一样。": "Les deux mots de passe ne correspondent pas.",
   "至少 15 个字符，可以是一句好记的话（汉字也可以）；不要用在别处用过的密码。": "Au moins 15 caractères ; une phrase facile à retenir convient (dans n'importe quelle langue). N'utilisez pas un mot de passe déjà utilisé ailleurs.",
