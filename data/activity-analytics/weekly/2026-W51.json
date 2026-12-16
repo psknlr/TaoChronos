@@ -1,69 +1,71 @@
 {
  "backfill": {
-  "days": 2,
+  "days": 3,
   "edge": {
    "by_status": {
-    "2xx": 3230,
-    "3xx": 1427,
-    "4xx": 720,
-    "5xx": 1
+    "2xx": 11545,
+    "3xx": 5296,
+    "4xx": 2741,
+    "5xx": 38
    },
-   "requests": 5378,
-   "visits": 98
+   "requests": 19620,
+   "visits": 212
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 8
+    "MiniMax-M3": 10
    },
    "by_provider": {
     "deepseek": 1,
-    "impf": 8
+    "impf": 10
    },
    "by_status": {
-    "done": 8,
+    "done": 10,
     "error": 1
    },
-   "model_calls": 96,
-   "questions": 9,
-   "tokens_in": 4248218,
-   "tokens_out": 140234,
-   "tool_calls": 261,
+   "model_calls": 120,
+   "questions": 11,
+   "tokens_in": 5490425,
+   "tokens_out": 185606,
+   "tool_calls": 333,
    "tools": {
+    "audit.claim": 1,
     "bridge.reverse": 2,
     "classics.canon": 1,
-    "classics.get_passage": 63,
-    "classics.list_books": 22,
-    "classics.search": 102,
-    "kg.term": 1,
+    "classics.get_passage": 87,
+    "classics.list_books": 23,
+    "classics.search": 135,
+    "kg.term": 2,
     "literature.modern_evidence": 2,
-    "modern.safety": 3,
+    "modern.safety": 5,
     "modern.search": 3,
     "study.case": 2,
     "study.casefind": 9,
-    "study.commentaries": 2,
-    "study.compare": 1,
+    "study.commentaries": 4,
+    "study.compare": 2,
     "study.concordance": 1,
-    "study.formula": 15,
+    "study.family": 2,
+    "study.formula": 17,
     "study.herb": 15,
     "study.network": 3,
     "study.reading": 2,
     "study.schools": 2,
-    "study.term": 4,
+    "study.term": 6,
     "study.transmission": 1,
     "study.usage": 2,
-    "taochronos_catalog": 3
+    "taochronos_catalog": 4
    }
   },
   "usage": {
-   "asker_days": 18,
-   "model_calls_default_service": 262,
-   "page_views": 159,
-   "questions_default_service": 50,
-   "visitor_days": 96
+   "asker_days": 26,
+   "model_calls_default_service": 361,
+   "page_views": 266,
+   "questions_default_service": 63,
+   "visitor_days": 172
   },
   "visitors": {
    "at_least": 77,
-   "at_most": 96
+   "at_most": 172
   }
  },
  "complete": false,
