@@ -1,53 +1,69 @@
 {
  "backfill": {
-  "days": 1,
+  "days": 2,
+  "edge": {
+   "by_status": {
+    "2xx": 3230,
+    "3xx": 1427,
+    "4xx": 720,
+    "5xx": 1
+   },
+   "requests": 5378,
+   "visits": 98
+  },
   "records": {
    "by_model": {
-    "MiniMax-M3": 6
+    "MiniMax-M3": 8
    },
    "by_provider": {
     "deepseek": 1,
-    "impf": 6
+    "impf": 8
    },
    "by_status": {
-    "done": 6,
+    "done": 8,
     "error": 1
    },
-   "model_calls": 71,
-   "questions": 7,
-   "tokens_in": 3069116,
-   "tokens_out": 105437,
-   "tool_calls": 182,
+   "model_calls": 96,
+   "questions": 9,
+   "tokens_in": 4248218,
+   "tokens_out": 140234,
+   "tool_calls": 261,
    "tools": {
+    "bridge.reverse": 2,
     "classics.canon": 1,
-    "classics.get_passage": 49,
+    "classics.get_passage": 63,
     "classics.list_books": 22,
-    "classics.search": 81,
+    "classics.search": 102,
     "kg.term": 1,
-    "modern.safety": 1,
+    "literature.modern_evidence": 2,
+    "modern.safety": 3,
+    "modern.search": 3,
     "study.case": 2,
-    "study.casefind": 7,
-    "study.commentaries": 1,
+    "study.casefind": 9,
+    "study.commentaries": 2,
+    "study.compare": 1,
     "study.concordance": 1,
-    "study.formula": 4,
-    "study.herb": 5,
-    "study.network": 1,
+    "study.formula": 15,
+    "study.herb": 15,
+    "study.network": 3,
+    "study.reading": 2,
     "study.schools": 2,
-    "study.term": 2,
+    "study.term": 4,
     "study.transmission": 1,
-    "taochronos_catalog": 1
+    "study.usage": 2,
+    "taochronos_catalog": 3
    }
   },
   "usage": {
-   "asker_days": 8,
-   "model_calls_default_service": 108,
-   "page_views": 27,
-   "questions_default_service": 19,
-   "visitor_days": 19
+   "asker_days": 18,
+   "model_calls_default_service": 262,
+   "page_views": 159,
+   "questions_default_service": 50,
+   "visitor_days": 96
   },
   "visitors": {
-   "at_least": 19,
-   "at_most": 19
+   "at_least": 77,
+   "at_most": 96
   }
  },
  "complete": false,

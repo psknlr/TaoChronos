@@ -1,19 +1,19 @@
 {
  "backfill": {
-  "days": 77,
+  "days": 78,
   "edge": {
    "by_status": {
-    "2xx": 104917,
-    "3xx": 43443,
-    "4xx": 23924,
-    "5xx": 60
+    "2xx": 108147,
+    "3xx": 44870,
+    "4xx": 24644,
+    "5xx": 61
    },
-   "requests": 172344,
-   "visits": 1753
+   "requests": 177722,
+   "visits": 1851
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 1361,
+    "MiniMax-M3": 1363,
     "MiniMax-M4": 30,
     "gpt-6-luna": 56
    },
@@ -24,13 +24,13 @@
     "deepseek": 73,
     "fixed": 8,
     "gemini": 2,
-    "impf": 1447,
+    "impf": 1449,
     "local": 1,
     "openai": 2,
     "zhipu": 1
    },
    "by_status": {
-    "done": 1187,
+    "done": 1189,
     "error": 284,
     "stopped": 83
    },
@@ -38,11 +38,11 @@
     "down": 1,
     "up": 5
    },
-   "model_calls": 10241,
-   "questions": 1554,
-   "tokens_in": 410084655,
-   "tokens_out": 11256015,
-   "tool_calls": 24562,
+   "model_calls": 10266,
+   "questions": 1556,
+   "tokens_in": 411263757,
+   "tokens_out": 11290812,
+   "tool_calls": 24641,
    "tools": {
     "analysis.concept_drift": 7,
     "analysis.formula_evolution": 8,
@@ -50,12 +50,12 @@
     "audit.claim": 54,
     "bridge.map": 5,
     "bridge.phenotype": 4,
-    "bridge.reverse": 28,
+    "bridge.reverse": 30,
     "classics.canon": 178,
-    "classics.get_passage": 8427,
+    "classics.get_passage": 8441,
     "classics.lineage": 8,
     "classics.list_books": 744,
-    "classics.search": 10836,
+    "classics.search": 10857,
     "get_classics.get_passage": 1,
     "get_passage": 1,
     "get_passage_jc_l008": 1,
@@ -63,9 +63,9 @@
     "kg.extract_claims": 1,
     "kg.neighbors": 2,
     "kg.term": 368,
-    "literature.modern_evidence": 24,
-    "modern.safety": 130,
-    "modern.search": 56,
+    "literature.modern_evidence": 26,
+    "modern.safety": 132,
+    "modern.search": 59,
     "philology.assess_passage": 1,
     "philology.inspect_page": 2,
     "philology.normalize": 2,
@@ -75,49 +75,49 @@
     "study.acupuncture_audit": 9,
     "study.acupuncture_reason": 41,
     "study.case": 22,
-    "study.casefind": 91,
+    "study.casefind": 93,
     "study.chain": 2,
     "study.citations": 3,
     "study.clause": 2,
-    "study.commentaries": 186,
-    "study.compare": 51,
+    "study.commentaries": 187,
+    "study.compare": 52,
     "study.concordance": 137,
     "study.disputes": 5,
     "study.entities": 3,
     "study.family": 36,
-    "study.formula": 696,
+    "study.formula": 707,
     "study.fragments": 4,
     "study.get_passage": 1,
     "study.glosses": 16,
-    "study.herb": 341,
+    "study.herb": 351,
     "study.incompat": 11,
     "study.layers": 2,
     "study.metrology": 44,
     "study.names": 10,
-    "study.network": 124,
+    "study.network": 126,
     "study.pairs": 16,
     "study.places": 1,
     "study.point": 52,
     "study.properties": 7,
     "study.protocol": 35,
-    "study.reading": 17,
+    "study.reading": 19,
     "study.reuse": 1,
     "study.schools": 2,
     "study.senses": 8,
     "study.similar": 1,
     "study.stemma": 2,
     "study.taboo": 1,
-    "study.term": 491,
+    "study.term": 493,
     "study.translate": 44,
     "study.transmission": 7,
     "study.treatments": 1,
-    "study.usage": 135,
+    "study.usage": 137,
     "study.variants": 3,
     "study.witnesses": 14,
     "study.wuxing": 13,
     "taochronos_ask": 13,
     "taochronos_call": 25,
-    "taochronos_catalog": 266,
+    "taochronos_catalog": 268,
     "taochronos_research": 89,
     "taochronos_search": 1,
     "taochronos_session": 114,
@@ -127,15 +127,15 @@
    }
   },
   "usage": {
-   "asker_days": 1232,
-   "model_calls_default_service": 15294,
-   "page_views": 6060,
-   "questions_default_service": 3345,
-   "visitor_days": 3716
+   "asker_days": 1242,
+   "model_calls_default_service": 15448,
+   "page_views": 6192,
+   "questions_default_service": 3376,
+   "visitor_days": 3793
   },
   "visitors": {
    "at_least": 203,
-   "at_most": 3716
+   "at_most": 3793
   }
  },
  "kind": "lifetime",
@@ -143,7 +143,7 @@
  "period": {
   "from": "2026-09-28",
   "label": "lifetime",
-  "to": "2026-12-14"
+  "to": "2026-12-15"
  },
  "v": 1
 }
