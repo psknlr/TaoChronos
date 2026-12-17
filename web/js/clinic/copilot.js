@@ -260,6 +260,7 @@ export function kneeContext(rec, s, o) {
     notRuledOut: s.urgent.met.length ? [] : s.urgent.pending.map((/** @type {any} */ p) => ({ rule: ruleOf(p.id).zh, waits: p.waits.map(zhName) })),
     gate: s.gate.why ? WHY[/** @type {keyof typeof WHY} */ (s.gate.why)] : "",
     tablesLapsed: Boolean(s.knowledge.expired),
+    silent: Boolean(rec.plan.silent),
     nextQuestions: o.step.asks.map((a) => ({ id: a.id, name: zhName(a.id) })),
     judgment: judged ? { pattern: rec.plan.tcm ? patternZh(rec.plan.tcm) : null, plan: isFrozen ? rec.plan.actions.map(actionZh) : null } : null,
     approaches: ap ? ap.ranked.slice(0, 3).map((/** @type {any} */ v) => ({ formula: PRODUCT[v.formula]?.zh || v.formula, approach: v.approach,
@@ -335,13 +336,17 @@ export function unshownNames(text, context, said) {
   return uniq(out);
 }
 
-/** Whether the clinician's plan was frozen when the agent was asked (its context names the plan).  @param {{ judgment?: any }} context */
-const planFrozen = (context) => Array.isArray(context.judgment?.plan);
+/**
+ * Whether the clinician's plan was frozen when the agent was asked (its context names the plan) — and suggestions are
+ * shown: in the silent mode nothing is, so the agent names no treatment it was not given then either.
+ * @param {{ judgment?: any, silent?: boolean }} context
+ */
+const planFrozen = (context) => Array.isArray(context.judgment?.plan) && !context.silent;
 
 /**
  * Why words of the agent may not be shown: a dose or a regimen the support did not give, an identifier, or — before the
  * plan is frozen — a treatment, a formula, a pattern or a diagnosis the clinician was not shown.  Empty when they may.
- * @param {string} text @param {{ judgment?: any }} context @param {string} said @returns {("dose" | "identifier" | "early")[]}
+ * @param {string} text @param {{ judgment?: any, silent?: boolean }} context @param {string} said @returns {("dose" | "identifier" | "early")[]}
  */
 export function withheldFrom(text, context, said) {
   /** @type {("dose" | "identifier" | "early")[]} */

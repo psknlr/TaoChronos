@@ -12,7 +12,7 @@ import { download, h, icon } from "../util.js";
 import { LANG, T } from "../i18n.js";
 import { ACTION, FINDINGS, DERIVED, PATTERNS } from "../clinic/knowledge.js";
 import { FLAG_IDS } from "../clinic/universal.js";
-import { addChat, addTurn, DOC_KINDS, frozen, fromWords, keepDocument, log, setJudgment } from "../clinic/record.js";
+import { CONSULT_LIMITS, addChat, addTurn, DOC_KINDS, frozen, fromWords, keepDocument, log, setJudgment } from "../clinic/record.js";
 import { againstRecord, capture } from "../clinic/capture.js";
 import * as CP from "../clinic/copilot.js";
 import * as DOC from "../clinic/documents.js";
@@ -141,8 +141,10 @@ async function sendKnee(c, ctx, kit, text) {
   if (!model) {
     if (intent === "explain") explainLocally(c, s, ui, ctx);
     ctx.redraw();
+    reveal();
     return;
   }
+  reveal();
   await kneeModelTurn(c, ctx, kit, t);
 }
 
@@ -251,9 +253,11 @@ async function sendConsult(c, ctx, kit, text, parts) {
     kit.change(c, ctx, () => addTurn(rec, clinicianTurn(t), nowMs()));
     if (DOC_KINDS.includes(intent)) openDoc(c, ctx, ui, intent, DOC.consultFacts(generalSupport(rec, nowMs())));
     else if (intent === "explain") { ui.local = { lines: [T("解释需要机构批准的模型；规则的提示与来源见上方。")] }; ctx.redraw(); }
+    if (!DOC_KINDS.includes(intent)) reveal();
     return;
   }
   // the consultation's assistant (view/clinic-consult.js): keeps the clinician's turn, asks, searches the corpus, keeps its answer
+  reveal();
   await parts.step(c, ctx, kit, "next", t);
 }
 
@@ -380,7 +384,8 @@ function composer(c, ctx, kit, ui, o) {
   const busy = Boolean(c.busy?.[rec.id]);
   const go = () => { const t = ui.text; if (t.trim()) o.send(t); };
   return h("div.ag-composer",
-    h("textarea", { rows: 3, maxlength: 4000, value: ui.text, "data-k": "ag-say", "aria-label": T("写给智能体"),
+    // as long as a turn of the conversation keeps (record.js CONSULT_LIMITS.text): nothing cut off unseen
+    h("textarea", { rows: 3, maxlength: CONSULT_LIMITS.text, value: ui.text, "data-k": "ag-say", "aria-label": T("写给智能体"),
       placeholder: T("患者的原话、你的所见，或一个问题、一个请求（如“写转诊信”）……请勿写姓名、电话、证件号"),
       on: { input: (e) => { ui.text = e.target.value; }, keydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } } } }, ui.text),
     h("div.row",
@@ -499,6 +504,11 @@ function showStream(ui, text) {
   ui.stream = text;
   const el = document.querySelector('[data-k="ag-stream"] .ag-stream-text');
   if (el) el.textContent = ui.stop ? T("正在核对…") : text;
+}
+
+/** The agent's answer brought into view once the page is drawn: the answer arriving, else its turn.  */
+function reveal() {
+  requestAnimationFrame(() => (document.querySelector(".ag-streaming") || document.querySelector(".ag-live"))?.scrollIntoView({ block: "start", behavior: "smooth" }));
 }
 
 /** A fold whose state is kept across redraws.  */

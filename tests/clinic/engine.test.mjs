@@ -2608,6 +2608,12 @@ test("the agent's model: given the support's own state, never a suggestion befor
   assert.deepEqual(got.cites, [cite]);
   assert.deepEqual(got.withheld, []);
   assert.deepEqual(got.offList, ["p:tramadol"]);
+  // in the silent mode nothing is shown after the freeze either: a medicine it was not given is withheld, not named back
+  rec.plan.silent = true;
+  const quiet = CP.kneeContext(rec, s, { step, ap, rx: null, history: [] });
+  assert.equal(quiet.support, null);
+  assert.deepEqual(CP.parseKnee("也有人用曲马多。", quiet, "为什么推荐运动？").withheld, ["early"]);
+  rec.plan.silent = false;
   // an answer that is only an object, its words in "say"; one that is unreadable
   assert.equal(CP.parseKnee('{"say":"好的。","facts":[],"asks":[],"cites":[]}', before, said).text, "好的。");
   assert.equal(CP.splitAnswer("先排除急症。{\"facts\":[]}").prose, "先排除急症。");
