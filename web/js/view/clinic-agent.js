@@ -421,7 +421,8 @@ function composer(c, ctx, kit, ui, o) {
 function rail(c, ctx, kit, ui, o) {
   const rec = c.rec;
   const st = rec.findings;
-  const present = Object.entries(st).filter(([id, f]) => f.state === "present" && !DERIVED.includes(id)).map(([id]) => id);
+  // what is present of the case (the medicines' reconciliation is a check done, not a finding of the patient's)
+  const present = Object.entries(st).filter(([id, f]) => f.state === "present" && !DERIVED.includes(id) && id !== "meds_reconciled").map(([id]) => id);
   const asked = [...FLAG_IDS].filter((id) => st[id] && st[id].state !== "unknown").length;
   const order = ["facts", "judgment", "decide", "follow", "done"];
   const at = o.step.stage === "urgent" || o.step.stage === "child" ? 2 : Math.max(0, order.indexOf(["pending", "age", "screen"].includes(o.step.stage) ? "facts" : o.step.stage));
