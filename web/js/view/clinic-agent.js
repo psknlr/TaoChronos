@@ -415,7 +415,7 @@ function rail(c, ctx, kit, ui, o) {
       ui.doc ? docPanel(c, ctx, kit, ui, o) : null,
       kept.length ? h("ul.small.ag-kept", ...kept.slice(-8).reverse().map((d) => h("li",
         h("button.linkish.small", { type: "button", "data-k": `ag-kept:${d.id}`, on: { click: () => { ui.doc = { kind: d.kind, draft: null, text: d.text, by: d.by, kept: d.id }; ctx.redraw(); } } },
-          `${DOC_NAME()[d.kind] || d.kind} · ${when(d.at)}`), " ", h("span.muted", d.by === "rules" ? T("规则起草") : T("AI 润色"))))) : null),
+          `${DOC_NAME()[d.kind] || d.kind} · ${when(d.at)}`), " ", h("span.muted", d.by === "rules" ? T("规则起草") : fill(T("AI 润色（{0}）"), d.by))))) : null),
   ];
 }
 
