@@ -67,6 +67,21 @@ NHS England): a deployment checks them against the guidance its own institution 
   nothing).  A *soon* item — a referral or a prompt test — needs the handoff to say who does it and when; a
   contraindication (*block*) stops the signing until the prescription changes; a *caution* is said.  The scores show
   their source's reading; they decide nothing.
+* **The agent (every encounter's default view; ADR 0053).**
+  * **What to write.** The patient's words, what you found, a question, or a short request (写转诊信, 写病历,
+    给患者的宣教, 下一步; or the chips). Enter sends. No names, phone numbers or ID numbers: a message carrying one is
+    refused.
+  * **What it reads.** The facts each message states are offered with the words they came from. Confirm each one: a red
+    flag's "no" is always confirmed on its own.
+  * **What it asks.** It asks the urgent questions first, then for your own judgment and plan. Freeze them before it
+    shows any comparison or plan.
+  * **Its documents.** Drafts from the record: the visit note, the patient's handout, a referral or handoff letter, the
+    follow-up note. Read and edit before keeping; doses are never in them. With an approved model, a rewrite keeps the
+    medicines, the safety net and the next review as drafted. It is refused if it adds a dose, an identifier or an item
+    the draft does not hold.
+  * **The model's answers.** They appear clause by clause, each only once checked. An answer that gives a dose, carries
+    an identifier, or names a treatment before you have frozen your plan is not shown, and the thread says why. Every
+    request is in the encounter's audit.
 * **The desk (knee pathway).**  Type or paste the patient's words and read them: confirm each finding against the words
   it came from (a contradiction needs your choice).  Write your preliminary judgment before the readings open.  The
   readings are reading material: a score is relevance to a classical text, not a chance of benefit, and nothing of a

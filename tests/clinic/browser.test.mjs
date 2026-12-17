@@ -46,6 +46,26 @@ function serve() {
           if (c.complaint.includes("慢") && c.mode === "next") setTimeout(answer, 1500); else answer();
           return;
         }
+        // the agent (ADR 0053): its turns and its documents' rewrites, streamed when asked to stream
+        if (system.includes("conversational agent of TaoClin") || system.includes("You rewrite a draft")) {
+          const user = j.messages.find((m) => m.role === "user")?.content || "";
+          const content = system.includes("You rewrite a draft") ? docReply(user) : agentReply(user);
+          if (!j.stream) {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] }));
+            return;
+          }
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          (async () => {
+            for (const piece of content.match(/[\s\S]{1,5}/g) || []) {
+              res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: piece } }] })}\n\n`);
+              await new Promise((r) => setTimeout(r, 12));
+            }
+            res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`);
+            res.end("data: [DONE]\n\n");
+          })();
+          return;
+        }
         const content = system.includes("free-text account")
           ? JSON.stringify({ findings: { activity_pain: "present", walk_difficulty: "present", stairs_difficulty: "present", nosuch: "present" }, age: 62, sex: "female",
             bmi: null, goals: ["walk", "nosuch"], meds: [{ product: "valsartan", status: "current" }], unmatched: ["想去市场"] })
@@ -61,6 +81,28 @@ function serve() {
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, asked, base: `http://127.0.0.1:${server.address().port}` })));
+}
+
+/** The stand-in model as the agent of the knee pathway: by what the physician wrote.  */
+function agentReply(user) {
+  const said = user.slice(0, user.indexOf("The decision support's state"));
+  const block = (o) => `\n\`\`\`json\n${JSON.stringify(o)}\n\`\`\``;
+  if (said.includes("布洛芬")) return `可以用布洛芬 400mg，每日三次。${block({ facts: [], asks: [], cites: [] })}`;
+  if (said.includes("用什么方")) return `可以考虑独活寄生汤。${block({ facts: [], asks: [], cites: [] })}`;
+  if (said.includes("为什么")) {
+    const state = JSON.parse(user.slice(user.indexOf("{", user.indexOf("The decision support's state"))));
+    return `运动是核心治疗之一，依据指南。也有人用曲马多。${block({ facts: [], asks: [], cites: [Object.keys(state.sources)[0], "made_up"] })}`;
+  }
+  // the facts it reads: one in the physician's words the page's own reader does not read, one in words never written
+  return `先排除急症：请确认关节有无发热。骨性膨大已读出，请核对。${block({ facts: [
+    { id: "bony_enlargement", state: "present", words: "膝盖骨头变大了" }, { id: "night_pain", state: "present", words: "晚上疼得睡不着" }],
+    asks: ["hot_joint", "made_up"], cites: [] })}`;
+}
+
+/** The stand-in model rewriting a draft: well, or with a medicine the draft does not name.  */
+function docReply(user) {
+  if (user.includes("## 评估")) return "# 门诊记录\n\n## 主诉与病史\n双膝疼痛半年。\n\n## 评估\n可加用曲马多。";
+  return "# 给患者的说明\n\n## 今天的情况\n今天我们一起看了你的膝盖。\n\n## 你可以做的\n每天按医生教的方法运动。";
 }
 
 /** The stand-in model's turns in a consultation: by what the physician asked for (the case's `mode`).  */
@@ -1372,6 +1414,259 @@ test("the GI follow-up: the bloating better, a stomach medicine bought this week
     assert.deepEqual([rec.followups[0].before, rec.followups[0].after, rec.followups[0].outcome], [5, 2, "better"]);
     assert.ok(rec.followups[0].summary[0].includes("好转不能归因于上次方药"));
     for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the agent leads a knee encounter with no model: the words read and confirmed, the urgent questions first, the judgment before any comparison, the plan after the freeze, signed, followed up, its documents kept — nothing sent", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", gmode: "agent" });
+    const blur = (k) => p.locator(`[data-k="${k}"]`).blur();
+    const stage = () => p.innerText(".ag-live-head .tag");
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.fill('[data-k="new-complaint"]', "双膝痛半年");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".ag-live");
+    // the agent's first turn: the urgent rules not yet ruled out, their questions, the age and sex
+    assert.equal(await stage(), "尚未排除");
+    assert.ok(await p.$('.ag-asks [data-k="ans:hot_joint:absent"]'));
+    assert.ok((await p.innerText(".ag-composer")).includes("不发送"));
+    await p.fill('[data-k="g-age"]', "62");
+    await blur("g-age");
+    await p.click('[data-k="g-sex:female"]');
+    // the patient's words, sent with Enter: kept in the conversation, read in the page, each read offered with its words
+    await p.fill('[data-k="ag-say"]', "两个膝盖疼了半年多了，遇冷加重，下楼梯的时候疼。没有发烧，不红不肿。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForSelector(".ag-reads");
+    assert.equal(await p.inputValue('[data-k="ag-say"]'), "");
+    assert.ok((await p.innerText(".ag-thread")).includes("两个膝盖疼了半年多了"));
+    const reads = await p.innerText(".ag-reads");
+    for (const x of ["遇冷加重", "下楼梯的时候疼", "没有发烧"]) assert.ok(reads.includes(x), x);
+    // the sure ones together — never a red flag's "no", confirmed on its own
+    await p.click('[data-k="ag-take-all"]');
+    assert.ok(await p.$('[data-k="ag-take:fever"]'));
+    await p.click('[data-k="ag-take:fever"]');
+    await p.click('[data-k="ag-take:swelling"]').catch(() => {});
+    let rec = (await kept(p))[0];
+    assert.equal(rec.findings.fever.state, "absent");
+    assert.equal(rec.findings.fever.words, "没有发烧");
+    assert.equal(rec.chat.length, 1);
+    assert.equal(rec.chat[0].role, "clinician");
+    // what the urgent rules still wait on, one answer at a time, then the rest of the screen at once
+    for (let i = 0; i < 20; i++) {
+      const k = await p.$$eval(".ag-asks [data-k^='ans:'][data-k$=':absent']", (els) => els[0]?.dataset.k || "");
+      if (!k || (await stage()) !== "尚未排除") break;
+      await p.click(`[data-k="${k}"]`);
+    }
+    if (await p.$('[data-k="ag-fold:screen"]')) { await p.click('[data-k="ag-fold:screen"]'); await p.click('[data-k="rf-none"]'); }
+    assert.equal(await stage(), "你的判断");
+    // nothing suggested before the clinician's own judgment: no comparison, no plan
+    assert.equal(await p.$(".cg-msg.plan"), null);
+    assert.equal(await p.$('[data-k="ag-fold:compare"]'), null);
+    await p.click('[data-k="ag-judge:undecided"]');
+    await p.waitForSelector('[data-k="ag-fold:compare"]');
+    assert.equal(await p.$(".cg-msg.plan"), null);
+    for (const id of ["education", "exercise", "review"]) await p.click(`[data-k="gp:${id}"]`);
+    await p.click('[data-k="g-freeze"]');
+    await p.waitForSelector(".ag-live .cg-msg.plan");
+    assert.equal(await stage(), "今日决定");
+    assert.ok((await p.innerText(".ag-live")).includes("推荐方案在下面"));
+    rec = (await kept(p))[0];
+    assert.ok(rec.shown.length > 0, "what was shown is recorded");
+    // why, without a model: the support's own reasons
+    await p.click('[data-k="ag-chip:explain"]');
+    await p.waitForSelector(".ag-local");
+    assert.ok((await p.innerText(".ag-local")).includes("个体化治疗性运动"));
+    // what holds the plan for this patient, asked by the agent: the clinical diagnosis waits on the morning stiffness
+    assert.ok((await p.innerText(".ag-live")).includes("推荐方案中的部分项目在等这些事实"));
+    await p.click('.ag-asks [data-k="ans:morning_stiff_long:absent"]');
+    for (const k of ["ans:meds_reconciled:present", "ans:allergy_nsaid:absent"]) if (await p.$(`[data-k="${k}"]`)) await p.click(`[data-k="${k}"]`);
+    await p.waitForFunction(() => document.querySelector('[data-k="g-sign"]') && !document.querySelector('[data-k="g-sign"]').disabled);
+    await p.click('[data-k="g-sign"]');
+    await p.waitForFunction(() => document.querySelector(".ag-live-head .tag")?.textContent === "随访");
+    assert.ok(await p.$('.ag-live [data-k^="fc-"]'), "the follow-up card in the agent's turn");
+    // a document asked for in words: drafted from the record, kept as edited, in the audit
+    await p.fill('[data-k="ag-say"]', "写转诊信");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForSelector('[data-k="ag-doc-text"]');
+    const letter = await p.inputValue('[data-k="ag-doc-text"]');
+    for (const x of ["# 转诊与交接", "## 病情摘要", "62岁 · 女", "今日决定："]) assert.ok(letter.includes(x), x);
+    await p.fill('[data-k="ag-doc-text"]', `${letter}\n- 请骨科门诊评估`);
+    await p.click('[data-k="ag-doc-keep"]');
+    await p.waitForFunction(() => !document.querySelector('[data-k="ag-doc-text"]'));
+    // the handout: the knee pathway's safety net; an identifier written into it is refused and nothing kept
+    await p.click('[data-k="ag-doc:handout"]');
+    const handout = await p.inputValue('[data-k="ag-doc-text"]');
+    assert.ok(handout.includes("受伤后膝关节不能负重") && handout.includes("个体化治疗性运动"));
+    await p.fill('[data-k="ag-doc-text"]', `${handout}\n- 联系电话 13812345678`);
+    await p.click('[data-k="ag-doc-keep"]');
+    await p.waitForTimeout(200);
+    rec = (await kept(p))[0];
+    assert.deepEqual(rec.documents.map((d) => d.kind), ["referral"]);
+    assert.ok(rec.documents[0].text.endsWith("- 请骨科门诊评估") && rec.documents[0].by === "rules");
+    assert.ok(rec.audit.some((a) => a.what === "document"));
+    assert.ok((await p.innerText(".ag-kept")).includes("转诊与交接"));
+    assert.deepEqual(await p.$$eval(".ag-rail", (els) => els.length), 1);
+    for (const r of requests) assert.equal(r.method, "GET", r.url);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the agent with an approved model: its answer streamed as its checks pass; a fact only on the physician's words; a dose, an early formula, an identifier never shown; its rewrite of a document checked", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base, asked } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", gmode: "agent", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.fill('[data-k="new-complaint"]', "双膝痛半年");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".ag-live");
+    // off until approved: the composer says nothing is sent
+    assert.ok((await p.innerText(".ag-composer")).includes("不发送"));
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    assert.ok((await p.innerText(".ag-live-head")).includes("Hospital model · clin-1"));
+    // an identifier in a message: refused before anything is sent or kept
+    await p.fill('[data-k="ag-say"]', "患者电话 13812345678，膝痛");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForTimeout(200);
+    assert.equal(asked.length, 0);
+    assert.equal((await kept(p))[0].chat, undefined);
+    // the case in words: read in the page at once, and by the model, its answer shown clause by clause as it arrives
+    await p.fill('[data-k="ag-say"]', "下楼梯的时候疼，膝盖骨头变大了，晚上不疼。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    const seen = new Set();
+    for (let i = 0; i < 200; i++) {
+      const t = await p.$eval('[data-k="ag-stream"] .ag-stream-text', (e) => e.textContent).catch(() => null);
+      if (t === null && seen.size) break;
+      if (t) seen.add(t);
+      await p.waitForTimeout(10);
+    }
+    await p.waitForFunction(() => !document.querySelector('[data-k="ag-stream"]'));
+    assert.ok([...seen].some((t) => t === "先排除急症：请确认关节有无发热。"), [...seen].join(" | ")); // a whole clause, before the rest arrived
+    assert.ok(![...seen].some((t) => t.includes("```") || t.includes("{")), "never its JSON");
+    assert.equal(asked.length, 1);
+    assert.ok(asked[0].stream);
+    const sent = asked[0].messages.map((m) => m.content).join("\n");
+    assert.ok(sent.includes("conversational agent of TaoClin") && sent.includes("膝盖骨头变大了"));
+    const bubble = await p.innerText(".ag-thread .cg-msg.ai");
+    assert.ok(bubble.includes("先排除急症") && bubble.includes("Hospital model · clin-1"));
+    // its facts: the one on the physician's own words offered beside the page's readings, the other never shown
+    const reads = await p.innerText(".ag-reads");
+    assert.ok(reads.includes("骨性膨大") && reads.includes("膝盖骨头变大了") && reads.includes("AI"));
+    assert.ok(!reads.includes("晚上疼得睡不着"));
+    assert.ok(await p.$('.ag-thread .cg-msg.ai [data-k="ans:hot_joint:absent"]'), "its question, answered in place");
+    await p.click('[data-k="ag-take:bony_enlargement"]');
+    let rec = (await kept(p))[0];
+    assert.equal(rec.findings.bony_enlargement.state, "present");
+    assert.equal(rec.findings.bony_enlargement.words, "膝盖骨头变大了");
+    assert.equal(rec.findings.night_pain?.state ?? "unknown", "unknown");
+    assert.ok(rec.audit.some((a) => a.what === "assistant" && a.detail.startsWith("agent →") && a.detail.endsWith("clin-1")));
+    // a dose, and a formula named before the plan is frozen: the answer withheld whole, and said why
+    await p.fill('[data-k="ag-say"]', "可以吃布洛芬吗");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForFunction(() => document.querySelectorAll(".ag-thread .cg-msg.ai").length === 2 && !document.querySelector('[data-k="ag-stream"]'));
+    await p.fill('[data-k="ag-say"]', "用什么方比较好");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForFunction(() => document.querySelectorAll(".ag-thread .cg-msg.ai").length === 3 && !document.querySelector('[data-k="ag-stream"]'));
+    const thread = await p.innerText(".ag-thread");
+    assert.ok(!thread.includes("400mg") && !thread.includes("独活寄生汤"));
+    assert.ok(thread.includes("含有剂量或用法") && thread.includes("在你冻结计划之前提到了治疗、方剂或诊断"));
+    rec = (await kept(p))[0];
+    assert.deepEqual(rec.chat.filter((t) => t.role === "agent").map((t) => t.withheld || []), [[], ["dose"], ["early"]]);
+    // a document rewritten by the model: the narrative parts, the safety net as drafted; a rewrite naming a medicine refused
+    await p.click('[data-k="ag-doc:handout"]');
+    await p.click('[data-k="ag-doc-ai"]');
+    await p.waitForFunction(() => document.querySelector('[data-k="ag-doc-text"]')?.value.includes("今天我们一起看了你的膝盖"));
+    const text = await p.inputValue('[data-k="ag-doc-text"]');
+    assert.ok(text.includes("## 出现以下情况请立即就医") && text.includes("受伤后膝关节不能负重"));
+    assert.ok((await p.innerText(".ag-doc")).includes("AI 润色（Hospital model · clin-1）"));
+    await p.click('[data-k="ag-doc-keep"]');
+    await p.click('[data-k="ag-doc:note"]');
+    const draft = await p.inputValue('[data-k="ag-doc-text"]');
+    await p.click('[data-k="ag-doc-ai"]');
+    await p.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("AI 润色未采用")));
+    assert.equal(await p.inputValue('[data-k="ag-doc-text"]'), draft);
+    rec = (await kept(p))[0];
+    assert.equal(rec.documents.length, 1);
+    assert.equal(rec.documents[0].by, "Hospital model · clin-1");
+    assert.ok(rec.audit.some((a) => a.what === "document rewrite refused"));
+    for (const r of requests) assert.ok(r.method === "GET" || r.url === `${base}/mock/v1/chat/completions`, `${r.method} ${r.url}`);
+    for (const a of asked) assert.deepEqual(a.messages.flatMap((m) => [m.content]).filter((c) => /13812345678/.test(c)), []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the agent leads a consultation: the age, the screen asked three at a time, a red flag it read never recorded absent by the one click for the rest, the impression frozen, the assistant's assessment in the thread, a note drafted", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base, asked } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", cmode: "agent", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    const stage = () => p.innerText(".ag-live-head .tag");
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.selectOption('[data-k="new-specialty"]', "neurology");
+    await p.fill('[data-k="new-complaint"]', "反复头痛三天");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".ag-live");
+    assert.equal(await stage(), "基本信息");
+    await p.fill('[data-k="g-age"]', "35");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:female"]');
+    assert.equal(await stage(), "危险信号筛查");
+    assert.equal(await p.$$eval(".ag-asks .clinic-answer", (els) => els.length), 3);
+    // no model yet: the words read in the page, the message kept as the clinician's turn
+    await p.fill('[data-k="ag-say"]', "头痛三天，发烧38.5度。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForSelector('[data-k="ag-take:fever"]');
+    // the one click for the rest of the screen never records absent the fever it read and the clinician has not settled
+    await p.click('[data-k="ag-fold:screen"]');
+    assert.ok((await p.innerText(".ag-fold")).includes("助手读出“有”、尚未确认：发热"));
+    await p.click('[data-k="rf-none"]');
+    let rec = (await kept(p))[0];
+    assert.equal(rec.findings.fever?.state ?? "unknown", "unknown");
+    await p.click('[data-k="ag-drop:fever"]');
+    await p.click('[data-k="ans:fever:absent"]');
+    assert.equal(await stage(), "你的判断");
+    rec = (await kept(p))[0];
+    assert.deepEqual(rec.consult.turns.map((t) => t.role), ["clinician"]);
+    // the impression frozen in the agent's turn; then, approved, the assistant's assessment in the thread
+    await p.fill('[data-k="c-impression"]', "紧张型头痛可能性大");
+    await p.click('[data-k="c-freeze"]');
+    assert.equal(await stage(), "今日决定");
+    assert.equal(await p.$('[data-k="ag-chip:assess"]'), null, "no assistant without an approved model");
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector('[data-k="ag-chip:assess"]');
+    await p.click('[data-k="ag-chip:assess"]');
+    await p.waitForFunction(() => (document.querySelector(".ag-thread")?.innerText || "").includes("紧张型头痛"));
+    assert.ok(asked.some((a) => a.messages.some((m) => m.content.includes("during a consultation"))));
+    // a note asked for in words: the history as the clinician wrote it, the impression
+    await p.fill('[data-k="ag-say"]', "写病历");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForSelector('[data-k="ag-doc-text"]');
+    const note = await p.inputValue('[data-k="ag-doc-text"]');
+    for (const x of ["专科：神经内科", "主诉：反复头痛三天", "病史（医生记录）：头痛三天，发烧38.5度。", "初步判断：紧张型头痛可能性大"]) assert.ok(note.includes(x), x);
+    for (const r of requests) assert.ok(r.method === "GET" || r.url === `${base}/mock/v1/chat/completions`, `${r.method} ${r.url}`);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

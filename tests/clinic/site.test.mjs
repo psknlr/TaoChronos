@@ -52,6 +52,7 @@ test("on the built site: the assistant's search runs in this browser's runtime, 
     await ctx.addInitScript((s) => {
       localStorage.setItem("tc.consent", JSON.stringify({ v: 1, logs: false, at: "2026-12-04T00:00:00Z" }));
       localStorage.setItem("tc.clinic.mode", JSON.stringify("guide"));
+      localStorage.setItem("tc.clinic.cmode", JSON.stringify("full")); // the whole consultation (its own composer), not the agent's
       localStorage.setItem("tc.settings", JSON.stringify(s));
     }, { provider: "custom-hosp", customProviders: [hospital] });
     const p = await ctx.newPage();

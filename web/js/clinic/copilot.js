@@ -100,8 +100,15 @@ function kneeNext(rec, s, ap) {
   const say = [{ zh: "你的计划已冻结（{0}）。", args: [rec.plan.actions.length ? `n:${rec.plan.actions.length}` : "t:—"] }];
   if (s.knowledge.expired) say.push({ zh: "规则表已过复核期：建议暂缓；签署前须记录人工复核。", args: [] });
   else if (ap && !ap.closed) say.push(...compareSay(ap));
+  // what holds the plan's items for this patient — the clinical diagnosis waiting on a fact — before what tells the
+  // approaches apart
+  /** @type {AskItem[]} */
+  const criteria = (s.oa.criteria === "maybe" ? /** @type {string[]} */ (s.oa.criteriaWaits) : []).filter(open).filter((id) => !pendingAsks.some((a) => a.id === id))
+    .map((id) => ({ id, why: "criteria" }));
+  if (criteria.length) say.push({ zh: "推荐方案中的部分项目在等这些事实：{0}", args: criteria.map((a) => `f:${a.id}`) });
   say.push({ zh: "推荐方案在下面：核对后签署今日决定。", args: [] });
-  return { stage: "decide", say, asks: [...pendingAsks, ...contrastAsks(ap, open, pendingAsks)].slice(0, 3), need: ["compare", "plan", "decision"], chips: ["explain", "note"] };
+  const first = [...pendingAsks, ...criteria];
+  return { stage: "decide", say, asks: [...first, ...contrastAsks(ap, open, first)].slice(0, 3), need: ["compare", "plan", "decision"], chips: ["explain", "note"] };
 }
 
 /** What the comparison says in a line or two: the best-supported approach, its contrast, and the question between them.  @param {any} ap */
@@ -116,7 +123,8 @@ function compareSay(ap) {
   out.push(other ? { zh: "支持最多的是「{0}」（{1}）；与之对照的是「{2}」（{3}）。", args: [name(best.approach), `p:${best.formula}`, name(other.approach), `p:${other.formula}`] }
     : { zh: "支持最多的是「{0}」（{1}）。", args: [name(best.approach), `p:${best.formula}`] });
   const q = ap.questions[0];
-  if (q) out.push({ zh: q.kind === "distinguish" ? "能区分它们的问题：{0}" : "下一个值得问的：{0}", args: q.findings.map((/** @type {string} */ id) => `f:${id}`) });
+  const asked = q ? q.findings.map((/** @type {string} */ id) => `f:${id}`) : [];
+  if (q) out.push(q.kind === "distinguish" ? { zh: "能区分它们的问题：{0}", args: asked } : { zh: "下一个值得问的：{0}", args: asked });
   return out;
 }
 

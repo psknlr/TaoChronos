@@ -10,7 +10,7 @@
 
 import { download, h, icon } from "../util.js";
 import { LANG, T } from "../i18n.js";
-import { FINDINGS, DERIVED, PATTERNS } from "../clinic/knowledge.js";
+import { ACTION, FINDINGS, DERIVED, PATTERNS } from "../clinic/knowledge.js";
 import { FLAG_IDS } from "../clinic/universal.js";
 import { addChat, addTurn, DOC_KINDS, frozen, fromWords, keepDocument, log, setJudgment } from "../clinic/record.js";
 import { againstRecord, capture } from "../clinic/capture.js";
@@ -181,8 +181,14 @@ function explainLocally(c, s, ui, ctx) {
   if (!frozen(rec)) ui.local = { lines: [T("先写下并冻结你自己的计划；之后我再说明推荐方案的依据。")] };
   else if (!s.gate.routine || s.urgent.met.length || rec.plan.silent) ui.local = { lines: [T("常规方案此时不显示，所以没有可说明的推荐。")] };
   else {
-    const items = s.candidates.filter((x) => x.tier === "required" || x.tier === "optional");
-    ui.local = { lines: items.slice(0, 8).map((x) => `${actionName(x.id)} — ${x.reasons.map((r) => message(r.zh, r.args)).join(T("；"))}`) };
+    // each item the recommended plan shows: its own rationale, what holds it for this patient, and its sources
+    const TIER = { required: T("必需"), optional: T("可选"), pending: T("暂缓") };
+    const items = s.candidates.filter((x) => Object.hasOwn(TIER, x.tier));
+    ui.local = { lines: items.slice(0, 10).map((x) => {
+      const a = ACTION[x.id];
+      const why = [a?.why ? T(a.why) : "", ...x.reasons.map((r) => message(r.zh, r.args))].filter(Boolean).join(T("；"));
+      return `${actionName(x.id)}（${TIER[x.tier]}）${why ? ` — ${why}` : ""}${a?.src?.length ? ` · ${refsText(a.src)}` : ""}`;
+    }) };
   }
   ctx.redraw();
 }

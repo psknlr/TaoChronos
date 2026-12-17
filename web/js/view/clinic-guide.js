@@ -48,7 +48,7 @@ export function guideView(c, s, ctx, kit) {
   const desk = c.gmode === "desk";
   const agent = c.gmode === "agent";
   const out = [
-    h("div.cg-modes", kit.seg([["agent", T("智能体")], ["desk", T("门诊工作台")], ["step", T("逐步")], ["quick", T("快速")]], c.gmode, (v) => { c.gmode = v; storage.set(GMODE_KEY, v); ctx.redraw(); }, "gm", T("视图"))),
+    h("div.cg-modes", kit.seg([["agent", T("TaoClin 智能体")], ["desk", T("门诊工作台")], ["step", T("逐步")], ["quick", T("快速")]], c.gmode, (v) => { c.gmode = v; storage.set(GMODE_KEY, v); ctx.redraw(); }, "gm", T("视图"))),
     desk || agent ? null : isFrozen || !quick ? bot(T("我按顺序问几件事；你写下自己的计划并冻结之后，再列出可以点选的候选处方与病例。随时可以切换到完整表单。")) : null,
     desk ? null : assistant(c, ctx, kit),
     s.knowledge.expired ? h("div.cg-msg.bot.urgent", h("div.cg-bubble", { role: "alert" }, icon("warn"), h("b", fill(T("知识表已过复核期（{0}）"), s.knowledge.lapsed?.[0]?.by || REVIEW_BY)),

@@ -48,7 +48,7 @@ export function consultView(c, ctx, kit) {
   const tri = g.tri;
   // the agent by default (ADR 0053): the consultation led as one conversation; the whole consultation one click away
   c.cmode ||= storage.get(CMODE_KEY, "agent") === "full" ? "full" : "agent";
-  const modes = h("div.cg-modes", kit.seg([["agent", T("智能体")], ["full", T("完整问诊")]], c.cmode, (v) => { c.cmode = v; storage.set(CMODE_KEY, v); ctx.redraw(); }, "cm", T("视图")));
+  const modes = h("div.cg-modes", kit.seg([["agent", T("TaoClin 智能体")], ["full", T("完整问诊")]], c.cmode, (v) => { c.cmode = v; storage.set(CMODE_KEY, v); ctx.redraw(); }, "cm", T("视图")));
   return h("div.clinic-guide.consult",
     modes,
     h("div.cg-msg.bot", h("div.cg-bubble", h("b", specialtyName(cs.specialty), " · ", cs.complaint || T("（未填写主诉）")),
