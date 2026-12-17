@@ -161,7 +161,8 @@ The screen has five parts:
   * It says where the encounter is and asks at most three questions, answered in place. It brings in the part of the
     record to complete now (the same widget, checks and audit as the steps and the desk) and offers what fits.
   * Its order:
-    1. an emergency (its handoff, its referral letter);
+    1. an emergency: before the freeze, the facts frozen first (`冻结并交接`), then its handoff and its referral letter.
+       After a decision signed without a handoff, the emergency returns and the decision is revised;
     2. what an urgent rule not yet ruled out waits on;
     3. the age and sex;
     4. the red-flag screen (three at a time, or the rest at once);
@@ -188,9 +189,13 @@ The screen has five parts:
     * a fact, only with words found in what the physician wrote;
     * a question, only one the support asks;
     * a citation, only one of the sources it was given.
-  * **What is withheld.** Its words are withheld whole for a dose or regimen, an identifier, or — before the plan is
-    frozen — a treatment, formula, pattern or diagnosis the clinician was not shown. The thread says which. After the
-    freeze, an item the support did not show is named back.
+  * **What is withheld.** Its words are withheld whole for any of these:
+    * a dose or regimen (an amount the clinician once wrote excuses none);
+    * an identifier;
+    * a treatment, formula, pattern or diagnosis the clinician was not shown, before the plan is frozen, or while
+      routine care is closed or silent.
+
+    The thread says which. Once suggestions are shown, an item the support did not show is named back.
   * **A consultation** keeps its assistant's own protocol (below) in the same thread: `请助手评估`, `请助手起草方案`.
 * **Documents** (`documents.js`):
   * `门诊记录`, a visit note;
@@ -200,11 +205,18 @@ The screen has five parts:
   * `随访记录`, the four-line follow-up note.
 
   Each is drafted from the record alone: a fact recorded, the clinician's own words, a decision signed, or a rule's own
-  words. A dose never appears: "doses and directions are set by the physician". With an approved model, `AI 润色`
-  rewrites the narrative parts only. The medicines, the safety net, the next review and the decision are appended as
-  drafted. A rewrite is refused whole if it gives a dose or regimen, carries an identifier, or names an item the draft
-  does not. The clinician edits the text and keeps it (`保存到病历`). It is checked for identifiers, kept with who
-  drafted it, written to the audit, and exported in the summary.
+  words. A dose never appears: "doses and directions are set by the physician". A medicine is told to the patient only
+  once a decision signed with routine care open approved it; a paused one is marked so.
+
+  With an approved model, `AI 润色` rewrites the handout's plain words and adds a summary (`小结`) to a visit note. The
+  letter and the follow-up note are never rewritten. Everything else stays as drafted and in its place: the urgent
+  instruction first, the screen, the facts, the medicines, the safety net, the next review, the decision. The pseudonym
+  and the date are never sent. A model's text is refused whole if it gives a dose or regimen, carries an identifier,
+  names a finding or an item the draft does not, states a finding otherwise than the record, or adds a reassurance. A
+  draft the clinician has edited is not rewritten.
+
+  The clinician edits the text and keeps it (`保存到病历`). It is checked for identifiers (so are a copy and a download),
+  kept with who drafted it, written to the audit, and exported in the summary.
 
 ## The outpatient desk (TaoClin 2.0; `view/clinic-desk.js`, ADR 0052)
 

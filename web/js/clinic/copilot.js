@@ -28,7 +28,7 @@ import { LANGUAGE, T } from "../i18n.js";
 /** @typedef {"pending" | "screen" | "specialty" | "voi" | "criteria" | "contrast"} AskWhy */
 /** @typedef {{ id: string, why: AskWhy }} AskItem  a finding to ask, answered where the agent asks it */
 /** @typedef {"urgent" | "pending" | "age" | "screen" | "child" | "facts" | "judgment" | "decide" | "follow" | "done"} Stage */
-/** @typedef {"basics" | "screen" | "specialty" | "vitals" | "judgment" | "impression" | "compare" | "plan" | "decision" | "followup"} Need */
+/** @typedef {"basics" | "screen" | "specialty" | "vitals" | "judgment" | "impression" | "freeze" | "compare" | "plan" | "decision" | "followup"} Need */
 /** @typedef {"explain" | "assess" | "draft" | DocKind} Chip */
 /** @typedef {{ stage: Stage, say: Msg[], asks: AskItem[], need: Need[], chips: Chip[] }} Step */
 
@@ -60,11 +60,9 @@ function kneeNext(rec, s, ap) {
   const st = s.states;
   const open = (/** @type {string} */ id) => unknownIn(st, id) && askable(id);
   const decided = Boolean(rec.decision);
-  if (s.urgent.met.length && !decided) {
-    return { stage: "urgent", say: [{ zh: "急症优先：{0}。常规方案已暂停；请记录交接（由谁、何时评估）并签署。", args: s.urgent.met.map((/** @type {any} */ u) => `r:${u.id}`) }],
-      asks: [], need: ["decision"], chips: ["referral", "note"] };
-  }
-  if (decided) return afterDecision(rec, true);
+  const met = s.urgent.met.map((/** @type {any} */ u) => `r:${u.id}`);
+  if (met.length && (!decided || !rec.decision?.handoff)) return emergency(rec, met, decided);
+  if (decided) return afterDecision(rec, !met.length && s.gate.routine);
   const why = s.gate.why;
   if (why === "pending") {
     const waits = uniq(s.urgent.pending.flatMap((/** @type {any} */ p) => p.waits));
@@ -77,7 +75,7 @@ function kneeNext(rec, s, ap) {
     return { stage: "screen", say: [{ zh: "危险信号还有 {0} 项未问：逐项回答，或在下方一次答完。", args: [`n:${left.length}`] }],
       asks: left.slice(0, 3).map((/** @type {string} */ id) => ({ id, why: "screen" })), need: ["screen"], chips: [] };
   }
-  if (why === "child") return { stage: "child", say: [{ zh: WHY.child, args: [] }], asks: [], need: ["decision"], chips: ["referral", "note"] };
+  if (why === "child") return { stage: "child", say: [{ zh: WHY.child, args: [] }], asks: [], need: frozen(rec) ? ["decision"] : ["freeze"], chips: ["referral", "note"] };
   const isFrozen = frozen(rec);
   // a referral, a contraindication or a caution not yet ruled out closes nothing, but is asked before the signature
   const pendingAsks = uniq(s.urgent.pending.flatMap((/** @type {any} */ p) => p.waits)).filter(open).map((id) => /** @type {AskItem} */ ({ id, why: "pending" }));
@@ -134,7 +132,24 @@ function contrastAsks(ap, open, already) {
   return uniq(ap.questions.flatMap((/** @type {any} */ q) => q.findings)).filter((id) => open(id) && !already.some((a) => a.id === id)).map((id) => /** @type {AskItem} */ ({ id, why: "contrast" }));
 }
 
-/** After the decision: the follow-up, then the documents.  @param {Encounter} rec @param {boolean} handout */
+/**
+ * An emergency: its handoff to sign, its referral to write.  Before the freeze, the freeze first (a decision rests on the
+ * facts as frozen; the knee pathway freezes them as they are, a consultation with the impression it has); after a
+ * decision signed without a handoff, that decision is to be revised.
+ * @param {Encounter} rec @param {string[]} met the rules met, as arguments @param {boolean} decided @param {Need} [freeze] how the facts are frozen
+ * @returns {Step}
+ */
+function emergency(rec, met, decided, freeze = "freeze") {
+  if (decided) {
+    return { stage: "urgent", say: [{ zh: "急症优先：{0}。已签署的决定没有交接：请修订决定，记录交接（由谁、何时评估）。", args: met }],
+      asks: [], need: ["decision"], chips: ["referral", "note"] };
+  }
+  const say = [{ zh: "急症优先：{0}。常规方案已暂停；请记录交接（由谁、何时评估）并签署。", args: met }];
+  if (!frozen(rec)) say.push({ zh: "先冻结此刻的事实（快照），再记录交接并签署。", args: [] });
+  return { stage: "urgent", say, asks: [], need: frozen(rec) ? ["decision"] : [freeze], chips: ["referral", "note"] };
+}
+
+/** After the decision: the follow-up, then the documents (the patient's handout only while routine care is open).  @param {Encounter} rec @param {boolean} handout */
 function afterDecision(rec, handout) {
   const d = /** @type {NonNullable<Encounter["decision"]>} */ (rec.decision);
   const followed = rec.followups.some((f) => f.at >= d.at);
@@ -162,11 +177,9 @@ function consultNext(rec, g) {
   const tri = g.tri, st = g.st;
   const open = (/** @type {string} */ id) => unknownIn(st, id) && askable(id);
   const decided = Boolean(rec.decision);
-  if (tri.met.length && !decided) {
-    return { stage: "urgent", say: [{ zh: "急症优先：{0}。常规方案已暂停；请记录交接（由谁、何时评估）并签署。", args: tri.met.map((m) => `r:${m.id}`) }],
-      asks: [], need: ["decision"], chips: ["referral", "note"] };
-  }
-  if (decided) return afterDecision(rec, !tri.met.length);
+  const met = tri.met.map((m) => `r:${m.id}`);
+  if (met.length && (!decided || !rec.decision?.handoff)) return emergency(rec, met, decided, "impression");
+  if (decided) return afterDecision(rec, !met.length && g.gate.routine);
   // an emergency or urgent rule not yet ruled out closes routine care (gate.js); the others are asked before the signature
   const closing = tri.pending.filter((p) => p.level === "emergency" || p.level === "urgent");
   if (closing.length) {
@@ -200,23 +213,24 @@ function consultNext(rec, g) {
 // ------------------------------------------------------------------ what a message asks for
 
 /**
- * The commands a short message may be: a document, the next step, an explanation.  A message longer than a command is
- * the case itself, whatever it mentions (a referral the patient had is history, not a request).
+ * The commands a message may be: the whole of a short message, its own words — a document, the next step, an
+ * explanation (a question that opens with why).  Anything else is the case, whatever it mentions: 给患者的止痛药没效果 is
+ * history, not a request for a handout; 不知道为什么左膝又红又肿 is the patient's story, not a question to the agent.
  * @type {[Chip | "next", RegExp][]}
  */
 const COMMANDS = [
-  ["referral", /转诊(?:单|信|函|记录)?$|^(?:写|生成|起草|做|出)(?:一?份|个|一?封)?(?:转诊|转介|交接|会诊)|(?:referral|refer(?:ral)?\s+letter|hand-?off\s+(?:note|letter))\b/i],
-  ["handout", /宣教|患者(?:须知|说明|材料|指导|手册)|健康教育|给患者(?:的|写)|(?:handout|leaflet|patient\s+(?:information|instructions|education|sheet))\b/i],
-  ["followup", /^(?:写|生成|起草|做)(?:一?份|个)?随访|随访(?:记录|小结|笔记)$|follow-?up\s+(?:note|summary)\b/i],
-  ["note", /^(?:写|生成|起草|做)(?:一?份|个)?(?:病历|门诊记录|就诊记录|病程记录|记录|小结|总结)|^(?:病历|门诊记录|就诊记录|小结|总结)$|(?:visit|clinic|progress|consultation)\s+note\b|\bSOAP\b|^(?:write|draft)\s+(?:it\s+)?(?:up|a\s+note|the\s+note)\b|^summari[sz]e\b/i],
-  ["next", /^(?:下一步|接下来|然后呢|还(?:要|需要|该)问什么|问什么|下一个问题)|^what(?:'s|\s+is)?\s+next\b|\bnext\s+step\b|^what\s+(?:else\s+)?should\s+i\s+ask\b/i],
-  ["explain", /为什么|为何|依据是?什么|有什么依据|出处|理由是|^why\b|\bwhy\s+(?:is|was|does|do|did|the|this|that|not)\b|^explain\b|\bwhat\s+is\s+the\s+evidence\b/i],
+  ["referral", /^(?:请)?(?:帮我)?(?:写|生成|起草|出|做|开)?(?:一?份|一?封|个)?(?:转诊|转介|会诊|交接)(?:信|单|函|记录|意见|小结)?(?:吧)?$|^(?:please\s+)?(?:write|draft|make|generate)?\s*(?:a|the)?\s*(?:referral|hand-?off|handover)(?:\s+(?:letter|note))?(?:\s+please)?$/i],
+  ["handout", /^(?:请)?(?:帮我)?(?:写|生成|起草|出|做)?(?:一?份|个)?(?:给患者的?|患者)?(?:宣教|说明|须知|健康教育|指导|手册)(?:材料|单)?(?:吧)?$|^(?:please\s+)?(?:write|draft|make|generate)?\s*(?:a|the)?\s*(?:patient\s+)?(?:handout|leaflet|information\s+sheet|instructions|education\s+sheet)(?:\s+please)?$/i],
+  ["followup", /^(?:请)?(?:帮我)?(?:写|生成|起草|做)?(?:一?份|个)?随访(?:记录|小结|笔记)(?:吧)?$|^(?:please\s+)?(?:write|draft|make|generate)?\s*(?:a|the)?\s*follow-?up\s+(?:note|summary)(?:\s+please)?$/i],
+  ["note", /^(?:请)?(?:帮我)?(?:写|生成|起草|做)?(?:一?份|个)?(?:病历|门诊记录|门诊病历|就诊记录|病程记录|记录|小结|总结)(?:吧)?$|^(?:please\s+)?(?:write|draft|make|generate)?\s*(?:it\s+up|up|(?:a|the)?\s*(?:visit|clinic|progress|consultation|soap)?\s*note|(?:a|the)?\s*summary|soap)(?:\s+please)?$|^summari[sz]e(?:\s+(?:it|the\s+case|this))?$/i],
+  ["next", /^(?:下一步(?:呢|是什么|做什么|问什么)?|接下来(?:呢|做什么|问什么)?|然后呢|还(?:要|需要|该)问什么|(?:该|要)?问什么|下一个问题)$|^(?:what(?:'s|\s+is)?\s+next|next\s+step|what\s+(?:else\s+)?should\s+i\s+ask)$/i],
+  ["explain", /^(?:请)?(?:说明|解释|为什么|为何|依据是?什么|有什么依据|出处|理由)|^(?:please\s+)?(?:why|explain|what(?:'s|\s+is)\s+the\s+evidence)\b/i],
 ];
 /** @typedef {Chip | "next" | "words"} Intent */
 
 /** What a message asks the agent for.  @param {string} text @returns {Intent} */
 export function intentOf(text) {
-  const t = String(text || "").trim();
+  const t = String(text || "").trim().replace(/[。．.!！?？\s]+$/, "");
   if (!t) return "next";
   if (t.length > 60) return "words";
   for (const [k, re] of COMMANDS) if (re.test(t)) return k;
@@ -261,6 +275,8 @@ export function kneeContext(rec, s, o) {
     gate: s.gate.why ? WHY[/** @type {keyof typeof WHY} */ (s.gate.why)] : "",
     tablesLapsed: Boolean(s.knowledge.expired),
     silent: Boolean(rec.plan.silent),
+    // whether routine care is open: the gate (urgent rules, the screen, the population) and the tables' review date
+    routine: Boolean(routine),
     nextQuestions: o.step.asks.map((a) => ({ id: a.id, name: zhName(a.id) })),
     judgment: judged ? { pattern: rec.plan.tcm ? patternZh(rec.plan.tcm) : null, plan: isFrozen ? rec.plan.actions.map(actionZh) : null } : null,
     approaches: ap ? ap.ranked.slice(0, 3).map((/** @type {any} */ v) => ({ formula: PRODUCT[v.formula]?.zh || v.formula, approach: v.approach,
@@ -309,6 +325,27 @@ export function splitAnswer(raw) {
 }
 
 const fold = (/** @type {string} */ x) => String(x || "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+/** A text as names are matched in it: every space gone (外用NSAID is 外用 NSAID).  @param {string} x */
+const squash = (x) => fold(x).replace(/\s+/g, "");
+/**
+ * Treatments and diagnoses of the knee pathway in English, named whatever the page's language (a model may answer in
+ * English on any page): beside the tables' own names in the page's language.
+ */
+const EN_TERMS = /** @type {[string, string][]} */ ([
+  ["a:oral_nsaid", "nsaid"], ["a:oral_nsaid", "nsaids"], ["a:ia_steroid", "steroid injection"], ["a:ia_steroid", "corticosteroid"], ["a:ia_steroid", "intra-articular"],
+  ["a:exercise", "exercise therapy"], ["a:exercise", "exercise programme"], ["a:exercise", "exercise program"], ["a:supervised_exercise", "physiotherapy"],
+  ["a:supervised_exercise", "physical therapy"], ["a:weight", "weight loss"], ["a:weight", "weight management"], ["a:walking_aid", "walking aid"], ["a:walking_aid", "walking stick"],
+  ["a:brace", "knee brace"], ["a:brace", "insoles"], ["a:manual_therapy", "manual therapy"], ["a:referral_surgery", "knee replacement"], ["a:referral_surgery", "arthroplasty"],
+  ["a:reassess_dx", "x-ray"], ["a:reassess_dx", "mri"], ["a:urate", "uric acid"], ["p:paracetamol", "paracetamol"], ["p:paracetamol", "acetaminophen"],
+  ["p:opioid", "opioid"], ["p:tramadol", "tramadol"], ["p:glucosamine", "glucosamine"],
+  ["x:oa", "osteoarthritis"], ["x:crystal", "gout"], ["x:crystal", "pseudogout"], ["x:septic", "septic arthritis"], ["x:inflammatory", "rheumatoid"], ["x:inflammatory", "inflammatory arthritis"],
+  // …and the everyday Chinese words for them, beside the tables' own names (骨关节炎 for 膝骨关节炎, 激素 for 糖皮质激素)
+  ["x:oa", "骨关节炎"], ["x:oa", "退行性关节炎"], ["x:oa", "骨质增生"], ["x:crystal", "痛风"], ["x:inflammatory", "类风湿"],
+  ["a:ia_steroid", "关节腔注射"], ["a:ia_steroid", "激素注射"], ["a:ia_steroid", "封闭针"], ["a:ia_steroid", "打封闭"], ["a:ia_steroid", "玻璃酸钠"],
+  ["a:oral_nsaid", "止痛药"], ["a:oral_nsaid", "消炎止痛"], ["a:oral_nsaid", "非甾体"], ["a:supervised_exercise", "理疗"], ["a:supervised_exercise", "康复训练"],
+  ["a:manual_therapy", "推拿"], ["a:manual_therapy", "针灸"], ["a:manual_therapy", "针刺"], ["a:manual_therapy", "艾灸"], ["a:referral_surgery", "关节置换"],
+  ["a:reassess_dx", "核磁"], ["a:reassess_dx", "拍片"],
+]);
 
 /**
  * The names of treatments, formulas, medicinals, patterns and diagnoses a text gives that neither what the agent was
@@ -317,16 +354,16 @@ const fold = (/** @type {string} */ x) => String(x || "").normalize("NFKC").toLo
  * @param {string} text @param {object} context @param {string} said @returns {string[]}
  */
 export function unshownNames(text, context, said) {
-  const given = fold(`${JSON.stringify(context)}\n${said}`);
+  const given = squash(`${JSON.stringify(context)}\n${said}`);
   const head = (/** @type {string} */ zh) => zh.split(/[（(]/)[0].trim();
   /** @type {[string, string][]} */
-  const pairs = [];
+  const pairs = [...EN_TERMS];
   for (const [id, names] of namesOf()) for (const n of names) pairs.push([id, n]);
   for (const a of ACTIONS) for (const n of [head(a.zh), head(String(T(a.zh)))]) pairs.push([`a:${a.id}`, n]);
   for (const p of PATTERNS) for (const n of [head(p.zh), head(String(T(p.zh)))]) pairs.push([`t:${p.id}`, n]);
   for (const d of DIFFERENTIALS) for (const n of [head(d.zh), head(String(T(d.zh)))]) pairs.push([`x:${d.id}`, n]);
-  const sorted = pairs.map(([id, n]) => /** @type {[string, string]} */ ([id, fold(n)])).filter(([, n]) => n.length >= 2).sort((a, b) => b[1].length - a[1].length);
-  let rest = fold(text);
+  const sorted = pairs.map(([id, n]) => /** @type {[string, string]} */ ([id, squash(n)])).filter(([, n]) => n.length >= 2).sort((a, b) => b[1].length - a[1].length);
+  let rest = squash(text);
   const out = [];
   for (const [id, n] of sorted) {
     if (!rest.includes(n)) continue;
@@ -336,25 +373,32 @@ export function unshownNames(text, context, said) {
   return uniq(out);
 }
 
+/** Whether the clinician's plan was frozen when the agent was asked (its context names the plan).  @param {{ judgment?: any }} context */
+const planFrozen = (context) => Array.isArray(context.judgment?.plan);
 /**
- * Whether the clinician's plan was frozen when the agent was asked (its context names the plan) — and suggestions are
- * shown: in the silent mode nothing is, so the agent names no treatment it was not given then either.
- * @param {{ judgment?: any, silent?: boolean }} context
+ * Whether suggestions are shown now: the plan frozen, routine care open (no emergency, nothing urgent not yet ruled out,
+ * the screen done, the tables current) and the silent mode off.  Else the agent names no treatment it was not given.
+ * @param {{ judgment?: any, silent?: boolean, routine?: boolean }} context
  */
-const planFrozen = (context) => Array.isArray(context.judgment?.plan) && !context.silent;
+const suggesting = (context) => planFrozen(context) && context.routine === true && !context.silent;
+/** What the agent was given that may excuse an amount: the support's own output, never what the physician once wrote (history).  @param {any} context */
+const ownOutput = (context) => ({ ...context, history: [] });
 
 /**
- * Why words of the agent may not be shown: a dose or a regimen the support did not give, an identifier, or — before the
- * plan is frozen — a treatment, a formula, a pattern or a diagnosis the clinician was not shown.  Empty when they may.
- * @param {string} text @param {{ judgment?: any, silent?: boolean }} context @param {string} said @returns {("dose" | "identifier" | "early")[]}
+ * Why words of the agent may not be shown: a dose or a regimen the support did not give (an amount the physician once
+ * wrote excuses none), an identifier, or a treatment, a formula, a pattern or a diagnosis the clinician was not shown —
+ * before the plan is frozen ("early"), or while routine care is closed or silent ("closed").  Empty when they may.
+ * @param {string} text @param {{ judgment?: any, silent?: boolean, routine?: boolean }} context @param {string} said
+ * @returns {("dose" | "identifier" | "early" | "closed")[]}
  */
 export function withheldFrom(text, context, said) {
-  /** @type {("dose" | "identifier" | "early")[]} */
+  /** @type {("dose" | "identifier" | "early" | "closed")[]} */
   const out = [];
   if (!text) return out;
-  if (doses(text, context).length || regimen(text, context).length) out.push("dose");
+  const own = ownOutput(context);
+  if (doses(text, own).length || regimen(text, own).length) out.push("dose");
   if (identifiers(text).length) out.push("identifier");
-  if (!planFrozen(context) && unshownNames(text, context, said).length) out.push("early");
+  if (!suggesting(context) && unshownNames(text, context, said).length) out.push(planFrozen(context) ? "closed" : "early");
   return out;
 }
 
@@ -382,7 +426,7 @@ export function parseKnee(answer, context, said) {
   const cites = uniq((Array.isArray(json?.cites) ? json.cites : []).filter((/** @type {any} */ x) => typeof x === "string" && Object.hasOwn(context.sources, x))).slice(0, 12);
   const text = prose.slice(0, 2000);
   const withheld = withheldFrom(text, context, said);
-  const offList = !withheld.length && planFrozen(context) ? unshownNames(text, context, said).filter((id) => /^[pid]:/.test(id)) : [];
+  const offList = !withheld.length && suggesting(context) ? unshownNames(text, context, said).filter((id) => /^[pid]:/.test(id)) : [];
   return { text: withheld.length ? "" : text, facts: facts.slice(0, 12), asks, cites: withheld.length ? [] : cites, withheld, offList, read: Boolean(prose || json) };
 }
 

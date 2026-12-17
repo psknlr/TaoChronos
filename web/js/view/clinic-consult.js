@@ -15,6 +15,7 @@ import { NEWS2_RULES } from "../clinic/triage.js";
 import { addNote, addTurn, conflicts, freeze, frozen, log, reactivated, removeNote, resolveConflict, setFinding, setScore, setVital } from "../clinic/record.js";
 import { followupCard } from "./clinic-desk.js";
 import { consultAgent } from "./clinic-agent.js";
+import { capture } from "../clinic/capture.js";
 import { flagGroups, specialtyRule } from "../clinic/specialty.js";
 import { SCORES, scoreOf, whoOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, pausedArg, routineItem, signGeneral } from "../clinic/general.js";
@@ -161,9 +162,12 @@ export function screenBody(c, ctx, kit, tri, pack, unsettled = []) {
     // a red flag the assistant read as present in the clinician's words, not yet confirmed, is never recorded absent by
     // the one click for the rest: it is answered on its own (the independent review: the click silently overrode it)
     ...(() => {
-      // …and so is one the agent read so (its model's turns, or the page's own reading not yet settled)
+      // …and so is one the agent read so: a model's turns, the page's own reading not yet settled, and what any message the
+      // clinician wrote or the patient's words state (capture.js, read again here: a later message never lifts it)
       const read = new Set([...(rec.consult?.turns || []), ...(rec.chat || [])].filter((t) => t.role === "agent").flatMap((t) => t.facts).filter((f) => f.flag && f.state === "present").map((f) => f.flag));
       for (const id of unsettled) read.add(id);
+      const words = [...[...(rec.consult?.turns || []), ...(rec.chat || [])].filter((t) => t.role === "clinician").map((t) => t.text), ...(rec.narrative || []).map((n) => n.text)];
+      for (const id of presentIn(words, left)) read.add(id);
       const held = left.filter((id) => read.has(id));
       const rest = left.filter((id) => !read.has(id));
       return [held.length ? h("p.small.warn", icon("warn", "sm"), " ", fill(T("助手读出“有”、尚未确认：{0}——请逐项回答"), joined(held.map(findingName)))) : null,
@@ -176,6 +180,19 @@ export function screenBody(c, ctx, kit, tri, pack, unsettled = []) {
           : left.length ? null : h("p.small", icon("check", "sm"), " ", T("危险信号已筛查完。"))];
     })()];
 }
+
+/** What words state present, of these findings (capture.js; each text read once and remembered).  @param {string[]} texts @param {string[]} ids */
+function presentIn(texts, ids) {
+  if (!ids.length) return [];
+  const want = new Set(ids);
+  const out = new Set();
+  for (const t of texts) {
+    if (!READ.has(t)) { if (READ.size > 2000) READ.clear(); READ.set(t, capture(t).reads.filter((r) => r.state === "present").map((r) => r.id)); }
+    for (const id of READ.get(t)) if (want.has(id)) out.add(id);
+  }
+  return [...out];
+}
+const READ = new Map();
 
 /** The vital signs, and NEWS2 on them (a consultation's; every pathway's that is one).  */
 export function vitals(c, ctx, kit, tri) {

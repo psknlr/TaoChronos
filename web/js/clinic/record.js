@@ -784,7 +784,7 @@ function noteOk(n) {
 }
 const KINDS = new Set(["investigation", "nondrug", "medicine", "formula", "referral", "followup", "safety"]);
 /** Why an agent's words were withheld (copilot.js). */
-const WITHHELD = new Set(["dose", "identifier", "early", "unread"]);
+const WITHHELD = new Set(["dose", "identifier", "early", "closed", "unread"]);
 /** @param {any} t */
 function turnOk(t) {
   const ask = (/** @type {any} */ a) => ok.obj(a) && ok.str(a.text, 200) && ok.str(a.finding, 80) && ok.str(a.flag, 40);

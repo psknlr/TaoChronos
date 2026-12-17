@@ -32,8 +32,10 @@ const me = (...children) => h("div.cg-msg.me", h("div.cg-bubble", ...children));
 const DOC_NAME = () => ({ note: T("门诊记录"), handout: T("给患者的说明"), referral: T("转诊与交接"), followup: T("随访记录") });
 const STAGE = () => ({ urgent: T("急症优先"), pending: T("尚未排除"), age: T("基本信息"), screen: T("危险信号筛查"), child: T("儿童"), facts: T("采集事实"),
   judgment: T("你的判断"), decide: T("今日决定"), follow: T("随访"), done: T("已完成") });
-const WITHHELD = () => ({ dose: T("含有剂量或用法"), identifier: T("疑似含身份信息"), early: T("在你冻结计划之前提到了治疗、方剂或诊断"), unread: T("无法读取") });
-const DOC_PROBLEM = () => ({ empty: T("没有内容"), dose: T("含有剂量或用法"), identifier: T("疑似含身份信息"), unlisted: T("提到了草稿中没有的药物、治疗或诊断") });
+const WITHHELD = () => ({ dose: T("含有剂量或用法"), identifier: T("疑似含身份信息"), early: T("在你冻结计划之前提到了治疗、方剂或诊断"),
+  closed: T("在常规方案暂停或不显示时提到了治疗、方剂或诊断"), unread: T("无法读取") });
+const DOC_PROBLEM = () => ({ empty: T("没有内容"), dose: T("含有剂量或用法"), identifier: T("疑似含身份信息"), unlisted: T("提到了草稿中没有的所见、药物、治疗或诊断"),
+  reassure: T("加入了草稿中没有的排除或安慰") });
 const MODEL_ERROR = () => ({ not_approved: T("AI 助手未启用：需要一个已批准的模型。"), relay: T("道乃久默认服务不能用于病例。"),
   insecure: T("模型地址不安全：只接受 HTTPS 或本机上的模型。"), identifiers: T("含有身份信息：未发送。") });
 /** The patient's background the screen asks on every pathway (a consultation reads them from words too). */
@@ -69,7 +71,7 @@ export function kneeAgent(c, s, ctx, kit, parts) {
     live: live(c, ctx, kit, ui, step, ids, {
       widgets: kneeWidgets(c, s, ctx, kit, parts, ui, step, ap),
       local: localReply(c, s, ui),
-      chip: (k) => (k === "explain" ? (model ? send(T("请说明推荐方案：每一项为何推荐、依据什么、还有哪些不确定。")) : explainLocally(c, s, ui, ctx)) : openDoc(c, ctx, ui, k, facts)),
+      chip: (k) => (k === "explain" ? (model ? sendKnee(c, ctx, kit, T("请说明推荐方案：每一项为何推荐、依据什么、还有哪些不确定。"), "explain") : explainLocally(c, ui, ctx)) : openDoc(c, ctx, ui, k, facts)),
       model, knee: true,
     }),
     send, facts, model, step,
@@ -84,6 +86,10 @@ function kneeWidgets(c, s, ctx, kit, parts, ui, step, ap) {
   for (const need of step.need) {
     if (need === "basics") out.push(parts.basicsRow(c, ctx, kit));
     else if (need === "screen") out.push(fold(ui, "screen", false, T("一次答完：危险信号筛查"), ...parts.screenBody(c, ctx, kit, s.gate.tri, s.gate.pack, held)));
+    else if (need === "freeze") {
+      // an emergency before the freeze: the facts frozen as they are (the decision rests on them), the plan as written
+      out.push(h("div.row", h("button.btn", { type: "button", "data-k": "ag-freeze", on: { click: () => kit.freezeNow(c, ctx) } }, icon("check", "sm"), T("冻结并交接"))));
+    }
     else if (need === "judgment") {
       if (!rec.plan.tcm) {
         out.push(h("div.ag-judge", h("p.small", h("b", T("你的初步判断（中医）：")), " ", T("记录在先，才能看出参考之后改变了什么。")),
@@ -124,22 +130,24 @@ function kneeBubble(c, ctx, kit, t, latest) {
  * A message on the knee pathway: kept in the conversation; read here for its facts; a document or an explanation when
  * that is what it asks; and, with an approved model, sent to it.  @param {any} c @param {any} ctx @param {any} kit @param {string} text
  */
-async function sendKnee(c, ctx, kit, text) {
+async function sendKnee(c, ctx, kit, text, asked = "") {
   const rec = c.rec;
   const ui = state(c, rec);
   const t = String(text || "").trim();
   if (!t || c.busy?.[rec.id]) return;
   if (!kit.admit(ctx, t)) return;
-  const intent = CP.intentOf(t);
+  const intent = asked || CP.intentOf(t);
   ui.text = "";
   ui.local = null;
-  kit.change(c, ctx, () => addChat(rec, clinicianTurn(t), nowMs()));
+  // a request (a document, the next step, an explanation) is kept as one, never as the case's history
+  kit.change(c, ctx, () => addChat(rec, { ...clinicianTurn(t), kind: intent === "words" ? "said" : "ask" }, nowMs()));
   const s = support(rec, { records: c.list, now: nowMs() });
+  // every message read for its facts, whatever else it asks: a request may carry the case too
+  readWords(c, ui, t, new Set(CP.READABLE));
   if (DOC_KINDS.includes(intent)) { openDoc(c, ctx, ui, intent, DOC.kneeFacts(s)); return; }
-  if (intent === "words") readWords(c, ui, t, new Set(CP.READABLE));
   const model = modelOf(ctx);
   if (!model) {
-    if (intent === "explain") explainLocally(c, s, ui, ctx);
+    if (intent === "explain") explainLocally(c, ui, ctx);
     ctx.redraw();
     reveal();
     return;
@@ -162,7 +170,7 @@ async function kneeModelTurn(c, ctx, kit, said) {
   const r = await ask(c, ctx, kit, "agent", CP.kneeMessages(context, said), rec, (sofar) => {
     const v = CP.streamable(sofar, (x) => !CP.withheldFrom(x, context, said).length);
     if (v.stop) ui.stop = true;
-    showStream(ui, ui.stop ? "" : v.text);
+    showStream(c, rec, ui, ui.stop ? "" : v.text);
   });
   ui.stream = ""; ui.stop = false;
   if (!r) { ctx.redraw(); return; }
@@ -177,22 +185,27 @@ async function kneeModelTurn(c, ctx, kit, said) {
   ctx.redraw();
 }
 
-/** The reasons the support gives for its recommended plan, without a model: each item, why, and its sources.  */
-function explainLocally(c, s, ui, ctx) {
+/** An explanation asked without a model: kept as asked, and worked out each time the page is drawn (localReply).  */
+function explainLocally(c, ui, ctx) {
+  ui.local = { explain: true, lines: [] };
+  ctx.redraw();
+}
+
+/** The reasons the support gives for its recommended plan as the record is now: each item, why, and its sources — none while routine care is closed.  */
+function explainLines(c, s) {
   const rec = c.rec;
-  if (!frozen(rec)) ui.local = { lines: [T("先写下并冻结你自己的计划；之后我再说明推荐方案的依据。")] };
-  else if (!s.gate.routine || s.urgent.met.length || rec.plan.silent) ui.local = { lines: [T("常规方案此时不显示，所以没有可说明的推荐。")] };
-  else {
+  if (!frozen(rec)) return [T("先写下并冻结你自己的计划；之后我再说明推荐方案的依据。")];
+  if (!s.gate.routine || s.urgent.met.length || rec.plan.silent || s.knowledge.expired) return [T("常规方案此时不显示，所以没有可说明的推荐。")];
+  {
     // each item the recommended plan shows: its own rationale, what holds it for this patient, and its sources
     const TIER = { required: T("必需"), optional: T("可选"), pending: T("暂缓") };
     const items = s.candidates.filter((x) => Object.hasOwn(TIER, x.tier));
-    ui.local = { lines: items.slice(0, 10).map((x) => {
+    return items.slice(0, 10).map((x) => {
       const a = ACTION[x.id];
       const why = [a?.why ? T(a.why) : "", ...x.reasons.map((r) => message(r.zh, r.args))].filter(Boolean).join(T("；"));
       return `${actionName(x.id)}（${TIER[x.tier]}）${why ? ` — ${why}` : ""}${a?.src?.length ? ` · ${refsText(a.src)}` : ""}`;
-    }) };
+    });
   }
-  ctx.redraw();
 }
 
 // ------------------------------------------------------------------ a consultation
@@ -247,10 +260,10 @@ async function sendConsult(c, ctx, kit, text, parts) {
   ui.text = "";
   ui.local = null;
   const g = generalSupport(rec, nowMs());
-  if (intent === "words") readWords(c, ui, t, new Set([...FLAG_IDS, ...g.pack.flags.map((f) => f.id), ...BACKGROUND]));
+  readWords(c, ui, t, new Set([...FLAG_IDS, ...g.pack.flags.map((f) => f.id), ...BACKGROUND]));
   const model = modelOf(ctx);
   if (DOC_KINDS.includes(intent) || !model) {
-    kit.change(c, ctx, () => addTurn(rec, clinicianTurn(t), nowMs()));
+    kit.change(c, ctx, () => addTurn(rec, { ...clinicianTurn(t), kind: intent === "words" ? "said" : "ask" }, nowMs()));
     if (DOC_KINDS.includes(intent)) openDoc(c, ctx, ui, intent, DOC.consultFacts(generalSupport(rec, nowMs())));
     else if (intent === "explain") { ui.local = { lines: [T("解释需要机构批准的模型；规则的提示与来源见上方。")] }; ctx.redraw(); }
     if (!DOC_KINDS.includes(intent)) reveal();
@@ -356,7 +369,10 @@ function proposals(c, ctx, kit, ui, modelReads) {
     ...conflicts.map((x) => h("p.small.warn", icon("warn", "sm"), " ", fill(T("原话前后矛盾，未读出：{0}"), findingName(x.id)))),
     bulk.length > 1 ? h("button.btn.small", { type: "button", "data-k": "ag-take-all", on: { click: () => {
       for (const r of bulk) settle(r.id);
-      kit.change(c, ctx, () => { const now = nowMs(); for (const r of bulk) fromWords(rec, r.id, r.state, r.words, now); });
+      kit.change(c, ctx, () => {
+        const now = nowMs();
+        for (const r of bulk) { fromWords(rec, r.id, r.state, r.words, now); if (r.ai) log(rec, now, "assistant intake", r.id); }
+      });
     } } }, fill(T("记录这 {0} 项"), bulk.length)) : null);
 }
 
@@ -367,15 +383,23 @@ function dropModelRead(c, ctx, kit, id) {
   if (t && t.facts.some((f) => f.flag === id)) { t.facts = t.facts.filter((f) => f.flag !== id); kit.persist(c, ctx, false); }
 }
 
-/** The page's own reading of a message (capture.js), kept until each read is settled.  */
+/**
+ * The page's own reading of a message (capture.js), added to what is still unsettled — a later message never makes an
+ * earlier reading disappear (a red flag read as present stays held until answered).
+ */
 function readWords(c, ui, text, ids) {
   const got = capture(text, { ids });
-  ui.reads = got.reads.length || got.conflicts.length ? { reads: got.reads, conflicts: got.conflicts } : null;
+  const before = ui.reads || { reads: [], conflicts: [] };
+  const reads = [...before.reads.filter((r) => !got.reads.some((x) => x.id === r.id) && !got.conflicts.some((x) => x.id === r.id)), ...got.reads];
+  const conflicts = [...before.conflicts.filter((x) => !got.reads.some((r) => r.id === x.id) && !got.conflicts.some((y) => y.id === x.id)), ...got.conflicts];
+  ui.reads = reads.length || conflicts.length ? { reads, conflicts } : null;
 }
 
-/** A local answer of the agent (an explanation without a model), until the next message.  */
+/** A local answer of the agent, until the next message: an explanation worked out as the record is now.  */
 function localReply(c, s, ui) {
-  return ui.local ? h("div.ag-local", ...ui.local.lines.map((l) => h("p.small", l))) : null;
+  if (!ui.local) return null;
+  const lines = ui.local.explain ? explainLines(c, s) : ui.local.lines;
+  return h("div.ag-local", ...lines.map((l) => h("p.small", l)));
 }
 
 /** The box the clinician writes in: Enter sends, Shift+Enter starts a line.  */
@@ -435,7 +459,12 @@ function docPanel(c, ctx, kit, ui, o) {
   const name = `${DOC_NAME()[d.kind]}`;
   return h("div.ag-doc",
     h("p.small", h("b", name), " · ", d.kept ? T("已保存的版本") : d.by === "rules" ? T("由规则从记录起草，未保存") : fill(T("AI 润色（{0}）：已核对剂量、身份信息与草稿外的项目，未保存"), d.by)),
-    h("textarea.ag-doc-text", { rows: 16, maxlength: 8000, value: d.text, "data-k": "ag-doc-text", "aria-label": name, on: { input: (e) => { d.text = e.target.value; } } }, d.text),
+    h("textarea.ag-doc-text", { rows: 16, maxlength: 8000, value: d.text, "data-k": "ag-doc-text", "aria-label": name, on: { input: (e) => {
+      d.text = e.target.value;
+      // the rewrite works on the draft as drafted: offered again only while the text is that (set here — typing draws nothing)
+      const b = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-k="ag-doc-ai"]'));
+      if (b && d.draft) { const edited = d.text !== DOC.toText(d.draft); b.disabled = edited || busy; b.title = edited ? T("已修改的草稿不能 AI 润色：重新起草后再试。") : ""; }
+    } } }, d.text),
     h("div.row",
       h("button.btn.small", { type: "button", "data-k": "ag-doc-keep", on: { click: () => {
         const text = d.text.trim();
@@ -445,10 +474,12 @@ function docPanel(c, ctx, kit, ui, o) {
         ui.doc = null;
         ctx.redraw();
       } } }, icon("check", "sm"), T("保存到病历")),
-      o.model && d.draft && DOC.rewritable(d.draft) ? h("button.btn.secondary.small", { type: "button", "data-k": "ag-doc-ai", disabled: busy, on: { click: () => rewrite(c, ctx, kit, ui) } },
+      // the model works on the draft as drafted: once edited, it would undo the clinician's edits — drafted again first
+      o.model && d.draft && DOC.rewritable(d.draft) ? h("button.btn.secondary.small", { type: "button", "data-k": "ag-doc-ai", disabled: busy || d.text !== DOC.toText(d.draft),
+        title: d.text !== DOC.toText(d.draft) ? T("已修改的草稿不能 AI 润色：重新起草后再试。") : null, on: { click: () => rewrite(c, ctx, kit, ui) } },
         icon("sparkle", "sm"), busy ? T("助手正在处理…") : T("AI 润色")) : null,
-      h("button.btn.secondary.small", { type: "button", "data-k": "ag-doc-copy", on: { click: () => { navigator.clipboard?.writeText(d.text).then(() => ctx.toast(T("已复制")), () => {}); } } }, T("复制")),
-      h("button.btn.secondary.small", { type: "button", "data-k": "ag-doc-download", on: { click: () => download(`${rec.patient}-${d.kind}-${rec.visit}.md`, d.text, "text/markdown") } }, icon("download", "sm"), T("下载")),
+      h("button.btn.secondary.small", { type: "button", "data-k": "ag-doc-copy", on: { click: () => { if (kit.admit(ctx, d.text)) navigator.clipboard?.writeText(d.text).then(() => ctx.toast(T("已复制")), () => {}); } } }, T("复制")),
+      h("button.btn.secondary.small", { type: "button", "data-k": "ag-doc-download", on: { click: () => { if (kit.admit(ctx, d.text)) download(`${rec.patient}-${d.kind}-${rec.visit}.md`, d.text, "text/markdown"); } } }, icon("download", "sm"), T("下载")),
       h("button.linkish.small", { type: "button", "data-k": "ag-doc-close", on: { click: () => { ui.doc = null; ctx.redraw(); } } }, T("关闭"))),
     h("p.small.muted", T("草稿只含记录中的内容；剂量与用法由医师按说明书与药典确定。保存前请核对。")));
 }
@@ -458,15 +489,19 @@ async function rewrite(c, ctx, kit, ui) {
   const rec = c.rec;
   const d = ui.doc;
   if (!d?.draft) return;
+  if (d.text !== DOC.toText(d.draft)) { ctx.toast(T("已修改的草稿不能 AI 润色：重新起草后再试。"), "err", 6000); return; }
+  const drafted = d.text;
   const r = await ask(c, ctx, kit, `document ${d.kind}`, DOC.docMessages(d.draft), rec);
   if (!r || ui.doc !== d) return;
   const got = DOC.parseDoc(r.text, d.draft);
   if (got.problems.length) {
     ctx.toast(fill(T("AI 润色未采用：{0}。保留规则起草的版本。"), joined(got.problems.map((p) => DOC_PROBLEM()[p] || p))), "err", 7000);
     log(rec, nowMs(), "document rewrite refused", `${d.kind}: ${got.problems.join(",")}`);
-    kit.persist(c, ctx);
+    kit.keep(c, ctx, rec); // on the encounter it was asked for, whichever is open by now
+    ctx.redraw();
     return;
   }
+  if (d.text !== drafted) { ctx.toast(T("已修改的草稿不能 AI 润色：重新起草后再试。"), "err", 6000); return; } // edited meanwhile: kept as edited
   d.text = got.text;
   d.by = `${r.label} · ${r.model}`;
   ctx.redraw();
@@ -499,9 +534,10 @@ async function ask(c, ctx, kit, purpose, msg, rec, onText) {
   }
 }
 
-/** The answer so far, in the streaming bubble, without drawing the page again (what is typed meanwhile stays as it is).  */
-function showStream(ui, text) {
+/** The answer so far, in the streaming bubble of its own encounter, without drawing the page again (what is typed meanwhile stays as it is).  */
+function showStream(c, rec, ui, text) {
   ui.stream = text;
+  if (c.rec?.id !== rec.id) return; // another encounter is open now: its bubble is not this answer's
   const el = document.querySelector('[data-k="ag-stream"] .ag-stream-text');
   if (el) el.textContent = ui.stop ? T("正在核对…") : text;
 }

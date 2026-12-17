@@ -21,7 +21,7 @@ import { demoEncounter } from "../../web/js/clinic/demo.js";
 import { MAX_SCENARIOS, coverage, medFrom, reviewMeds } from "../../web/js/clinic/medication.js";
 import { assertDeidentified, identifiers, recordIdentifiers } from "../../web/js/clinic/privacy.js";
 import { consultMarkdown, encounterJSON, encounterMarkdown, readEncounter } from "../../web/js/clinic/exports.js";
-import { message, ruleOf } from "../../web/js/clinic/labels.js";
+import { medName, message, ruleOf } from "../../web/js/clinic/labels.js";
 import { SELECTED, recommend } from "../../web/js/clinic/recommend.js";
 import { draftPlan } from "../../web/js/clinic/plan.js";
 import * as U from "../../web/js/clinic/universal.js";
@@ -2612,7 +2612,7 @@ test("the agent's model: given the support's own state, never a suggestion befor
   rec.plan.silent = true;
   const quiet = CP.kneeContext(rec, s, { step, ap, rx: null, history: [] });
   assert.equal(quiet.support, null);
-  assert.deepEqual(CP.parseKnee("也有人用曲马多。", quiet, "为什么推荐运动？").withheld, ["early"]);
+  assert.deepEqual(CP.parseKnee("也有人用曲马多。", quiet, "为什么推荐运动？").withheld, ["closed"]);
   rec.plan.silent = false;
   // an answer that is only an object, its words in "say"; one that is unreadable
   assert.equal(CP.parseKnee('{"say":"好的。","facts":[],"asks":[],"cites":[]}', before, said).text, "好的。");
@@ -2647,7 +2647,7 @@ test("the agent's documents: drafted from the record alone — the note, the pat
   const handout = DOC.draft("handout", rec, f);
   const text = DOC.toText(handout);
   for (const x of ["膝关节突然红、肿、发热，或伴有发烧", "受伤后膝关节不能负重", "症状明显加重，或出现新的、让你担心的症状", "复诊日期：2027-01-04"]) assert.ok(text.includes(x), x);
-  assert.ok(handout.sections.find((x) => x.h === "出现以下情况请立即就医").fixed);
+  assert.ok(!handout.sections.find((x) => x.h === "出现以下情况请立即就医").edit);
   assert.ok(!text.includes("胸痛"), "the knee pathway's own safety net");
   // a consultation's handout carries the universal one
   const cons = newEncounter({ id: "cl_agent0005", now: T0, synthetic: true, patient: "A5", consult: { specialty: "neurology", complaint: "反复头痛三天", pack: "" } });
@@ -2713,4 +2713,138 @@ test("the agent's record: the conversation and the documents kept, bounded, vali
   const next = nextVisit(rec, "cl_agent0007", T0 + DAY);
   assert.equal(next.chat, undefined);
   assert.equal(next.documents, undefined);
+});
+
+test("the independent review of the agent: no treatment while routine care is closed, an emergency before the freeze or after a signature, what a message asks, names however spelt", () => {
+  // routine care closed after the freeze (an emergency): a treatment the agent was not given is withheld, not named back
+  const rec = newEncounter({ id: "cl_agrev0001", now: T0, synthetic: true, patient: "R1" });
+  setMeasure(rec, "age", 62, T0);
+  setMeasure(rec, "sex", "female", T0);
+  screened(rec);
+  setFinding(rec, "activity_pain", "present", T0);
+  setJudgment(rec, "undecided", T0);
+  rec.plan.actions = ["education", "exercise", "review"];
+  freeze(rec, T0 + MIN);
+  setFinding(rec, "hot_joint", "present", T0 + 2 * MIN);
+  setFinding(rec, "fever", "present", T0 + 2 * MIN);
+  let { step, s, ap } = turnOf(rec, T0 + 2 * MIN);
+  assert.equal(step.stage, "urgent");
+  const closed = CP.kneeContext(rec, s, { step, ap, history: [] });
+  assert.equal(closed.routine, false);
+  for (const text of ["先口服 NSAID 止痛，观察几天再说。", "可以先用独活寄生汤。", "关节腔注射激素可以缓解。"]) {
+    const got = CP.parseKnee(text, closed, "怎么处理");
+    assert.deepEqual(got.withheld, ["closed"], text);
+    assert.equal(got.text, "");
+  }
+  assert.deepEqual(CP.parseKnee("先排除化脓性关节炎，今天转急诊。", closed, "怎么处理").withheld, []);
+  // an emergency before the freeze: the facts frozen first (the decision rests on them); a consultation's with its impression
+  const early = newEncounter({ id: "cl_agrev0002", now: T0, synthetic: true, patient: "R2" });
+  setMeasure(early, "age", 50, T0);
+  setMeasure(early, "sex", "male", T0);
+  setFinding(early, "hot_joint", "present", T0);
+  setFinding(early, "fever", "present", T0);
+  ({ step } = turnOf(early));
+  assert.equal(step.stage, "urgent");
+  assert.deepEqual(step.need, ["freeze"]);
+  assert.ok(step.say.some((m) => m.zh.startsWith("先冻结此刻的事实")));
+  freeze(early, T0 + MIN);
+  ({ step } = turnOf(early, T0 + MIN));
+  assert.deepEqual(step.need, ["decision"]);
+  const child = newEncounter({ id: "cl_agrev0003", now: T0, synthetic: true, patient: "R3" });
+  setMeasure(child, "age", 12, T0);
+  setMeasure(child, "sex", "female", T0);
+  screened(child);
+  ({ step } = turnOf(child));
+  assert.equal(step.stage, "child");
+  assert.deepEqual(step.need, ["freeze"]);
+  const cons = newEncounter({ id: "cl_agrev0004", now: T0, synthetic: true, patient: "R4", consult: { specialty: "neurology", complaint: "突发剧烈头痛", pack: "" } });
+  setMeasure(cons, "age", 40, T0);
+  setMeasure(cons, "sex", "male", T0);
+  setFinding(cons, "thunderclap", "present", T0);
+  assert.deepEqual(CP.consultStep(cons, generalSupport(cons, T0)).need, ["impression"]);
+  // an emergency after a decision signed without a handoff: the emergency again, the decision to revise, no handout
+  const signed = newEncounter({ id: "cl_agrev0005", now: T0, synthetic: true, patient: "R5" });
+  setMeasure(signed, "age", 62, T0);
+  setMeasure(signed, "sex", "female", T0);
+  screened(signed);
+  setFinding(signed, "activity_pain", "present", T0);
+  setFinding(signed, "morning_stiff_long", "absent", T0);
+  signed.plan.actions = ["education", "exercise", "review"];
+  freeze(signed, T0 + MIN);
+  decide(signed, { final: ["education", "exercise", "review"], verdicts: {}, role: "physician", reviewOn: "", handoff: "", note: "" }, T0 + 2 * MIN);
+  ({ step } = turnOf(signed, T0 + 2 * MIN));
+  assert.equal(step.stage, "follow");
+  assert.ok(step.chips.includes("handout"));
+  setFinding(signed, "hot_joint", "present", T0 + 3 * MIN);
+  setFinding(signed, "fever", "present", T0 + 3 * MIN);
+  ({ step } = turnOf(signed, T0 + 3 * MIN));
+  assert.equal(step.stage, "urgent");
+  assert.deepEqual(step.need, ["decision"]);
+  assert.ok(!step.chips.includes("handout"));
+  // what a message asks: the case, whatever words it holds
+  for (const [text, want] of [["不知道为什么左膝突然又红又肿，还发烧38.6度", "words"], ["给患者的止痛药没效果，昨晚开始发烧", "words"], ["外院骨科看过，建议转诊", "words"],
+    ["患者自述出处不明的黑便两次", "words"], ["为什么推荐助行器？", "explain"], ["写转诊信。", "referral"], ["给患者的宣教", "handout"], ["下一步？", "next"]]) {
+    assert.equal(CP.intentOf(text), want, text);
+  }
+  // names however spelt: no space, in English on any page, in everyday Chinese
+  const before = CP.kneeContext(early, support(early, { records: [], now: T0 }), { step: CP.kneeStep(early, support(early, { records: [], now: T0 }), null), ap: null, history: [] });
+  for (const text of ["建议外用NSAID。", "Consider knee osteoarthritis and exercise therapy.", "考虑骨关节炎。", "建议关节腔注射激素。"]) {
+    assert.ok(CP.unshownNames(text, before, "膝痛").length > 0, text);
+  }
+  // an amount the physician once wrote excuses none the model gives
+  const said = "她自己吃布洛芬，每次2片，每日三次";
+  const withHistory = { ...closed, history: [{ by: "physician", text: said }] };
+  assert.ok(CP.withheldFrom("可以继续每次2片，每日三次。", withHistory, "还要继续吗").includes("dose"));
+});
+
+test("the independent review of the agent's documents: the safety lines kept as drafted, medicines told only once approved, no pseudonym or date sent, no added reassurance or finding", () => {
+  const rec = newEncounter({ id: "cl_agrev0006", now: T0, synthetic: true, patient: "P-0042" });
+  setMeasure(rec, "age", 50, T0);
+  setMeasure(rec, "sex", "male", T0);
+  setFinding(rec, "hot_joint", "present", T0);
+  setFinding(rec, "fever", "present", T0);
+  rec.meds.push(Object.assign(medFrom("ibuprofen", "m1", T0), { status: "proposed" }));
+  addChat(rec, { ...clinicianTurn("她自己吃布洛芬，每次2片，每日三次"), kind: "said" }, T0);
+  addChat(rec, { ...clinicianTurn("写病历"), kind: "ask" }, T0);
+  const f = DOC.kneeFacts(support(rec, { records: [], now: T0 }));
+  assert.equal(f.routine, false);
+  // the handout in an emergency: the urgent instruction leads, kept; no medicine told — none was approved
+  const handout = DOC.draft("handout", rec, f);
+  assert.ok(handout.sections[0].lead && handout.sections[0].lines[0].includes("今天就去急诊"));
+  assert.ok(!handout.sections.some((x) => x.h === "用药"));
+  // a rewrite that reassures, or adds a finding, is refused; one that keeps to the draft keeps the urgent line first
+  for (const [answer, why] of [["## 今天的情况\n问题不大，回家休息观察即可。", "reassure"], ["## 今天的情况\n今天看了膝盖，没有发热。", "reassure"],
+    ["## 今天的情况\n今天看了膝盖，有点腰痛。", "unlisted"]]) {
+    const got = DOC.parseDoc(answer, handout);
+    assert.ok(got.problems.includes(why) || (why === "reassure" && got.problems.length > 0), `${answer}: ${got.problems}`);
+  }
+  const ok = DOC.parseDoc("## 今天的情况\n今天我们一起看了你的膝盖。", handout);
+  assert.deepEqual(ok.problems, []);
+  assert.ok(ok.text.indexOf("今天就去急诊") < ok.text.indexOf("今天我们一起看了你的膝盖"), ok.text);
+  // the referral is never rewritten; the note gains a summary, every part of it as drafted, nothing private sent
+  assert.equal(DOC.rewritable(DOC.draft("referral", rec, f)), false);
+  const note = DOC.draft("note", rec, f);
+  const sent = DOC.docMessages(note).text;
+  assert.ok(!sent.includes("P-0042") && !/\d{4}年\d{1,2}月\d{1,2}日/.test(sent), sent);
+  const summary = DOC.parseDoc("50岁男性，膝关节红热伴发热，疑似化脓性关节炎，须急诊评估。", note);
+  assert.deepEqual(summary.problems, []);
+  for (const x of DOC.toText(note).split("\n").filter((l) => l.startsWith("- "))) assert.ok(summary.text.includes(x), x);
+  assert.ok(summary.text.includes("## 小结"));
+  // the clinician's own amount is theirs: a summary that repeats it as advice is refused; the history line shows it as written
+  assert.ok(DOC.parseDoc("建议布洛芬每次2片、每日三次继续服用。", note).problems.includes("dose"));
+  assert.ok(DOC.toText(note).includes("病史（医生记录）：她自己吃布洛芬，每次2片，每日三次"));
+  assert.ok(!DOC.toText(note).includes("写病历"), "a request is not history");
+  // once a decision signed with routine care open approves it, the medicine is told — never one the decision paused
+  const open = walkthrough();
+  screened(open, T0 + 3 * MIN);
+  open.meds.push(Object.assign(medFrom("diclofenac_gel", "m9", T0), { status: "proposed" }));
+  decide(open, { final: ["education", "exercise", "review"], verdicts: {}, role: "physician", reviewOn: "", handoff: "", note: "" }, T0 + 4 * MIN);
+  const of = DOC.kneeFacts(support(open, { records: [], now: T0 + 4 * MIN }));
+  assert.ok(of.routine);
+  const told = DOC.toText(DOC.draft("handout", open, of));
+  assert.ok(told.includes("## 用药") && told.includes("按医生的嘱咐或药品说明书使用"), told);
+  open.decision.paused = ["m:m9"];
+  const paused = DOC.toText(DOC.draft("handout", open, of));
+  assert.ok(!paused.includes(medName({ product: "diclofenac_gel", name: "" })), paused);
+  assert.ok(DOC.toText(DOC.draft("note", open, of)).includes(`${medName({ product: "diclofenac_gel", name: "" })}（暂缓）`));
 });

@@ -76,9 +76,14 @@ NHS England): a deployment checks them against the guidance its own institution 
   * **What it asks.** It asks the urgent questions first, then for your own judgment and plan. Freeze them before it
     shows any comparison or plan.
   * **Its documents.** Drafts from the record: the visit note, the patient's handout, a referral or handoff letter, the
-    follow-up note. Read and edit before keeping; doses are never in them. With an approved model, a rewrite keeps the
-    medicines, the safety net and the next review as drafted. It is refused if it adds a dose, an identifier or an item
-    the draft does not hold.
+    follow-up note. Read and edit before keeping; doses are never in them, and the handout names a medicine only once
+    your signed decision approved it.
+    * **With an approved model**, the handout's plain words may be rewritten and a note may gain a summary. Everything
+      else stays as drafted, the urgent instruction and the safety net included.
+    * A rewrite is refused if it adds a dose, an identifier, a reassurance, or an item or finding the record does not
+      hold. Rewrite before you edit: an edited draft is not rewritten.
+  * **In an emergency** before you have frozen anything, the agent asks you to freeze the facts first (冻结并交接),
+    then to record the handoff and sign.
   * **The model's answers.** They appear clause by clause, each only once checked. An answer that gives a dose, carries
     an identifier, or names a treatment before you have frozen your plan is not shown, and the thread says why. Every
     request is in the encounter's audit.

@@ -47,9 +47,9 @@ function serve() {
           return;
         }
         // the agent (ADR 0053): its turns and its documents' rewrites, streamed when asked to stream
-        if (system.includes("conversational agent of TaoClin") || system.includes("You rewrite a draft")) {
+        if (system.includes("conversational agent of TaoClin") || system.includes("You rewrite") || system.includes("You write a short summary")) {
           const user = j.messages.find((m) => m.role === "user")?.content || "";
-          const content = system.includes("You rewrite a draft") ? docReply(user) : agentReply(user);
+          const content = system.includes("conversational agent of TaoClin") ? agentReply(user) : docReply(user, system);
           if (!j.stream) {
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] }));
@@ -99,9 +99,9 @@ function agentReply(user) {
     asks: ["hot_joint", "made_up"], cites: [] })}`;
 }
 
-/** The stand-in model rewriting a draft: well, or with a medicine the draft does not name.  */
-function docReply(user) {
-  if (user.includes("## 评估")) return "# 门诊记录\n\n## 主诉与病史\n双膝疼痛半年。\n\n## 评估\n可加用曲马多。";
+/** The stand-in model on a draft: the handout's plain words rewritten well; a note's summary that adds a medicine.  */
+function docReply(user, system) {
+  if (system.includes("You write a short summary")) return "双膝疼痛半年，下楼时加重。可加用曲马多。";
   return "# 给患者的说明\n\n## 今天的情况\n今天我们一起看了你的膝盖。\n\n## 你可以做的\n每天按医生教的方法运动。";
 }
 
@@ -1667,6 +1667,93 @@ test("the agent leads a consultation: the age, the screen asked three at a time,
     const note = await p.inputValue('[data-k="ag-doc-text"]');
     for (const x of ["专科：神经内科", "主诉：反复头痛三天", "病史（医生记录）：头痛三天，发烧38.5度。", "初步判断：紧张型头痛可能性大"]) assert.ok(note.includes(x), x);
     for (const r of requests) assert.ok(r.method === "GET" || r.url === `${base}/mock/v1/chat/completions`, `${r.method} ${r.url}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("the agent in an emergency, and the independent review's flows: frozen, handed off and signed in the thread; a red flag it read held across messages; an edited draft never rewritten; nothing with an identifier downloaded", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base, asked } = await serve();
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const hospital = { id: "custom-hosp", label: "Hospital model", format: "openai", base_url: `${base}/mock/v1`, full_url: false, model: "clin-1", headers: {},
+      extra_body: {}, max_tokens_param: "max_tokens", reasoning: null, vision: false };
+    const { p, errors } = await page(browser, base, "zh-CN", { mode: "guide", gmode: "agent", settings: { provider: "custom-hosp", customProviders: [hospital] } });
+    const stage = () => p.innerText(".ag-live-head .tag");
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.fill('[data-k="new-complaint"]', "左膝痛");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".ag-live");
+    await p.click('[data-k="ai-enable"]');
+    await p.waitForSelector(".cg-assistant.on");
+    const answered = () => p.waitForFunction(() => !document.querySelector('[data-k="ag-stream"]') && !document.querySelector('[data-k="ag-send"]')?.disabled);
+    await p.fill('[data-k="g-age"]', "50");
+    await p.locator('[data-k="g-age"]').blur();
+    await p.click('[data-k="g-sex:male"]');
+    // a red flag read as present is held: a later message never lifts it, and the one click for the rest leaves it
+    await p.fill('[data-k="ag-say"]', "这周解过黑便。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForSelector('[data-k="ag-take:melaena"]');
+    await answered();
+    await p.fill('[data-k="ag-say"]', "两个膝盖疼了半年多了。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await answered();
+    assert.ok(await p.$('[data-k="ag-take:melaena"]'), "still offered after the second message");
+    // an emergency: the hot joint with fever, recorded from the words
+    await p.fill('[data-k="ag-say"]', "左膝突然又红又肿又热，发烧39度。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForSelector('[data-k="ag-take:fever"]');
+    await answered();
+    await p.click('[data-k="ag-take:fever"]');
+    await p.click('[data-k="ag-take:hot_joint"]');
+    await p.waitForFunction(() => document.querySelector(".ag-live-head .tag")?.textContent === "急症优先");
+    // before the freeze: the facts frozen first, never a signature that cannot be made
+    assert.equal(await p.$('[data-k="g-sign"]'), null);
+    assert.ok((await p.innerText(".ag-live")).includes("先冻结此刻的事实"));
+    await p.click('[data-k="ag-freeze"]');
+    await p.waitForSelector('[data-k="g-handoff"]');
+    assert.equal(await stage(), "急症优先");
+    assert.ok(!(await p.innerText(".ag-live")).includes("写患者说明"), "no handout in an emergency");
+    // the model's routine advice in an emergency: withheld, said why
+    await p.fill('[data-k="ag-say"]', "用什么方比较好");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await answered();
+    assert.ok((await p.innerText(".ag-thread")).includes("在常规方案暂停或不显示时提到了治疗、方剂或诊断"));
+    assert.ok(!(await p.innerText(".ag-thread")).includes("独活寄生汤"));
+    assert.equal(await p.$('[data-k="ag-take:melaena"]') !== null, true);
+    // the handoff written and signed: the emergency handed off, the follow-up next
+    await p.fill('[data-k="g-handoff"]', "急诊科——今日评估疑似化脓性关节炎");
+    await p.locator('[data-k="g-handoff"]').blur();
+    await p.waitForFunction(() => document.querySelector('[data-k="g-sign"]') && !document.querySelector('[data-k="g-sign"]').disabled);
+    await p.click('[data-k="g-sign"]');
+    await p.waitForFunction(() => document.querySelector(".ag-live-head .tag")?.textContent === "随访");
+    let rec = (await kept(p))[0];
+    assert.ok(rec.decision && rec.decision.handoff.includes("急诊科"));
+    assert.equal(rec.findings.melaena?.state ?? "unknown", "unknown", "never set absent unasked");
+    // a draft edited is not rewritten by the model (it would undo the edits): drafted again first
+    await p.click('[data-k="ag-doc:note"]');
+    assert.equal(await p.$eval('[data-k="ag-doc-ai"]', (b) => b.disabled), false);
+    const note = await p.inputValue('[data-k="ag-doc-text"]');
+    await p.fill('[data-k="ag-doc-text"]', `${note}\n- 青霉素过敏`);
+    assert.equal(await p.$eval('[data-k="ag-doc-ai"]', (b) => b.disabled), true);
+    // the note's summary by the model, a medicine added: refused, the draft kept
+    await p.click('[data-k="ag-doc:note"]');
+    const before = asked.length;
+    await p.click('[data-k="ag-doc-ai"]');
+    await p.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("AI 润色未采用")));
+    const sent = asked.slice(before).map((a) => a.messages.map((m) => m.content).join("\n")).join("\n");
+    assert.ok(sent.includes("You write a short summary") && !sent.includes(rec.patient + " ·"), "neither the pseudonym nor the date sent");
+    // nothing with an identifier copied or downloaded
+    await p.fill('[data-k="ag-doc-text"]', `${note}\n- 联系电话 13812345678`);
+    const download = p.waitForEvent("download", { timeout: 1500 }).then(() => true, () => false);
+    await p.click('[data-k="ag-doc-download"]');
+    assert.equal(await download, false);
+    rec = (await kept(p))[0];
+    assert.ok(rec.audit.some((a) => a.what === "document rewrite refused"));
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
