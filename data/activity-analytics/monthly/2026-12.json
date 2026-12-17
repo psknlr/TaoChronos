@@ -1,45 +1,45 @@
 {
  "backfill": {
-  "days": 16,
+  "days": 17,
   "edge": {
    "by_status": {
-    "2xx": 94663,
-    "3xx": 40184,
-    "4xx": 19896,
-    "5xx": 83
+    "2xx": 99069,
+    "3xx": 42772,
+    "4xx": 21050,
+    "5xx": 97
    },
-   "requests": 154826,
-   "visits": 1339
+   "requests": 162988,
+   "visits": 1423
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 79,
+    "MiniMax-M3": 82,
     "MiniMax-M4": 30,
     "gpt-6-luna": 4
    },
    "by_provider": {
     "deepseek": 19,
-    "impf": 113
+    "impf": 116
    },
    "by_status": {
-    "done": 105,
+    "done": 108,
     "error": 20,
     "stopped": 7
    },
-   "model_calls": 1180,
-   "questions": 132,
-   "tokens_in": 49524978,
-   "tokens_out": 1638475,
-   "tool_calls": 2707,
+   "model_calls": 1223,
+   "questions": 135,
+   "tokens_in": 51498128,
+   "tokens_out": 1699104,
+   "tool_calls": 2823,
    "tools": {
     "analysis.concept_drift": 3,
     "analysis.temporal_profile": 5,
     "audit.claim": 7,
     "bridge.reverse": 11,
     "classics.canon": 10,
-    "classics.get_passage": 965,
-    "classics.list_books": 91,
-    "classics.search": 1100,
+    "classics.get_passage": 1028,
+    "classics.list_books": 98,
+    "classics.search": 1138,
     "kg.claims": 10,
     "kg.neighbors": 1,
     "kg.term": 39,
@@ -50,13 +50,13 @@
     "study.case": 9,
     "study.casefind": 22,
     "study.chain": 1,
-    "study.commentaries": 32,
+    "study.commentaries": 33,
     "study.compare": 8,
-    "study.concordance": 15,
+    "study.concordance": 18,
     "study.disputes": 3,
     "study.entities": 1,
     "study.family": 4,
-    "study.formula": 56,
+    "study.formula": 59,
     "study.glosses": 6,
     "study.herb": 40,
     "study.names": 5,
@@ -68,7 +68,7 @@
     "study.reading": 5,
     "study.schools": 2,
     "study.senses": 3,
-    "study.term": 68,
+    "study.term": 69,
     "study.translate": 6,
     "study.transmission": 1,
     "study.usage": 10,
@@ -83,15 +83,15 @@
    }
   },
   "usage": {
-   "asker_days": 250,
-   "model_calls_default_service": 2699,
-   "page_views": 1348,
-   "questions_default_service": 753,
-   "visitor_days": 834
+   "asker_days": 259,
+   "model_calls_default_service": 2760,
+   "page_views": 1430,
+   "questions_default_service": 764,
+   "visitor_days": 891
   },
   "visitors": {
    "at_least": 102,
-   "at_most": 834
+   "at_most": 891
   }
  },
  "complete": false,

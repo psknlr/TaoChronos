@@ -1,19 +1,19 @@
 {
  "backfill": {
-  "days": 79,
+  "days": 80,
   "edge": {
    "by_status": {
-    "2xx": 116462,
-    "3xx": 48739,
-    "4xx": 26665,
-    "5xx": 98
+    "2xx": 120868,
+    "3xx": 51327,
+    "4xx": 27819,
+    "5xx": 112
    },
-   "requests": 191964,
-   "visits": 1965
+   "requests": 200126,
+   "visits": 2049
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 1365,
+    "MiniMax-M3": 1368,
     "MiniMax-M4": 30,
     "gpt-6-luna": 56
    },
@@ -24,13 +24,13 @@
     "deepseek": 73,
     "fixed": 8,
     "gemini": 2,
-    "impf": 1451,
+    "impf": 1454,
     "local": 1,
     "openai": 2,
     "zhipu": 1
    },
    "by_status": {
-    "done": 1191,
+    "done": 1194,
     "error": 284,
     "stopped": 83
    },
@@ -38,11 +38,11 @@
     "down": 1,
     "up": 5
    },
-   "model_calls": 10290,
-   "questions": 1558,
-   "tokens_in": 412505964,
-   "tokens_out": 11336184,
-   "tool_calls": 24713,
+   "model_calls": 10333,
+   "questions": 1561,
+   "tokens_in": 414479114,
+   "tokens_out": 11396813,
+   "tool_calls": 24829,
    "tools": {
     "analysis.concept_drift": 7,
     "analysis.formula_evolution": 8,
@@ -52,10 +52,10 @@
     "bridge.phenotype": 4,
     "bridge.reverse": 30,
     "classics.canon": 178,
-    "classics.get_passage": 8465,
+    "classics.get_passage": 8528,
     "classics.lineage": 8,
-    "classics.list_books": 745,
-    "classics.search": 10890,
+    "classics.list_books": 752,
+    "classics.search": 10928,
     "get_classics.get_passage": 1,
     "get_passage": 1,
     "get_passage_jc_l008": 1,
@@ -79,13 +79,13 @@
     "study.chain": 2,
     "study.citations": 3,
     "study.clause": 2,
-    "study.commentaries": 189,
+    "study.commentaries": 190,
     "study.compare": 53,
-    "study.concordance": 137,
+    "study.concordance": 140,
     "study.disputes": 5,
     "study.entities": 3,
     "study.family": 38,
-    "study.formula": 709,
+    "study.formula": 712,
     "study.fragments": 4,
     "study.get_passage": 1,
     "study.glosses": 16,
@@ -107,7 +107,7 @@
     "study.similar": 1,
     "study.stemma": 2,
     "study.taboo": 1,
-    "study.term": 495,
+    "study.term": 496,
     "study.translate": 44,
     "study.transmission": 7,
     "study.treatments": 1,
@@ -127,15 +127,15 @@
    }
   },
   "usage": {
-   "asker_days": 1250,
-   "model_calls_default_service": 15547,
-   "page_views": 6299,
-   "questions_default_service": 3389,
-   "visitor_days": 3869
+   "asker_days": 1259,
+   "model_calls_default_service": 15608,
+   "page_views": 6381,
+   "questions_default_service": 3400,
+   "visitor_days": 3926
   },
   "visitors": {
    "at_least": 203,
-   "at_most": 3869
+   "at_most": 3926
   }
  },
  "complete": false,
