@@ -94,15 +94,17 @@ function consultReply(c) {
     facts: [{ text: "头痛三天", state: "present", flag: "" }, { text: "发热", state: "absent", flag: "fever" }, { text: "胡编", state: "present", flag: "nosuch" }] };
 }
 
-async function page(browser, base, lang = "zh-CN", { mode = "form", settings = null, gmode = "step" } = {}) {
+async function page(browser, base, lang = "zh-CN", { mode = "form", settings = null, gmode = "step", cmode = "full" } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: lang });
-  await ctx.addInitScript(([mode, settings, gmode]) => {
+  await ctx.addInitScript(([mode, settings, gmode, cmode]) => {
     localStorage.setItem("tc.consent", JSON.stringify({ v: 1, logs: false, at: "2026-12-04T00:00:00Z" }));
     localStorage.setItem("tc.clinic.mode", JSON.stringify(mode));
-    // the guided view's own modes: the steps, unless a test asks for the desk or the quick mode
+    // the guided view's own modes: the steps, unless a test asks for the agent, the desk or the quick mode; a
+    // consultation whole, unless a test asks for its agent
     localStorage.setItem("tc.clinic.gmode", JSON.stringify(gmode));
+    localStorage.setItem("tc.clinic.cmode", JSON.stringify(cmode));
     if (settings) localStorage.setItem("tc.settings", JSON.stringify(settings));
-  }, [mode, settings, gmode]);
+  }, [mode, settings, gmode, cmode]);
   const p = await ctx.newPage();
   const errors = [], requests = [];
   p.on("pageerror", (e) => errors.push(e.message));

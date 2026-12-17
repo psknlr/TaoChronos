@@ -7,13 +7,14 @@
 // dose, its medicines checked by the review once adopted —; the clinician adopts what they will, adds their own, and
 // signs (general.js).  Without a model it is the same record, written by hand.
 
-import { h, icon, uid } from "../util.js";
+import { h, icon, storage, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { DERIVED, FINDINGS, INGREDIENTS, PRODUCT } from "../clinic/knowledge.js";
 import { FLAG_GROUPS, RED_FLAGS, UNIVERSAL, VITALS } from "../clinic/universal.js";
 import { NEWS2_RULES } from "../clinic/triage.js";
 import { addNote, addTurn, conflicts, freeze, frozen, log, reactivated, removeNote, resolveConflict, setFinding, setScore, setVital } from "../clinic/record.js";
 import { followupCard } from "./clinic-desk.js";
+import { consultAgent } from "./clinic-agent.js";
 import { flagGroups, specialtyRule } from "../clinic/specialty.js";
 import { SCORES, scoreOf, whoOf } from "../clinic/scores.js";
 import { generalProblems, generalSupport, pausedArg, routineItem, signGeneral } from "../clinic/general.js";
@@ -45,9 +46,11 @@ export function consultView(c, ctx, kit) {
   const now = nowMs();
   const g = generalSupport(rec, now);
   const tri = g.tri;
-  const signed = Boolean(rec.decision);
-  const isFrozen = frozen(rec);
+  // the agent by default (ADR 0053): the consultation led as one conversation; the whole consultation one click away
+  c.cmode ||= storage.get(CMODE_KEY, "agent") === "full" ? "full" : "agent";
+  const modes = h("div.cg-modes", kit.seg([["agent", T("智能体")], ["full", T("完整问诊")]], c.cmode, (v) => { c.cmode = v; storage.set(CMODE_KEY, v); ctx.redraw(); }, "cm", T("视图")));
   return h("div.clinic-guide.consult",
+    modes,
     h("div.cg-msg.bot", h("div.cg-bubble", h("b", specialtyName(cs.specialty), " · ", cs.complaint || T("（未填写主诉）")),
       h("p.small.muted", T("通用问诊：没有该病的规则路径；危险信号与 NEWS2、用药核查对所有专科适用，诊断与方案由医师判断。")))),
     tri.child ? h("p.warn", icon("warn", "sm"), " ", T("儿童：这里的危险信号与 NEWS2 针对成人；请按儿科标准评估。")) : null,
@@ -74,6 +77,14 @@ export function consultView(c, ctx, kit) {
     }),
     conflictCard(c, ctx, kit),
     assistant(c, ctx, kit),
+    ...(c.cmode === "agent" ? [consultAgent(c, g, ctx, kit, { basicsRow, screenBody, vitals, impression, plan, decision, followUp, agentBubble, step })] : full(c, ctx, kit, g)));
+}
+
+/** The whole consultation, part by part (what the agent brings in as it is needed).  */
+function full(c, ctx, kit, g) {
+  const rec = c.rec, cs = rec.consult, tri = g.tri;
+  const isFrozen = frozen(rec), signed = Boolean(rec.decision);
+  return [
     bot(h("p.cg-q", T("患者的年龄与性别？")), basicsRow(c, ctx, kit)),
     screen(c, ctx, kit, tri, g.pack),
     vitals(c, ctx, kit, tri),
@@ -89,8 +100,9 @@ export function consultView(c, ctx, kit) {
     impression(c, ctx, kit, tri),
     isFrozen ? plan(c, ctx, kit, g) : null,
     isFrozen ? decision(c, ctx, kit, g) : null,
-    signed ? followUp(c, ctx, kit) : null);
+    signed ? followUp(c, ctx, kit) : null];
 }
+const CMODE_KEY = "tc.clinic.cmode";
 
 /**
  * What the assistant read that the record says otherwise (the review's V02): both statements with their times, and the
@@ -134,7 +146,7 @@ function screen(c, ctx, kit, tri, pack) {
  * findings under the rule that asks for each, what a rule not yet ruled out waits on, and the rest in one click.
  * @param {any} c @param {any} ctx @param {any} kit @param {any} tri triage.js @param {any} pack specialty.js
  */
-export function screenBody(c, ctx, kit, tri, pack) {
+export function screenBody(c, ctx, kit, tri, pack, unsettled = []) {
   const rec = c.rec;
   const left = tri.unscreened;
   return [
@@ -149,7 +161,9 @@ export function screenBody(c, ctx, kit, tri, pack) {
     // a red flag the assistant read as present in the clinician's words, not yet confirmed, is never recorded absent by
     // the one click for the rest: it is answered on its own (the independent review: the click silently overrode it)
     ...(() => {
-      const read = new Set((rec.consult?.turns || []).filter((t) => t.role === "agent").flatMap((t) => t.facts).filter((f) => f.flag && f.state === "present").map((f) => f.flag));
+      // …and so is one the agent read so (its model's turns, or the page's own reading not yet settled)
+      const read = new Set([...(rec.consult?.turns || []), ...(rec.chat || [])].filter((t) => t.role === "agent").flatMap((t) => t.facts).filter((f) => f.flag && f.state === "present").map((f) => f.flag));
+      for (const id of unsettled) read.add(id);
       const held = left.filter((id) => read.has(id));
       const rest = left.filter((id) => !read.has(id));
       return [held.length ? h("p.small.warn", icon("warn", "sm"), " ", fill(T("助手读出“有”、尚未确认：{0}——请逐项回答"), joined(held.map(findingName)))) : null,

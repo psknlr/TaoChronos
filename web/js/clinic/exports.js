@@ -177,6 +177,7 @@ export function encounterMarkdown(rec, s, now) {
       for (const line of f.summary || []) out.push(`  - ${line}`);
     }
   }
+  out.push(...documentsPart(rec));
   out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${Object.keys(st).length} ${T("项事实")}`);
   return out.join("\n") + "\n";
 }
@@ -286,8 +287,21 @@ export function consultMarkdown(rec, g, now) {
       for (const line of f.summary || []) out.push(`  - ${line}`); // the four-line note, as the clinician confirmed it
     }
   }
+  out.push(...documentsPart(rec));
   out.push("", `---`, `${T("变更记录")}: ${rec.audit.length} · ${fill(T("与 AI 助手的对话：{0} 轮"), cs.turns.length)}`);
   return out.join("\n") + "\n";
+}
+
+/**
+ * The documents the clinician kept (the agent's drafts as edited; ADR 0053): each with when it was kept and who drafted
+ * it — the rules, or the model that rewrote it —, its text as kept, its headings one level down.  @param {Encounter} rec
+ */
+function documentsPart(rec) {
+  const docs = rec.documents || [];
+  if (!docs.length) return [];
+  const KIND = { note: T("门诊记录"), handout: T("给患者的说明"), referral: T("转诊与交接"), followup: T("随访记录") };
+  return ["", `## ${T("文书")}`, ...docs.flatMap((d) => ["", `### ${KIND[d.kind] || d.kind} · ${when(d.at)} · ${d.by === "rules" ? T("规则起草") : fill(T("AI 润色（{0}）"), d.by)}`, "",
+    ...d.text.split("\n").map((l) => l.replace(/^(#{1,3})(?=\s)/, "###$1"))])];
 }
 
 /**

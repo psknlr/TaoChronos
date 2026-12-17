@@ -50,7 +50,8 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
  */
 /**
  * @typedef {{ at: number, role: "agent" | "clinician", kind: "ask" | "assess" | "plan" | "said", text: string, asks: Ask[], facts: Proposed[],
- *   diff: Diff[], tcm: Tcm | null, items: PlanItem[], cites: string[], model: string }} Turn
+ *   diff: Diff[], tcm: Tcm | null, items: PlanItem[], cites: string[], model: string, withheld?: string[] }} Turn
+ *   `withheld`: why the agent's words were not shown (copilot.js: a dose, an identifier, a treatment named too early)
  */
 /** @typedef {{ id: string, book: string, title: string, text: string }} Passage  a passage of the corpus the assistant was given */
 /** @typedef {{ values: Record<string, number | boolean>, known: number }} ScoreEntry  a score's items as answered (scores.js) */
@@ -100,8 +101,15 @@ import { SCORES, scoreOf, valuesOk } from "./scores.js";
  *   visit: number, age: number | null, sex: "female" | "male" | null, bmi: number | null, goals: string[], goalNote: string,
  *   findings: Record<string, Fact>, meds: Med[], plan: Plan, shown: Shown[], decision: Decision | null, followups: FollowUp[],
  *   completed: string[], settings: Settings, audit: AuditEntry[], knowledge: string, consult?: Consult, revisions?: Decision[],
- *   narrative?: Narrative[], readings?: ReadingAct[] }} Encounter
- *   `revisions`: the decisions signed before the current one, each whole, oldest first (decide)
+ *   narrative?: Narrative[], readings?: ReadingAct[], chat?: Turn[], documents?: Doc[] }} Encounter
+ *   `revisions`: the decisions signed before the current one, each whole, oldest first (decide); `chat`: the agent's
+ *   conversation on an encounter of the knee pathway (a consultation's is `consult.turns`); `documents`: what the agent
+ *   drafted and the clinician kept (clinic/documents.js)
+ */
+/** @typedef {"note" | "handout" | "referral" | "followup"} DocKind */
+/**
+ * @typedef {{ id: string, kind: DocKind, at: number, text: string, by: string, lang: string }} Doc  a document kept: its
+ *   text as the clinician kept it, who drafted it ("rules", or the model as "label · model"), the page's language then
  */
 
 export const SCHEMA = 1;
@@ -111,6 +119,9 @@ const KNOWN_IDS = new Set([...FINDINGS.map((f) => f.id), ...NEW_FLAG_IDS, ...SPE
 export const isFinding = (id) => KNOWN_IDS.has(id);
 /** How much a consultation keeps: what the clinician and the assistant said, and the passages it was given. */
 export const CONSULT_LIMITS = { notes: 300, turns: 300, evidence: 40, items: 40, text: 2000 };
+/** The documents an encounter keeps, and the length of each. */
+export const DOC_LIMITS = { documents: 50, text: 8000 };
+export const DOC_KINDS = /** @type {DocKind[]} */ (["note", "handout", "referral", "followup"]);
 
 /**
  * A new encounter: of the knee pack unless `consult` says otherwise (a specialty, a chief complaint, a pack or none).
@@ -341,6 +352,33 @@ export function addTurn(rec, turn, now, passages = []) {
   for (const x of passages) if (!rec.consult.evidence.some((e) => e.id === x.id)) rec.consult.evidence.push(structuredClone(x));
   if (rec.consult.evidence.length > CONSULT_LIMITS.evidence) rec.consult.evidence.splice(0, rec.consult.evidence.length - CONSULT_LIMITS.evidence);
   rec.updated = now;
+}
+
+/**
+ * A turn of the agent's conversation on an encounter of the knee pathway — what the clinician wrote, or what the model
+ * answered as kept (copilot.js parseAgent) —, in the shape of a consultation's turn; the oldest dropped past the limit.
+ * @param {Encounter} rec @param {Turn} turn @param {number} now
+ */
+export function addChat(rec, turn, now) {
+  const t = { ...structuredClone(turn), text: String(turn.text || "").slice(0, CONSULT_LIMITS.text), at: now };
+  rec.chat = [...(rec.chat || []), t].slice(-CONSULT_LIMITS.turns);
+  rec.updated = now;
+}
+
+/**
+ * A document the clinician keeps, as edited (clinic/documents.js drafts it; the page checks it for identifiers first):
+ * each kept beside the earlier ones, the oldest dropped past the limit, and written to the audit.
+ * @param {Encounter} rec @param {{ kind: DocKind, text: string, by: string, lang: string }} d @param {number} now @returns {Doc | null}
+ */
+export function keepDocument(rec, d, now) {
+  const text = String(d.text || "").replace(/\r\n?/g, "\n").trim().slice(0, DOC_LIMITS.text);
+  if (!DOC_KINDS.includes(d.kind) || !text) return null;
+  const by = String(d.by || "rules").slice(0, 120);
+  /** @type {Doc} */
+  const doc = { id: `d${now.toString(36)}${(rec.documents?.length || 0).toString(36)}`.slice(0, 24), kind: d.kind, at: now, text, by, lang: String(d.lang || "").slice(0, 16) };
+  rec.documents = [...(rec.documents || []), doc].slice(-DOC_LIMITS.documents);
+  log(rec, now, "document", `${d.kind} · ${by === "rules" ? "rules" : "model"} · ${text.length} characters`);
+  return doc;
 }
 
 /**
@@ -710,6 +748,10 @@ export function validate(rec) {
   if (!Array.isArray(rec.followups) || rec.followups.length > 200 || !rec.followups.every(followup)) p.push("followups");
   if (rec.narrative !== undefined && !(Array.isArray(rec.narrative) && rec.narrative.length <= 50
     && rec.narrative.every((/** @type {any} */ n) => obj(n) && str(n.text, 4000) && num(n.at)))) p.push("narrative");
+  if (rec.chat !== undefined && !(Array.isArray(rec.chat) && rec.chat.length <= CONSULT_LIMITS.turns && rec.chat.every(turnOk))) p.push("chat");
+  if (rec.documents !== undefined && !(Array.isArray(rec.documents) && rec.documents.length <= DOC_LIMITS.documents
+    && rec.documents.every((/** @type {any} */ x) => obj(x) && str(x.id, 24) && Boolean(x.id) && DOC_KINDS.includes(x.kind) && num(x.at)
+      && str(x.text, DOC_LIMITS.text) && Boolean(x.text) && str(x.by, 120) && str(x.lang, 16)))) p.push("documents");
   if (rec.readings !== undefined && !(Array.isArray(rec.readings) && rec.readings.length <= 300
     && rec.readings.every((/** @type {any} */ r) => obj(r) && str(r.id, 60) && READING_ACTS.has(r.action) && str(r.reason, 200) && num(r.at)))) p.push("readings");
   if (!strs(rec.completed, 100)) p.push("completed");
@@ -741,6 +783,8 @@ function noteOk(n) {
   return ok.obj(n) && ok.str(n.id, 12) && ok.str(n.text, 200) && (n.state === "present" || n.state === "absent") && ok.num(n.known) && (n.by === "clinician" || n.by === "assistant");
 }
 const KINDS = new Set(["investigation", "nondrug", "medicine", "formula", "referral", "followup", "safety"]);
+/** Why an agent's words were withheld (copilot.js). */
+const WITHHELD = new Set(["dose", "identifier", "early", "unread"]);
 /** @param {any} t */
 function turnOk(t) {
   const ask = (/** @type {any} */ a) => ok.obj(a) && ok.str(a.text, 200) && ok.str(a.finding, 80) && ok.str(a.flag, 40);
@@ -752,7 +796,7 @@ function turnOk(t) {
   return ok.obj(t) && ok.num(t.at) && (t.role === "agent" || t.role === "clinician") && ["ask", "assess", "plan", "said"].includes(t.kind) && ok.str(t.text, CONSULT_LIMITS.text)
     && Array.isArray(t.asks) && t.asks.length <= 3 && t.asks.every(ask) && Array.isArray(t.facts) && t.facts.length <= 12 && t.facts.every(fact)
     && Array.isArray(t.diff) && t.diff.length <= 6 && t.diff.every(diff) && tcm(t.tcm) && Array.isArray(t.items) && t.items.length <= 15 && t.items.every(item)
-    && ok.strs(t.cites, 12, 80) && ok.str(t.model, 120);
+    && ok.strs(t.cites, 12, 80) && ok.str(t.model, 120) && (t.withheld === undefined || (ok.strs(t.withheld, 4, 20) && t.withheld.every((/** @type {string} */ w) => WITHHELD.has(w))));
 }
 /** What is wrong with a consultation's own fields.  @param {any} c @param {string[]} p */
 function consultProblems(c, p) {
