@@ -128,7 +128,7 @@ export function argText(arg) {
   if (k === "p:") return medName({ product: v, name: v });
   if (k === "n:") return num(Number(v));
   if (k === "t:") return v;
-  if (k === "r:") { const r = specialtyRule(v); return r ? T(r.zh) : v; }
+  if (k === "r:") { const r = ruleOf(v); return r.zh !== v ? T(r.zh) : v; }
   return arg;
 }
 

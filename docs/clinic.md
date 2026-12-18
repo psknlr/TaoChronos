@@ -18,8 +18,10 @@ the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0
 [ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md),
 [ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md) and
 [ADR 0051](adr/0051-taoclin-clinical-safety-review.md) (what a clinical safety review found, and the safeguards every
-pathway now shares: below) and [ADR 0052](adr/0052-taoclin-2-outpatient-desk-historical-approaches-follow-up.md)
-(TaoClin 2.0: the outpatient desk, the historical approaches and the follow-up: below); running it in a clinic:
+pathway now shares: below), [ADR 0052](adr/0052-taoclin-2-outpatient-desk-historical-approaches-follow-up.md)
+(TaoClin 2.0: the outpatient desk, the historical approaches and the follow-up: below) and
+[ADR 0055](adr/0055-taoclin-agent-conversational-generative.md) (TaoClin Agent: every encounter led as one conversation,
+its documents generated: below); running it in a clinic:
 [clinic-operations.md](clinic-operations.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
@@ -142,10 +144,84 @@ properties of the encounter, the same in the form, the guided and quick modes an
 * **The notice and the storage.** The page says whether anything goes to a model, and to which. A signature is
   refused while the browser keeps cases only in the page, and taken back if it could not be written.
 
+## The agent (TaoClin Agent; `copilot.js`, `documents.js`, `view/clinic-agent.js`, ADR 0055)
+
+Every encounter opens as one conversation with the agent (`TaoClin 智能体`).
+* The knee pathway keeps `门诊工作台`, `逐步`, `快速` and `完整表单` one click away.
+* A consultation keeps `完整问诊`.
+
+The screen has five parts:
+* the safety banners, pinned above;
+* the thread;
+* the agent's turn;
+* the box the clinician writes in (Enter sends, Shift+Enter starts a line);
+* a rail: the case at a glance, how far the encounter is, and its documents.
+
+* **The agent's turn is computed from the record** each time the page is drawn (`kneeStep`, `consultStep`).
+  * It says where the encounter is and asks at most three questions, answered in place. It brings in the part of the
+    record to complete now (the same widget, checks and audit as the steps and the desk) and offers what fits.
+  * Its order:
+    1. an emergency: before the freeze, the facts frozen first (`冻结并交接`), then its handoff and its referral letter.
+       After a decision signed without a handoff, the emergency returns and the decision is revised;
+    2. what an urgent rule not yet ruled out waits on;
+    3. the age and sex;
+    4. the red-flag screen (three at a time, or the rest at once);
+    5. for a consultation, the specialty's own red flags, the vital signs and the impression;
+    6. the facts;
+    7. the clinician's own judgment and plan, frozen;
+    8. only then, the comparison of classical approaches (once the pattern judgment is recorded), the recommended plan,
+       what still holds it, and the decision;
+    9. the follow-up.
+* **Every message is read in the page** (`capture.js`).
+  * The facts its words state are offered with those words: each confirmed on its own, or the sure ones together.
+    Never a red flag's or a contraindication's absence together.
+  * While a red flag read as present is unsettled, the screen's "the rest are absent" leaves it alone.
+  * Under each message the thread shows what was read in it, against the record as it is now: recorded ✓, differs ≠,
+    not recorded ·.
+  * A short message may be a request: `写转诊信` / "write a referral letter", `写病历`, `给患者的宣教`, `下一步`,
+    `为什么…`. Chips offer the same in every language. A longer message is the case, whatever it mentions.
+* **With an approved model** (`clinic-model.js`), each message is also one request to it, logged before it is sent.
+  * **What the model is given.** The support's state: the gate, the questions the support asks, the clinician's judgment
+    once recorded. After the freeze, also the comparison and the recommended plan with their sources. The patient's
+    identity never.
+  * **How its answer is shown.** Clause by clause as it arrives, each whole clause only once it passes the checks.
+  * **What is kept** (`parseKnee`):
+    * a fact, only with words found in what the physician wrote;
+    * a question, only one the support asks;
+    * a citation, only one of the sources it was given.
+  * **What is withheld.** Its words are withheld whole for any of these:
+    * a dose or regimen (an amount the clinician once wrote excuses none);
+    * an identifier;
+    * a treatment, formula, pattern or diagnosis the clinician was not shown, before the plan is frozen, or while
+      routine care is closed or silent.
+
+    The thread says which. Once suggestions are shown, an item the support did not show is named back.
+  * **A consultation** keeps its assistant's own protocol (below) in the same thread: `请助手评估`, `请助手起草方案`.
+* **Documents** (`documents.js`):
+  * `门诊记录`, a visit note;
+  * `给患者的说明`, the patient's handout, in plain words, with when to seek help at once (the pathway's own urgent
+    signs);
+  * `转诊与交接`, a referral or handoff letter;
+  * `随访记录`, the four-line follow-up note.
+
+  Each is drafted from the record alone: a fact recorded, the clinician's own words, a decision signed, or a rule's own
+  words. A dose never appears: "doses and directions are set by the physician". A medicine is told to the patient only
+  once a decision signed with routine care open approved it; a paused one is marked so.
+
+  With an approved model, `AI 润色` rewrites the handout's plain words and adds a summary (`小结`) to a visit note. The
+  letter and the follow-up note are never rewritten. Everything else stays as drafted and in its place: the urgent
+  instruction first, the screen, the facts, the medicines, the safety net, the next review, the decision. The pseudonym
+  and the date are never sent. A model's text is refused whole if it gives a dose or regimen, carries an identifier,
+  names a finding or an item the draft does not, states a finding otherwise than the record, or adds a reassurance. A
+  draft the clinician has edited is not rewritten.
+
+  The clinician edits the text and keeps it (`保存到病历`). It is checked for identifiers (so are a copy and a download),
+  kept with who drafted it, written to the audit, and exported in the summary.
+
 ## The outpatient desk (TaoClin 2.0; `view/clinic-desk.js`, ADR 0052)
 
-The knee pathway opens on the desk: three tasks on one screen (one, two or three columns as the encounter's width
-allows); `逐步`, `快速` and `完整表单` stay one click away.
+The desk lays out three tasks on one screen (one, two or three columns as the encounter's width allows); `TaoClin 智能体`,
+`逐步`, `快速` and `完整表单` stay one click away.
 
 * **① 核对事实 — confirm the facts.**
   * **The patient's words.** Typed or pasted (Chinese or English), they are read in the page by rules (`capture.js`;
@@ -463,7 +539,12 @@ last 12 months with a recorded decision — the first eligible opportunity per p
   (`record.js`, `validate`); a record the page cannot read is never the page's failure — it can be deleted.
 * **Exports**: the encounter as JSON (with the knowledge version it was decided under), read back by the workspace in
   another browser under a new id, the import in its audit log; and a Markdown summary in the page's language for the
-  clinician's notes.
+  clinician's notes, with the documents kept.
+* **The agent's conversation and documents** (ADR 0055):
+  * what the clinician wrote and what an approved model answered, as kept (the knee pathway's `chat`, a consultation's
+    `consult.turns`);
+  * the documents kept, with who drafted them.
+  Both are bounded and validated, and neither is carried to the next visit.
 * **The audit log** of each encounter: created, facts and medicines changed (and whether after the freeze), the freeze,
   what was shown, the decision and each revision, a conflict resolved (both statements), a medicine's check, follow-ups,
   settings, imports; the patient's words entered, the initial judgment, a finding reconfirmed, each act on a reading.
@@ -520,3 +601,6 @@ classical quotations are not translated.
 | `web/js/clinic/approaches.js` | the historical approaches: readings and sources to verify, four routes fused by rank, the rerank, approaches before formulas, the next question, check my formula |
 | `web/js/clinic/followup.js` | the follow-up: products bought in the patient's words, actual use, the recheck, the four-line note, missing versus no benefit, the five records |
 | `web/js/view/clinic-desk.js` | the outpatient desk (three tasks on one screen) and the follow-up card |
+| `web/js/clinic/copilot.js` | the agent's turn computed from the record, what a message asks for, and an approved model's protocol: what it is given, what is kept, what is withheld, the stream checked clause by clause (sends nothing) |
+| `web/js/clinic/documents.js` | the visit note, the patient's handout and its safety net, the referral letter and the follow-up note, drafted from the record; a model's rewrite checked |
+| `web/js/view/clinic-agent.js` | the agent: the thread, its turn with the record's parts in place, the box to write in, the rail, the documents |

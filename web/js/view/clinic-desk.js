@@ -48,12 +48,15 @@ const fold = (cls, open, key, dflt, summary, ...content) =>
 const CONTRA = new Set(["pregnancy", "allergy_nsaid", "gi_bleed_history", "ckd", "cv_disease", "hypertension", "immunosuppressed", "cancer_history", "prosthesis", "gout_history"]);
 const SECTION = Object.fromEntries(FINDINGS.map((f) => [f.id, f.section]));
 /** A reading that says a red flag or a contraindication is absent.  @param {{ id: string, state: string }} r */
-const safetyDenial = (r) => r.state === "absent" && (FLAG_IDS.includes(r.id) || SECTION[r.id] === "redflag" || CONTRA.has(r.id));
+export const safetyDenial = (r) => r.state === "absent" && (FLAG_IDS.includes(r.id) || SECTION[r.id] === "redflag" || CONTRA.has(r.id));
 
 /** The desk for an encounter of the knee pathway.  @param {any} c S.clinic @param {any} s its support @param {any} ctx @param {any} kit @param {any} parts view/clinic-guide.js */
+/** The desk's own state of an encounter in this page (the agent's comparison shares it).  @param {any} c @param {any} rec */
+export const deskUi = (c, rec) => ((c.desk ||= {})[rec.id] ||= { text: "", reads: null, defer: {}, formula: "", version: "", reject: {}, open: {} });
+
 export function deskView(c, s, ctx, kit, parts) {
   const rec = c.rec;
-  const ui = (c.desk ||= {})[rec.id] ||= { text: "", reads: null, defer: {}, formula: "", version: "", reject: {}, open: {} };
+  const ui = deskUi(c, rec);
   const ap = AP.approaches(rec, s, { records: c.list, now: nowMs(), prefer: rec.settings.prefer, preferOn: rec.settings.preferOn });
   return h("div.clinic-desk",
     h("section.desk-col.desk-facts", { "aria-label": T("① 核对事实") }, ...factsPanel(c, s, ctx, kit, parts, ui, ap)),
@@ -161,7 +164,7 @@ function factsPanel(c, s, ctx, kit, parts, ui, ap) {
 
 // ------------------------------------------------------------------ ② compare approaches
 
-function comparePanel(c, s, ctx, kit, ui, ap) {
+export function comparePanel(c, s, ctx, kit, ui, ap) {
   const rec = c.rec;
   const out = [h("h3", T("② 比较思路"))];
   if (ap.closed) return [...out, h("p.warn", icon("warn", "sm"), " ", ap.closed === "urgent" ? T("急症优先：常规方案暂停") : T(WHY[ap.closed] || WHY.screen)),

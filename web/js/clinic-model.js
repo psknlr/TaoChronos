@@ -108,15 +108,18 @@ export function prepare({ settings, user, system, text }) {
 }
 
 /**
- * One request to the approved model — refused, before anything is sent, unless it passes prepare().
- * @param {{ settings: Settings, user: string | null, system: string, text: string, signal?: AbortSignal }} o
+ * One request to the approved model — refused, before anything is sent, unless it passes prepare().  `onText`, when
+ * given, receives the answer as it arrives (the whole of it so far, each time): the page shows what its checks pass.
+ * @param {{ settings: Settings, user: string | null, system: string, text: string, signal?: AbortSignal, onText?: (sofar: string) => void }} o
  * @returns {Promise<{ text: string, host: string, model: string, label: string }>}
  */
-export async function askClinicalModel({ settings, user, system, text, signal }) {
+export async function askClinicalModel({ settings, user, system, text, signal, onText }) {
   const p = prepare({ settings, user, system, text });
   // straight to the approved endpoint and nowhere else: never through a server the approval did not name
   const route = { kind: "direct" };
-  const common = { tools: [], settings: { ...settings, thinking: false }, route, signal, limits: {}, mark: null, toolChoice: undefined };
+  // the clients' own type for it takes no argument (llm/*.js are not checked): cast
+  const onEvent = /** @type {any} */ ((/** @type {any} */ e) => { if (onText && e?.type === "text" && typeof e.text === "string") onText(e.text); });
+  const common = { tools: [], settings: { ...settings, thinking: false }, route, signal, limits: {}, mark: null, toolChoice: undefined, onEvent };
   const r = p.format === "anthropic"
     ? await streamClaude({ ...common, provider: p, system, messages: [{ role: "user", content: text }] })
     : await streamChat({ ...common, provider: p, messages: [{ role: "system", content: system }, { role: "user", content: text }] });

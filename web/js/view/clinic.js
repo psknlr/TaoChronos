@@ -69,7 +69,8 @@ const AUDIT = () => ({ created: T("建立"), finding: T("事实"), "finding afte
   "note after freeze": T("冻结后修改病史与查体要点"), screen: T("危险信号：其余均无"), "corpus search": T("古籍检索（本浏览器）"),
   "adopted items": T("采用助手的方案项目"), "no impression": T("未先写初步判断"), score: T("评分"), "score after freeze": T("冻结后修改评分"),
   restored: T("从备份恢复"), narrative: T("患者原话"), "narrative after freeze": T("冻结后补充患者原话"), "initial judgment": T("初步判断（参考之前）"),
-  reading: T("历代思路的处理"), "readings shown": T("显示历代思路"), "finding reconfirmed": T("复核事实"), "finding reconfirmed after freeze": T("冻结后复核事实") });
+  reading: T("历代思路的处理"), "readings shown": T("显示历代思路"), "finding reconfirmed": T("复核事实"), "finding reconfirmed after freeze": T("冻结后复核事实"),
+  document: T("保存文书"), "document rewrite refused": T("AI 润色未采用") });
 const MODE_KEY = "tc.clinic.mode";
 
 const nowMs = () => Date.now();
@@ -285,7 +286,8 @@ function consultation(c, ctx) {
         catch { ctx.toast(T("含有身份信息：不能导出"), "err", 5000); }
       } } }, icon("file", "sm"), T("导出摘要")),
       h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除"))));
-  return h("div.clinic-enc.guided", { class: rec.synthetic ? "synthetic" : "" }, title, consultView(c, ctx, kit), audit(rec));
+  const wide = (c.cmode || storage.get("tc.clinic.cmode", "agent")) === "agent";
+  return h("div.clinic-enc.guided", { class: [rec.synthetic ? "synthetic" : "", wide ? "desk-wide" : ""].filter(Boolean).join(" ") }, title, consultView(c, ctx, kit), audit(rec));
 }
 
 // ------------------------------------------------------------------ an encounter
@@ -304,7 +306,7 @@ function encounter(c, s, ctx) {
       h("button.btn.secondary", { type: "button", on: { click: () => exportMarkdown(c, s, ctx) } }, icon("file", "sm"), T("导出摘要")),
       h("button.btn.secondary.danger", { type: "button", on: { click: () => remove(c, ctx) } }, icon("trash", "sm"), T("删除"))));
   if (c.mode === "guide") {
-    const wide = (c.gmode || storage.get("tc.clinic.gmode", "desk")) === "desk";
+    const wide = ["desk", "agent"].includes(c.gmode || storage.get("tc.clinic.gmode", "agent"));
     return h("div.clinic-enc.guided", { class: [rec.synthetic ? "synthetic" : "", wide ? "desk-wide" : ""].filter(Boolean).join(" ") }, title, guideView(c, s, ctx, kit), audit(rec));
   }
   if (c.tabFor !== rec.id) { c.tab = FIRST_TAB[stage(rec)]; c.tabFor = rec.id; }
