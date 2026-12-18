@@ -27,12 +27,12 @@ NHS England): a deployment checks them against the guidance its own institution 
    36 MB on first use, cached afterwards), or in `taochronos serve` on the same machine.  A runtime on another machine is
    refused: it would receive what the search was for.
 4. **上线前检查 (readiness check)**, on the workspace's start page: this browser's database and whether it keeps it, a
-   secure connection, the tables within their review dates, the approved model answering a synthetic request (no case in
-   it) and how fast, the corpus searchable, the storage left, the last backup.  Run it on each device, before the first
+   secure connection, the tables within their review dates, the clinic's model (Tao-R1, or the approved one) answering a
+   synthetic request (no case in it; of Tao-R1, one of the day's questions) and how fast, the corpus searchable, the storage left, the last backup.  Run it on each device, before the first
    clinic and whenever something changed (a new browser, a new model, a new release).  A warning says what does not work
    and what still does.
 5. **Validation with synthetic cases.**  Run the two demos (knee pain; a headache in neurology) and synthetic cases of
-   your own in the specialties you use, with your approved model: the red flags asked first, the questions sensible, no
+   your own in the specialties you use, with the clinic's model (Tao-R1, or your approved one): the red flags asked first, the questions sensible, no
    dose, citations only to passages found, the medicines adopted checked.  Keep the exported cases as the record of the
    validation.  A site that builds its own copy runs `tests/clinic/site.test.mjs` against the build (the assistant's
    corpus search, end to end).
@@ -67,6 +67,13 @@ NHS England): a deployment checks them against the guidance its own institution 
   nothing).  A *soon* item — a referral or a prompt test — needs the handoff to say who does it and when; a
   contraindication (*block*) stops the signing until the prescription changes; a *caution* is said.  The scores show
   their source's reading; they decide nothing.
+* **Tao-R1 by default (ADR 0056).**
+  * **What happens.** Signed in on chat.impf.ai, the clinic's AI uses Tao-R1, the site's own model, with nothing to set
+    up. De-identified text you send goes to the site's default service and the model behind it; identifiers are refused
+    first.
+  * **What it costs.** Each message is one of your questions of the day.
+  * **Your institution's own model.** If your institution requires it, approve that model (it comes first), or turn
+    Tao-R1 off in the assistant's row; the agent then answers by its rules.
 * **The agent (every encounter's default view; ADR 0055).**
   * **What to write.** The patient's words, what you found, a question, or a short request (写转诊信, 写病历,
     给患者的宣教, 下一步; or the chips). Enter sends. No names, phone numbers or ID numbers: a message carrying one is
@@ -78,7 +85,7 @@ NHS England): a deployment checks them against the guidance its own institution 
   * **Its documents.** Drafts from the record: the visit note, the patient's handout, a referral or handoff letter, the
     follow-up note. Read and edit before keeping; doses are never in them, and the handout names a medicine only once
     your signed decision approved it.
-    * **With an approved model**, the handout's plain words may be rewritten and a note may gain a summary. Everything
+    * **With a model** (Tao-R1, or an approved one), the handout's plain words may be rewritten and a note may gain a summary. Everything
       else stays as drafted, the urgent instruction and the safety net included.
     * A rewrite is refused if it adds a dose, an identifier, a reassurance, or an item or finding the record does not
       hold. Rewrite before you edit: an edited draft is not rewritten.
@@ -128,5 +135,6 @@ NHS England): a deployment checks them against the guidance its own institution 
 
 ## Turning it off
 
-Withdraw the model's approval (撤销批准) and the assistant stops at once; the rest goes on by hand.  A site can remove
+Turn Tao-R1 off (关闭, in the assistant's row) and withdraw any model's approval (撤销批准), and the assistant stops at
+once; the rest goes on by hand.  Withdrawing an approval alone hands the assistant to Tao-R1, if it is on.  A site can remove
 the workspace's button; the cases stay in the browsers until deleted (signing out with 删除本浏览器中的副本 deletes them).

@@ -34,7 +34,7 @@ import { SCORES, scoreOf, valuesOk } from "../../web/js/clinic/scores.js";
 import * as SP from "../../web/js/clinic/specialty.js";
 import { backupJSON, readBackup } from "../../web/js/clinic/exports.js";
 import { doses, explainContext, explainMessages, intakeMessages, parseExplain, parseIntake, regimen } from "../../web/js/clinic/agent.js";
-import { approvable, approve, approvedProvider, askClinicalModel, isRelay, revoke } from "../../web/js/clinic-model.js";
+import { approvable, approve, approvedProvider, askClinicalModel, clinicalProvider, isRelay, revoke, siteModel, siteModelOff, useSiteModel } from "../../web/js/clinic-model.js";
 import { RELAY_ID, loadSettings, setRelay } from "../../web/js/providers.js";
 import en from "../../web/js/i18n-en.js";
 import { tri } from "../../web/js/clinic/facts.js";
@@ -813,10 +813,12 @@ test("the assistant's part: an intake kept only where it is the form's, an expla
   assert.deepEqual(parseExplain(JSON.stringify({ answer: "制川乌 6 g，布洛芬 400 mg 每日三次；疼痛 3分；eGFR<60 mL/min" }), ctx, w, rx).doses, ["6g", "400mg", "每日三次"]);
 });
 
-test("the gate: never the relay, only an endpoint approved as it is now, over HTTPS, and never text with an identifier", async () => {
+test("the gate: an endpoint approved as it is now, never the relay by approval or by its address, over HTTPS, and never text with an identifier", async () => {
   const mem = new Map();
   globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
   setRelay({ url: "https://relay.example", ok: true, model: "Tao-R1", models: ["Tao-R1"], logs: false });
+  // the site's own Tao-R1 turned off (ADR 0056): what is left is the approval
+  useSiteModel(null, false);
   const hospital = { id: "custom-h", label: "Hospital", format: "openai", base_url: "https://llm.hospital.example/v1", model: "clin-1" };
   const settings = { ...loadSettings({}), provider: RELAY_ID, customProviders: [hospital, { id: "custom-plain", label: "Plain", format: "openai", base_url: "http://llm.example/v1", model: "m" }] };
   const list = approvable(settings);
@@ -856,6 +858,69 @@ test("the gate: never the relay, only an endpoint approved as it is now, over HT
   assert.equal(approvedProvider(settings, null), null);
   setRelay(null);
   delete globalThis.localStorage;
+});
+
+test("Tao-R1 by default (ADR 0056): the site's own model with nothing to set up, an approved endpoint first, one switch off; its pass and one question per message, nothing of them elsewhere; identifiers refused", async () => {
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  const hospital = { id: "custom-h", label: "Hospital", format: "openai", base_url: "https://llm.hospital.example/v1", model: "clin-1" };
+  const settings = { ...loadSettings({}), provider: RELAY_ID, customProviders: [hospital] };
+  // no relay, a relay down, or one without Tao-R1: none, and the clinic answers by its rules
+  assert.equal(siteModel(settings, null), null);
+  setRelay({ url: "https://relay.example", ok: false, model: "Tao-R1", models: ["Tao-R1"], logs: false });
+  assert.equal(siteModel(settings, null), null);
+  setRelay({ url: "https://relay.example", ok: true, model: "Other-1", models: ["Other-1"], logs: false });
+  assert.equal(siteModel(settings, null), null);
+  // the site has it: Tao-R1, whatever model of the relay the chat was set to
+  setRelay({ url: "https://relay.example", ok: true, model: "Tao-R1", models: ["Tao-R1", "GPT-6 Luna"], default: "Tao-R1", logs: true });
+  const site = siteModel({ ...settings, models: { [RELAY_ID]: "GPT-6 Luna" } }, null);
+  assert.deepEqual([site?.id, site?.model, site?.site, site?.baseUrl], [RELAY_ID, "Tao-R1", true, "https://relay.example/v1"]);
+  assert.equal(clinicalProvider(settings, null)?.model, "Tao-R1");
+  // still never approvable, nor an endpoint at its address
+  assert.ok(!approvable(settings).some((p) => isRelay(p, settings)));
+  assert.throws(() => approve(null, { ...site, relay: true }, T0), /relay/);
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, headers: Object.fromEntries(new Headers(init.headers).entries()), body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }] }), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    // an identifier: refused before anything is sent, to Tao-R1 as to any model
+    await assert.rejects(askClinicalModel({ settings, user: null, system: "s", text: "电话 13812345678，左膝痛" }), (e) => e.code === "identifiers");
+    assert.equal(calls.length, 0);
+    // the person's pass and the message's name go with it; the visitor's pass of the ledger never does
+    const headers = { "X-Tao-Account": "pass-1", "X-Tao-Turn": "ct_abc123", "X-Tao-Visitor": "visitor-1", Authorization: "Bearer x" };
+    const r = await askClinicalModel({ settings, user: null, system: "s", text: "左膝痛", headers });
+    assert.deepEqual([calls[0].url, r.model, r.host], ["https://relay.example/v1/chat/completions", "Tao-R1", "relay.example"]);
+    assert.equal(calls[0].body.model, "Tao-R1");
+    assert.equal(calls[0].headers["x-tao-account"], "pass-1");
+    assert.equal(calls[0].headers["x-tao-turn"], "ct_abc123");
+    assert.equal(calls[0].headers["x-tao-visitor"], undefined);
+    assert.equal(calls[0].headers.authorization, undefined);
+    // an endpoint the person approved comes first, and the site's headers never go to it
+    approve(null, approvable(settings)[0], T0);
+    assert.equal(clinicalProvider(settings, null)?.id, "custom-h");
+    await askClinicalModel({ settings, user: null, system: "s", text: "左膝痛", headers });
+    assert.equal(calls[1].url, "https://llm.hospital.example/v1/chat/completions");
+    assert.equal(calls[1].headers["x-tao-account"], undefined);
+    assert.equal(calls[1].headers["x-tao-turn"], undefined);
+    revoke(null);
+    // one switch off, this person's in this browser; on again
+    useSiteModel(null, false);
+    assert.ok(siteModelOff(null));
+    assert.equal(clinicalProvider(settings, null), null);
+    assert.ok(siteModel(settings, null, { evenOff: true }));
+    await assert.rejects(askClinicalModel({ settings, user: null, system: "s", text: "左膝痛" }), (e) => e.code === "not_approved");
+    assert.equal(calls.length, 2);
+    assert.equal(siteModelOff("someone_else"), false);
+    useSiteModel(null, true);
+    assert.equal(clinicalProvider(settings, null)?.model, "Tao-R1");
+  } finally {
+    globalThis.fetch = realFetch;
+    setRelay(null);
+    delete globalThis.localStorage;
+  }
 });
 
 test("every quotation is the corpus's own text, in the passage it cites", () => {

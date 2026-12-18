@@ -24,16 +24,30 @@ const executablePath = process.env.TAOCHRONOS_CHROMIUM || undefined; // as the P
  * The page's own files, and nothing else (every other path is a 404) — but for a stand-in for an institution's approved
  * model at /mock/v1 (OpenAI's format, answering whole), which records what it was sent.
  */
-function serve() {
+function serve({ relay = false } = {}) {
   const seen = [], asked = [];
+  let base = "";
   const server = http.createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
     const url = new URL(req.url, "http://x");
-    if (req.method === "POST" && url.pathname === "/mock/v1/chat/completions") {
+    // a stand-in for the site's own default service (the relay, ADR 0056) where a test asks for one: named by site.json,
+    // up by its health, Tao-R1 its model; nobody signs in here
+    if (relay && req.method === "GET" && url.pathname === "/site.json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ relay: base }));
+      return;
+    }
+    if (relay && req.method === "GET" && url.pathname === "/v1/health") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, model: "Tao-R1", models: ["Tao-R1"], default: "Tao-R1", accounts: false, logs: true, limits: { per_day: 600 }, max_output_tokens: 8192 }));
+      return;
+    }
+    if (req.method === "POST" && (url.pathname === "/mock/v1/chat/completions" || (relay && url.pathname === "/v1/chat/completions"))) {
       let body = "";
       req.on("data", (d) => { body += d; });
       req.on("end", () => {
         const j = JSON.parse(body);
+        Object.defineProperties(j, { path: { value: url.pathname }, headers: { value: req.headers } }); // where it was sent, and with what
         asked.push(j);
         const system = j.messages.find((m) => m.role === "system")?.content || "";
         if (system.includes("during a consultation")) {
@@ -80,7 +94,10 @@ function serve() {
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
     fs.createReadStream(file).pipe(res);
   });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ server, seen, asked, base: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => {
+    base = `http://127.0.0.1:${server.address().port}`;
+    resolve({ server, seen, asked, base });
+  }));
 }
 
 /** The stand-in model as the agent of the knee pathway: by what the physician wrote.  */
@@ -834,7 +851,7 @@ test("ready for a clinic: the readiness check says what works and what does not;
     assert.equal(line("本浏览器数据库")[0], "st-ok");
     assert.equal(line("安全连接")[0], "st-ok"); // this machine
     assert.equal(line("知识表复核期")[0], "st-ok");
-    assert.ok(line("机构批准的模型")[0] === "st-warn" && line("机构批准的模型")[1].includes("其余功能正常"));
+    assert.ok(line("AI 助手的模型")[0] === "st-warn" && line("AI 助手的模型")[1].includes("其余功能正常"));
     assert.equal(line("古籍检索")[0], "st-warn");
     assert.equal(line("备份")[0], "st-warn");
     // a consultation in neurology: its score, the Glasgow Coma Scale, answered
@@ -1754,6 +1771,62 @@ test("the agent in an emergency, and the independent review's flows: frozen, han
     assert.equal(await download, false);
     rec = (await kept(p))[0];
     assert.ok(rec.audit.some((a) => a.what === "document rewrite refused"));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("Tao-R1 by default (ADR 0056): the clinic's agent asks the site's own model with nothing to set up; one click off and on; an identifier never sent; nothing else of the site's", { skip: !chromium && "Playwright is not installed" }, async () => {
+  const { server, base, asked } = await serve({ relay: true });
+  const browser = await chromium.launch({ executablePath });
+  try {
+    const { p, errors, requests } = await page(browser, base, "zh-CN", { mode: "guide", gmode: "agent" });
+    await p.goto(`${base}/#/clinic`);
+    await p.waitForSelector(".clinic-ws");
+    await p.fill('[data-k="new-complaint"]', "双膝痛半年");
+    await p.click('[data-k="new-confirmed"]');
+    await p.click('[data-k="new-go"]');
+    await p.waitForSelector(".ag-live");
+    // on with no approval and no key: the row, the agent's head, the box and the page's notice all name Tao-R1
+    await p.waitForSelector('[data-k="ai-site-off"]');
+    assert.ok((await p.innerText(".cg-assistant")).includes("Tao-R1（道乃久默认服务，已自动启用）"));
+    assert.equal(await p.$('[data-k="ai-enable"]'), null);
+    assert.ok((await p.innerText(".ag-live-head")).includes("Tao-R1"));
+    assert.ok((await p.innerText(".ag-composer")).includes("发送后也交给 Tao-R1"));
+    assert.ok((await p.innerText('[data-k="model-on"]')).includes("Tao-R1，道乃久默认服务"));
+    // an identifier: refused before anything is sent
+    await p.fill('[data-k="ag-say"]', "患者电话 13812345678，膝痛");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForTimeout(200);
+    assert.equal(asked.length, 0);
+    // the case in words: to the site's own model, by its own address, as Tao-R1, with no pass of the site's ledger
+    await p.fill('[data-k="ag-say"]', "下楼梯的时候疼，膝盖骨头变大了。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForFunction(() => document.querySelectorAll(".ag-thread .cg-msg.ai").length === 1 && !document.querySelector('[data-k="ag-stream"]'));
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].path, "/v1/chat/completions");
+    assert.equal(asked[0].model, "Tao-R1");
+    assert.ok(asked[0].messages.some((m) => m.role === "system" && m.content.includes("conversational agent of TaoClin")));
+    assert.equal(asked[0].headers["x-tao-visitor"], undefined);
+    assert.ok((await p.innerText(".ag-thread .cg-msg.ai")).includes("Tao-R1"));
+    let rec = (await kept(p))[0];
+    assert.ok(rec.audit.some((a) => a.what === "assistant" && a.detail.startsWith("agent → 127.0.0.1") && a.detail.endsWith("Tao-R1")), JSON.stringify(rec.audit.slice(-3)));
+    // one click off: the rules alone, nothing sent; on again
+    await p.click('[data-k="ai-site-off"]');
+    await p.waitForSelector('[data-k="ai-site-on"]');
+    assert.ok((await p.innerText(".ag-composer")).includes("不发送"));
+    await p.fill('[data-k="ag-say"]', "晚上不疼。");
+    await p.press('[data-k="ag-say"]', "Enter");
+    await p.waitForTimeout(300);
+    assert.equal(asked.length, 1);
+    await p.click('[data-k="ai-site-on"]');
+    await p.waitForSelector('[data-k="ai-site-off"]');
+    // what reaches the site: the page's own files, its health, and the clinician's messages to Tao-R1 only
+    for (const r of requests) assert.ok(r.method === "GET" || r.url === `${base}/v1/chat/completions`, `${r.method} ${r.url}`);
+    rec = (await kept(p))[0];
+    assert.equal(rec.chat.filter((t) => t.role === "agent").length, 1);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

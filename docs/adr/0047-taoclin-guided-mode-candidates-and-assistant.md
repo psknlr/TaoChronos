@@ -4,7 +4,8 @@
 in the loop) for an optional assistant; a pilot, not validated for clinical use.  Amended by
 [ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md): the approval in one click, a quick mode with a
 recommended plan, the sources' amounts shown as history.  Amended by
-[ADR 0049](0049-taoclin-consultation-any-specialty-with-an-agent.md): a consultation in any specialty, with an agent in it.
+[ADR 0049](0049-taoclin-consultation-any-specialty-with-an-agent.md): a consultation in any specialty, with an agent in it.  Amended by
+[ADR 0056](0056-taoclin-uses-tao-r1-by-default.md): with no endpoint approved, the assistant asks Tao-R1, the site's own model, with nothing to set up.
 
 ## Context
 

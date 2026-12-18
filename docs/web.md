@@ -526,11 +526,12 @@ The page remembers its reader from one conversation to the next ([taot.md](taot.
   the supported patterns can be clicked to select (proposed, checked, never a modern dose), with the cases worth reading,
   each formula and case with the amounts its source records, as history; a quick mode drafts a recommended plan by the
   rules from the clicked symptoms (`web/js/clinic/plan.js`, adopted and signed by the clinician;
-  [ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)); an optional assistant reaches only a
-  model the clinician approved with one click, never the relay (`web/js/clinic-model.js`,
-  [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md)).  A complaint of any other specialty is a general
+  [ADR 0048](adr/0048-taoclin-quick-mode-recommended-plan-historical-amounts.md)); the assistant reaches the model the
+  clinician approved with one click, else Tao-R1, the site's own model, with nothing to set up (`web/js/clinic-model.js`,
+  [ADR 0047](adr/0047-taoclin-guided-mode-candidates-and-assistant.md),
+  [ADR 0056](adr/0056-taoclin-uses-tao-r1-by-default.md)).  A complaint of any other specialty is a general
   consultation (`web/js/view/clinic-consult.js`, [ADR 0049](adr/0049-taoclin-consultation-any-specialty-with-an-agent.md)):
-  the universal red flags and NEWS2 first, an agent on the approved model leading the history and, after the clinician's
+  the universal red flags and NEWS2 first, an agent on the clinic's model leading the history and, after the clinician's
   impression is frozen, assessing and drafting a plan the clinician adopts and signs; its classical-corpus searches run
   in the browser's own runtime only.  Every specialty has its own pack (`web/js/clinic/specialty.js`,
   [ADR 0050](adr/0050-taoclin-specialty-packs-and-clinic-readiness.md)): its red-flag findings and the rules on them, each
