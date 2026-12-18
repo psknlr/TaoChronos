@@ -128,8 +128,8 @@ def test_the_review_workspace_in_the_browser(tmp_path):
             used = sum(1 for r in me["reviews"].values() if r["day"] == day)
             quota = {"enabled": True, "tier": "standard", "limit": 1, "used": used, "remaining": max(0, 1 - used), "in_flight": 0, "concurrency": 1,
                      "timezone": "UTC", "reset_at": time.strftime("%Y-%m-%dT00:00:00Z", time.gmtime(reset)), "reset": reset, "window_minutes": 30,
-                     "budget": {"input_tokens": 200000, "output_tokens": 30000, "tool_calls": 100, "candidates": 300, "fulltexts": 30, "revisions": 2,
-                                "extracted": 60, "words": 6000}, "suspended": False}
+                     "budget": {"tool_calls": 100, "candidates": 300, "fulltexts": 30, "revisions": 2, "extracted": 60, "words": 6000},
+                     "suspended": False}
             heads = {"X-Taot-Review-Limit": "1", "X-Taot-Review-Remaining": str(quota["remaining"]), "X-Taot-Review-Reset": str(reset)}
 
             def say(data, status=200, headers=None):
@@ -277,6 +277,20 @@ def test_the_review_workspace_in_the_browser(tmp_path):
             page.goto(f"{url}#/review/{review['id']}")
             page.wait_for_selector(".review-view .review-title", timeout=60000)
             assert "已完成" in page.inner_text(".review-actions .badge")
+            # a review its old token budget stopped (ADR 0054): said so, and continued (继续) to its end in this page
+            page.evaluate("""async (id) => {
+                const store = await import('/js/review/store.js');
+                const s = await store.loadReview(id);
+                Object.assign(s, {status: 'failed', stage: 9, step: 0,
+                    error: {stage: 'assembly', code: 'budget', message: "the review's token budget is spent (at assembly)"}});
+                await store.saveReview(s);
+            }""", review["id"])
+            page.reload()
+            page.wait_for_selector(".review-view .notice.warn", timeout=60000)
+            assert "综述的生成现已不设预算" in page.inner_text(".review-view .notice.warn")
+            page.click(".review-actions .btn.secondary:has-text('继续')")
+            page.wait_for_function("document.querySelector('.review-actions .badge')?.textContent === '已完成'", timeout=120000)
+            assert not page.is_visible(".review-view .notice.warn")
             # in a page written right to left, the manuscript keeps its own language and direction, the page's words theirs
             page.goto(f"{url}?lang=ar#/review/{review['id']}")
             page.wait_for_selector(".review-view article.ms", timeout=60000)

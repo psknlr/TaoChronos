@@ -28,13 +28,14 @@
 //                   the release gate (release.js): what is not the review's own is withheld, and a manuscript that still
 //                   holds it is not exported
 //
-// Everything a stage asks of a model is bounded by the review's budget (the server's: tao_platform::review), checked
-// before it is asked and reported after.  A search or a full text the budget or the window refuses ends that stage's
-// searching, listed; a model call the budget refuses stops the review where it is (failed: "budget"), with all it has
-// kept and shown as incomplete — never written on past its bounds.
+// A review's generation has no budget (ADR 0054): what a stage asks of the model is bounded by the call's own output cap
+// and by the stages' own bounds — the records screened, the articles read in detail, two revision rounds, the length —
+// and what the model service allows (its own limits, or the person's key); its tokens are counted and reported, never
+// a reason to stop.  What a review fetches is bounded by the server (tao_platform::review): a search or a full text
+// its bounds or its window refuse ends that stage's searching, listed, and the review goes on with what it found.
 
 import { BUDGET, looksIn, STAGES } from "./config.js";
-import { dedupe, EV_ID, fromGateway, fromPassage, merge, number, numbersIn, quoteFound } from "./evidence.js";
+import { dedupe, EV_ID, fromGateway, fromPassage, merge, number, numbersIn, possibleDuplicates, quoteFound, quoteMatch } from "./evidence.js";
 import { flagsBySection, sentences, sentencesOf, verify, wordCount } from "./gates.js";
 import { archetypeOf, blocks, CHRONOLOGICAL, chronological, citesEvidence, gate, GATED, purposeOf, reweigh, sectionsFor, SHAPES, textOfBlocks } from "./outline.js";
 import { flowOf, labelOf, names, plan as figurePlan, prismaSentence, sentenceFor } from "./figures.js";
@@ -72,7 +73,7 @@ import { anachronisms, ERAS, eraLabel, expandTerms, hydrate, nearDuplicates, quo
  * @property {any[]} found    the records the searches returned, before they are made one
  * @property {Record<string, Evidence & { full_text?: string }>} evidence
  * @property {string[]} order
- * @property {{ kept: string, dropped: string | null, why: string }[]} duplicates
+ * @property {import("./evidence.js").Duplicate[]} duplicates
  * @property {Record<string, { decision: string, reason: string, by: string }>} screening
  * @property {any[]} themes
  * @property {{ a: string, b: string, about: string }[]} conflicts
@@ -181,22 +182,37 @@ class Stop extends Error {
 const log = (s, note) => { s.log.push({ at: s.updated, stage: STAGES[s.stage] || "done", note }); if (s.log.length > 300) s.log.splice(0, s.log.length - 300); };
 
 /** @param {ReviewState} s @param {string} gate @param {string} message @param {"warn" | "fail"} [severity] @param {string} [from] who listed it
- * ("gates": the last verification, listed anew each time; "withheld": a sentence taken out of the text) */
+ * ("gates": the last verification, listed anew each time; "withheld": a sentence taken out of the text; "protocol": the
+ * year window turned round; "duplicates": a merge whose two copies said different things) */
 const issue = (s, gate, message, severity = "warn", from = "") => { if (s.issues.length < 200) s.issues.push({ gate, severity, message, ...(from ? { from } : {}) }); };
+/** An issue the review's own course listed — its searches, its full texts, its year window, its merges, a sentence
+ * withheld — which stands when the gates are read again (theirs are listed anew).  @param {{ gate: string, from?: string }} i */
+const lasting = (i) => i.gate === "R1" || i.gate === "R4" || ["withheld", "protocol", "duplicates"].includes(i.from || "");
+
+/** A duplicate made one, logged; one whose two records said different things (two titles, years far apart, two DOIs)
+ * listed for the authors as well, for a person to confirm.  @param {ReviewState} s @param {import("./evidence.js").Duplicate} dup @param {string} what */
+const said = (s, dup, what) => {
+  log(s, `${what}: ${dup.dropped} → ${dup.kept} (${dup.why}${dup.conflict ? `; ${dup.conflict}` : ""})`);
+  if (!dup.conflict) return;
+  const message = `${dup.dropped} was made one with ${dup.kept} by their ${KEYS[/** @type {keyof typeof KEYS} */ (dup.why)] || dup.why}, but ${dup.conflict}: to be confirmed by a person`;
+  // once: a screening taken up again at its first step lists its duplicates anew
+  if (!s.issues.some((i) => i.message === message)) issue(s, "R3", message, "warn", "duplicates");
+};
+/** The keys a duplicate is found by (evidence.js: keysOf), as a person names them. */
+const KEYS = Object.freeze({ doi: "DOI", pmid: "PMID", pmcid: "PMCID", openalex: "OpenAlex id", passage: "passage", nct: "registration", s2: "Semantic Scholar id",
+  title: "title and year", short: "title, year and first author" });
 
 /** @param {ReviewState} s */
 const included = (s) => s.order.filter((id) => s.screening[id]?.decision === "include").map((id) => s.evidence[id]);
 
-/** Ask the model, within the budget, once more if its JSON did not parse.  @param {ReviewState} s @param {Deps} d
- * @param {P.Ask} a @param {string} call */
+/** Ask the model, once more if its JSON did not parse; what it spent counted and reported.  @param {ReviewState} s
+ * @param {Deps} d @param {P.Ask} a @param {string} call */
 async function ask(s, d, a, call) {
   const stage = STAGES[s.stage];
   const once = async (/** @type {P.Ask} */ q, /** @type {string} */ name) => {
     const estimate = Math.ceil((q.system.length + q.user.length) / 3);
-    const left = s.budget.output_tokens - s.spent.output_tokens;
-    if (s.spent.input_tokens + estimate > s.budget.input_tokens || left < 150) throw new Stop("budget", `the review's token budget is spent (at ${stage})`);
     if (d.signal?.aborted) throw new DOMException("stopped", "AbortError");
-    const out = await d.model({ ...q, maxTokens: Math.min(q.maxTokens, left) }, { stage, call: name });
+    const out = await d.model(q, { stage, call: name });
     const input = Math.max(0, Math.round(out.usage?.input || estimate));
     const output = Math.max(0, Math.round(out.usage?.output || Math.ceil(String(out.text || "").length / 3)));
     s.spent.input_tokens += input;
@@ -204,10 +220,9 @@ async function ask(s, d, a, call) {
     s.spent.model_calls += 1;
     try {
       await d.report({ call_id: `m-${name}`, input_tokens: input, output_tokens: output });
-    } catch (err) {
-      const e = /** @type {any} */ (err);
-      if (e?.code === "taot_review_budget_exhausted") throw new Stop("budget", "the review's token budget is spent");
-      // the report could not be made: the page's own count stands, and the review goes on
+    } catch {
+      // the report could not be made, or was refused (a review ended, a server that still bounds tokens): the page's
+      // own count stands, and the review goes on
     }
     return String(out.text || "");
   };
@@ -218,6 +233,19 @@ async function ask(s, d, a, call) {
   const again = await once({ ...a, user: `${a.user}\n\nYour previous answer was not valid JSON. Return only the JSON object.` }, `${call}r`);
   return P.parseJSON(again);
 }
+
+/**
+ * A year window as the question or the protocol states it: each bound a year from 1800 to 2100, or none; and the earlier
+ * first — a window given the wrong way round (2026–2000) would ask every search for nothing and exclude every dated
+ * record, so it is turned round, and `reversed` says so for the review to say it.
+ * @param {any} from @param {any} to @returns {{ from: number | null, to: number | null, reversed: boolean }}
+ */
+export function yearsOf(from, to) {
+  const a = yearOf(from), b = yearOf(to);
+  return a !== null && b !== null && a > b ? { from: b, to: a, reversed: true } : { from: a, to: b, reversed: false };
+}
+/** A bound of a year window: a year from 1800 to 2100, or none.  @param {any} y @returns {number | null} */
+const yearOf = (y) => (Number.isInteger(y) && y >= 1800 && y <= 2100 ? y : null);
 
 /** @param {any} v @param {number} most */
 const strings = (v, most, len = 200) => (Array.isArray(v) ? v : []).map((x) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, len)).filter(Boolean).slice(0, most);
@@ -233,11 +261,12 @@ const RUN = {
     })).filter((/** @type {any} */ c) => c.term).slice(0, 6);
     const objective = String(q?.objective || "").trim().slice(0, 600);
     if (!objective || !concepts.length) throw new Stop("R0", "the research question could not be understood: no objective or no key concepts");
-    const yr = (/** @type {any} */ y) => (Number.isInteger(y) && y >= 1800 && y <= 2100 ? y : null);
+    const years = yearsOf(q.years?.from, q.years?.to);
     s.question = { objective, scope: String(q.scope || "").slice(0, 400), population: q.population ? String(q.population).slice(0, 200) : null,
       methodology: String(q.methodology || "").slice(0, 300), contribution: String(q.contribution || "").slice(0, 300), concepts,
-      classical_terms: strings(q.classical_terms, MOST_CLASSICAL, 12), years: { from: yr(q.years?.from), to: yr(q.years?.to) },
+      classical_terms: strings(q.classical_terms, MOST_CLASSICAL, 12), years: { from: years.from, to: years.to },
       archetype: archetypeOf(s.config, q) };
+    if (years.reversed) issue(s, "R0", `the question's year window was reversed (${years.to}–${years.from}): read as ${years.from}–${years.to}`, "warn", "protocol");
     log(s, `the review's shape: ${s.question.archetype}`);
   },
 
@@ -267,15 +296,20 @@ const RUN = {
       queries = queries.map((/** @type {any} */ x) => ({ ...x, limit: Math.max(5, Math.floor(x.limit * scale)) }));
       while ((total = queries.reduce((/** @type {number} */ a, /** @type {any} */ x) => a + x.limit, 0)) > room) queries.pop();
     }
-    const yr = (/** @type {any} */ y) => (Number.isInteger(y) && y >= 1800 && y <= 2100 ? y : null);
+    // each bound the protocol's, else the question's; the two together the right way round
+    const years = yearsOf(yearOf(p?.years?.from) ?? s.question.years.from, yearOf(p?.years?.to) ?? s.question.years.to);
     s.protocol = {
       databases: [...new Set([...databases, ...queries.map((/** @type {any} */ x) => x.source)])],
       queries,
       classical_queries: where.classical ? [...new Set([...strings(p?.classical_queries, MOST_CLASSICAL, 12), ...(s.question.classical_terms || [])])].slice(0, MOST_CLASSICAL) : [],
       inclusion: strings(p?.inclusion, 8), exclusion: strings(p?.exclusion, 8),
-      years: { from: yr(p?.years?.from) ?? s.question.years.from, to: yr(p?.years?.to) ?? s.question.years.to },
+      years: { from: years.from, to: years.to },
       study_types: strings(p?.study_types, 8, 60), languages: strings(p?.languages, 6, 12),
     };
+    if (years.reversed) {
+      issue(s, "R1", `the protocol's year window was reversed (${years.to}–${years.from}): searched and screened as ${years.from}–${years.to}`, "warn", "protocol");
+      log(s, `the year window turned round: ${years.from}–${years.to}`);
+    }
     if (!s.protocol.inclusion.length || !s.protocol.exclusion.length) throw new Stop("R1", "the protocol has no inclusion or no exclusion criteria");
     if (!s.protocol.queries.length && !s.protocol.classical_queries.length) throw new Stop("R1", "the protocol has no searches");
   },
@@ -316,7 +350,10 @@ const RUN = {
   async screening(s, d) {
     if (s.step === 0) {
       rules(s, s.order);
-      for (const dup of s.duplicates) if (dup.dropped) log(s, `duplicate: ${dup.dropped} → ${dup.kept} (${dup.why})`);
+      for (const dup of s.duplicates) if (dup.dropped) said(s, dup, "duplicate");
+      for (const x of possibleDuplicates(s.order.map((id) => s.evidence[id]))) {
+        log(s, `possible duplicate, kept apart for a person to decide: ${x.a.evidence_id} and ${x.b.evidence_id} (${x.why})`);
+      }
     }
     await screenOpen(s, d);
     // the literature the included records lead to (snowballing), screened the same way
@@ -397,9 +434,13 @@ const RUN = {
         const id = /** @type {string} */ (r.evidence_id);
         const x = rows.find((/** @type {any} */ y) => y?.id === id) || {};
         const source = sourceText(r);
-        const findings = (Array.isArray(x.findings) ? x.findings : []).slice(0, 3)
-          .map((/** @type {any} */ f) => ({ text: String(f?.text || "").trim().slice(0, 400), quote: String(f?.quote || "").trim().slice(0, 300), location: r.full_text_access ? "full text" : "abstract" }))
-          .filter((/** @type {any} */ f) => f.text && quoteFound(f.quote, source));
+        // a finding stands with its source's words: word for word, or (its spacing aside) marked for a person to confirm
+        /** @type {import("./evidence.js").Finding[]} */
+        const findings = (Array.isArray(x.findings) ? x.findings : []).slice(0, 3).flatMap((/** @type {any} */ f) => {
+          const finding = { text: String(f?.text || "").trim().slice(0, 400), quote: String(f?.quote || "").trim().slice(0, 300), location: r.full_text_access ? "full text" : "abstract" };
+          const match = finding.text ? quoteMatch(finding.quote, source) : null;
+          return match === "exact" ? [finding] : match === "approximate" ? [{ ...finding, match: /** @type {"approximate"} */ ("approximate") }] : [];
+        });
         const asked = Array.isArray(x.findings) ? Math.min(3, x.findings.length) : 0;
         const population = x.population && quoteFound(x.population, source) ? String(x.population).slice(0, 200) : null;
         const n = Number.isInteger(x.sample_size) && x.sample_size > 0 && numbersIn(source).includes(String(x.sample_size)) ? x.sample_size : null;
@@ -410,6 +451,8 @@ const RUN = {
           verification_status: findings.length === 0 ? "failed" : findings.length < asked ? "partial" : "verified",
         };
         if (asked > findings.length) log(s, `${id}: ${asked - findings.length} finding(s) dropped — not in its source's words`);
+        const near = findings.filter((f) => f.match === "approximate").length;
+        if (near) log(s, `${id}: ${near} finding(s) in its source's words only with their spacing set aside — kept, marked for a person to confirm`);
       }
       s.step += 1;
       await d.save(s);
@@ -993,7 +1036,7 @@ export function upgrade(s) {
   if (!flags.length) return 0;
   const n = withhold(s, flags);
   if (s.status === "succeeded") {
-    s.issues = s.issues.filter((i) => i.gate === "R1" || i.gate === "R4" || i.from === "withheld");
+    s.issues = s.issues.filter(lasting);
     finish(s);
     s.release = releaseOf(s);
   }
@@ -1016,10 +1059,6 @@ function saidBefore(s, i) {
 /** The sections as prose.js reads them.  @param {ReviewState} s */
 const proseOf = (s) => s.sections.map((x) => ({ key: x.key, heading: x.heading, role: x.role, list: sentences(x.text),
   paragraphs: blocks(x.text).filter((b) => b.kind === "paragraph").map((b) => sentencesOf(b.text)) }));
-
-/** Whether the budget holds a call of about `input` tokens in and `output` out (and the margin ask() keeps).
- * @param {ReviewState} s @param {number} input @param {number} output */
-const room = (s, input, output) => s.spent.input_tokens + input <= s.budget.input_tokens && s.budget.output_tokens - s.spent.output_tokens >= output + 150;
 
 /**
  * Whether an edit keeps what a section says: its citations (each id as often), its numbers (no more, no fewer), the
@@ -1058,9 +1097,6 @@ async function polishAll(s, d, read) {
     const flow = { before: i ? closing(s.sections[i - 1].text) : "", next: s.sections[i + 1]?.heading || "",
       callouts: items.filter((x) => names(sec.text, x.kind, x.n, lang)).map((x) => labelOf(x.kind, x.n, lang)) };
     const ask1 = P.polish(s.config, sec, sec.text, mine.slice(0, 12), flow);
-    // the edit and its reading again, both within what is left
-    const need = Math.ceil((ask1.system.length + ask1.user.length) / 3) * 2 + 2500;
-    if (!room(s, need, ask1.maxTokens + 600)) { issue(s, "R9", `the editing pass stopped at "${sec.heading}": too little of the token budget is left`); break; }
     const before = { text: sec.text, critic: s.critic[sec.key] };
     const was = verify(view(s)).flags.filter((f) => f.section === sec.key).length;
     const edited = String(await ask(s, d, ask1, `polish-${sec.key}`)).trim();
@@ -1094,8 +1130,6 @@ async function coherenceAll(s, d, read) {
   const body = s.sections.filter((x) => x.role !== "methods" && String(x.text || "").trim());
   if (body.length < 2) return;
   const a = P.coherence(s.config, s.title, body.map((x) => ({ key: x.key, heading: x.heading, text: x.text })));
-  const need = Math.ceil((a.system.length + a.user.length) / 3) + 6000;
-  if (!room(s, need, a.maxTokens + 1500)) { issue(s, "R9", "the reading of the whole for its coherence was not done: too little of the token budget is left"); return; }
   const out = await ask(s, d, a, "coherence");
   const edits = Array.isArray(out?.edits) ? out.edits.slice(0, 12) : [];
   const flagged = verify(view(s)).flags;
@@ -1238,7 +1272,7 @@ async function chase(s, d) {
   s.evidence = Object.fromEntries(unique.map((r) => [/** @type {string} */ (r.evidence_id), r]));
   s.order = unique.map((r) => /** @type {string} */ (r.evidence_id));
   s.duplicates.push(...duplicates);
-  for (const dup of duplicates) if (dup.dropped) log(s, `duplicate (citation searching): ${dup.dropped} → ${dup.kept} (${dup.why})`);
+  for (const dup of duplicates) if (dup.dropped) said(s, dup, "duplicate (citation searching)");
   rules(s, s.order.slice(before.length));
   s.chase = { done: true, seeds: seeds.length, found: found.length, added: unique.length - before.length };
   log(s, `citation searching: ${found.length} records found from ${seeds.length} included, ${unique.length - before.length} new`);
@@ -1314,7 +1348,7 @@ const classicalMethod = (c) => `each name searched once without date bounds and 
  * @param {ReviewState} s @param {string[]} [edited] the keys of the sections edited */
 export function reverify(s, edited = []) {
   for (const key of edited) delete s.critic[key];
-  s.issues = s.issues.filter((i) => i.gate === "R1" || i.gate === "R4" || i.from === "withheld");
+  s.issues = s.issues.filter(lasting);
   finish(s);
   s.release = releaseOf(s);
   return s;

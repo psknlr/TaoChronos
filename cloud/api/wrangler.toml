@@ -43,7 +43,8 @@ REQUEST_RECORD_DAYS = "7"
 # a super VIP, none while ENABLED is not "true".  On since 2026-11-29, at the owner's direction, once the automated
 # acceptance had passed (TaotReviewBench, the allowance's tests, CI); "false" stops every admission at once.  REQUIRE_AUTH and
 # RESET_TIMEZONE take one value each ("true", "UTC"): any other turns reviews off rather than weakening them.  A review's
-# window to search the literature (minutes) and what it may spend are TAOT_REVIEW_WINDOW_MINUTES and TAOT_REVIEW_MAX_*
+# window to search the literature (minutes) and what it may fetch and revise are TAOT_REVIEW_WINDOW_MINUTES and
+# TAOT_REVIEW_MAX_*; its generation has no budget (docs/adr/0054-review-generation-has-no-budget.md): its tokens are counted
 TAOT_REVIEW_ENABLED = "true"
 TAOT_REVIEW_DAILY_LIMIT = "1"
 TAOT_REVIEW_VIP_DAILY_LIMIT = "3"
