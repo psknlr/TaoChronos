@@ -4,7 +4,8 @@
 pain becomes the first rule pack), [ADR 0047](0047-taoclin-guided-mode-candidates-and-assistant.md) (the assistant now
 leads the history and drafts an assessment and a plan, within the same gate) and
 [ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md); a pilot, not validated for clinical use.  Extended by
-[ADR 0050](0050-taoclin-specialty-packs-and-clinic-readiness.md): every specialty's own content, and readiness for a clinic.
+[ADR 0050](0050-taoclin-specialty-packs-and-clinic-readiness.md): every specialty's own content, and readiness for a clinic.  Amended by
+[ADR 0056](0056-taoclin-uses-tao-r1-by-default.md): the agent's model is Tao-R1 by default, or the approved one.
 
 ## Context
 

@@ -11,7 +11,7 @@ import { screenBody, vitals } from "./clinic-consult.js";
 import { deskView } from "./clinic-desk.js";
 import { kneeAgent } from "./clinic-agent.js";
 import { WHY } from "../clinic/gate.js";
-import { h, icon, storage } from "../util.js";
+import { h, icon, storage, uid } from "../util.js";
 import { T } from "../i18n.js";
 import { ACTION, ACTIONS, CAUTIONS, DERIVED, DO_NOT, FINDINGS, FLAGS, GOALS, INGREDIENTS, PATTERNS, PRODUCT, PRODUCTS, QUESTIONS, REVIEW_BY, SECTIONS, URGENT } from "../clinic/knowledge.js";
 import { changedSince, checkMed, freeze, frozen, log, setFinding, setMeasure } from "../clinic/record.js";
@@ -20,7 +20,7 @@ import { foodHerbs, medFrom } from "../clinic/medication.js";
 import { recommend } from "../clinic/recommend.js";
 import { draftPlan } from "../clinic/plan.js";
 import { explainContext, explainMessages, intakeMessages, offListName, parseExplain, parseIntake } from "../clinic/agent.js";
-import { ClinicModelError, approvable, approve, approvedProvider, askClinicalModel, prepare, revoke } from "../clinic-model.js";
+import { ClinicModelError, approvable, approve, approvedProvider, askClinicalModel, clinicalProvider, prepare, revoke, siteModel, siteModelOff, useSiteModel } from "../clinic-model.js";
 import { actionName, bookName, coverageText, fill, findingName, goalName, historicalName, ingredientName, joined, medName, message, num, personName,
   refsText, ruleOf, when } from "../clinic/labels.js";
 
@@ -33,7 +33,7 @@ const SEV = () => ({ block: T("禁止"), hold: T("暂缓"), caution: T("注意")
 const UNRESOLVED = () => ({ urgent: T("急症优先：暂不列出方剂与病例。"), few: T("四诊信息太少，暂不判断。"), clash: T("寒热证据并存，暂不判断。"),
   none: T("没有得到支持的证型。"), pending: T(WHY.pending), screen: T(WHY.screen), child: T(WHY.child), age: T(WHY.age) });
 const CASE_OUTCOME = () => ({ recovered: T("记载痊愈"), died: T("记载死亡"), unknown: T("结局未记载") });
-const MODEL_ERROR = () => ({ not_approved: T("AI 助手未启用：需要一个已批准的模型。"), relay: T("道乃久默认服务不能用于病例。"),
+const MODEL_ERROR = () => ({ not_approved: T("AI 助手未启用：登录后自动使用 Tao-R1，或启用机构批准的模型。"), relay: T("道乃久默认服务只以 Tao-R1 用于病例。"),
   insecure: T("模型地址不安全：只接受 HTTPS 或本机上的模型。"), identifiers: T("含有身份信息：未发送。") });
 
 /** The conversation for an encounter.  @param {any} c S.clinic @param {any} s its support @param {any} ctx @param {any} kit view/clinic.js */
@@ -244,13 +244,31 @@ export function assistant(c, ctx, kit) {
       h("span", fill(T("AI 助手：{0}（已批准；只用于去标识病例，不替你决策）"), `${p.label} · ${p.model}`)),
       h("button.linkish.small", { type: "button", "data-k": "ai-revoke", on: { click: () => { revoke(user); ctx.toast(T("已撤销批准")); ctx.redraw(); } } }, T("撤销批准")));
   }
+  // the site's own Tao-R1 (ADR 0056): on with nothing to set up, one click off and on again; what it is sent, said here
+  const site = siteModel(settings, user, { evenOff: true });
+  if (site && !siteModelOff(user)) {
+    return h("div.cg-assistant.on", icon("sparkle", "sm"),
+      h("span", fill(T("AI 助手：{0}（道乃久默认服务，已自动启用）：只有你发送时，去标识的内容才发送给它，不保存为对话记录；不替你决策。"), site.model)),
+      h("button.linkish.small", { type: "button", "data-k": "ai-site-off", on: { click: () => { useSiteModel(user, false); ctx.toast(T("AI 助手已关闭：只用本地规则。")); ctx.redraw(); } } }, T("关闭")));
+  }
+  if (site) {
+    return h("div.cg-assistant", icon("sparkle", "sm"), h("span", T("AI 助手已关闭：只用本地规则。")),
+      h("button.btn.secondary.sm", { type: "button", "data-k": "ai-site-on", on: { click: () => { useSiteModel(user, true); ctx.redraw(); } } }, fill(T("启用 {0}"), site.model)));
+  }
   // one click: the model named, the confirmation in the button's words (the relay is never among them; the approval is
   // bound to the endpoint's address and model, and can be withdrawn)
   const ui = (c.ai ||= { pick: "" });
   const list = approvable(settings);
+  const state = ctx.siteModel?.() || "none";
   if (!list.length) {
-    return h("div.cg-assistant", icon("sparkle", "sm"), h("span", T("AI 助手需要机构批准的模型：请在设置中添加。")), " ",
-      h("button.linkish.small", { type: "button", on: { click: () => ctx.openSettings?.() } }, T("打开设置")));
+    // the site's own model waits on a sign-in, or is down for now; else a model of one's own institution, in the settings
+    if (state === "signin") {
+      return h("div.cg-assistant", icon("sparkle", "sm"), h("span", T("登录后自动使用 Tao-R1，无需设置。")), " ",
+        h("button.linkish.small", { type: "button", "data-k": "ai-sign-in", on: { click: () => ctx.signIn?.() } }, T("登录")));
+    }
+    return h("div.cg-assistant", icon("sparkle", "sm"),
+      h("span", state === "down" ? T("Tao-R1 暂时连不上：先用本地规则，稍后自动恢复。") : T("AI 助手需要机构批准的模型：请在设置中添加。")), " ",
+      state === "down" ? null : h("button.linkish.small", { type: "button", on: { click: () => ctx.openSettings?.() } }, T("打开设置")));
   }
   // each named with its address; among several, which one is the clinician's to pick — never the active one by default
   const name = (y) => `${y.label} · ${y.model} · ${hostOf(y.baseUrl)}`;
@@ -258,7 +276,7 @@ export function assistant(c, ctx, kit) {
   return h("div.cg-assistant", icon("sparkle", "sm"), h("span", T("AI 助手（可选）")),
     list.length > 1 ? kit.sel([["", T("选择模型")], ...list.map((y) => [y.id, name(y)])], x?.id || "", (v) => { ui.pick = v; ctx.redraw(); }, "ai-model", T("选择模型"))
       : h("span.muted", name(x)),
-    h("button.btn.secondary.sm", { type: "button", "data-k": "ai-enable", disabled: !x, title: T("只能使用你的机构批准处理去标识临床数据的模型。道乃久默认服务不会收到任何病例内容。启用后，你让助手处理的内容会发送到该模型，每次都记入变更记录。"),
+    h("button.btn.secondary.sm", { type: "button", "data-k": "ai-enable", disabled: !x, title: T("只能使用你的机构批准处理去标识临床数据的模型。启用后，你让助手处理的内容会发送到该模型，而不是 Tao-R1，每次都记入变更记录。"),
       on: { click: () => {
         if (!x) return;
         try { approve(user, x, nowMs(), settings); ctx.toast(T("已批准：只用于去标识病例")); } catch (err) { ctx.toast(MODEL_ERROR()[err.code] || String(err.message), "err", 5000); }
@@ -271,8 +289,11 @@ function hostOf(url) {
   try { return new URL(url).host; } catch { return String(url || ""); }
 }
 
-/** A request to the approved model, written to the audit (what for, to which host and model) once it is sent.  */
-export async function callModel(c, ctx, kit, purpose, msg, rec = c.rec) {
+/**
+ * A request to the clinic's model, written to the audit (what for, to which host and model) once it is sent.  `turn`:
+ * the clinic message it belongs to (a step's rounds share it: one message, one question of the site's own model).
+ */
+export async function callModel(c, ctx, kit, purpose, msg, rec = c.rec, turn = uid("ct")) {
   const settings = ctx.settings(), user = ctx.user?.() ?? null;
   const busy = (c.busy ||= {});
   const had = busy[rec.id]; // a step's own busy state outlives its requests
@@ -284,7 +305,8 @@ export async function callModel(c, ctx, kit, purpose, msg, rec = c.rec) {
     const p = prepare({ settings, user, system: msg.system, text: msg.text });
     log(rec, nowMs(), "assistant", `${purpose} → ${new URL(p.baseUrl).host} · ${p.model}`);
     kit.keep(c, ctx, rec);
-    return await askClinicalModel({ settings, user, system: msg.system, text: msg.text });
+    const headers = p.site ? await ctx.relayHeaders?.(turn) : undefined;
+    return await askClinicalModel({ settings, user, system: msg.system, text: msg.text, headers });
   } catch (err) {
     if (err instanceof ClinicModelError) ctx.toast(MODEL_ERROR()[err.code] || err.code, "err", 6000);
     else ctx.toast(fill(T("AI 助手没有回答：{0}"), String(err?.message || err).slice(0, 200)), "err", 6000);
@@ -299,7 +321,7 @@ export async function callModel(c, ctx, kit, purpose, msg, rec = c.rec) {
 function intake(c, ctx, kit) {
   const rec = c.rec;
   const settings = ctx.settings?.();
-  if (!settings || !approvedProvider(settings, ctx.user?.() ?? null)) return null;
+  if (!settings || !clinicalProvider(settings, ctx.user?.() ?? null)) return null;
   const st = (c.intake ||= {})[rec.id] ||= { text: "", got: null, keep: {}, resolve: {}, at: 0 };
   const busy = c.busy?.[rec.id];
   // only what is not yet recorded is offered as new; a fact the clinician recorded is never replaced unasked: what the
@@ -375,7 +397,7 @@ function intake(c, ctx, kit) {
 function ask(c, s, ctx, kit, rx, draft = null) {
   const rec = c.rec;
   const settings = ctx.settings?.();
-  if (!settings || !approvedProvider(settings, ctx.user?.() ?? null)) return [];
+  if (!settings || !clinicalProvider(settings, ctx.user?.() ?? null)) return [];
   const st = (c.asked ||= {})[rec.id] ||= { q: "", answers: [] };
   const busy = c.busy?.[rec.id];
   return [

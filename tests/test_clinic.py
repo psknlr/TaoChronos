@@ -85,11 +85,14 @@ def test_nothing_of_a_case_leaves_the_page():
                   or (path in views and (spec.startswith("../clinic/") or spec in {"./clinic-guide.js", "./clinic-consult.js", "./clinic-ready.js", "./clinic-desk.js",
                                                                                      "./clinic-agent.js", "../clinic-model.js"})))
             assert ok, f"{path.relative_to(ROOT)} imports {spec}"
-    # the gate: the one module that may send anything of a case — to an approved endpoint, never the relay, never an identifier
+    # the gate: the one module that may send anything of a case — to an approved endpoint, or the site's own Tao-R1
+    # (ADR 0056) and the relay by no other model nor as an address set by hand; never an identifier; the relay's
+    # headers (the person's pass, the message's name) to it alone, never the visitor's pass of the activity ledger
     gate = _code(GATE)
-    assert sorted(re.findall(r'\bfrom\s+"([^"]+)"', gate)) == ["./clinic/privacy.js", "./llm/anthropic.js", "./llm/openai.js", "./providers.js", "./util.js"]
+    assert sorted(re.findall(r'\bfrom\s+"([^"]+)"', gate)) == ["./brand.js", "./clinic/privacy.js", "./llm/anthropic.js", "./llm/openai.js", "./providers.js", "./util.js"]
     for guard in ('throw new ClinicModelError("not_approved")', 'throw new ClinicModelError("relay")', 'throw new ClinicModelError("identifiers")',
-                  'throw new ClinicModelError("insecure")', "approvable(settings).find", "!isRelay(p, settings)", 'route = { kind: "direct" }'):
+                  'throw new ClinicModelError("insecure")', "approvable(settings).find", "!isRelay(p, settings)", 'route = { kind: "direct" }',
+                  "isRelay(p, settings) && !(p.site && p.model === MODEL)", "/^X-Tao-(Account|Turn)$/", "prepared.site ?"):
         assert guard in gate, guard
     # the clinic is reached from the page's shell and its own view only: no sync, memory, relay or other module names it
     # (the dictionaries hold its words, "TaoClin" among them, and import nothing)

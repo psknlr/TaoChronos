@@ -3,7 +3,8 @@
 **Status:** accepted · 2026-12-14 · amends [ADR 0046](0046-taoclin-clinical-decision-support.md),
 [ADR 0048](0048-taoclin-quick-mode-recommended-plan-historical-amounts.md),
 [ADR 0049](0049-taoclin-consultation-any-specialty-with-an-agent.md) and
-[ADR 0050](0050-taoclin-specialty-packs-and-clinic-readiness.md); a pilot, not validated for clinical use.
+[ADR 0050](0050-taoclin-specialty-packs-and-clinic-readiness.md); a pilot, not validated for clinical use.  Amended by
+[ADR 0056](0056-taoclin-uses-tao-r1-by-default.md): the page's notice names Tao-R1 as well as an approved model.
 
 ## Context
 

@@ -11,7 +11,7 @@ import { REVIEW_BY } from "../clinic/knowledge.js";
 import { UNIVERSAL_REVIEW_BY } from "../clinic/universal.js";
 import { SPECIALTY_REVIEW_BY } from "../clinic/specialty.js";
 import { backupJSON, readBackup } from "../clinic/exports.js";
-import { approvedProvider, askClinicalModel } from "../clinic-model.js";
+import { askClinicalModel, clinicalProvider } from "../clinic-model.js";
 import { fill, when } from "../clinic/labels.js";
 import * as store from "../clinic/store.js";
 
@@ -47,14 +47,16 @@ export async function runChecks(ctx) {
   out.push({ id: "tables", status: lapsed.length ? "fail" : "ok",
     detail: lapsed.length ? fill(T("已过复核期：{0}。须重新核对来源后再用。"), lapsed.map(([k, d]) => `${k} (${d})`).join(", "))
       : fill(T("最早的复核期：{0}"), [REVIEW_BY, UNIVERSAL_REVIEW_BY, SPECIALTY_REVIEW_BY].sort()[0]) });
-  // the approved model: a synthetic request, with no case in it
+  // the clinic's model (an approved one, else the site's own Tao-R1): a synthetic request, with no case in it — of the
+  // site's own model, one of the person's questions of the day
   const settings = ctx.settings?.(), user = ctx.user?.() ?? null;
-  const p = settings ? approvedProvider(settings, user) : null;
-  if (!p) out.push({ id: "model", status: "warn", detail: T("未启用机构批准的模型：AI 助手不可用，其余功能正常。") });
+  const p = settings ? clinicalProvider(settings, user) : null;
+  if (!p) out.push({ id: "model", status: "warn", detail: T("AI 助手不可用（登录后自动使用 Tao-R1，或启用机构批准的模型）：其余功能正常。") });
   else {
     const t0 = performance.now();
     try {
-      const r = await within(askClinicalModel({ settings, user, system: "Reply with exactly: {\"ok\":true}", text: "Readiness check of a clinical decision-support page. Synthetic: no patient data." }), 90_000);
+      const headers = p.site ? await ctx.relayHeaders?.(`ready_${Date.now().toString(36)}`) : undefined;
+      const r = await within(askClinicalModel({ settings, user, system: "Reply with exactly: {\"ok\":true}", text: "Readiness check of a clinical decision-support page. Synthetic: no patient data.", headers }), 90_000);
       const ms = Math.round(performance.now() - t0);
       out.push({ id: "model", status: r.text.trim() ? (ms > 30_000 ? "warn" : "ok") : "fail",
         detail: `${r.label} · ${r.model} · ${r.host} · ${fill(T("{0} 秒"), (ms / 1000).toFixed(1))}${ms > 30_000 ? ` · ${T("回答很慢：问诊中每一步都要等这么久。")}` : ""}` });
@@ -88,7 +90,7 @@ export async function runChecks(ctx) {
   return out;
 }
 
-const NAMES = () => ({ database: T("本浏览器数据库"), persist: T("长期保存"), https: T("安全连接（HTTPS）"), tables: T("知识表复核期"), model: T("机构批准的模型"),
+const NAMES = () => ({ database: T("本浏览器数据库"), persist: T("长期保存"), https: T("安全连接（HTTPS）"), tables: T("知识表复核期"), model: T("AI 助手的模型"),
   corpus: T("古籍检索（本浏览器）"), space: T("存储空间"), backup: T("备份") });
 
 /**

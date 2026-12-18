@@ -26,7 +26,7 @@ import { PACKS, SPECIALTIES, isGeneral, suggestPack } from "../clinic/specialtie
 import { generalSupport, pausedArg } from "../clinic/general.js";
 import { generalDemo } from "../clinic/demo.js";
 import { identifiers } from "../clinic/privacy.js";
-import { approvedProvider } from "../clinic-model.js";
+import { clinicalProvider } from "../clinic-model.js";
 import { demoEncounter } from "../clinic/demo.js";
 import * as store from "../clinic/store.js";
 import { REASONS, ROLES, consultMarkdown, encounterJSON, encounterMarkdown, fileName, itemName, readEncounter, reasonName, roleName } from "../clinic/exports.js";
@@ -124,7 +124,7 @@ export function renderClinic(root, S, ctx) {
 function header() {
   return h("header.clinic-head",
     h("div.clinic-brand", icon("stethoscope"), h("div", h("h1", T("TaoClin · 临床决策支持")),
-      h("p.muted", T("所有专科的问诊：危险信号优先，AI 助手协助问诊与起草（须经批准的模型），由你判断与签署；成人膝痛另有规则路径")))),
+      h("p.muted", T("所有专科的问诊：危险信号优先，AI 助手（Tao-R1 或机构批准的模型）协助问诊与起草，由你判断与签署；成人膝痛另有规则路径")))),
     h("div.clinic-version", { title: fill(T("知识表最后核对于 {0}，须于 {1} 前重新核对；过期后所有建议暂缓。"), REVIEWED, REVIEW_BY) },
       icon("shield", "sm"), h("span", fill(T("知识 {0} · 复核期至 {1}"), VERSION.replace(/^taoclin-/, ""), REVIEW_BY))));
 }
@@ -135,10 +135,11 @@ function header() {
  */
 function limits(ctx) {
   const settings = ctx.settings?.();
-  const p = settings ? approvedProvider(settings, ctx.user?.() ?? null) : null;
+  const p = settings ? clinicalProvider(settings, ctx.user?.() ?? null) : null;
   return h("p.clinic-limits", icon("info", "sm"),
     h("span", T("供医师使用的决策支持：不是处方，也不替代医师本人诊疗（互联网诊疗监管细则（试行）第十三条、第二十一条）。只用于合成或已去标识的病例；病例只保存在本浏览器，不上传，不同步。"), " ",
-      p ? h("span.clinic-model-on", { "data-k": "model-on" }, fill(T("AI 助手已启用：只有你点击发送时，去标识的内容才发送到机构批准的模型 {0}（{1}）。"), `${p.label} · ${p.model}`, p.baseUrl))
+      p?.site ? h("span.clinic-model-on", { "data-k": "model-on" }, fill(T("AI 助手已启用（{0}，道乃久默认服务）：只有你发送时，去标识的内容才发送到 {1}，不保存为对话记录。"), p.model, p.baseUrl))
+        : p ? h("span.clinic-model-on", { "data-k": "model-on" }, fill(T("AI 助手已启用：只有你点击发送时，去标识的内容才发送到机构批准的模型 {0}（{1}）。"), `${p.label} · ${p.model}`, p.baseUrl))
         : h("span.clinic-model-off", { "data-k": "model-off" }, T("AI 助手未启用：没有任何内容发送给模型。"))));
 }
 
@@ -261,7 +262,7 @@ function start(c, ctx) {
         T("下一步只问一两个最能改变处理的问题。"),
         T("古籍病例只用于对照与提问，不能单独作为治疗依据；其中所载的方药与用量是历史记录，不会进入计划。"),
         T("一起核对处方药、自行用药、中成药、保健品与药膳能否合用；它不生成处方，也不给剂量。"),
-        T("病例只保存在本浏览器：不上传，不同步，不进入记忆；只有你启用了机构批准的模型，你让 AI 助手处理的内容才发送到该模型。它拒收身份证号、手机号、电话、邮箱与病历号，但认不出自由文本中的姓名——请勿填写。"),
+        T("病例只保存在本浏览器：不上传，不同步，不进入记忆；只有你让 AI 助手处理的去标识内容才发送到它的模型：登录后自动使用的 Tao-R1（道乃久默认服务），或你启用的机构批准的模型。它拒收身份证号、手机号、电话、邮箱与病历号，但认不出自由文本中的姓名——请勿填写。"),
       ].map((x) => h("li", x)))));
 }
 

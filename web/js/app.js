@@ -3021,6 +3021,15 @@ const clinicCtx = {
   settings: () => S.settings,
   user: () => S.clinic.owner,
   openSettings: () => openSettings(S, settingsCtx, "model"),
+  // the site's own Tao-R1 for the clinic (ADR 0056): up, waiting on a sign-in, down, or none on this site; and what a
+  // request to it carries — the person's pass, and the clinic message's name (one message, one question), as a chat
+  // turn names its calls; never the visitor's pass of the activity ledger (a case is someone's health)
+  siteModel: () => (!S.relay?.url ? "none" : S.relay.ok ? "up" : account.state === "out" ? "signin" : "down"),
+  async relayHeaders(turn) {
+    const named = Boolean(S.relay?.activity?.turn) || Number(relayQuestions()[ASSISTANT]) > 0 || countsQuestions();
+    return { ...(named && turn ? { "X-Tao-Turn": turn } : {}), ...(await acct.relayHeaders()) };
+  },
+  signIn: () => dispatchEvent(new CustomEvent("tc:sign-in")),
   // the classical corpus for the consultation's assistant (view/clinic-consult.js): searched by the runtime in this browser,
   // or one on this machine — never one elsewhere, which would receive what the search was for
   async corpus(name, args) {

@@ -8,7 +8,7 @@
 // goes to it (only through ../clinic-model.js), its answer shown clause by clause as its checks pass.  The same record,
 // engine and checks as the steps, the desk and the form (kit: view/clinic.js; parts: the caller's).
 
-import { download, h, icon } from "../util.js";
+import { download, h, icon, uid } from "../util.js";
 import { LANG, T } from "../i18n.js";
 import { ACTION, FINDINGS, DERIVED, PATTERNS } from "../clinic/knowledge.js";
 import { FLAG_IDS } from "../clinic/universal.js";
@@ -23,7 +23,7 @@ import { recommend } from "../clinic/recommend.js";
 import { draftPlan } from "../clinic/plan.js";
 import { clinicianTurn } from "../clinic/consult.js";
 import { actionName, fill, findingName, joined, medName, message, refsText, when } from "../clinic/labels.js";
-import { ClinicModelError, approvedProvider, askClinicalModel, prepare } from "../clinic-model.js";
+import { ClinicModelError, askClinicalModel, clinicalProvider, prepare } from "../clinic-model.js";
 import { comparePanel, deskUi, followupCard, safetyDenial } from "./clinic-desk.js";
 
 const nowMs = () => Date.now();
@@ -36,7 +36,7 @@ const WITHHELD = () => ({ dose: T("含有剂量或用法"), identifier: T("疑�
   closed: T("在常规方案暂停或不显示时提到了治疗、方剂或诊断"), unread: T("无法读取") });
 const DOC_PROBLEM = () => ({ empty: T("没有内容"), dose: T("含有剂量或用法"), identifier: T("疑似含身份信息"), unlisted: T("提到了草稿中没有的所见、药物、治疗或诊断"),
   reassure: T("加入了草稿中没有的排除或安慰") });
-const MODEL_ERROR = () => ({ not_approved: T("AI 助手未启用：需要一个已批准的模型。"), relay: T("道乃久默认服务不能用于病例。"),
+const MODEL_ERROR = () => ({ not_approved: T("AI 助手未启用：登录后自动使用 Tao-R1，或启用机构批准的模型。"), relay: T("道乃久默认服务只以 Tao-R1 用于病例。"),
   insecure: T("模型地址不安全：只接受 HTTPS 或本机上的模型。"), identifiers: T("含有身份信息：未发送。") });
 /** The patient's background the screen asks on every pathway (a consultation reads them from words too). */
 const BACKGROUND = FINDINGS.filter((f) => f.section === "background" && !DERIVED.includes(f.id)).map((f) => f.id);
@@ -47,7 +47,7 @@ function state(c, rec) {
 }
 const modelOf = (ctx) => {
   const settings = ctx.settings?.();
-  return settings ? approvedProvider(settings, ctx.user?.() ?? null) : null;
+  return settings ? clinicalProvider(settings, ctx.user?.() ?? null) : null;
 };
 
 // ------------------------------------------------------------------ the knee pathway
@@ -241,7 +241,7 @@ export function consultAgent(c, g, ctx, kit, parts) {
     thread: thread(c, ctx, kit, turns, ids, (t) => parts.agentBubble(c, ctx, kit, t, t === last)),
     live: live(c, ctx, kit, ui, step, ids, { widgets: widgets.filter(Boolean), local: ui.local ? h("div.ag-local", ...ui.local.lines.map((l) => h("p.small", l))) : null,
       chip: (k) => {
-        if (k === "assess" || k === "draft") { if (model) parts.step(c, ctx, kit, k === "assess" ? "assess" : "plan"); else { ui.local = { lines: [T("评估与起草方案需要机构批准的模型；规则的提示与来源见上方。")] }; ctx.redraw(); } return; }
+        if (k === "assess" || k === "draft") { if (model) parts.step(c, ctx, kit, k === "assess" ? "assess" : "plan"); else { ui.local = { lines: [T("评估与起草方案需要 AI 助手（登录后自动使用 Tao-R1，或机构批准的模型）；规则的提示与来源见上方。")] }; ctx.redraw(); } return; }
         if (k === "explain") return;
         openDoc(c, ctx, ui, k, facts);
       }, model, ready: g.gate.routine && !g.expired, urgent: g.tri.met.length > 0 }),
@@ -265,7 +265,7 @@ async function sendConsult(c, ctx, kit, text, parts) {
   if (DOC_KINDS.includes(intent) || !model) {
     kit.change(c, ctx, () => addTurn(rec, { ...clinicianTurn(t), kind: intent === "words" ? "said" : "ask" }, nowMs()));
     if (DOC_KINDS.includes(intent)) openDoc(c, ctx, ui, intent, DOC.consultFacts(generalSupport(rec, nowMs())));
-    else if (intent === "explain") { ui.local = { lines: [T("解释需要机构批准的模型；规则的提示与来源见上方。")] }; ctx.redraw(); }
+    else if (intent === "explain") { ui.local = { lines: [T("解释需要 AI 助手（登录后自动使用 Tao-R1，或机构批准的模型）；规则的提示与来源见上方。")] }; ctx.redraw(); }
     if (!DOC_KINDS.includes(intent)) reveal();
     return;
   }
@@ -414,7 +414,7 @@ function composer(c, ctx, kit, ui, o) {
       on: { input: (e) => { ui.text = e.target.value; }, keydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } } } }, ui.text),
     h("div.row",
       h("button.btn", { type: "button", "data-k": "ag-send", disabled: busy, on: { click: go } }, icon("up", "sm"), busy ? T("助手正在处理…") : T("发送")),
-      h("small.muted", o.model ? T("Enter 发送 · Shift+Enter 换行 · 发送后也交给已批准的模型") : T("Enter 发送 · Shift+Enter 换行 · 在本页按规则读取，不发送"))));
+      h("small.muted", o.model ? fill(T("Enter 发送 · Shift+Enter 换行 · 发送后也交给 {0}"), o.model.model) : T("Enter 发送 · Shift+Enter 换行 · 在本页按规则读取，不发送"))));
 }
 
 /** The rail: the case at a glance, how far it is, its documents.  */
@@ -514,7 +514,7 @@ async function rewrite(c, ctx, kit, ui) {
  * A request to the approved model, written to the audit (what for, to which host and model) before it is sent; the
  * answer streamed to `onText` as it arrives.  Busy from its start to its end.  @returns {Promise<any>} null when not sent or failed
  */
-async function ask(c, ctx, kit, purpose, msg, rec, onText) {
+async function ask(c, ctx, kit, purpose, msg, rec, onText, turn = uid("ct")) {
   const settings = ctx.settings(), user = ctx.user?.() ?? null;
   const busy = (c.busy ||= {});
   const had = busy[rec.id];
@@ -524,7 +524,9 @@ async function ask(c, ctx, kit, purpose, msg, rec, onText) {
     const p = prepare({ settings, user, system: msg.system, text: msg.text });
     log(rec, nowMs(), "assistant", `${purpose} → ${new URL(p.baseUrl).host} · ${p.model}`);
     kit.keep(c, ctx, rec);
-    return await askClinicalModel({ settings, user, system: msg.system, text: msg.text, onText });
+    // the site's own Tao-R1: the person's pass, and the message's name (one clinic message, one question)
+    const headers = p.site ? await ctx.relayHeaders?.(turn) : undefined;
+    return await askClinicalModel({ settings, user, system: msg.system, text: msg.text, onText, headers });
   } catch (err) {
     if (err instanceof ClinicModelError) ctx.toast(MODEL_ERROR()[err.code] || err.code, "err", 6000);
     else ctx.toast(fill(T("AI 助手没有回答：{0}"), String(err?.message || err).slice(0, 200)), "err", 6000);

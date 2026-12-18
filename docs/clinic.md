@@ -21,7 +21,8 @@ the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0
 pathway now shares: below), [ADR 0052](adr/0052-taoclin-2-outpatient-desk-historical-approaches-follow-up.md)
 (TaoClin 2.0: the outpatient desk, the historical approaches and the follow-up: below) and
 [ADR 0055](adr/0055-taoclin-agent-conversational-generative.md) (TaoClin Agent: every encounter led as one conversation,
-its documents generated: below); running it in a clinic:
+its documents generated: below) and [ADR 0056](adr/0056-taoclin-uses-tao-r1-by-default.md) (Tao-R1, the site's own
+model, by default: below); running it in a clinic:
 [clinic-operations.md](clinic-operations.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
 and as a conversation) and `web/js/clinic-model.js` (the assistant's gate); tests: `tests/clinic/` and
@@ -180,7 +181,8 @@ The screen has five parts:
     not recorded ·.
   * A short message may be a request: `写转诊信` / "write a referral letter", `写病历`, `给患者的宣教`, `下一步`,
     `为什么…`. Chips offer the same in every language. A longer message is the case, whatever it mentions.
-* **With an approved model** (`clinic-model.js`), each message is also one request to it, logged before it is sent.
+* **With a model** (`clinic-model.js`: Tao-R1 by default, or an approved one), each message is also one request to it,
+  logged before it is sent.
   * **What the model is given.** The support's state: the gate, the questions the support asks, the clinician's judgment
     once recorded. After the freeze, also the comparison and the recommended plan with their sources. The patient's
     identity never.
@@ -208,7 +210,7 @@ The screen has five parts:
   words. A dose never appears: "doses and directions are set by the physician". A medicine is told to the patient only
   once a decision signed with routine care open approved it; a paused one is marked so.
 
-  With an approved model, `AI 润色` rewrites the handout's plain words and adds a summary (`小结`) to a visit note. The
+  With a model (Tao-R1, or an approved one), `AI 润色` rewrites the handout's plain words and adds a summary (`小结`) to a visit note. The
   letter and the follow-up note are never rewritten. Everything else stays as drafted and in its place: the urgent
   instruction first, the screen, the facts, the medicines, the safety net, the next review, the decision. The pseudonym
   and the date are never sent. A model's text is refused whole if it gives a dose or regimen, carries an identifier,
@@ -353,7 +355,7 @@ consultation**, one column:
   together as in the knee pack, a medicine the tables do not hold named and said to be unchecked.
 * **The facts in the clinician's words**: each present or absent; changed or withdrawn; recorded with who first stated
   it.
-* **The agent**, an approved model only (the gate, as for the assistant): it leads the history, one action a turn —
+* **The agent**, on the clinic's model (Tao-R1 by default, or an approved one; the gate, as for the assistant): it leads the history, one action a turn —
   *ask* (at most three questions, a red flag by its id; the facts it read in the clinician's words, each recorded only
   once confirmed), *search* (the classical corpus, searched by this browser's own runtime — or one on this machine, never
   one elsewhere — at most two rounds, the passages given back), *assess* (the diagnoses to compare, for, against and what
@@ -422,7 +424,7 @@ Total: 112 rules, 479 findings, 189 prompts in 24 specialties; 12 scores.
 calls for, and to no other.
 
 On the start page, 上线前检查 checks what a clinic needs (database, persistent storage, HTTPS, the tables' review dates, the
-approved model answering a synthetic request, the corpus in this browser, storage, the last backup), and 备份与恢复 exports
+clinic's model answering a synthetic request, the corpus in this browser, storage, the last backup), and 备份与恢复 exports
 every case to one file and restores from one.  [clinic-operations.md](clinic-operations.md) says how a clinic runs it.
 
 ## Historical amounts
@@ -463,15 +465,27 @@ until a pregnancy is ruled out in a woman not known to be 45 or older; ephedra w
 disease (held); aconite.  Each formula names the passage its composition is taken from, and a test finds every
 medicinal of it there.
 
-## The assistant: an approved model only (`clinic-model.js`, `agent.js`)
+## The assistant: Tao-R1 by default, or an approved model (`clinic-model.js`, `agent.js`; ADR 0056)
 
-Off until the clinician approves an endpoint — one of their own model settings (an address over HTTPS or on this
-machine, a model, a key where needed) — with one click on a button that is itself the confirmation that their institution
-approved it for de-identified cases.  Each endpoint is named with its address; with several, the clinician picks which
-first (none is preselected); with none, a link to the settings.  The
-approval binds the provider, its address and its model (change one and it lapses), is this person's in this
-browser, and can be withdrawn.  The site's default service (道乃久默认服务) is never offered and never sent to, whatever
-is approved.  Nothing with an identifier (`privacy.js`) is sent.  It decides nothing:
+**Tao-R1 with nothing to set up.** The site's own model is used by default: Tao-R1, through the site's default service
+(道乃久默认服务).
+* It answers when the site has it up for the clinician (on chat.impf.ai, once they are signed in).
+* The assistant's row says so, and what it is sent. One click turns it off for this person in this browser, and one
+  click turns it back on.
+* Each request carries the person's pass and the clinic message's name: one message is one of their questions of the
+  day, however many rounds it takes. It never carries the visitor's pass of the site's activity ledger.
+* The clinic never submits a conversation record.
+* No other model of that service is used, and an endpoint set by hand at its address is refused.
+
+**An approved model instead.** A clinician whose institution requires its own model approves an endpoint, and it comes
+first. The endpoint is one of their own model settings: an address over HTTPS or on this machine, a model, a key where
+needed. Approving it takes one click on a button that is itself the confirmation that their institution approved it for
+de-identified cases.
+* Each endpoint is named with its address. With several, the clinician picks which first (none is preselected).
+* The approval binds the provider, its address and its model (change one and it lapses). It is this person's, in this
+  browser, and can be withdrawn.
+
+Either way, nothing with an identifier (`privacy.js`) is sent. It decides nothing:
 
 * **Intake**: the clinician's own account, in their words, is turned into the form's facts — only known findings (never
   those derived from age, sex or BMI), measures within range, known goals and the medicines the patient takes now (never
@@ -483,9 +497,10 @@ is approved.  Nothing with an identifier (`privacy.js`) is sent.  It decides not
   such (by its Chinese, page or international name, the longest first); an answer that gives a dose is not shown; the
   answer is marked as an explanation, not advice.
 
-The request goes straight to the approved endpoint, never through a server the approval did not name; an endpoint at
-the relay's own address is the relay.  Once every check has passed, each request is written to its encounter's audit
-log — what for, to which host and model — before anything is sent.
+The request goes straight to the clinic's model (the approved endpoint, or Tao-R1 at the site's own service), never
+through a server it did not name. An endpoint set by hand at the relay's own address is the relay, and is refused. Once
+every check has passed, each request is written to its encounter's audit log (what for, to which host and model) before
+anything is sent.
 
 ## How an item is placed and ranked (`engine.js`, `rank.js`)
 
@@ -527,9 +542,9 @@ last 12 months with a recorded decision — the first eligible opportunity per p
 ## What is kept, and where
 
 * **Only in this browser**: IndexedDB `taoclin-u-<user>` (`taoclin` where nobody signs in), apart from the
-  conversations, the memory and the reviews.  Nothing is uploaded, synced, sent to the relay, counted by analytics or put
-  in the memory; no model reads a case unless the clinician approved one for the assistant, and then only what they ask
-  it (above).  Signing out with this browser's copy deleted deletes it.
+  conversations, the memory and the reviews.  Nothing is uploaded, synced, counted by analytics or put in the memory.  No
+  model reads a case but the clinic's model (Tao-R1 at the site's own service, or the one the clinician approved), and
+  then only what they ask it, de-identified (above); the site's service keeps no conversation record of it.  Signing out with this browser's copy deleted deletes it.
 * **Identifiers refused** (`privacy.js`): a resident identity number (the mainland's and Taiwan's), a mobile or landline
   number (with spaces, hyphens or brackets, in full-width digits too), an e-mail address, a labelled record number or
   name (after a colon, 为 or 是, or a space) in any free-text field or the pseudonym is not recorded, and an encounter
@@ -541,7 +556,7 @@ last 12 months with a recorded decision — the first eligible opportunity per p
   another browser under a new id, the import in its audit log; and a Markdown summary in the page's language for the
   clinician's notes, with the documents kept.
 * **The agent's conversation and documents** (ADR 0055):
-  * what the clinician wrote and what an approved model answered, as kept (the knee pathway's `chat`, a consultation's
+  * what the clinician wrote and what the clinic's model answered, as kept (the knee pathway's `chat`, a consultation's
     `consult.turns`);
   * the documents kept, with who drafted them.
   Both are bounded and validated, and neither is carried to the next visit.
@@ -593,7 +608,7 @@ classical quotations are not translated.
 | `web/js/clinic/scores.js` | the validated scores: items, points, bands and their sources' readings |
 | `web/js/view/clinic-ready.js` | the readiness check and the backup of every case |
 | `web/js/clinic/agent.js` | the assistant's prompts and what is kept of its answers (sends nothing) |
-| `web/js/clinic-model.js` | the gate: the one module that may send anything of a case — to an approved endpoint only, never the relay |
+| `web/js/clinic-model.js` | the gate: the one module that may send anything of a case — to the approved endpoint, else Tao-R1 at the site's own service (the relay as Tao-R1 only), never with an identifier |
 | `web/js/view/clinic.js` | the workspace as a form, and the parts it shares |
 | `web/js/view/clinic-guide.js` | the workspace as a conversation (step by step, or quick with the recommended plan), and the candidates panel |
 | `web/js/view/clinic-consult.js` | a consultation in any specialty: the screen, NEWS2, the agent, the impression, the plan and the signature |
@@ -601,6 +616,6 @@ classical quotations are not translated.
 | `web/js/clinic/approaches.js` | the historical approaches: readings and sources to verify, four routes fused by rank, the rerank, approaches before formulas, the next question, check my formula |
 | `web/js/clinic/followup.js` | the follow-up: products bought in the patient's words, actual use, the recheck, the four-line note, missing versus no benefit, the five records |
 | `web/js/view/clinic-desk.js` | the outpatient desk (three tasks on one screen) and the follow-up card |
-| `web/js/clinic/copilot.js` | the agent's turn computed from the record, what a message asks for, and an approved model's protocol: what it is given, what is kept, what is withheld, the stream checked clause by clause (sends nothing) |
+| `web/js/clinic/copilot.js` | the agent's turn computed from the record, what a message asks for, and the model's protocol: what it is given, what is kept, what is withheld, the stream checked clause by clause (sends nothing) |
 | `web/js/clinic/documents.js` | the visit note, the patient's handout and its safety net, the referral letter and the follow-up note, drafted from the record; a model's rewrite checked |
 | `web/js/view/clinic-agent.js` | the agent: the thread, its turn with the record's parts in place, the box to write in, the rail, the documents |

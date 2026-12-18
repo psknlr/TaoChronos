@@ -4,7 +4,8 @@
 [ADR 0047](0047-taoclin-guided-mode-candidates-and-assistant.md),
 [ADR 0049](0049-taoclin-consultation-any-specialty-with-an-agent.md),
 [ADR 0051](0051-taoclin-clinical-safety-review.md) and
-[ADR 0052](0052-taoclin-2-outpatient-desk-historical-approaches-follow-up.md); a pilot, not validated for clinical use.
+[ADR 0052](0052-taoclin-2-outpatient-desk-historical-approaches-follow-up.md); a pilot, not validated for clinical use.  Amended by
+[ADR 0056](0056-taoclin-uses-tao-r1-by-default.md): Tao-R1, the site's own model, by default.
 
 ## Context
 

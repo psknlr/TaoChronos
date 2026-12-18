@@ -23,7 +23,7 @@ import { SEARCH_ROUNDS, agentTurn, avoids, clinicianTurn, consultContext, consul
 import { identifiers } from "../clinic/privacy.js";
 import { medFrom } from "../clinic/medication.js";
 import { SELECTED } from "../clinic/recommend.js";
-import { approvedProvider } from "../clinic-model.js";
+import { clinicalProvider } from "../clinic-model.js";
 import { fill, findingName, joined, medName, message, refsText, ruleOf, specialtyName, when } from "../clinic/labels.js";
 import { assistant, basicsRow, bot, callModel, changesSince, manualField, me, medsEditor, problemList, revisionsList } from "./clinic-guide.js";
 import { WHY } from "../clinic/gate.js";
@@ -325,7 +325,7 @@ function notes(c, ctx, kit) {
 function conversation(c, ctx, kit, g) {
   const rec = c.rec;
   const settings = ctx.settings?.();
-  const on = Boolean(settings && approvedProvider(settings, ctx.user?.() ?? null));
+  const on = Boolean(settings && clinicalProvider(settings, ctx.user?.() ?? null));
   const turns = rec.consult.turns;
   const last = [...turns].reverse().find((t) => t.role === "agent");
   const out = turns.slice(-30).map((t) => (t.role === "clinician" ? me(t.text) : agentBubble(c, ctx, kit, t, t === last)));
@@ -426,6 +426,8 @@ async function step(c, ctx, kit, mode, said = "") {
   ctx.redraw();
   try {
     if (said) { addTurn(rec, clinicianTurn(said), nowMs()); save(); }
+    // one message of the clinician, one question of the site's own model, however many rounds it takes
+    const asked = uid("ct");
     /** @type {any[]} */
     let fresh = [];
     let searchable = typeof ctx.corpus === "function";
@@ -434,7 +436,7 @@ async function step(c, ctx, kit, mode, said = "") {
       const g = generalSupport(rec, nowMs());
       const search = searchable && round < SEARCH_ROUNDS;
       const context = consultContext(rec, g.st, g.tri, { mode, search, fresh });
-      const r = await callModel(c, ctx, kit, `consult ${context.mode}`, consultMessages(context), rec);
+      const r = await callModel(c, ctx, kit, `consult ${context.mode}`, consultMessages(context), rec, asked);
       if (!r || !alive()) return;
       const got = parseConsult(r.text, context);
       if (!got) { ctx.toast(T("AI 助手的回答无法读取，未记录任何内容。"), "err", 5000); return; }
