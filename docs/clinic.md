@@ -20,7 +20,7 @@ the clinician adopts and signs (below).  The decisions and their reasons: [ADR 0
 [ADR 0051](adr/0051-taoclin-clinical-safety-review.md) (what a clinical safety review found, and the safeguards every
 pathway now shares: below), [ADR 0052](adr/0052-taoclin-2-outpatient-desk-historical-approaches-follow-up.md)
 (TaoClin 2.0: the outpatient desk, the historical approaches and the follow-up: below) and
-[ADR 0053](adr/0053-taoclin-agent-conversational-generative.md) (TaoClin Agent: every encounter led as one conversation,
+[ADR 0055](adr/0055-taoclin-agent-conversational-generative.md) (TaoClin Agent: every encounter led as one conversation,
 its documents generated: below); running it in a clinic:
 [clinic-operations.md](clinic-operations.md).  The code: `web/js/clinic/` (the engine and its
 tables, typed under `tsc --strict`), `web/js/view/clinic.js` and `web/js/view/clinic-guide.js` (the workspace, as a form
@@ -144,7 +144,7 @@ properties of the encounter, the same in the form, the guided and quick modes an
 * **The notice and the storage.** The page says whether anything goes to a model, and to which. A signature is
   refused while the browser keeps cases only in the page, and taken back if it could not be written.
 
-## The agent (TaoClin Agent; `copilot.js`, `documents.js`, `view/clinic-agent.js`, ADR 0053)
+## The agent (TaoClin Agent; `copilot.js`, `documents.js`, `view/clinic-agent.js`, ADR 0055)
 
 Every encounter opens as one conversation with the agent (`TaoClin 智能体`).
 * The knee pathway keeps `门诊工作台`, `逐步`, `快速` and `完整表单` one click away.
@@ -540,7 +540,7 @@ last 12 months with a recorded decision — the first eligible opportunity per p
 * **Exports**: the encounter as JSON (with the knowledge version it was decided under), read back by the workspace in
   another browser under a new id, the import in its audit log; and a Markdown summary in the page's language for the
   clinician's notes, with the documents kept.
-* **The agent's conversation and documents** (ADR 0053):
+* **The agent's conversation and documents** (ADR 0055):
   * what the clinician wrote and what an approved model answered, as kept (the knee pathway's `chat`, a consultation's
     `consult.turns`);
   * the documents kept, with who drafted them.

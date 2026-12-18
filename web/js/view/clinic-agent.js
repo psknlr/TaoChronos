@@ -1,4 +1,4 @@
-// TaoClin Agent (docs/clinic.md, the agent; ADR 0053): the encounter led as one conversation.  The clinician writes —
+// TaoClin Agent (docs/clinic.md, the agent; ADR 0055): the encounter led as one conversation.  The clinician writes —
 // the patient's words, what they found, a question, a request —; the agent reads the facts the words state (in this page,
 // by rule: capture.js) and offers them to confirm, asks what is still worth asking (the urgent rules first), asks for the
 // clinician's own judgment before it suggests anything, then brings the comparison, the recommended plan, the decision

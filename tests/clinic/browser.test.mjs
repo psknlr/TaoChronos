@@ -46,7 +46,7 @@ function serve() {
           if (c.complaint.includes("慢") && c.mode === "next") setTimeout(answer, 1500); else answer();
           return;
         }
-        // the agent (ADR 0053): its turns and its documents' rewrites, streamed when asked to stream
+        // the agent (ADR 0055): its turns and its documents' rewrites, streamed when asked to stream
         if (system.includes("conversational agent of TaoClin") || system.includes("You rewrite") || system.includes("You write a short summary")) {
           const user = j.messages.find((m) => m.role === "user")?.content || "";
           const content = system.includes("conversational agent of TaoClin") ? agentReply(user) : docReply(user, system);

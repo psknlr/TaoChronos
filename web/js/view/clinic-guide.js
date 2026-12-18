@@ -41,7 +41,7 @@ export function guideView(c, s, ctx, kit) {
   const rec = c.rec;
   const g = (c.guide ||= {})[rec.id] ||= { basics: false, symptoms: false, goals: false, meds: false };
   const isFrozen = frozen(rec);
-  // the agent by default (ADR 0053): the encounter led as one conversation; the outpatient desk (TaoClin 2.0), the steps
+  // the agent by default (ADR 0055): the encounter led as one conversation; the outpatient desk (TaoClin 2.0), the steps
   // and the quick mode one click away
   c.gmode ||= ((m) => (["agent", "desk", "step", "quick"].includes(m) ? m : "agent"))(storage.get(GMODE_KEY, "agent"));
   const quick = c.gmode === "quick";

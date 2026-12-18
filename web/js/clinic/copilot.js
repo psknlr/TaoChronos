@@ -1,5 +1,5 @@
 // @ts-check
-// TaoClin Agent (docs/clinic.md, the agent; ADR 0053): the conversation's own reasoning.  What the agent says next is
+// TaoClin Agent (docs/clinic.md, the agent; ADR 0055): the conversation's own reasoning.  What the agent says next is
 // computed from the record and the decision support each time the page is drawn — the urgent rules and the gate first,
 // then the questions still worth asking, then the clinician's own judgment, and only after it the comparison, the
 // recommended plan and the decision —, so it never says what the record no longer holds.  What a message asks for: a

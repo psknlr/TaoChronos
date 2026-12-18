@@ -293,7 +293,7 @@ export function consultMarkdown(rec, g, now) {
 }
 
 /**
- * The documents the clinician kept (the agent's drafts as edited; ADR 0053): each with when it was kept and who drafted
+ * The documents the clinician kept (the agent's drafts as edited; ADR 0055): each with when it was kept and who drafted
  * it — the rules, or the model that rewrote it —, its text as kept, its headings one level down.  @param {Encounter} rec
  */
 function documentsPart(rec) {

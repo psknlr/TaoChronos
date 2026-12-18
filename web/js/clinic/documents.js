@@ -1,5 +1,5 @@
 // @ts-check
-// The agent's documents (docs/clinic.md, the agent; ADR 0053): the visit note, the patient's handout, the referral or
+// The agent's documents (docs/clinic.md, the agent; ADR 0055): the visit note, the patient's handout, the referral or
 // handoff letter and the follow-up note, drafted from the record alone — every line a fact recorded, a judgment the
 // clinician wrote, a decision signed or a rule's own words, in the page's language — for the clinician to edit and
 // keep (record.js keepDocument).  A medicine is told to the patient only once a decision signed with routine care open

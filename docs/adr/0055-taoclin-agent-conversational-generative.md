@@ -1,4 +1,4 @@
-# ADR 0053 — TaoClin Agent: the decision support led as one conversation, generative under the same safeguards
+# ADR 0055 — TaoClin Agent: the decision support led as one conversation, generative under the same safeguards
 
 **Status:** accepted · 2026-12-17 · amends [ADR 0046](0046-taoclin-clinical-decision-support.md),
 [ADR 0047](0047-taoclin-guided-mode-candidates-and-assistant.md),
