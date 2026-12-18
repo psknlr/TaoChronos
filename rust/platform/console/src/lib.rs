@@ -20,7 +20,8 @@
 //! accounts-own-data.md): the site's Worker passes `/auth/…` and `/account/…` on through a service binding, with the
 //! browser's own origin, cookies and address; `CONSOLE_ORIGIN` lists both origins, and a session's cookie is the origin's
 //! own (`__Host-`).  A sister site signs in the same way through a Worker of its own (zixi.impf.ai: a third origin in
-//! that list).  A password's hash (Argon2id) is made and checked here, never in the identity object.
+//! that list), and so does PlastiCraft (plasti.impf.ai: a fourth).  A password's hash (Argon2id) is made and checked
+//! here, never in the identity object.
 
 mod identity_do;
 mod roles;
