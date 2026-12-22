@@ -1,6 +1,7 @@
 // The site's Worker under Node: the handler (site.js) with plain objects for its bindings — the site's files, the
 // corpus Worker, the bucket and the rate limits.  Run: node --test cloud/test/
 
+import "./eagent.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1046,4 +1047,16 @@ test("WeChat: only small same-origin JSON requests, rate limited and no success 
   assert.equal((await guest("view")).status, 503);
   deps.limit = async () => false;
   assert.equal((await guest("view")).status, 429);
+});
+
+test("E-Agent has one isolated frame and no CORS access to the rest of the site", async () => {
+  const origin = "https://enzyme.impf.ai";
+  const env = { CSP: "frame-ancestors 'self'" };
+  const frame = await handle(new Request(PAGE + "/api/eagent"), env);
+  assert.equal(frame.status, 200);
+  assert.ok(frame.headers.get("content-security-policy").includes("frame-ancestors " + origin));
+  assert.equal(frame.headers.has("access-control-allow-origin"), false);
+  const blocked = await handle(new Request(PAGE + "/api/info", { headers: { Origin: origin } }), env);
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.has("access-control-allow-origin"), false);
 });

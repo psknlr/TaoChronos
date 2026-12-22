@@ -66,6 +66,7 @@ import { assess, bearerOk, fingerprint, ipKey, isHoneypot, keptPath, ledFrom, lo
 import { place, serveStats, usageConfig, usageDay } from "../../../security/usage.js";
 import { clearCookie, identify, ledgerConfig, OFF, passFor, setCookie } from "../../../security/visitor.js";
 import { ACCOUNT_PATH, accountsOn, me as personsData, proxy as accountProxy, signedIn } from "./account.js";
+import { eagentPage } from "./eagent.js";
 import { partnership } from "./partnership.js";
 import { questions as questionsRoute } from "./questions.js";
 import { answer as backupAnswer, ready as backupReady } from "./backup/api.js";
@@ -131,6 +132,13 @@ export async function handle(request, env, deps = {}) {
   if (url.protocol === "http:" && !LOCAL.has(url.hostname)) {
     url.protocol = "https:";
     return new Response(null, { status: 301, headers: { Location: url.href, "Cache-Control": "max-age=3600" } });
+  }
+  // A single, separately framed static document. No account data is served here.
+  const bridge = eagentPage(request);
+  if (bridge) {
+    if (cfg.hsts > 0) bridge.headers.set("Strict-Transport-Security", 'max-age=' + cfg.hsts);
+    if (cfg.permissions) bridge.headers.set("Permissions-Policy", cfg.permissions);
+    return bridge;
   }
   // the sentinel: the request as seen at the edge, and a note of it when it is worth one (security/sentinel.js)
   const scfg = sentinelConfig(env);
