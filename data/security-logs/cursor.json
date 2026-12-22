@@ -1,14 +1,14 @@
 {
  "relay": {
   "last": 217,
-  "pulled": 5,
+  "pulled": 0,
   "total": 217,
   "updated": "2026-12-22T16:51:32+00:00"
  },
  "site": {
-  "last": 5264,
-  "pulled": 136,
-  "total": 5264,
-  "updated": "2026-12-22T16:51:33+00:00"
+  "last": 5274,
+  "pulled": 10,
+  "total": 5274,
+  "updated": "2026-12-22T22:01:54+00:00"
  }
 }
