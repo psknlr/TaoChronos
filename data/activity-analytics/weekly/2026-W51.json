@@ -3,13 +3,13 @@
   "days": 7,
   "edge": {
    "by_status": {
-    "2xx": 27705,
-    "3xx": 11696,
-    "4xx": 6508,
+    "2xx": 36277,
+    "3xx": 13353,
+    "4xx": 9209,
     "5xx": 52
    },
-   "requests": 45961,
-   "visits": 454
+   "requests": 58891,
+   "visits": 575
   },
   "records": {
    "by_model": {
