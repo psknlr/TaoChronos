@@ -1,0 +1,45 @@
+{
+ "backfill": {
+  "records": {
+   "by_model": {
+    "MiniMax-M3": 4
+   },
+   "by_provider": {
+    "impf": 4
+   },
+   "by_status": {
+    "done": 4
+   },
+   "model_calls": 42,
+   "questions": 4,
+   "tokens_in": 1951496,
+   "tokens_out": 53320,
+   "tool_calls": 75,
+   "tools": {
+    "classics.get_passage": 6,
+    "classics.list_books": 26,
+    "classics.search": 39,
+    "kg.term": 1,
+    "study.concordance": 1,
+    "study.term": 1,
+    "taochronos_catalog": 1
+   }
+  },
+  "usage": {
+   "asker_days": 6,
+   "model_calls_default_service": 130,
+   "page_views": 143,
+   "questions_default_service": 11,
+   "visitor_days": 50
+  }
+ },
+ "complete": true,
+ "kind": "daily",
+ "ledger": null,
+ "period": {
+  "from": "2026-12-25",
+  "label": "2026-12-25",
+  "to": "2026-12-25"
+ },
+ "v": 1
+}

@@ -1,41 +1,41 @@
 {
  "backfill": {
-  "days": 24,
+  "days": 25,
   "edge": {
    "by_status": {
-    "2xx": 138829,
-    "3xx": 51229,
-    "4xx": 32273,
-    "5xx": 97
+    "2xx": 148918,
+    "3xx": 54959,
+    "4xx": 33409,
+    "5xx": 151
    },
-   "requests": 222428,
-   "visits": 2180
+   "requests": 237437,
+   "visits": 2339
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 143,
+    "MiniMax-M3": 147,
     "MiniMax-M4": 30,
     "gpt-6-luna": 5
    },
    "by_provider": {
     "custom": 2,
     "deepseek": 20,
-    "impf": 178,
+    "impf": 182,
     "ollama": 1
    },
    "by_status": {
-    "done": 163,
+    "done": 167,
     "error": 31,
     "stopped": 7
    },
    "feedback": {
     "up": 1
    },
-   "model_calls": 1912,
-   "questions": 201,
-   "tokens_in": 85642443,
-   "tokens_out": 2884828,
-   "tool_calls": 4571,
+   "model_calls": 1954,
+   "questions": 205,
+   "tokens_in": 87593939,
+   "tokens_out": 2938148,
+   "tool_calls": 4646,
    "tools": {
     "analysis.concept_drift": 4,
     "analysis.formula_evolution": 1,
@@ -43,12 +43,12 @@
     "audit.claim": 16,
     "bridge.reverse": 12,
     "classics.canon": 13,
-    "classics.get_passage": 1754,
-    "classics.list_books": 154,
-    "classics.search": 1827,
+    "classics.get_passage": 1760,
+    "classics.list_books": 180,
+    "classics.search": 1866,
     "kg.claims": 18,
     "kg.neighbors": 1,
-    "kg.term": 63,
+    "kg.term": 64,
     "literature.modern_evidence": 11,
     "modern.safety": 30,
     "modern.search": 13,
@@ -58,7 +58,7 @@
     "study.chain": 1,
     "study.commentaries": 42,
     "study.compare": 15,
-    "study.concordance": 22,
+    "study.concordance": 23,
     "study.disputes": 3,
     "study.entities": 1,
     "study.family": 7,
@@ -74,13 +74,13 @@
     "study.reading": 5,
     "study.schools": 2,
     "study.senses": 3,
-    "study.term": 106,
+    "study.term": 107,
     "study.translate": 7,
     "study.transmission": 1,
     "study.usage": 20,
     "study.variants": 2,
     "taochronos_call": 1,
-    "taochronos_catalog": 52,
+    "taochronos_catalog": 53,
     "taochronos_research": 11,
     "taochronos_session": 3,
     "taot.recall": 2,
@@ -89,15 +89,15 @@
    }
   },
   "usage": {
-   "asker_days": 336,
-   "model_calls_default_service": 3874,
-   "page_views": 2794,
-   "questions_default_service": 920,
-   "visitor_days": 1366
+   "asker_days": 342,
+   "model_calls_default_service": 4004,
+   "page_views": 2937,
+   "questions_default_service": 931,
+   "visitor_days": 1416
   },
   "visitors": {
    "at_least": 134,
-   "at_most": 1366
+   "at_most": 1416
   }
  },
  "complete": false,

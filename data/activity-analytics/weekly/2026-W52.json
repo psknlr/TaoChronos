@@ -1,74 +1,75 @@
 {
  "backfill": {
-  "days": 4,
+  "days": 5,
   "edge": {
    "by_status": {
-    "2xx": 19434,
-    "3xx": 2988,
-    "4xx": 5909
+    "2xx": 29523,
+    "3xx": 6718,
+    "4xx": 7045,
+    "5xx": 54
    },
-   "requests": 28331,
-   "visits": 478
+   "requests": 43340,
+   "visits": 637
   },
   "records": {
    "by_model": {
-    "MiniMax-M3": 38,
+    "MiniMax-M3": 42,
     "gpt-6-luna": 1
    },
    "by_provider": {
     "deepseek": 1,
-    "impf": 39
+    "impf": 43
    },
    "by_status": {
-    "done": 31,
+    "done": 35,
     "error": 9
    },
    "feedback": {
     "up": 1
    },
-   "model_calls": 430,
-   "questions": 40,
-   "tokens_in": 21570965,
-   "tokens_out": 796514,
-   "tool_calls": 1068,
+   "model_calls": 472,
+   "questions": 44,
+   "tokens_in": 23522461,
+   "tokens_out": 849834,
+   "tool_calls": 1143,
    "tools": {
     "audit.claim": 8,
     "bridge.reverse": 1,
     "classics.canon": 2,
-    "classics.get_passage": 467,
-    "classics.list_books": 42,
-    "classics.search": 412,
+    "classics.get_passage": 473,
+    "classics.list_books": 68,
+    "classics.search": 451,
     "kg.claims": 5,
-    "kg.term": 17,
+    "kg.term": 18,
     "modern.safety": 4,
     "modern.search": 1,
     "study.casefind": 2,
     "study.commentaries": 1,
     "study.compare": 1,
-    "study.concordance": 1,
+    "study.concordance": 2,
     "study.family": 2,
     "study.formula": 31,
     "study.herb": 10,
     "study.network": 3,
     "study.protocol": 1,
-    "study.term": 26,
+    "study.term": 27,
     "study.usage": 6,
-    "taochronos_catalog": 12,
+    "taochronos_catalog": 13,
     "taochronos_research": 5,
     "taochronos_session": 1,
     "validation.verify_quote": 7
    }
   },
   "usage": {
-   "asker_days": 49,
-   "model_calls_default_service": 797,
-   "page_views": 1060,
-   "questions_default_service": 99,
-   "visitor_days": 347
+   "asker_days": 55,
+   "model_calls_default_service": 927,
+   "page_views": 1203,
+   "questions_default_service": 110,
+   "visitor_days": 397
   },
   "visitors": {
    "at_least": 134,
-   "at_most": 347
+   "at_most": 397
   }
  },
  "complete": false,
